@@ -2,9 +2,10 @@
 //! group.
 //!
 //! Identity: its title, as a chat's header shows a peer, over its whole
-//! address, its name, which pressing edits in place, its code, and, on a
-//! board with a GNSS receiver, whether it shares its location. Leaving it
-//! keeps the name as typed.
+//! address, its name, which pressing edits in place, its code, on a board
+//! with a GNSS receiver whether it shares its location, and whether
+//! strangers' messages come in as requests. Leaving it keeps the name as
+//! typed.
 //!
 //! Share: the code over the whole screen, with what it is beside it. A tap
 //! anywhere, a press, or Backspace goes back.
@@ -29,7 +30,8 @@ const ADDRESS: u32 = 22;
 const ADDRESS_INSET: u32 = 10;
 const ADDRESS_GAP: u32 = 6;
 
-/// This node's title, address, name, code and location sharing.
+/// This node's title, address, name, code, location sharing, and message
+/// requests.
 #[inline(never)]
 pub(super) fn identity(state: &State, ui: &mut Ui, name: &NameText) {
     let m = state.metrics();
@@ -83,6 +85,12 @@ pub(super) fn identity(state: &State, ui: &mut Ui, name: &NameText) {
                     .end(End::Switch(on))
                     .show(ui, m)
                     .on_press(State::toggle_share_location);
+            }
+            if let Some(refuse) = state.node.refuse_strangers() {
+                Row::new("Allow message requests", keys::MESSAGE_REQUESTS)
+                    .end(End::Switch(!refuse))
+                    .show(ui, m)
+                    .on_press(State::toggle_message_requests);
             }
         },
     );

@@ -548,6 +548,11 @@ pub mod prop {
     /// device with its own interface neither counts it unread nor alerts
     /// for it.
     pub const TEST_MESSAGE_ALERTS: u32 = 4894;
+    /// Whether the device declines acknowledgment-requested frames to its
+    /// own identity from senders it has not accepted
+    /// (`PROP_REFUSE_STRANGERS`)—BOOL, default false. Saved. A device
+    /// without it answers `STATUS_PROP_NOT_FOUND`.
+    pub const REFUSE_STRANGERS: u32 = 4906;
     /// The directions the device's directional control acts in
     /// (`PROP_DIRECTIONS_ENABLED`)—UINT8 bitmap of
     /// [`directions`](super::directions) flags; the reserved bits are

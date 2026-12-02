@@ -1401,6 +1401,11 @@ struct DeviceDomain {
     /// `PROP_TEST_MESSAGE_ALERTS`: whether test messages on `EMERGENCY`
     /// earn a receipt cue like any other message.
     test_message_alerts: bool,
+    /// `PROP_REFUSE_STRANGERS`: whether acknowledgment-requested frames
+    /// to the device's identity from senders it has not accepted are
+    /// declined.
+    #[cfg(feature = "communicator")]
+    refuse_strangers: bool,
     /// `PROP_GNSS_IDENT_UPDATE`: whether fixes refresh the advertised node
     /// identity's location. Off by default: broadcasting where you are is
     /// a decision, not a default.
@@ -1507,6 +1512,8 @@ impl DeviceDomain {
             #[cfg(feature = "keyboard")]
             setup_complete: false,
             test_message_alerts: false,
+            #[cfg(feature = "communicator")]
+            refuse_strangers: false,
             gnss_ident_update: false,
             gnss_ident_precision: DEFAULT_IDENT_PRECISION,
             gnss_time_trust: true,
@@ -3001,6 +3008,8 @@ const SAVED_SCHEMA: &[SavedProperty] = &[
     saved(prop::KEYBOARD_REPEAT_DELAY, ApplyPhase::Config, false),
     #[cfg(feature = "key-repeat")]
     saved(prop::KEYBOARD_REPEAT_INTERVAL, ApplyPhase::Config, false),
+    #[cfg(feature = "communicator")]
+    saved(prop::REFUSE_STRANGERS, ApplyPhase::Config, false),
     #[cfg(feature = "bridge-client")]
     saved(prop::BRIDGE_ENABLED, ApplyPhase::Enable, false),
     #[cfg(feature = "bridge-client")]
@@ -3178,6 +3187,8 @@ struct SavedState {
     #[cfg(feature = "keyboard")]
     setup_complete: bool,
     test_message_alerts: bool,
+    #[cfg(feature = "communicator")]
+    refuse_strangers: bool,
     gnss_ident_update: bool,
     gnss_ident_precision: u8,
     gnss_time_trust: bool,
@@ -3258,6 +3269,8 @@ impl SavedState {
             #[cfg(feature = "keyboard")]
             setup_complete: device.setup_complete,
             test_message_alerts: device.test_message_alerts,
+            #[cfg(feature = "communicator")]
+            refuse_strangers: device.refuse_strangers,
             gnss_ident_update: device.gnss_ident_update,
             gnss_ident_precision: device.gnss_ident_precision,
             gnss_time_trust: device.gnss_time_trust,
@@ -3343,6 +3356,8 @@ impl SavedState {
             #[cfg(feature = "keyboard")]
             setup_complete: false,
             test_message_alerts: false,
+            #[cfg(feature = "communicator")]
+            refuse_strangers: false,
             gnss_ident_update: false,
             gnss_ident_precision: DEFAULT_IDENT_PRECISION,
             gnss_time_trust: true,
@@ -3510,6 +3525,8 @@ impl SavedState {
             #[cfg(feature = "keyboard")]
             prop::SETUP_COMPLETE => encoder.put(number, &[self.setup_complete as u8]),
             prop::TEST_MESSAGE_ALERTS => encoder.put(number, &[self.test_message_alerts as u8]),
+            #[cfg(feature = "communicator")]
+            prop::REFUSE_STRANGERS => encoder.put(number, &[self.refuse_strangers as u8]),
             prop::PHY_DUTY_LIMIT => encoder.put(number, &self.duty_limit.to_le_bytes()),
             prop::DEV_ADMINS => {
                 for public_key in self.dev_admins.iter() {
@@ -3751,6 +3768,8 @@ impl SavedState {
             prop::TEST_MESSAGE_ALERTS => {
                 self.test_message_alerts = parse_bool(value).map_err(invalid)?
             }
+            #[cfg(feature = "communicator")]
+            prop::REFUSE_STRANGERS => self.refuse_strangers = parse_bool(value).map_err(invalid)?,
             // Aids a newer firmware saved are dropped, not the snapshot.
             #[cfg(feature = "keyboard")]
             prop::KEYBOARD_AIDS => {
@@ -4927,6 +4946,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     prop::TEST_MESSAGE_ALERTS => {
                         self.device.test_message_alerts = saved.test_message_alerts
                     }
+                    #[cfg(feature = "communicator")]
+                    prop::REFUSE_STRANGERS => self.device.refuse_strangers = saved.refuse_strangers,
                     prop::PHY_DUTY_LIMIT => self.config.duty.set_limit(saved.duty_limit),
                     prop::TZ_RULE => self.device.tz_rule = saved.tz_rule.clone(),
                     prop::TIME_24H => self.device.time_24h = saved.time_24h,
@@ -6828,6 +6849,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// `PROP_TEST_MESSAGE_ALERTS`.
     pub fn test_message_alerts(&self) -> bool {
         self.device.test_message_alerts
+    }
+
+    /// `PROP_REFUSE_STRANGERS`.
+    #[cfg(feature = "communicator")]
+    pub fn refuse_strangers(&self) -> bool {
+        self.device.refuse_strangers
     }
 
     /// `PROP_KEYBOARD_AIDS`, as [`keyboard_aids`] flags.
@@ -9149,6 +9176,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 self.bump_dev_domain();
                 Ok(false)
             }
+            #[cfg(feature = "communicator")]
+            prop::REFUSE_STRANGERS => {
+                self.device.refuse_strangers = parse_bool(value)?;
+                self.bump_dev_domain();
+                Ok(false)
+            }
             #[cfg(feature = "keyboard")]
             prop::KEYBOARD_AIDS => {
                 self.device.keyboard_aids = parse_keyboard_aids(value)?;
@@ -10257,6 +10290,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if matches!(key, prop::SOUND_ENABLED | prop::SOUND_VOLUME) {
             return true;
         }
+        #[cfg(feature = "communicator")]
+        if key == prop::REFUSE_STRANGERS {
+            return true;
+        }
         if matches!(key, prop::TEMPERATURES | prop::TEMPERATURE_NAMES) {
             return self.config.temperatures;
         }
@@ -10699,6 +10736,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             }
             prop::TEST_MESSAGE_ALERTS => {
                 out[0] = self.device.test_message_alerts as u8;
+                1
+            }
+            #[cfg(feature = "communicator")]
+            prop::REFUSE_STRANGERS => {
+                out[0] = self.device.refuse_strangers as u8;
                 1
             }
             #[cfg(feature = "keyboard")]
@@ -11815,6 +11857,8 @@ mod tests {
         absent.extend([prop::SOUND_ENABLED, prop::SOUND_VOLUME]);
         #[cfg(not(feature = "directional"))]
         absent.push(prop::DIRECTIONS_ENABLED);
+        #[cfg(not(feature = "communicator"))]
+        absent.push(prop::REFUSE_STRANGERS);
         for key in absent {
             let (emitted, _) = set(&mut bare, key, &[1]);
             let (_, _, value) = parse_prop_is(&emitted[0]);
@@ -20597,6 +20641,30 @@ mod tests {
         let old = strip_snapshot_options(&bytes[..len], &[prop::TEST_MESSAGE_ALERTS]);
         booted.restore_at_boot(&old).unwrap();
         assert!(!booted.test_message_alerts());
+    }
+
+    #[cfg(feature = "communicator")]
+    #[test]
+    fn refuse_strangers_is_a_saved_device_setting() {
+        let mut session = test_session();
+        session.attach(true);
+        assert_eq!(get(&mut session, prop::REFUSE_STRANGERS), [0]);
+        set(&mut session, prop::REFUSE_STRANGERS, &[1]);
+        assert!(session.refuse_strangers());
+        assert_eq!(get(&mut session, prop::REFUSE_STRANGERS), [1]);
+
+        save(&mut session);
+        let mut bytes = [0; SNAPSHOT_MAX];
+        let len = session.encode_snapshot(&mut bytes).unwrap();
+        let mut booted: TestSession =
+            Session::new(test_config(), Status::RESET_POWER_ON, test_engine());
+        booted.restore_at_boot(&bytes[..len]).unwrap();
+        assert!(booted.refuse_strangers());
+
+        // A snapshot from before it existed restores it clear.
+        let old = strip_snapshot_options(&bytes[..len], &[prop::REFUSE_STRANGERS]);
+        booted.restore_at_boot(&old).unwrap();
+        assert!(!booted.refuse_strangers());
     }
 
     #[test]

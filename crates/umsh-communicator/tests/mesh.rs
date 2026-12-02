@@ -64,6 +64,7 @@ struct Board {
     node: &'static CommunicatorNode<Port>,
     sim: Rc<RefCell<SimulatedDevice>>,
     mesh: LocalNode<MacHandle<'static, Platform, 5, 16, 4, 8, 8, 255, 32, 8>>,
+    mac: MacHandle<'static, Platform, 5, 16, 4, 8, 8, 255, 32, 8>,
     key: PublicKey,
 }
 
@@ -123,6 +124,7 @@ async fn board(radio: SimulatedRadio, secret: [u8; 32]) -> Board {
         node,
         sim,
         mesh: mesh.clone(),
+        mac: handle,
         key,
     };
     spawn_local(async move {
@@ -1603,6 +1605,129 @@ async fn a_strangers_messages_open_a_quiet_request() {
             assert!(!bob.node.chat(again).unwrap().request);
             assert_eq!(bob.node.request_count(), 0);
             assert_eq!(bob.node.chat_at(0), Some(again));
+        })
+        .await;
+}
+
+/// Waits until `board` turns strangers away, or lets them write again, as
+/// its device keeps the setting.
+async fn refusing(board: &Board, refuse: bool) {
+    board.node.set_refuse_strangers(refuse);
+    until("the setting never took", || {
+        board.node.pump();
+        board.node.refuse_strangers() == Some(refuse)
+    })
+    .await;
+    while board.node.next_event().is_some() {}
+}
+
+/// Refusing strangers, the chats drop a stranger's message that reaches
+/// them before anything is kept of it; let in again, a stranger's
+/// message opens a request.
+#[tokio::test(flavor = "current_thread")]
+async fn a_refused_strangers_message_is_not_kept() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let near = network.add_radio_with_config(255, 20);
+            let far = network.add_radio_with_config(255, 20);
+            network.connect_bidirectional(near.id(), far.id());
+            let alice = board(near, [0x11; 32]).await;
+            let bob = board(far, [0x22; 32]).await;
+            refusing(&bob, true).await;
+            let chat = alice
+                .node
+                .direct_chat(&address(&bob.key), "Bob", &alice.node.avatar())
+                .unwrap();
+
+            // Bob's device node has no admission of its own here: it takes
+            // the message, and the chats drop it.
+            alice.node.send(chat.id, "Hello", None, false).unwrap();
+            until("the message never reached the chats", || {
+                bob.node.strangers_refused() > 0
+            })
+            .await;
+            assert_eq!(bob.node.request_count(), 0);
+            assert!(bob.node.find_direct_chat(&address(&alice.key)).is_none());
+
+            // Let in, the next opens a request.
+            refusing(&bob, false).await;
+            alice
+                .node
+                .send(chat.id, "Hello again", None, false)
+                .unwrap();
+            until("no request opened", || bob.node.request_count() == 1).await;
+            assert_eq!(bob.node.strangers_refused(), 1);
+        })
+        .await;
+}
+
+/// Whom Bob's chats accept, as they last published it.
+static BOB_ACCEPTS: std::sync::Mutex<Option<Vec<[u8; 32]>>> = std::sync::Mutex::new(None);
+
+fn bob_accepts(keys: &[[u8; 32]]) {
+    *BOB_ACCEPTS.lock().unwrap() = Some(keys.to_vec());
+}
+
+/// Bob's device node, declining anyone his chats do not accept.
+struct BobRefuses;
+
+impl umsh_mac::SenderAdmission for BobRefuses {
+    fn admits(&self, _local: &PublicKey, sender: &PublicKey) -> bool {
+        BOB_ACCEPTS
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|keys| keys.contains(&sender.0))
+    }
+}
+
+/// Refusing strangers, the device node declines what a stranger asks
+/// acknowledgment for. A chat opened with them accepts them before it
+/// returns, and what they send next is taken.
+#[tokio::test(flavor = "current_thread")]
+async fn an_accepted_stranger_is_taken_at_once() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let near = network.add_radio_with_config(255, 20);
+            let far = network.add_radio_with_config(255, 20);
+            network.connect_bidirectional(near.id(), far.id());
+            let alice = board(near, [0x11; 32]).await;
+            let bob = board(far, [0x22; 32]).await;
+            bob.node.publish_accepted(bob_accepts);
+            assert!(BOB_ACCEPTS.lock().unwrap().is_some());
+            bob.mac.set_sender_admission(Some(&BobRefuses)).await;
+            refusing(&bob, true).await;
+            let chat = alice
+                .node
+                .direct_chat(&address(&bob.key), "Bob", &alice.node.avatar())
+                .unwrap();
+
+            alice.node.send(chat.id, "Hello", None, false).unwrap();
+            let deadline = Instant::now() + PATIENCE;
+            while bob.mac.counters().await.rx_sender_declined == 0 {
+                assert!(Instant::now() < deadline, "the stranger was never declined");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert_eq!(bob.node.request_count(), 0);
+            assert_eq!(bob.node.strangers_refused(), 0);
+
+            open_chat_with(&bob, &alice);
+            let accepted = BOB_ACCEPTS.lock().unwrap().clone().unwrap();
+            assert!(
+                accepted.contains(&alice.key.0),
+                "accepted as the chat opened"
+            );
+            let sent = alice
+                .node
+                .send(chat.id, "Hello again", None, false)
+                .unwrap();
+            until("the message was not delivered", || {
+                alice.node.message(chat.id, sent.id).unwrap().delivery == Delivery::Delivered
+            })
+            .await;
+            assert_eq!(bob.node.request_count(), 0);
         })
         .await;
 }

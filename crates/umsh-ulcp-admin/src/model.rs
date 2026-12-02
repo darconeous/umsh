@@ -1344,6 +1344,15 @@ impl Model {
         self.set(prop::TEST_MESSAGE_ALERTS, &[u8::from(alerts)])
     }
 
+    /// `PROP_REFUSE_STRANGERS`.
+    pub fn refuse_strangers(&self) -> Option<bool> {
+        self.bool(prop::REFUSE_STRANGERS)
+    }
+
+    pub fn set_refuse_strangers(&mut self, refuse: bool) -> Result<WriteId, Refusal> {
+        self.set(prop::REFUSE_STRANGERS, &[u8::from(refuse)])
+    }
+
     /// `PROP_KEYBOARD_AIDS`, as [`umsh_ulcp::ids::keyboard_aids`] flags.
     #[cfg(feature = "keyboard")]
     pub fn keyboard_aids(&self) -> Option<u8> {

@@ -2049,6 +2049,7 @@ pub enum Setting {
     Volume,
     Setup,
     TestMessageAlerts,
+    RefuseStrangers,
     Wifi,
     /// A network could not be saved: the device keeps no more.
     WifiFull,
@@ -2637,6 +2638,12 @@ pub trait Node {
     fn share_location(&self) -> Option<bool>;
 
     fn set_share_location(&self, on: bool);
+
+    /// Whether this node declines what strangers ask acknowledgment for:
+    /// senders it has not accepted. `None` where the device does not say.
+    fn refuse_strangers(&self) -> Option<bool>;
+
+    fn set_refuse_strangers(&self, on: bool);
 
     /// Asks the device afresh for this node's contact, which
     /// [`Node::share_uri`] carries for [`Shareable::Identity`] once it

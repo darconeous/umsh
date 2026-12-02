@@ -265,10 +265,12 @@ pub mod keys {
     pub const JOIN_GROUP: FocusKey = FocusKey(0x0800_0001);
     /// A code that shares this node or a group, which the wheel rests on.
     pub const SHARE_CODE: FocusKey = FocusKey(SHARE);
-    /// The Identity screen's Name, View QR code, and Share location.
+    /// The Identity screen's Name, View QR code, Share location, and
+    /// Allow message requests.
     pub const IDENTITY_NAME: FocusKey = FocusKey(0x2800_0000);
     pub const IDENTITY_CODE: FocusKey = FocusKey(0x2800_0001);
     pub const SHARE_LOCATION: FocusKey = FocusKey(0x2800_0002);
+    pub const MESSAGE_REQUESTS: FocusKey = FocusKey(0x2800_0003);
     /// A group's screen: its actions and settings, in order, and Leave's
     /// confirmation.
     pub const GROUP_MESSAGE: FocusKey = FocusKey(0x2900_0000);
@@ -2914,6 +2916,13 @@ impl State {
     pub fn toggle_share_location(&mut self) {
         if let Some(on) = self.node.share_location() {
             self.node.set_share_location(!on);
+        }
+    }
+
+    /// Allows strangers' messages as requests, or refuses them.
+    pub fn toggle_message_requests(&mut self) {
+        if let Some(refuse) = self.node.refuse_strangers() {
+            self.node.set_refuse_strangers(!refuse);
         }
     }
 

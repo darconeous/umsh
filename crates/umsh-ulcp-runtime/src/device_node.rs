@@ -287,6 +287,8 @@ pub fn publish_snapshot(snapshot: DevDomainSnapshot) {
     }
     #[cfg(feature = "meshcore-forwarder")]
     crate::meshcore::publish(&snapshot);
+    #[cfg(feature = "communicator")]
+    ACCEPTED.lock(|accepted| accepted.borrow_mut().refuse = snapshot.refuse_strangers);
     DEV_SYNC.signal(snapshot);
 }
 
@@ -389,6 +391,8 @@ static MAC_FORWARD_DROPPED_OVERSIZE: AtomicU32 = AtomicU32::new(0);
 static MAC_ROUTE_RETRY_OVERSIZE: AtomicU32 = AtomicU32::new(0);
 static MAC_RX_COUNTER_PERSIST_FAILURES: AtomicU32 = AtomicU32::new(0);
 static MAC_RX_COUNTER_RESTORE_FAILURES: AtomicU32 = AtomicU32::new(0);
+#[cfg(feature = "communicator")]
+static MAC_RX_SENDER_DECLINED: AtomicU32 = AtomicU32::new(0);
 
 /// The most recently published MAC tallies.
 ///
@@ -410,6 +414,8 @@ pub fn mac_counters() -> MacCounters {
         route_retry_oversize: MAC_ROUTE_RETRY_OVERSIZE.load(Ordering::Relaxed),
         rx_counter_persist_failures: MAC_RX_COUNTER_PERSIST_FAILURES.load(Ordering::Relaxed),
         rx_counter_restore_failures: MAC_RX_COUNTER_RESTORE_FAILURES.load(Ordering::Relaxed),
+        #[cfg(feature = "communicator")]
+        rx_sender_declined: MAC_RX_SENDER_DECLINED.load(Ordering::Relaxed),
         // Tallies no ULCP property publishes yet read as zero.
         ..MacCounters::default()
     }
@@ -429,7 +435,80 @@ fn publish_mac_counters(counters: MacCounters) {
     MAC_ROUTE_RETRY_OVERSIZE.store(counters.route_retry_oversize, Ordering::Relaxed);
     MAC_RX_COUNTER_PERSIST_FAILURES.store(counters.rx_counter_persist_failures, Ordering::Relaxed);
     MAC_RX_COUNTER_RESTORE_FAILURES.store(counters.rx_counter_restore_failures, Ordering::Relaxed);
+    #[cfg(feature = "communicator")]
+    MAC_RX_SENDER_DECLINED.store(counters.rx_sender_declined, Ordering::Relaxed);
 }
+
+// ─── Accepted senders ────────────────────────────────────────────────────────
+
+/// The senders a communicator's chats accept that the device node
+/// holds at once: every saved peer and a chat's worth more. Past it the
+/// device identity declines no one, and the chats still drop strangers'
+/// text themselves.
+#[cfg(feature = "communicator")]
+pub const ACCEPTED_SENDERS: usize = MAX_DEV_PEERS + 64;
+
+/// Whom the device identity takes acknowledgment-requested frames from.
+#[cfg(feature = "communicator")]
+struct Accepted {
+    /// `PROP_REFUSE_STRANGERS`.
+    refuse: bool,
+    /// The chats have named whom they accept since boot. Until they have,
+    /// no one is declined.
+    named: bool,
+    /// More were named than [`ACCEPTED_SENDERS`]: no one is declined.
+    overflowed: bool,
+    keys: heapless::Vec<[u8; 32], ACCEPTED_SENDERS>,
+}
+
+#[cfg(feature = "communicator")]
+static ACCEPTED: BlockingMutex<CriticalSectionRawMutex, RefCell<Accepted>> =
+    BlockingMutex::new(RefCell::new(Accepted {
+        refuse: false,
+        named: false,
+        overflowed: false,
+        keys: heapless::Vec::new(),
+    }));
+
+/// Name the senders the communicator's chats accept: its saved and
+/// aliased peers and those of its accepted chats. Each call replaces the
+/// last. The device's administrators are accepted besides.
+#[cfg(feature = "communicator")]
+pub fn accept_senders(keys: &[[u8; 32]]) {
+    ACCEPTED.lock(|accepted| {
+        let mut accepted = accepted.borrow_mut();
+        accepted.named = true;
+        accepted.keys.clear();
+        accepted.overflowed = false;
+        for key in keys {
+            if !accepted.keys.contains(key) && accepted.keys.push(*key).is_err() {
+                accepted.overflowed = true;
+                break;
+            }
+        }
+    });
+}
+
+/// The device identity's sender admission, over [`ACCEPTED`].
+#[cfg(feature = "communicator")]
+struct Admission;
+
+#[cfg(feature = "communicator")]
+impl umsh_mac::SenderAdmission for Admission {
+    fn admits(&self, _local: &PublicKey, sender: &PublicKey) -> bool {
+        let accepted = ACCEPTED.lock(|accepted| {
+            let accepted = accepted.borrow();
+            !accepted.refuse
+                || !accepted.named
+                || accepted.overflowed
+                || accepted.keys.contains(&sender.0)
+        });
+        accepted || crate::admin_responder::administers(&sender.0)
+    }
+}
+
+#[cfg(feature = "communicator")]
+static ADMISSION: Admission = Admission;
 
 /// The transmit power the radio was last configured with, in dBm, offset
 /// by 128 so the sentinel for "not yet configured" is a value no real
@@ -1672,6 +1751,12 @@ pub async fn bring_up<CS: CounterStore + 'static>(
             .set_payload_admission(Some(crate::node_msg::admits))
             .await;
     }
+    // A communicator's person may refuse strangers: the device identity
+    // then declines what they ask acknowledgment for.
+    #[cfg(feature = "communicator")]
+    MacHandle::new(mac_cell)
+        .set_sender_admission(Some(&ADMISSION))
+        .await;
     // Identity Request observability tap. The actual reply is produced by
     // the built-in responder enabled below (a targeted unicast identity,
     // echoing any NONCE); this handler only logs, and never consumes.

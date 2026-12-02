@@ -489,6 +489,20 @@ fn a_new_device_is_not_set_up_until_setup_finishes() {
 }
 
 #[test]
+fn refusing_strangers_is_a_saved_device_setting() {
+    let sim = device();
+    let (node, clock) = node(&sim);
+    assert_eq!(node.refuse_strangers(), Some(false));
+    let before = sim.borrow().saved_snapshot().unwrap().to_vec();
+    node.set_refuse_strangers(true);
+    assert_eq!(node.refuse_strangers(), Some(true));
+    clock.set(1_000);
+    node.pump();
+    assert_eq!(node.refuse_strangers(), Some(true));
+    assert_ne!(sim.borrow().saved_snapshot().unwrap(), &before[..]);
+}
+
+#[test]
 fn auto_lock_is_a_device_setting_and_0_is_never() {
     let sim = device();
     let (node, clock) = node(&sim);
@@ -3730,6 +3744,12 @@ mod counted {
         }
         fn accepted(&self, conversation: &ConversationKey) -> bool {
             self.read().accepted(conversation)
+        }
+        fn acceptance(&self) -> u32 {
+            self.read().acceptance()
+        }
+        fn accepted_senders(&self) -> impl Iterator<Item = PublicKey> + '_ {
+            self.read().accepted_senders()
         }
         fn unread_chats(&self) -> usize {
             self.read().unread_chats()

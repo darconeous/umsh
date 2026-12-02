@@ -406,6 +406,9 @@ pub struct MemoryStore<D: Durable = Volatile> {
     cut: Option<CommitStep>,
     /// Power is gone: nothing more is written until it is back.
     off: bool,
+    /// Moves whenever whom the store accepts may have (see
+    /// [`ChatStore::acceptance`]).
+    acceptance: u32,
 }
 
 impl Default for MemoryStore {
@@ -449,6 +452,7 @@ impl<D: Durable> MemoryStore<D> {
             evicted: Vec::new(),
             cut: None,
             off: false,
+            acceptance: 0,
         }
     }
 
@@ -522,7 +526,13 @@ impl<D: Durable> MemoryStore<D> {
             }
         }
         self.index = Index::build(&self.disk);
+        self.acceptance_changed();
         Ok(())
+    }
+
+    /// Whom the store accepts may have changed.
+    fn acceptance_changed(&mut self) {
+        self.acceptance = self.acceptance.wrapping_add(1);
     }
 
     /// Hand the durable layer every record changed since it was last
@@ -661,6 +671,9 @@ impl<D: Durable> MemoryStore<D> {
         };
         self.index.add_chat(id, &chat);
         self.disk.chats.insert(id, chat);
+        if accepted {
+            self.acceptance_changed();
+        }
         id
     }
 
@@ -688,6 +701,9 @@ impl<D: Durable> MemoryStore<D> {
         if let Some(entry) = self.disk.chats.remove(&chat) {
             self.dirty.mark(RecordKey::Chat(chat));
             self.index.remove_chat(chat, &entry);
+            if entry.record.accepted {
+                self.acceptance_changed();
+            }
         }
     }
 
@@ -719,6 +735,7 @@ impl<D: Durable> MemoryStore<D> {
         {
             entry.record.accepted = true;
             self.dirty.mark(RecordKey::Chat(chat));
+            self.acceptance_changed();
         }
     }
 
@@ -1617,6 +1634,31 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
         }
     }
 
+    fn acceptance(&self) -> u32 {
+        self.acceptance
+    }
+
+    fn accepted_senders(&self) -> impl Iterator<Item = PublicKey> + '_ {
+        let peers = self
+            .disk
+            .peers
+            .values()
+            .filter(|peer| peer.record.saved || peer.record.alias.is_some())
+            .map(|peer| peer.record.key);
+        let chats = self
+            .disk
+            .chats
+            .values()
+            .filter(|chat| chat.record.accepted)
+            .filter_map(|chat| match chat.record.conversation {
+                ConversationKey::Direct { peer }
+                | ConversationKey::GroupDirect { peer, .. }
+                | ConversationKey::Room { room: peer } => Some(peer),
+                ConversationKey::GroupChat { .. } => None,
+            });
+        peers.chain(chats)
+    }
+
     fn unread_chats(&self) -> usize {
         let chats = self.disk.chats.values();
         chats
@@ -1759,12 +1801,18 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
     ) -> Result<PeerId, StoreError> {
         self.writable()?;
         let existing = self.disk.peers.remove(&key.0);
+        let was_kept = existing
+            .as_ref()
+            .is_some_and(|peer| peer.record.saved || peer.record.alias.is_some());
         if let Some(peer) = &existing {
             self.dirty.mark(RecordKey::Peer(key.0));
             self.index.remove_peer(&key.0, peer);
         }
         let mut peer = match (existing, change) {
             (Some(peer), PeerChange::Forget) => {
+                if was_kept {
+                    self.acceptance_changed();
+                }
                 self.check_index();
                 self.settle()?;
                 return Ok(peer.record.id);
@@ -1854,6 +1902,9 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
         }
         let id = peer.record.id;
         let kept = peer.record.saved || peer.record.alias.is_some();
+        if kept != was_kept {
+            self.acceptance_changed();
+        }
         self.index.add_peer(&key.0, &peer);
         self.disk.peers.insert(key.0, peer);
         // Saving or naming a peer takes up their chats, which stay the
@@ -2015,6 +2066,7 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
             ..Disk::default()
         };
         self.index = Index::build(&self.disk);
+        self.acceptance_changed();
         // The counters are kept again at once, so that no identifier given
         // out before is given out again.
         for kind in [CHAT, MESSAGE, PEER] {

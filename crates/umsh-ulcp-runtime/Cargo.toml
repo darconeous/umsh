@@ -50,6 +50,11 @@ communicator = [
     "keyboard",
     "umsh-journal-store?/chat-peers",
     "umsh-ulcp-device/communicator",
+    # The device identity declines acknowledgment-requested frames from
+    # senders its person has not accepted, while `PROP_REFUSE_STRANGERS`
+    # says to.
+    "umsh-mac?/sender-admission",
+    "umsh-node?/sender-admission",
 ]
 # The device's own settings interface (`DeviceRuntime::device`): a
 # communicator's screen, or an application wired to the device. A board

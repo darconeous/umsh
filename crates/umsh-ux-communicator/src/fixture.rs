@@ -1098,6 +1098,7 @@ pub struct Store {
     transmit_limit: Cell<u16>,
     forwarding: Cell<Forwarding>,
     share_location: Cell<bool>,
+    refuse_strangers: Cell<bool>,
     transmit_power: Cell<i8>,
     keyboard: Cell<KeyboardSettings>,
     #[cfg(feature = "directional")]
@@ -1363,6 +1364,7 @@ impl Store {
             transmit_limit: Cell::new(VETTED[0].duty_limit),
             forwarding: Cell::new(Forwarding::On),
             share_location: Cell::new(false),
+            refuse_strangers: Cell::new(false),
             transmit_power: Cell::new(22),
             clock: Cell::new(ClockSettings {
                 automatic: Some(true),
@@ -4031,6 +4033,17 @@ impl Node for Store {
     fn set_share_location(&self, on: bool) {
         self.setting(Setting::ShareLocation, || {
             self.share_location.set(on);
+            true
+        });
+    }
+
+    fn refuse_strangers(&self) -> Option<bool> {
+        Some(self.refuse_strangers.get())
+    }
+
+    fn set_refuse_strangers(&self, on: bool) {
+        self.setting(Setting::RefuseStrangers, || {
+            self.refuse_strangers.set(on);
             true
         });
     }

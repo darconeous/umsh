@@ -2767,6 +2767,19 @@ fn location_is_shared_from_the_identity() {
     assert_eq!(app.state().node.share_location(), Some(false));
 }
 
+/// Message requests are allowed until turned off, which refuses strangers.
+#[test]
+fn message_requests_are_turned_off_from_the_identity() {
+    let mut app = app!();
+    open_category(&mut app, keys::IDENTITY);
+    turn_to(&mut app, keys::MESSAGE_REQUESTS);
+    assert_eq!(app.state().node.refuse_strangers(), Some(false));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().node.refuse_strangers(), Some(true));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().node.refuse_strangers(), Some(false));
+}
+
 #[test]
 fn identity_is_renamed_in_place_and_shows_its_code() {
     let mut app = app!();

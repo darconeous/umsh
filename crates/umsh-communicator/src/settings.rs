@@ -426,6 +426,11 @@ impl<P: LocalPort> Settings<P> {
         self.written(Setting::TestMessageAlerts, write)
     }
 
+    pub fn set_refuse_strangers(&mut self, refuse: bool) -> bool {
+        let write = self.model.set_refuse_strangers(refuse);
+        self.written(Setting::RefuseStrangers, write)
+    }
+
     pub fn set_pairing(&mut self, open: bool) -> bool {
         let write = self.model.set_pairing(open);
         self.written(Setting::Pairing, write)
@@ -965,6 +970,13 @@ impl<P: LocalPort> Settings<P> {
     /// Whether test messages on `EMERGENCY` call for attention, once read.
     pub fn test_message_alerts(&self) -> Option<bool> {
         self.bool(prop::TEST_MESSAGE_ALERTS)
+    }
+
+    /// Whether the device identity declines what senders it has not
+    /// accepted ask acknowledgment for, once read; `None` on a device
+    /// without the setting.
+    pub fn refuse_strangers(&self) -> Option<bool> {
+        self.bool(prop::REFUSE_STRANGERS)
     }
 
     /// Whether the GNSS receiver is on, where the device has one.
