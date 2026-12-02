@@ -1,6 +1,6 @@
 //! A saved peer's session with forward secrecy, as the device node last
 //! read it: where it stands, how long it has left and who asked for it,
-//! how the last one ended, any session lost to a restart, and the one
+//! how the last one ended, any retired session kept, and the one
 //! thing to do about it. Backspace goes back.
 
 use core::fmt::Write;

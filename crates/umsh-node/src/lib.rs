@@ -2270,6 +2270,7 @@ mod tests {
         };
         block_on_ready(node.handle_pfs_command(&peer, frame(), &response, &options)).unwrap();
         mac.take_unicasts();
+        let local_ephemeral = node.pfs_local_keys()[0];
 
         let session = LocalIdentityId(10);
         let undelivered = |sends: usize| {
@@ -2315,6 +2316,128 @@ mod tests {
             parse_owned_mac_command(&sent[0].payload),
             OwnedMacCommand::EndPfsSession
         );
+        // The peer may still hold its half: the session is retired until
+        // the End is acknowledged.
+        assert!(sent[0].options.ack_requested);
+        assert_eq!(
+            mac.state.borrow().retired,
+            [(LocalIdentityId(1), local_ephemeral, peer_ephemeral)]
+        );
+    }
+
+    /// An active session with `peer`, which asked for it under
+    /// `peer_ephemeral`, on a fresh node; returns the node and this node's
+    /// ephemeral address.
+    #[cfg(feature = "software-crypto")]
+    fn answered_session(
+        mac: &FakeMac,
+        peer: PublicKey,
+        peer_ephemeral: PublicKey,
+    ) -> (crate::node::LocalNode<FakeMac>, PublicKey) {
+        let node = test_node(mac.clone());
+        let options = SendOptions::default();
+        block_on_ready(node.peer(peer)).unwrap();
+        let request = OwnedMacCommand::PfsSessionRequest {
+            ephemeral_key: peer_ephemeral,
+            duration_minutes: 60,
+        };
+        block_on_ready(node.handle_pfs_command(&peer, frame(), &request, &options)).unwrap();
+        mac.take_unicasts();
+        let local_ephemeral = node.pfs_local_keys()[0];
+        (node, local_ephemeral)
+    }
+
+    /// A session this node ends is retired: its keys are gone, but its
+    /// address is still recognized and it is kept, in the records too,
+    /// until the peer acknowledges the End.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_session_ended_here_is_retired_until_acknowledged() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        let peer = PublicKey([0x55; 32]);
+        let peer_ephemeral = PublicKey([0x44; 32]);
+        let (node, local_ephemeral) = answered_session(&mac, peer, peer_ephemeral);
+
+        block_on_ready(node.end_pfs(&peer, &SendOptions::default())).unwrap();
+        let sent = mac.take_unicasts();
+        assert_eq!(sent.len(), 1);
+        assert_eq!((sent[0].from, sent[0].to), (LocalIdentityId(1), peer));
+        assert_eq!(
+            parse_owned_mac_command(&sent[0].payload),
+            OwnedMacCommand::EndPfsSession
+        );
+        assert!(sent[0].options.ack_requested);
+        assert!(node.pfs_local_keys().is_empty());
+        assert_eq!(
+            mac.state.borrow().retired,
+            [(LocalIdentityId(1), local_ephemeral, peer_ephemeral)]
+        );
+        let view = block_on_ready(node.pfs_view(&peer));
+        assert_eq!(view.phase, crate::PfsPhase::None);
+        assert!(view.retired.is_some_and(|retired| retired.closing));
+        let records = block_on_ready(node.pfs_session_records(None));
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].local_ephemeral, local_ephemeral);
+
+        let token = SendToken::new(LocalIdentityId(1), SendReceipt(42));
+        node.settle_pfs_close(token, true);
+        assert_eq!(block_on_ready(node.settle_retired_pfs()), [peer]);
+        assert!(mac.state.borrow().retired.is_empty());
+        assert!(block_on_ready(node.pfs_view(&peer)).retired.is_none());
+        assert!(block_on_ready(node.pfs_session_records(None)).is_empty());
+    }
+
+    /// An End this node sent that goes unacknowledged leaves the session
+    /// retired, and the peer's next traffic under it sends the End again.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_unacknowledged_end_is_sent_again_on_the_peers_traffic() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        let peer = PublicKey([0x55; 32]);
+        let peer_ephemeral = PublicKey([0x44; 32]);
+        let (node, local_ephemeral) = answered_session(&mac, peer, peer_ephemeral);
+        let options = SendOptions::default();
+
+        block_on_ready(node.end_pfs(&peer, &options)).unwrap();
+        assert_eq!(mac.take_unicasts().len(), 1);
+        let token = SendToken::new(LocalIdentityId(1), SendReceipt(42));
+        node.settle_pfs_close(token, false);
+        assert!(block_on_ready(node.settle_retired_pfs()).is_empty());
+        let view = block_on_ready(node.pfs_view(&peer));
+        assert!(view.retired.is_some_and(|retired| !retired.closing));
+
+        block_on_ready(node.close_retired_pfs(&local_ephemeral, &options));
+        let sent = mac.take_unicasts();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, peer);
+        assert_eq!(
+            parse_owned_mac_command(&sent[0].payload),
+            OwnedMacCommand::EndPfsSession
+        );
+    }
+
+    /// The peer's own End clears a session this node ended and retired.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_end_from_the_peer_clears_a_session_ended_here() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        let peer = PublicKey([0x55; 32]);
+        let peer_ephemeral = PublicKey([0x44; 32]);
+        let (node, _) = answered_session(&mac, peer, peer_ephemeral);
+        let options = SendOptions::default();
+
+        block_on_ready(node.end_pfs(&peer, &options)).unwrap();
+        mac.take_unicasts();
+        block_on_ready(node.handle_pfs_command(
+            &peer,
+            frame(),
+            &OwnedMacCommand::EndPfsSession,
+            &options,
+        ))
+        .unwrap();
+        assert!(mac.state.borrow().retired.is_empty());
+        assert!(block_on_ready(node.pfs_view(&peer)).retired.is_none());
+        assert!(block_on_ready(node.pfs_session_records(None)).is_empty());
     }
 
     /// A peer that rebooted holds no session, and its End under the

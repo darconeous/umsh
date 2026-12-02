@@ -459,8 +459,8 @@ pub enum PfsStatus {
 pub struct PfsView {
     /// The session held or being negotiated.
     pub phase: PfsPhase,
-    /// A session lost to a reboot whose address this node still answers
-    /// to, until it ends.
+    /// A session this node lost to a reboot, or ended before the peer
+    /// acknowledged it, whose address it still answers to until it ends.
     pub retired: Option<RetiredPfsView>,
 }
 
@@ -485,8 +485,9 @@ pub enum PfsPhase {
     },
 }
 
-/// A session this node lost to a reboot, kept until it ends; see
-/// [`LocalNode::restore_pfs_session_records`].
+/// A session this node lost to a reboot (see
+/// [`LocalNode::restore_pfs_session_records`]), or ended before the peer
+/// acknowledged its End, kept until it ends.
 #[cfg(feature = "software-crypto")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RetiredPfsView {
@@ -498,8 +499,8 @@ pub struct RetiredPfsView {
 }
 
 /// Why a session with forward secrecy ended, as reported to
-/// [`LocalNode::on_pfs_ended`]. A session this node ends itself reports
-/// nothing.
+/// [`LocalNode::on_pfs_ended`]. A session this node ends itself is retired
+/// and reports [`Self::Retired`] once that ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PfsEndReason {
     /// Its lifetime ran out.
@@ -1903,7 +1904,8 @@ impl<M: MacBackend> LocalNode<M> {
     }
 
     /// End the session with forward secrecy held with `peer`, or the
-    /// retired one this node lost to a reboot, and tell them.
+    /// retired one kept for them, and tell them. A session held is retired
+    /// until they acknowledge the End.
     #[cfg(feature = "software-crypto")]
     pub async fn end_pfs(
         &self,

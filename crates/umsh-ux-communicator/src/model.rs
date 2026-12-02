@@ -592,8 +592,8 @@ pub struct SecrecyView {
     pub started_here: bool,
     /// How the last session or attempt ended, since the device started.
     pub last: Option<SecrecyOutcome>,
-    /// A session lost to a restart, whose address the device still answers
-    /// to until it ends.
+    /// A session lost to a restart or ended and not yet acknowledged, whose
+    /// address the device still answers to until it ends.
     pub retired: Option<RetiredSecrecy>,
 }
 
@@ -629,7 +629,8 @@ impl SecrecyOutcome {
     }
 }
 
-/// A session with forward secrecy the device lost to a restart.
+/// A session with forward secrecy the device lost to a restart, or ended
+/// before the peer acknowledged it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RetiredSecrecy {
     /// How long it has left, such as `5 hr`.

@@ -192,7 +192,8 @@ pub struct SecrecyRead {
     pub active_ms: Option<u64>,
     /// Whether this device asked for the one held or asked for.
     pub requested_here: bool,
-    /// A session lost to a restart: how long it has left, in milliseconds,
+    /// A session lost to a restart or ended here and not yet acknowledged:
+    /// how long it has left, in milliseconds,
     /// and whether an end sent to the peer waits for its acknowledgment.
     pub retired: Option<(u64, bool)>,
 }

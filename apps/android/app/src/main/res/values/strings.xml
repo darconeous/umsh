@@ -1597,7 +1597,7 @@
     <string name="pfs_not_sent">Couldn’t send</string>
     <!-- Last attempt value: the request failed for another reason. -->
     <string name="pfs_failed">Failed</string>
-    <!-- Row label on the PFS session page: a session lost to a restart, kept until it ends. -->
+    <!-- Row label on the PFS session page: a session lost to a restart or ended and not yet acknowledged, kept until it ends. -->
     <string name="pfs_retired">Retired session</string>
     <!-- Retired session value: the session is being ended, awaiting the peer's acknowledgment. -->
     <string name="pfs_closing">Closing…</string>

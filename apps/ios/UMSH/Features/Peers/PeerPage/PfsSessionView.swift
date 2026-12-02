@@ -66,7 +66,7 @@ struct PfsSessionView: View {
                             PfsPresentation.remaining(until: retiredEnds)
                         }
                     } label: {
-                        Text("Retired Session", comment: "Row label on the PFS session page: a session lost to a restart, kept until it ends.")
+                        Text("Retired Session", comment: "Row label on the PFS session page: a session lost to a restart or ended and not yet acknowledged, kept until it ends.")
                     }
                     .accessibilityIdentifier("pfs.retired")
                 }

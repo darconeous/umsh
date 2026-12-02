@@ -614,7 +614,7 @@ where
             ],
             "pfs" => &[
                 "/pfs start <peer-ref> [minutes]—request a PFS session.",
-                "  [minutes] is the requested lifetime (default 480).",
+                "  [minutes] is the requested lifetime (default 240).",
                 "/pfs end <peer-ref>—tear down an active PFS session.",
                 "/pfs status [peer-ref]—show PFS state for one peer or all.",
             ],
