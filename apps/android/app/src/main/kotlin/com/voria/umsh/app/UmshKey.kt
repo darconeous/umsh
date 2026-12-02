@@ -35,6 +35,14 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data class ConversationInfo(val address: String) : UmshKey
 
+    /** Message requests, from the row above the conversation list or their notification. */
+    @Serializable
+    data object MessageRequests : UmshKey
+
+    /** One message request, read-only, above [MessageRequests]; by where its messages are kept. */
+    @Serializable
+    data class RequestThread(val address: String) : UmshKey
+
     /** One message's details (`bubbles.svg` 6–7), from its thread. */
     @Serializable
     data class MessageDetails(val address: String, val sessionId: String, val handle: Long) : UmshKey

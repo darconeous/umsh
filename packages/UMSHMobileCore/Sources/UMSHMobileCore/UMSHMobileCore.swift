@@ -1235,6 +1235,40 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func transcriptNewest(conversationAddress: String, limit: UInt32) throws  -> MobileAppTranscriptPageRecord
 
     /**
+     * Accept a direct request's sender: its conversation opens with the
+     * request's messages in it. Answers with the conversation's address.
+     * A group-unicast request is `InvalidRequest`: save its member
+     * instead. `NotFound` when there is no such request.
+     */
+    func acceptMessageRequest(address: String) async throws  -> String
+
+    /**
+     * Delete every request and every message in them.
+     */
+    func declineAllMessageRequests() async throws
+
+    /**
+     * Delete a request and every message in it. Nothing there is not an
+     * error.
+     */
+    func declineMessageRequest(address: String) async throws
+
+    /**
+     * Mark a request read as of now. Nothing there is not an error.
+     */
+    func markMessageRequestRead(address: String) async throws
+
+    /**
+     * How many requests there are.
+     */
+    func messageRequestCount() throws  -> UInt32
+
+    /**
+     * The requests, most recently active first.
+     */
+    func messageRequests() throws  -> [MobileAppMessageRequestRecord]
+
+    /**
      * Replace a held path with the one the session learned. False when
      * nothing was held or learned.
      */
@@ -2821,6 +2855,110 @@ open func transcriptNewest(conversationAddress: String, limit: UInt32)throws  ->
             self.uniffiCloneHandle(),
         FfiConverterString.lower(conversationAddress),
         FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Accept a direct request's sender: its conversation opens with the
+     * request's messages in it. Answers with the conversation's address.
+     * A group-unicast request is `InvalidRequest`: save its member
+     * instead. `NotFound` when there is no such request.
+     */
+open func acceptMessageRequest(address: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_accept_message_request(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(address)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Delete every request and every message in them.
+     */
+open func declineAllMessageRequests()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_decline_all_message_requests(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Delete a request and every message in it. Nothing there is not an
+     * error.
+     */
+open func declineMessageRequest(address: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_decline_message_request(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(address)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Mark a request read as of now. Nothing there is not an error.
+     */
+open func markMessageRequestRead(address: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_mark_message_request_read(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(address)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * How many requests there are.
+     */
+open func messageRequestCount()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeMobileAppError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappcore_message_request_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * The requests, most recently active first.
+     */
+open func messageRequests()throws  -> [MobileAppMessageRequestRecord]  {
+    return try  FfiConverterSequenceTypeMobileAppMessageRequestRecord.lift(try rustCallWithError(FfiConverterTypeMobileAppError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappcore_message_requests(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -15356,6 +15494,113 @@ public func FfiConverterTypeMobileAppMessageRepeaterRecord_lower(_ value: Mobile
 
 
 /**
+ * A request, as the Requests list draws it.
+ *
+ * Instants are Unix milliseconds.
+ */
+public struct MobileAppMessageRequestRecord: Equatable, Hashable {
+    /**
+     * Where its messages are kept, and what the transcript calls take.
+     */
+    public var conversationAddress: String
+    /**
+     * Whose request it is: the member, for one sent over a group.
+     */
+    public var senderAddress: String
+    /**
+     * It came over a group, to this phone alone.
+     */
+    public var viaGroup: Bool
+    /**
+     * The name the sender last attached; unverified.
+     */
+    public var senderHandle: String?
+    public var firstSeenAtMs: Int64
+    public var lastReadAtMs: Int64
+    public var lastMessage: MobileAppPreviewRecord?
+    public var unreadCount: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Where its messages are kept, and what the transcript calls take.
+         */conversationAddress: String,
+        /**
+         * Whose request it is: the member, for one sent over a group.
+         */senderAddress: String,
+        /**
+         * It came over a group, to this phone alone.
+         */viaGroup: Bool,
+        /**
+         * The name the sender last attached; unverified.
+         */senderHandle: String?, firstSeenAtMs: Int64, lastReadAtMs: Int64, lastMessage: MobileAppPreviewRecord?, unreadCount: Int64) {
+        self.conversationAddress = conversationAddress
+        self.senderAddress = senderAddress
+        self.viaGroup = viaGroup
+        self.senderHandle = senderHandle
+        self.firstSeenAtMs = firstSeenAtMs
+        self.lastReadAtMs = lastReadAtMs
+        self.lastMessage = lastMessage
+        self.unreadCount = unreadCount
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppMessageRequestRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppMessageRequestRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppMessageRequestRecord {
+        return
+            try MobileAppMessageRequestRecord(
+                conversationAddress: FfiConverterString.read(from: &buf),
+                senderAddress: FfiConverterString.read(from: &buf),
+                viaGroup: FfiConverterBool.read(from: &buf),
+                senderHandle: FfiConverterOptionString.read(from: &buf),
+                firstSeenAtMs: FfiConverterInt64.read(from: &buf),
+                lastReadAtMs: FfiConverterInt64.read(from: &buf),
+                lastMessage: FfiConverterOptionTypeMobileAppPreviewRecord.read(from: &buf),
+                unreadCount: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppMessageRequestRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.conversationAddress, into: &buf)
+        FfiConverterString.write(value.senderAddress, into: &buf)
+        FfiConverterBool.write(value.viaGroup, into: &buf)
+        FfiConverterOptionString.write(value.senderHandle, into: &buf)
+        FfiConverterInt64.write(value.firstSeenAtMs, into: &buf)
+        FfiConverterInt64.write(value.lastReadAtMs, into: &buf)
+        FfiConverterOptionTypeMobileAppPreviewRecord.write(value.lastMessage, into: &buf)
+        FfiConverterInt64.write(value.unreadCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppMessageRequestRecord_lift(_ buf: RustBuffer) throws -> MobileAppMessageRequestRecord {
+    return try FfiConverterTypeMobileAppMessageRequestRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppMessageRequestRecord_lower(_ value: MobileAppMessageRequestRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppMessageRequestRecord.lower(value)
+}
+
+
+/**
  * A neighbor, with the address of the repeater that reported it.
  */
 public struct MobileAppNeighborReportRecord: Equatable, Hashable {
@@ -26134,6 +26379,111 @@ public func FfiConverterTypeMobileStoredManualRouteRecord_lower(_ value: MobileS
 
 
 /**
+ * A request, as the Requests list draws it.
+ *
+ * Instants are Unix milliseconds.
+ */
+public struct MobileStoredMessageRequestRecord: Equatable, Hashable {
+    /**
+     * Where its messages are kept: the sender's address, or a
+     * group-unicast address.
+     */
+    public var conversationAddress: String
+    /**
+     * Whose request it is: the member, for a group-unicast address.
+     */
+    public var senderAddress: String
+    public var firstSeenAtMs: Int64
+    public var lastReadAtMs: Int64
+    public var lastMessage: MobileStoredConversationPreviewRecord?
+    /**
+     * Counted as a conversation's is.
+     */
+    public var unreadCount: Int64
+    /**
+     * The name the sender last attached to a message; unverified.
+     */
+    public var senderHandle: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Where its messages are kept: the sender's address, or a
+         * group-unicast address.
+         */conversationAddress: String,
+        /**
+         * Whose request it is: the member, for a group-unicast address.
+         */senderAddress: String, firstSeenAtMs: Int64, lastReadAtMs: Int64, lastMessage: MobileStoredConversationPreviewRecord?,
+        /**
+         * Counted as a conversation's is.
+         */unreadCount: Int64,
+        /**
+         * The name the sender last attached to a message; unverified.
+         */senderHandle: String?) {
+        self.conversationAddress = conversationAddress
+        self.senderAddress = senderAddress
+        self.firstSeenAtMs = firstSeenAtMs
+        self.lastReadAtMs = lastReadAtMs
+        self.lastMessage = lastMessage
+        self.unreadCount = unreadCount
+        self.senderHandle = senderHandle
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileStoredMessageRequestRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileStoredMessageRequestRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredMessageRequestRecord {
+        return
+            try MobileStoredMessageRequestRecord(
+                conversationAddress: FfiConverterString.read(from: &buf),
+                senderAddress: FfiConverterString.read(from: &buf),
+                firstSeenAtMs: FfiConverterInt64.read(from: &buf),
+                lastReadAtMs: FfiConverterInt64.read(from: &buf),
+                lastMessage: FfiConverterOptionTypeMobileStoredConversationPreviewRecord.read(from: &buf),
+                unreadCount: FfiConverterInt64.read(from: &buf),
+                senderHandle: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileStoredMessageRequestRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.conversationAddress, into: &buf)
+        FfiConverterString.write(value.senderAddress, into: &buf)
+        FfiConverterInt64.write(value.firstSeenAtMs, into: &buf)
+        FfiConverterInt64.write(value.lastReadAtMs, into: &buf)
+        FfiConverterOptionTypeMobileStoredConversationPreviewRecord.write(value.lastMessage, into: &buf)
+        FfiConverterInt64.write(value.unreadCount, into: &buf)
+        FfiConverterOptionString.write(value.senderHandle, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredMessageRequestRecord_lift(_ buf: RustBuffer) throws -> MobileStoredMessageRequestRecord {
+    return try FfiConverterTypeMobileStoredMessageRequestRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredMessageRequestRecord_lower(_ value: MobileStoredMessageRequestRecord) -> RustBuffer {
+    return FfiConverterTypeMobileStoredMessageRequestRecord.lower(value)
+}
+
+
+/**
  * One peer as the store holds it.
  *
  * Instants are Unix milliseconds.
@@ -34483,6 +34833,12 @@ public enum MobileChatNotificationRecord: Equatable, Hashable {
     )
     case reaction(target: MobileStoredChatReactionNotificationTargetRecord
     )
+    /**
+     * A request opened, and none was told of recently. `count` is how
+     * many requests hold unread messages.
+     */
+    case requests(count: UInt32
+    )
 
 
 
@@ -34510,6 +34866,9 @@ public struct FfiConverterTypeMobileChatNotificationRecord: FfiConverterRustBuff
         case 2: return .reaction(target: try FfiConverterTypeMobileStoredChatReactionNotificationTargetRecord.read(from: &buf)
         )
 
+        case 3: return .requests(count: try FfiConverterUInt32.read(from: &buf)
+        )
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -34526,6 +34885,11 @@ public struct FfiConverterTypeMobileChatNotificationRecord: FfiConverterRustBuff
         case let .reaction(target):
             writeInt(&buf, Int32(2))
             FfiConverterTypeMobileStoredChatReactionNotificationTargetRecord.write(target, into: &buf)
+
+
+        case let .requests(count):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(count, into: &buf)
 
         }
     }
@@ -37485,6 +37849,13 @@ public enum MobileNotificationEventRecord: Equatable, Hashable {
      */
     case peerHeard(address: String
     )
+    /**
+     * A message request opened. `count` is how many requests hold unread
+     * messages. Raised at most once in ten minutes, and never for a
+     * request already open.
+     */
+    case requests(count: UInt32
+    )
 
 
 
@@ -37516,6 +37887,9 @@ public struct FfiConverterTypeMobileNotificationEventRecord: FfiConverterRustBuf
         )
 
         case 4: return .peerHeard(address: try FfiConverterString.read(from: &buf)
+        )
+
+        case 5: return .requests(count: try FfiConverterUInt32.read(from: &buf)
         )
 
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -37556,6 +37930,11 @@ public struct FfiConverterTypeMobileNotificationEventRecord: FfiConverterRustBuf
         case let .peerHeard(address):
             writeInt(&buf, Int32(4))
             FfiConverterString.write(address, into: &buf)
+
+
+        case let .requests(count):
+            writeInt(&buf, Int32(5))
+            FfiConverterUInt32.write(count, into: &buf)
 
         }
     }
@@ -46463,6 +46842,31 @@ fileprivate struct FfiConverterSequenceTypeMobileAppMessageRepeaterRecord: FfiCo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMobileAppMessageRequestRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileAppMessageRequestRecord]
+
+    public static func write(_ value: [MobileAppMessageRequestRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileAppMessageRequestRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileAppMessageRequestRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileAppMessageRequestRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileAppMessageRequestRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMobileAppNeighborReportRecord: FfiConverterRustBuffer {
     typealias SwiftType = [MobileAppNeighborReportRecord]
 
@@ -49869,6 +50273,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_transcript_newest() != 12568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_accept_message_request() != 64495) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_decline_all_message_requests() != 42690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_decline_message_request() != 53487) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_mark_message_request_read() != 38996) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_message_request_count() != 21952) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_message_requests() != 44919) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_adopt_learned_path() != 10793) {

@@ -48,6 +48,7 @@ mod pipeline;
 mod policy;
 mod queries;
 mod records;
+mod requests;
 mod routes;
 mod settings;
 #[cfg(test)]
@@ -99,6 +100,7 @@ pub use records::{
     MobileMessageActionsRecord, MobileNotificationEventRecord, MobileNotificationReactionRecord,
     MobileRepeaterEvidence,
 };
+pub use requests::MobileAppMessageRequestRecord;
 pub use routes::{
     MobileAppDiscoveryVantageRecord, MobileAppLearnedPathOffer, MobileAppPositionReading,
     MobileAppRouteCandidateRecord, MobileAppRouteRecord,

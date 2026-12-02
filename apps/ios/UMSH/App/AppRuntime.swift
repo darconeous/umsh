@@ -129,6 +129,9 @@ final class AppRuntime {
     var mapNodes: [MapNode] = []
     var conversations: [DirectConversationSummary] = []
     var groupConversations: [GroupConversationSummary] = []
+    /// What senders the user has not accepted sent, most recently active
+    /// first. Never counted as unread.
+    var messageRequests: [MobileAppMessageRequestRecord] = []
     /// The latest words added to drafts from outside a composer, oldest
     /// first, for a composer open on one of them to take in.
     var draftAdditions: [DraftAddition] = []

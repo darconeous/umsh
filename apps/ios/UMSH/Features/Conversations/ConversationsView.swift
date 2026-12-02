@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UMSHMobileCore
 
 struct ConversationsView: View {
     /// Both kinds of conversation, already ordered by the app root. Direct
@@ -27,6 +28,12 @@ struct ConversationsView: View {
     /// Group management, for joining one from here and for the group
     /// sheet an open group conversation leads to.
     var groupManagementActions: GroupActions = .unavailable
+    /// What senders the user has not accepted sent, kept out of the list
+    /// and its unread counts behind one row.
+    var requests: [MobileAppMessageRequestRecord] = []
+    var requestActions: MessageRequestActions = .unavailable
+    /// Owned by the app root so a notification can open it.
+    @Binding var showsRequests: Bool
     // Owned by the app root so URL-scheme imports can open a transcript
     // directly from outside this view.
     @Binding var openedConversation: DirectConversationSummary?
@@ -44,14 +51,14 @@ struct ConversationsView: View {
         List {
             if isSearching {
                 searchResults
-            } else if items.isEmpty, isLoading {
+            } else if items.isEmpty, requests.isEmpty, isLoading {
                 ContentUnavailableView {
                     ProgressView()
                         .accessibilityLabel("Loading conversations")
                 } description: {
                     Text("Loading conversations…")
                 }
-            } else if items.isEmpty {
+            } else if items.isEmpty, requests.isEmpty {
                 ContentUnavailableView {
                     Label("No conversations", systemImage: "bubble.left.and.bubble.right")
                 } description: {
@@ -62,6 +69,24 @@ struct ConversationsView: View {
                     Button("New Group Chat…") { presentedSheet = .groupChooser }
                 }
             } else {
+                if !requests.isEmpty {
+                    Button {
+                        showsRequests = true
+                    } label: {
+                        HStack {
+                            Label("Requests", systemImage: "tray")
+                            Spacer()
+                            Text(requests.count, format: .number)
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("chats.requests")
+                }
                 // No section header: the tab already says what this list is,
                 // and splitting by kind would break the ordering rule.
                 ForEach(items) { item in
@@ -142,6 +167,16 @@ struct ConversationsView: View {
                     unreadElsewhere: unreadCount(excluding: "group:\(conversation.id)")
                 )
             }
+        }
+        .navigationDestination(isPresented: $showsRequests) {
+            RequestsView(
+                requests: requests,
+                actions: requestActions,
+                openConversation: { conversation in
+                    showsRequests = false
+                    openedConversation = conversation
+                }
+            )
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

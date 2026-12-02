@@ -150,6 +150,8 @@ impl MobileAppStore {
             WHERE owner_identity_id = ?1 AND public_address = ?3",
             params![owner_identity_id, created_at_ms, peer_address],
         )?;
+            // The sender is accepted now: its request, if any, is this.
+            super::requests::clear_request(transaction, &owner_identity_id, &peer_address)?;
             let id = transaction
                 .query_row(
                     "SELECT c.id FROM direct_conversation c JOIN node n ON n.id = c.node_id
@@ -849,7 +851,7 @@ fn list_group_conversations(
 /// `owner` and `address` are the outer query's own column references, so
 /// this reads the same for a direct chat keyed by peer address and a
 /// Group Chat keyed by its derived address.
-fn tail_columns(owner: &str, address: &str) -> String {
+pub(super) fn tail_columns(owner: &str, address: &str) -> String {
     format!(
         "lm.created_at_ms, lm.body, lm.direction, lm.deleted,
         lm.sender_address, lm.sender_hint, {is_status},
@@ -865,7 +867,7 @@ fn tail_columns(owner: &str, address: &str) -> String {
 
 /// Joins a conversation's last message, in transcript order and reactions
 /// aside, as `lm`. A conversation with no messages joins nothing.
-fn tail_join(owner: &str, address: &str) -> String {
+pub(super) fn tail_join(owner: &str, address: &str) -> String {
     format!(
         "LEFT JOIN chat_message lm ON lm.rowid = (
             SELECT m.rowid FROM chat_message m
@@ -880,7 +882,7 @@ fn tail_join(owner: &str, address: &str) -> String {
 /// The eight columns [`tail_columns`] selects, read from `offset`: the
 /// preview, absent when the conversation has no messages (a NULL
 /// timestamp), and the unread count.
-fn conversation_tail(
+pub(super) fn conversation_tail(
     row: &rusqlite::Row<'_>,
     offset: usize,
 ) -> rusqlite::Result<(Option<MobileStoredConversationPreviewRecord>, i64)> {

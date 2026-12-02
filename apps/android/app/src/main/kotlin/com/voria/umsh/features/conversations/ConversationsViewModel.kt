@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -91,6 +92,11 @@ class ConversationsViewModel(private val runtime: AppRuntime, environment: ListE
         combine(runtime.appState, runtime.lifecycle, runtime.identity, this.environment) { state, lifecycle, identity, env ->
             content(state, lifecycle, identity.advertisedName, env)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), initialContent())
+
+    /** How many message requests wait: the row above the list shows while there are any. */
+    val requestCount: StateFlow<Int> =
+        runtime.appState.map { it?.requests?.size ?: 0 }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), runtime.appState.value?.requests?.size ?: 0)
 
     /** What the query found; null while it is blank. */
     val results: StateFlow<SearchResults?> =

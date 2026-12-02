@@ -11,6 +11,7 @@ class NotificationSuppressionTest {
     private val summary = MobileNotificationEventRecord.Summary("ridge", null, 3u)
     private val failure = MobileNotificationEventRecord.DeliveryFailure("ridge", null, "hi", true)
     private val heard = MobileNotificationEventRecord.PeerHeard("ridge")
+    private val requests = MobileNotificationEventRecord.Requests(1u)
 
     @Test
     fun theConversationOnScreenInFrontIsLeftAlone() {
@@ -33,5 +34,11 @@ class NotificationSuppressionTest {
     @Test
     fun aWatchedNodeIsAlwaysTold() {
         assertFalse(NotificationSuppression.suppressed(heard, foreground = true, visible = "ridge"))
+    }
+
+    @Test
+    fun messageRequestsAreAlwaysTold() {
+        assertFalse(NotificationSuppression.suppressed(requests, foreground = true, visible = NotificationText.REQUESTS_TAG))
+        assertFalse(NotificationSuppression.suppressed(requests, foreground = true, visible = "ridge"))
     }
 }

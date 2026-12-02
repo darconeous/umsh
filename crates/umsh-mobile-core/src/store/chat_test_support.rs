@@ -41,6 +41,20 @@ pub(super) fn open() -> (tempfile::TempDir, Arc<MobileAppStore>) {
     (directory, store)
 }
 
+/// Save a peer, so the identity accepts what it sends.
+pub(super) fn accept(store: &MobileAppStore, address: &str) {
+    store
+        .upsert_peer(
+            OWNER.into(),
+            address.into(),
+            super::MobilePeerUpsertRecord {
+                is_saved: true,
+                ..super::MobilePeerUpsertRecord::default()
+            },
+        )
+        .unwrap();
+}
+
 /// A present, complete, one-frame `Insert` in `address`, with no body.
 pub(super) fn insert(
     session_id: u64,

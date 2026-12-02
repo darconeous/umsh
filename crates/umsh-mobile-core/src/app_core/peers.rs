@@ -61,7 +61,7 @@ impl Worker {
         self.policy_triggered();
     }
 
-    fn owner_or_refuse(&self) -> Result<String, MobileAppError> {
+    pub(super) fn owner_or_refuse(&self) -> Result<String, MobileAppError> {
         self.owner().ok_or(MobileAppError::NoOwner)
     }
 
@@ -78,7 +78,7 @@ impl Worker {
 
     /// Register a peer a conversation now names with the session, mobile
     /// by its stored advertisement, as bootstrap does.
-    async fn register_peer(&self, owner: &str, address: &str) {
+    pub(super) async fn register_peer(&self, owner: &str, address: &str) {
         let Some(session) = self.session() else {
             return;
         };
@@ -129,6 +129,7 @@ impl Worker {
         )?;
         if !start_conversation {
             self.committed(peers_changed());
+            self.accept_if_requested(&owner, &address).await?;
             return Ok(address);
         }
         let started = self
@@ -197,6 +198,18 @@ impl Worker {
         write(self, owner, address)?;
         self.committed(peers_changed());
         Ok(())
+    }
+
+    /// As [`Self::edit_peer`], for a write that accepts the peer: saving or
+    /// naming it. A request of theirs becomes their conversation.
+    async fn accepting_edit(
+        &self,
+        address: String,
+        write: impl FnOnce(&Worker, String, String) -> Result<(), MobileStoreError>,
+    ) -> Result<(), MobileAppError> {
+        self.edit_peer(address.clone(), write)?;
+        let owner = self.owner_or_refuse()?;
+        self.accept_if_requested(&owner, &address).await
     }
 
     async fn delete_peer(
@@ -441,11 +454,17 @@ impl MobileAppCore {
     ) -> Result<(), MobileAppError> {
         checked_address(&address)?;
         self.command(move |worker| async move {
-            worker.edit_peer(address, |worker, owner, address| {
+            let named = trimmed(alias);
+            let write = |worker: &Worker, owner, address| {
                 worker
                     .store
-                    .update_node_alias(owner, address, trimmed(alias))
-            })
+                    .update_node_alias(owner, address, named.clone())
+            };
+            if named.is_some() {
+                worker.accepting_edit(address, write).await
+            } else {
+                worker.edit_peer(address, write)
+            }
         })
         .await
     }
@@ -458,9 +477,11 @@ impl MobileAppCore {
     ) -> Result<(), MobileAppError> {
         checked_address(&address)?;
         self.command(move |worker| async move {
-            worker.edit_peer(address, |worker, owner, address| {
-                worker.store.set_peer_favorite(owner, address, favorite)
-            })
+            worker
+                .accepting_edit(address, |worker, owner, address| {
+                    worker.store.set_peer_favorite(owner, address, favorite)
+                })
+                .await
         })
         .await
     }
@@ -484,9 +505,11 @@ impl MobileAppCore {
     pub async fn promote_peer(&self, address: String) -> Result<(), MobileAppError> {
         checked_address(&address)?;
         self.command(move |worker| async move {
-            worker.edit_peer(address, |worker, owner, address| {
-                worker.store.promote_peer_to_saved(owner, address)
-            })
+            worker
+                .accepting_edit(address, |worker, owner, address| {
+                    worker.store.promote_peer_to_saved(owner, address)
+                })
+                .await
         })
         .await
     }

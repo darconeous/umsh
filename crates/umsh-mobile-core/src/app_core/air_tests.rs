@@ -268,6 +268,81 @@ async fn an_unsolicited_direct_message_waits_for_its_sender_to_be_stored() {
     );
 }
 
+/// A message from a sender the phone never accepted is a request: told of
+/// once, with nothing of what it says, and listed apart. Answering it
+/// accepts the sender, and the request becomes their conversation.
+#[tokio::test]
+async fn an_unsolicited_message_is_a_request_until_answered() {
+    let (core, air, _air_dir, owner) = unseeded().await;
+    let speaker = staged_speaker_address();
+    let started = tokio::time::Instant::now();
+    loop {
+        match air.peer_says("Selling keys".to_owned(), false).await {
+            Err(MobileStagingAirError::NoPhone) => {}
+            answer => {
+                answer.unwrap();
+                break;
+            }
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the speaker never learned the phone"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let mut seen = MobileAppChangesRecord::default();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    while core.core.message_request_count().unwrap() == 0 {
+        seen.merge(core.core.poll_changes());
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the request never opened"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    seen.merge(core.core.poll_changes());
+    assert_eq!(
+        seen.notifications,
+        vec![MobileNotificationEventRecord::Requests { count: 1 }]
+    );
+    let requests = core.core.message_requests().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].conversation_address, speaker);
+    assert!(!requests[0].via_group);
+    assert!(
+        core.core
+            .state(true)
+            .unwrap()
+            .direct_conversations
+            .is_empty()
+    );
+
+    core.core
+        .send_chat(
+            speaker.clone(),
+            super::MobileAppChatRequest::Typed {
+                text: "No thanks".to_owned(),
+                forward_secret: Some(false),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(core.core.message_request_count(), Ok(0));
+    let state = core.core.state(true).unwrap();
+    assert_eq!(state.direct_conversations.len(), 1);
+    let bodies: Vec<_> = core
+        .store
+        .chat_message_page_newest(owner, speaker, 10)
+        .unwrap()
+        .messages
+        .into_iter()
+        .map(|message| message.body)
+        .collect();
+    assert_eq!(bodies, ["Selling keys", "No thanks"]);
+}
+
 #[tokio::test]
 async fn a_muted_conversation_stores_the_message_and_says_nothing() {
     let staged = Staged::new().await;

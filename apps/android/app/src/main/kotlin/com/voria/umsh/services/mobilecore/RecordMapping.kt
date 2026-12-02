@@ -6,6 +6,7 @@ import com.voria.umsh.core.MobileAppGroupPreviewRecord
 import com.voria.umsh.core.MobileAppGroupConversationRecord
 import com.voria.umsh.core.MobileAppDirectConversationRecord
 import com.voria.umsh.core.MobileAppMessageRecord
+import com.voria.umsh.core.MobileAppMessageRequestRecord
 import com.voria.umsh.core.MobileAppPeerRecord
 import com.voria.umsh.core.MobileAppPingReplyRecord
 import com.voria.umsh.core.MobileAppPingResult
@@ -41,6 +42,7 @@ import com.voria.umsh.core.PublicIdentityRecord
 import com.voria.umsh.models.AdvertisedIdentity
 import com.voria.umsh.models.ManualPath
 import com.voria.umsh.models.MapNode
+import com.voria.umsh.models.MessageRequest
 import com.voria.umsh.models.RouteCandidate
 import com.voria.umsh.models.AppStateSnapshot
 import com.voria.umsh.models.GroupConversationSummary
@@ -260,6 +262,17 @@ object RecordMapping {
             senderNodeHint = nodeHint(stored.senderHint, record.senderNodeHint),
         )
     }
+
+    /** A message request; [hint] is its sender's, read from their address. */
+    fun request(record: MobileAppMessageRequestRecord, hint: NodeHint?) = MessageRequest(
+        address = record.conversationAddress,
+        senderAddress = record.senderAddress,
+        senderHint = hint,
+        viaGroup = record.viaGroup,
+        senderHandle = record.senderHandle?.takeIf { it.isNotBlank() },
+        lastMessage = record.lastMessage?.let(::preview),
+        unreadCount = record.unreadCount,
+    )
 
     /** A hint with the text the core rendered for it, when there is both. */
     private fun nodeHint(bytes: ByteArray?, text: String?): NodeHint? =

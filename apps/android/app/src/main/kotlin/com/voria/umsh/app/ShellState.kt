@@ -289,6 +289,13 @@ class ShellState(
         openDetail(Destination.Conversations, UmshKey.Thread(address))
     }
 
+    /** Message requests: Conversations selected, Requests open above its list, no app-level page over it. */
+    fun openMessageRequests() {
+        while (appStack.size > 1) appStack.removeAt(appStack.lastIndex)
+        selected = Destination.Conversations
+        openDetail(Destination.Conversations, UmshKey.MessageRequests)
+    }
+
     /**
      * A peer's page pushed on [destination]'s stack, above whatever it shows
      * (a thread, Message details, Radio Detail in Settings); above the shell
@@ -613,6 +620,14 @@ class ShellState(
 
     /** Close [thread] and whatever is above it, wherever it is in its stack. */
     fun closeThread(thread: UmshKey.Thread) {
+        val stack = stacks.getValue(Destination.Conversations)
+        val index = stack.indexOf(thread)
+        if (index < 1) return
+        while (stack.size > index) stack.removeAt(stack.lastIndex)
+    }
+
+    /** Close [thread] and whatever is above it: the request is gone, accepted or deleted, here or anywhere. */
+    fun closeRequestThread(thread: UmshKey.RequestThread) {
         val stack = stacks.getValue(Destination.Conversations)
         val index = stack.indexOf(thread)
         if (index < 1) return

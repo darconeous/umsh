@@ -1354,7 +1354,8 @@ fn revise_message(
 ///
 /// Inbound originals only: an unresolved edit of one of our own messages
 /// describes a message this identity never sent, and is dropped. An empty
-/// body has nothing to keep.
+/// body has nothing to keep, and neither has an edit from a sender the
+/// identity has not accepted.
 fn materialize_orphan_edit(
     connection: &Connection,
     owner_identity_id: &str,
@@ -1376,6 +1377,11 @@ fn materialize_orphan_edit(
     ) else {
         return Ok(false);
     };
+    // From a sender no one accepted, it would bring back what a deleted
+    // or evicted request held.
+    if !super::requests::accepts_address(connection, owner_identity_id, address)? {
+        return Ok(false);
+    }
     let sender_hint = nullable_blob(mutation.original_sender_hint.as_deref());
     let inserted = connection.execute(
         "INSERT OR IGNORE INTO chat_message (

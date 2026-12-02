@@ -254,7 +254,7 @@ pub(super) fn listing(
     }
 }
 
-fn preview(stored: MobileStoredConversationPreviewRecord) -> MobileAppPreviewRecord {
+pub(super) fn preview(stored: MobileStoredConversationPreviewRecord) -> MobileAppPreviewRecord {
     MobileAppPreviewRecord {
         sender_node_hint: stored.sender_hint.as_deref().and_then(node_hint_text),
         stored,

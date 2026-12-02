@@ -654,6 +654,12 @@ impl Worker {
         clear_draft: Option<String>,
     ) -> Result<(), MobileAppError> {
         let command = self.begin_store_command().await?;
+        // Sending or reacting into a request accepts its sender.
+        if command.is_some()
+            && let Some(owner) = self.owner()
+        {
+            self.accept_if_requested(&owner, &address).await?;
+        }
         let owner = self.chat_owner(&address)?;
         let mut changes = MobileAppChangesRecord::default();
         // The words are stored before anything can refuse them, so they

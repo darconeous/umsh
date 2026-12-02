@@ -39,6 +39,7 @@ mod groups;
 mod management;
 mod peers;
 mod repeaters;
+mod requests;
 mod routes;
 mod staging;
 mod transcript;
@@ -64,6 +65,7 @@ pub use repeaters::{
     MobileStoredPeerRepeaterEntryRecord, MobileStoredPeerRepeaterListingRecord,
     MobileStoredPeerRepeaterReportRecord,
 };
+pub use requests::MobileStoredMessageRequestRecord;
 pub use routes::MobileStoredManualRouteRecord;
 pub use staging::{
     MobileStagedChatMessageRecord, MobileStagedChatReactionRecord, MobileStagedChatRegarding,
@@ -237,6 +239,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 35,
         sql: include_str!("migration_v35.sql"),
     },
+    Migration {
+        version: 36,
+        sql: include_str!("migration_v36.sql"),
+    },
 ];
 
 /// How long a statement waits on another connection's lock before failing.
@@ -338,6 +344,11 @@ impl MobileAppStore {
         openable_version(&connection, ladder_top(MIGRATIONS))?;
         configure(&connection)?;
         migrate(&mut connection, MIGRATIONS)?;
+        // What a build with no quota kept, or one with a larger one, is
+        // held to this one's.
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        requests::sweep_requests(&transaction)?;
+        transaction.commit()?;
         Ok(Arc::new(Self {
             connection: Mutex::new(connection),
         }))

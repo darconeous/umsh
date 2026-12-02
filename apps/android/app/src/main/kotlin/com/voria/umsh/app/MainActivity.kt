@@ -193,10 +193,12 @@ class MainActivity : ComponentActivity() {
             intent.getStringExtra(EXTRA_CONVERSATION)?.let { openRequests.offer(OpenRequest.Conversation(it)) }
             intent.getStringExtra(EXTRA_PEER)?.let { openRequests.offer(OpenRequest.Peer(it)) }
             if (intent.getBooleanExtra(EXTRA_RADIO_DETAIL, false)) openRequests.offer(OpenRequest.RadioDetail)
+            if (intent.getBooleanExtra(EXTRA_REQUESTS, false)) openRequests.offer(OpenRequest.MessageRequests)
         }
         intent.removeExtra(EXTRA_CONVERSATION)
         intent.removeExtra(EXTRA_PEER)
         intent.removeExtra(EXTRA_RADIO_DETAIL)
+        intent.removeExtra(EXTRA_REQUESTS)
     }
 
     private suspend fun askForNotificationsOnce() {
@@ -229,6 +231,9 @@ class MainActivity : ComponentActivity() {
         /** Radio Detail: the radio notification's tap. */
         const val EXTRA_RADIO_DETAIL = "umsh.radioDetail"
 
+        /** Message requests: their notification's tap. */
+        const val EXTRA_REQUESTS = "umsh.requests"
+
         private const val TAG = "umsh.activity"
         private const val STATE_ASK_PENDING = "umsh.notifications.pending"
         private const val STATE_RATIONALE_BEFORE = "umsh.notifications.rationale"
@@ -254,6 +259,13 @@ class MainActivity : ComponentActivity() {
             Intent(context, MainActivity::class.java)
                 .setAction(Intent.ACTION_VIEW)
                 .putExtra(EXTRA_PEER, address)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        /** Opens the app at the message requests: the existing activity, brought to front, or a new one. */
+        fun requestsIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .putExtra(EXTRA_REQUESTS, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         /** Opens the app at Radio Detail: the existing activity, brought to front, or a new one. */

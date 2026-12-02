@@ -294,6 +294,7 @@ open class UmshApplication : Application() {
             hideOnLockScreen = { coreHost.preferences.hideLockScreenContents.first() },
             openConversation = { address -> MainActivity.conversationIntent(this, address) },
             openPeer = { address -> MainActivity.peerIntent(this, address) },
+            openRequests = { MainActivity.requestsIntent(this) },
         )
         notifier.watchProcess()
         coreHost = makeHost(appPaths())

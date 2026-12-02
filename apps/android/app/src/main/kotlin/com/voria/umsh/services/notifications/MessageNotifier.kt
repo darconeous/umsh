@@ -43,6 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -83,6 +84,8 @@ class MessageNotifier(
     private val openConversation: (String) -> Intent,
     /** What a Next time heard notice's tap opens: the app at that node (its conversation or its page). */
     private val openPeer: (String) -> Intent,
+    /** What the message requests notice's tap opens: the app at Requests. */
+    private val openRequests: () -> Intent,
 ) : RuntimeNotifications {
     /** The lock screen is up, as the post sees it; instrumented tests answer for it. */
     @VisibleForTesting
@@ -181,6 +184,11 @@ class MessageNotifier(
             combine(runtime.visibleConversation, resumed) { visible, inFront -> visible.takeIf { inFront } }
                 .filterNotNull()
                 .collect(::withdraw)
+        }
+        // No requests left, accepted or deleted here or anywhere: their notice goes.
+        scope.launch(Dispatchers.Default) {
+            runtime.appState.filterNotNull().map { it.requests.isEmpty() }.distinctUntilChanged()
+                .collect { none -> if (none) withdraw(NotificationText.REQUESTS_TAG) }
         }
         // A conversation removed, here or anywhere: its notifications and shortcut go.
         scope.launch(Dispatchers.Default) {
@@ -392,7 +400,7 @@ class MessageNotifier(
 
     private fun queueNotice(plan: NotificationPlan.Notice) {
         val title = resolve(plan.title)
-        val text = resolve(plan.text)
+        val text = plan.text?.let(::resolve)
         val avatar = AvatarBitmaps.of(plan.avatar)
         // In place of the conversation's last notice of the kind, alerting again.
         synchronized(lock) {
@@ -400,15 +408,16 @@ class MessageNotifier(
                 NotificationCompat.Builder(context, plan.channel)
                     .setSmallIcon(if (plan.channel == NotificationChannels.PROBLEMS) R.drawable.ic_error else R.drawable.ic_forum)
                     .setContentTitle(title)
-                    .setContentText(text)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .apply { if (text != null) setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)) }
                     .setLargeIcon(avatar)
                     .setCategory(
                         if (plan.channel == NotificationChannels.PROBLEMS) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_STATUS,
                     )
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setPublicVersion(publicVersion(plan.channel))
-                    .setContentIntent(if (plan.kind == NoticeKind.Heard) peerIntent(plan.address) else openIntent(plan.address))
+                    .setContentIntent(noticeIntent(plan.kind.id, plan.address))
+                    // Below the conversations, whatever the channel was changed to.
+                    .setPriority(if (plan.kind == NoticeKind.Requests) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT)
                     .setAutoCancel(true)
                     .setOnlyAlertOnce(alertOnce)
                     .build()
@@ -481,7 +490,7 @@ class MessageNotifier(
             .setContentText(context.getString(R.string.notification_public_text))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(if (key.id == NoticeKind.Heard.id) peerIntent(key.tag) else openIntent(key.tag))
+            .setContentIntent(noticeIntent(key.id, key.tag))
             .setAutoCancel(true)
             .setOnlyAlertOnce(alertOnce)
             .addExtras(Bundle().apply { putParcelable(EXTRA_REAL, real) })
@@ -573,6 +582,21 @@ class MessageNotifier(
         context,
         0,
         openConversation(address).setData(Uri.Builder().scheme(SCHEME).authority(OPEN).appendPath(address).build()),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** What a tap on notification [id] under [tag] opens. */
+    private fun noticeIntent(id: Int, tag: String): PendingIntent = when (id) {
+        NoticeKind.Heard.id -> peerIntent(tag)
+        NoticeKind.Requests.id -> requestsIntent()
+        else -> openIntent(tag)
+    }
+
+    /** Opens the activity at Requests: one, told apart from a conversation's by the data. */
+    private fun requestsIntent(): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        openRequests().setData(Uri.Builder().scheme(SCHEME).authority(REQUESTS).build()),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -681,6 +705,7 @@ class MessageNotifier(
         private const val SCHEME = "umsh-notification"
         private const val OPEN = "open"
         private const val PEER = "peer"
+        private const val REQUESTS = "requests"
         const val EXTRA_REAL = "umsh.real"
         private const val EXTRA_CHANNEL = "umsh.channel"
         private const val EXTRA_TITLE = "umsh.title"

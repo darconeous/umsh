@@ -632,7 +632,7 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn an_exchanged_contact_is_recorded_unsaved() {
+async fn an_exchanged_contact_is_recorded_saved() {
     let fixture = Fixture::new();
     let theirs = exchanged_contact(9, "Maya").await;
     let changes = fixture.exchange(theirs.clone()).await;
@@ -640,7 +640,8 @@ async fn an_exchanged_contact_is_recorded_unsaved() {
     assert!(changes.peers_changed);
     let peer = fixture.peer_record(&theirs.peer_address).unwrap();
     assert_eq!(peer.stored.advertised_name.as_deref(), Some("Maya"));
-    assert!(!peer.stored.is_saved);
+    // Meeting someone accepts them.
+    assert!(peer.stored.is_saved);
     // The bundle came over the exchange's session key, not the peer's.
     assert!(!peer.stored.advertisement_authenticated);
 }

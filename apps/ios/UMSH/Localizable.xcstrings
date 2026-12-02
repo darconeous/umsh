@@ -225,6 +225,29 @@
         }
       }
     },
+    "%lld message requests" : {
+      "comment" : "Notification title: people the user has not accepted sent messages. Has plural variants; the singular reads \"New message request\".",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "New message request"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld message requests"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld new messages" : {
       "comment" : "Notification body for several messages that arrived in one conversation at once. Has plural variants.",
       "localizations" : {

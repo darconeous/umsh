@@ -899,6 +899,7 @@ fn orphan_edit(handle: u32, wire_id: u8, body: &str) -> MobileChatMutationRecord
 #[test]
 fn an_edit_of_a_message_never_stored_arrives_as_that_message() {
     let (_directory, store) = open();
+    accept(&store, PEER);
     // A reaction waiting on the original, from the same member.
     apply(
         &store,

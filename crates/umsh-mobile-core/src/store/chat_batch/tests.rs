@@ -284,6 +284,7 @@ fn a_group_message_counts_as_hearing_its_sender_not_the_group() {
 #[test]
 fn only_flagged_arrivals_and_materialized_edits_are_worth_telling() {
     let (_directory, store) = open();
+    know(&store, PEER);
     let reaction = MobileChatMutationRecord {
         message_type: Some(1),
         regarding_handle: Some(1),
@@ -316,6 +317,7 @@ fn only_flagged_arrivals_and_materialized_edits_are_worth_telling() {
                 assert_eq!(target.target_body, "ours");
                 ("reaction", target.body.clone())
             }
+            MobileChatNotificationRecord::Requests { count } => ("requests", count.to_string()),
         })
         .collect::<Vec<_>>();
     assert_eq!(
