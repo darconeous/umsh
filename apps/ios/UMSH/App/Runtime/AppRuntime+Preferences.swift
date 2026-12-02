@@ -32,6 +32,12 @@ extension AppRuntime {
         UserDefaults.standard.bool(forKey: "notifications.testMessages")
     }
 
+    /// Whether this phone declines what senders it has not accepted send
+    /// it. Message requests are allowed unless the user turned them off.
+    private var refuseStrangers: Bool {
+        !(UserDefaults.standard.object(forKey: "messages.allowRequests") as? Bool ?? true)
+    }
+
     var phoneLocationPrecision: UInt8 {
         CoreLimits.locationPrecision(stored: UserDefaults.standard.object(forKey: "phone.locationPrecision") as? Int)
     }
@@ -61,7 +67,8 @@ extension AppRuntime {
             floodHops: phoneFloodHops,
             beaconFloodHops: phoneBeaconFloodHops,
             locationPrecision: phoneSharesLocation ? phoneLocationPrecision : nil,
-            testMessageAlerts: testMessageAlerts
+            testMessageAlerts: testMessageAlerts,
+            refuseStrangers: refuseStrangers
         )
     }
 

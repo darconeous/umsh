@@ -1408,6 +1408,11 @@
     <!-- File name of a shared diagnostics log, without extension. The placeholder is a date and time, such as 2026-11-21 2204. -->
     <string name="diagnostics_file_name">UMSH Diagnostics <xliff:g id="date_time" example="2026-11-21 2204">%1$s</xliff:g></string>
 
+    <!-- Settings section header: who may reach this phone. -->
+    <string name="settings_section_privacy">Privacy</string>
+    <!-- Settings switch: whether messages from senders the user has not accepted are kept as requests or declined. -->
+    <string name="allow_message_requests">Allow message requests</string>
+
     <!-- Settings section header: settings of this app on this phone. -->
     <string name="settings_section_this_app">This app</string>
     <!-- Settings row and page title: notification settings. -->

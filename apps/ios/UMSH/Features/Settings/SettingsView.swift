@@ -74,6 +74,8 @@ struct SettingsView: View {
     var stagedRemoteDevicesReachable: ((Bool) -> Void)? = nil
 
     @Environment(\.regionService) private var regionService
+    /// The runtime reads the same key into the core's policy.
+    @AppStorage("messages.allowRequests") private var allowsMessageRequests = true
     @State private var showsDeviceSetup = false
     @State private var isSeeding = false
     @State private var failure: FailureNotice?
@@ -182,6 +184,15 @@ struct SettingsView: View {
                         retryRevocation: retryRevocation
                     )
                 }
+            }
+
+            Section {
+                Toggle(isOn: $allowsMessageRequests) {
+                    Text("Allow Message Requests", comment: "Switch: whether messages from senders the user has not accepted are kept as requests or declined.")
+                }
+                .accessibilityIdentifier("settings.messageRequests")
+            } header: {
+                Text("Privacy", comment: "Settings section header: who may reach this phone.")
             }
 
             Section {
