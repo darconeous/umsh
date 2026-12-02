@@ -710,8 +710,8 @@ struct ConversationThreadView: View {
                         resend(message, forwardSecret: false)
                     } label: {
                         Text(
-                            "Send Without Forward Secrecy",
-                            comment: "Button: send an undelivered message again without forward secrecy."
+                            "Send Without PFS",
+                            comment: "Button: send an undelivered message again without perfect forward secrecy. PFS is an acronym and is not translated."
                         )
                     }
                 }

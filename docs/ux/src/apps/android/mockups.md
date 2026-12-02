@@ -115,9 +115,10 @@ approved before the others are drawn in detail.
   outline, and text color all follow the canonical rules.
 - Sizes: 32 dp in a top app bar, 40 dp in a list, 56 dp on a card, 96 dp at the
   top of a page.
-- Avatars carry no session state. PFS shows as the violet of a bubble sent under
-  a PFS session, as on iOS and the communicator. Text names PFS only where a
-  choice depends on it, such as resending a message first sent under it.
+- Avatars carry no session state. In a conversation, PFS shows as the violet of
+  a bubble sent under a PFS session, as on iOS and the communicator. The peer
+  page states it with **Automatic PFS** and **PFS session**
+  ([PFS on Peer Detail](../peer-identity-and-sessions.md#pfs-on-peer-detail)).
 
 ## C. Navigation bar, rail, and back
 
@@ -243,8 +244,7 @@ notes say so and [open decisions](open-decisions.md#conversations) explain why.
   red, with a retry button.
 - Long press shows the reaction bar and a menu. Delete is "Delete for
   everyone".
-- Resending a message first sent under PFS offers to send it without forward
-  secrecy, the one place text names PFS.
+- Resending a message first sent under PFS offers **Send without PFS**.
 - Message details is a full page with iOS's sections.
 - **Phase 1:** captions carry no retry button, and there is no long-press
   menu, delete, resend, or details.

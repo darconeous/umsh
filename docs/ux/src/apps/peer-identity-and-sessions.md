@@ -84,7 +84,7 @@ matches decides it:
 Only the outline changes. The text, its layout, and the fill are the same in
 every shape, and the text sits at the shape's visual center: for the triangle,
 its incenter rather than the middle of its bounding box. Anything drawn around
-the avatar, such as a state ring or a map marker's border, follows the
+the avatar, such as a map marker's border, follows the
 outline. The user's own identity is drawn as a circle.
 
 Shape, like color, is never the only cue. The accessible label still names the
@@ -111,32 +111,67 @@ role is unknown, the row has no second line.
 A saved companion radio's own identity is listed after every other saved
 peer, favorites included.
 
-## PFS status on peer avatars
+## PFS on Peer Detail
 
-PFS belongs only to a direct relationship with a peer. It does not apply to a
-group badge or room icon. While a PFS session is active or changing state,
-add a thin outer state ring around the peer avatar without changing its
-deterministic RGB background or placing a badge over its contents:
+PFS belongs only to a direct relationship with a saved peer. It does not apply
+to a group. Avatars, conversation rows, and the direct-conversation header
+carry no PFS cue; inside a conversation, the composer and bubble color is the
+only one.
 
-| State | Avatar cue | Required adjacent text |
+Peer Detail separates the standing preference from the live session with two
+adjacent rows:
+
+| Row | Kind | Shows |
 |---|---|---|
-| No active session | No outer ring | **Standard encryption** in Peer Detail; chat may omit it |
-| Establishing | Broken/dashed outer ring | **Establishing PFS…** |
-| Active | Solid outer ring | **PFS active · expires in 24 min** or **PFS active · until restart** |
-| Ending | Broken/dashed outer ring | **Ending PFS…** |
-| Failed or lost | No security ring | A specific failure or **Session ended after restart** |
+| **Automatic PFS** | Switch | The per-peer preference, kept across restarts |
+| **PFS session** | Value with disclosure | **None**, **Starting…**, or **Active** |
 
-The ring is a compact recognition cue, not the sole status. A shield icon may
-appear beside the visible status text, but it does not overlap the avatar.
-Screen-reader text and visible text in the direct-conversation header and Peer
-Detail state the session condition. Ring form, not only color, distinguishes
-active and transitional states, and the visible text remains authoritative.
+The switch shows only the preference, never whether a session is held. The
+session row shows only the live state: never On or Off, never a failure, and
+never a countdown. **Automatic PFS** off beside **PFS session** Active is a
+valid pair: the peer started the session, or the user started it by hand.
+
+Both rows appear only for a saved peer that can carry messages, and only where
+the application can hold PFS sessions. They never appear for a group, an
+unsaved node, or the companion radio's own identity.
+
+### PFS session page
+
+The **PFS session** row opens a page of the same name, pushed like Route and
+Neighbors. It holds readouts and exactly one action. The **Automatic PFS**
+switch is not repeated there.
+
+| State | Status | Other readouts | Action |
+|---|---|---|---|
+| No session | None | Last session or Last attempt, when known | **Start session** |
+| This device's request outstanding | Starting… | | **Cancel** |
+| Peer's request answered, awaiting its confirmation | Starting… | | **End session** |
+| Active | Active | **Ends in** the accepted lifetime; **Started by** You or the peer | **End session** |
+| Application without a radio | Last known status | | Actions disabled |
+
+**Last session** is one of **Expired**, **Ended by you**, **Ended by** the
+peer, or **No response** (sends under the session went unacknowledged).
+**Last attempt** is one of **No response**, **Too many sessions**,
+**Couldn't send**, or **Failed**. At most one of the two is shown. Both are
+held in memory only, replaced by the next outcome, and cleared on restart.
+**No response** never says the peer declined or is offline: a silent decline,
+the request rate limit, and an unreachable peer look the same.
+
+The page counts down **Ends in** while it is open. Expiry is
+minute-granular, and the two ends may disagree by the response's delivery
+time.
+
+A retired session (see [Retired sessions](#retired-sessions)) adds a
+**Retired session** readout under a **None** status. Its value is **Ends in**
+what remains of the session, or **Closing…** while an End PFS Session awaits
+its acknowledgment. The action stays **Start session**; a retired session is
+never offered an End.
 
 While PFS is active, the application continues to show the peer's stable alias,
 advertised name, long-term NodeHint avatar, and Peer Detail. The ephemeral
 addresses are session machinery mapped back to that peer; they must not appear
-as a new contact or replace the stable avatar. Advanced session details may
-show ephemeral addresses with explicit **Ephemeral session address** labels.
+as a new contact or replace the stable avatar, and the session page does not
+show them.
 
 ## Peer Detail
 
@@ -155,7 +190,7 @@ the map, a Group Chat sender, and other peer references. It contains:
 - reported location;
 - complete 44-character Base58 public key, copied by tapping it;
 - system **Share** for the peer's public identity URI, with its QR code;
-- PFS status and **Establish PFS session** or **End PFS session**;
+- **Automatic PFS** and **PFS session** (see [PFS on Peer Detail](#pfs-on-peer-detail));
 - capabilities, when the node last advertised, and services as applicable.
 
 QR and sharing expose public identity information only. They never export a
@@ -176,21 +211,54 @@ Detail is visible. When the radio is unavailable or the peer cannot be securely
 addressed, retain the control only if an explanation can be shown; otherwise
 omit it according to platform conventions.
 
-## Establishing and ending PFS
+## Automatic PFS and sessions
 
-**Establish PFS session** opens a duration confirmation before transmitting.
-The application sends a PFS Session Request over the existing authenticated
-long-term unicast relationship and shows **Establishing PFS…** while awaiting
-the response. On success, both Peer Detail and the direct-chat header show the
-accepted lifetime, not merely the requested lifetime.
+With **Automatic PFS** on, every direct message to the peer is sent under
+PFS. When no session is held, sending a message requests one, and the message
+waits for it. If none is established, the message fails and its resend choice
+offers **Try again**, **Send without PFS**, and **Cancel**. A message is never
+sent without PFS silently.
+
+Turning **Automatic PFS** on starts nothing; the next message does. Turning it
+off ends the session held with the peer, and any message waiting for a session
+fails to its resend choice.
+
+**Start session** requests a session only when pressed: never when the page
+opens, when the switch changes, at startup, or as a retry. It asks for the
+application's standard lifetime, with no duration choice and no confirmation,
+whatever the switch says.
+
+**End session** and **Cancel** end the session or request at once, with no
+confirmation, and leave the switch as it is. A message waiting on a canceled
+request fails to its resend choice. With **Automatic PFS** on, the next message
+requests a new session.
+
+Only this device's own requests produce a **Last attempt**. A failed renewal
+while a session is held leaves it **Active**.
 
 While active, direct traffic uses the ephemeral session identities. The UI
 still presents the stable peer and must not imply that PFS verifies the human
-behind an advertised name. **End PFS session** sends the protocol command and
-returns to standard long-term pairwise encryption after completion. Expiration,
-either device rebooting, or either party ending the session also terminates it.
+behind an advertised name. Every state means the session as this device knows
+it: a peer that restarts does not say so, and **Active** can outlast the
+peer's half on a quiet conversation.
 
-PFS state is session state, not durable contact state. Never imply that an
-active session will survive a phone or peer reboot. Message details may record
-that a message was sent during a PFS session, but the current header indicator must
-not retroactively claim protection for messages sent before the session began.
+PFS state is session state, not durable contact state. Message details record
+whether a message was sent under PFS (**PFS**: Yes or No), but no indicator
+claims protection for messages sent before the session began.
+
+### Retired sessions
+
+A session's private key is never stored, but its peer, both ephemeral
+addresses, and its expiry are. After a restart the device keeps each such
+session as a retired session: it cannot read traffic under it, but it listens
+on its address and answers that traffic with an End PFS Session to the peer's
+long-term address. A retired session survives further restarts and ends only
+when:
+
+- its lifetime runs out;
+- the peer requests a new session;
+- this device establishes a new session with the peer;
+- the peer acknowledges this device's End PFS Session; or
+- the peer sends an End PFS Session.
+
+A request from this device that fails leaves the retired session in place.

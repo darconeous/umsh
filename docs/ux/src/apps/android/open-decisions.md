@@ -1075,21 +1075,14 @@ yet.
 8. **`ios/mockups.md`, "Review legend":** the note on the tab strip should say
    the shipping tab bar is **Chats · Peers · Map · Settings**, not
    Chats · Peers · Groups · Settings.
-9. **`peer-identity-and-sessions.md`, "Avatar shape":** "Anything drawn around
-   the avatar, such as a state ring or a map marker's border" becomes
+9. **Done. `peer-identity-and-sessions.md`, "Avatar shape":** "Anything drawn
+   around the avatar, such as a state ring or a map marker's border" became
    "Anything drawn around the avatar, such as a map marker's border".
-10. **`peer-identity-and-sessions.md`, "PFS status on peer avatars":** retitle
-    it "PFS status" and replace the paragraph, table, and the paragraph after
-    it with:
-
-    > PFS belongs only to a direct relationship with a peer. It never changes
-    > the peer's avatar, which looks the same with or without a session. A
-    > message sent under a PFS session is drawn in the forward-secrecy bubble
-    > color, distinct from ordinary encrypted messages and from open groups,
-    > and its message details may record it. No header, badge, or page
-    > states whether a session is held; text names PFS only where a choice
-    > depends on it, such as resending a message first sent under one.
-
+10. **Done, superseded. `peer-identity-and-sessions.md`, "PFS status on peer
+    avatars":** replaced by "PFS on Peer Detail". Avatars, rows, and headers
+    carry no PFS cue, as proposed here, but Peer Detail now states it: an
+    **Automatic PFS** switch and a **PFS session** row that opens a page
+    with the live state and its one action.
 11. **`ios/product-structure.md`, "First launch and onboarding":** replace
     the four steps with what the app does. Welcome shows the identity
     already created, named by its hint, and asks for an optional name.

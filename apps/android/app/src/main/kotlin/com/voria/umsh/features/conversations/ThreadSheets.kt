@@ -251,8 +251,8 @@ internal fun ResendDialog(prompt: ResendPrompt, onSend: (forwardSecret: Boolean)
                     Text(stringResource(if (inPlace) R.string.retry_confirm else R.string.resend_confirm), textAlign = TextAlign.End)
                 }
                 if (prompt.offersWithoutForwardSecrecy) {
-                    TextButton(onClick = { onSend(false) }, modifier = Modifier.testTag(Tags.RESEND_WITHOUT_FORWARD_SECRECY)) {
-                        Text(stringResource(R.string.send_without_forward_secrecy), textAlign = TextAlign.End)
+                    TextButton(onClick = { onSend(false) }, modifier = Modifier.testTag(Tags.RESEND_WITHOUT_PFS)) {
+                        Text(stringResource(R.string.send_without_pfs), textAlign = TextAlign.End)
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.testTag(Tags.RESEND_CANCEL)) {

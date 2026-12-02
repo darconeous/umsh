@@ -1369,7 +1369,7 @@
 <rect x="60.0" y="66.0" width="360.0" height="112.0" fill="#1B2027" rx="12" stroke="#2E3540" stroke-width="1"/>
 <rect x="65.0" y="71.0" width="350.0" height="32.0" fill="#18304D" rx="7" stroke="#4DA3FF" stroke-width="1.6"/>
 <text x="76.0" y="94.0" font-size="20" fill="#EEF1F5" font-weight="700">Try again</text>
-<text x="76.0" y="128.0" font-size="20" fill="#EEF1F5">Send without forward secrecy</text>
+<text x="76.0" y="128.0" font-size="20" fill="#EEF1F5">Send without PFS</text>
 <text x="76.0" y="162.0" font-size="20" fill="#EEF1F5">Cancel</text>
 <rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
 <text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
@@ -2368,7 +2368,7 @@
 <text x="12.0" y="232.0" font-size="20" fill="#EEF1F5">Last heard</text>
 <text x="466.0" y="231.0" font-size="17" fill="#9AA3AE" text-anchor="end">5 min ago</text>
 <path d="M12.0 241.5 L480.0 241.5" stroke="#20252C" stroke-width="1"/>
-<text x="12.0" y="266.0" font-size="20" fill="#EEF1F5">Forward secrecy</text>
+<text x="12.0" y="266.0" font-size="20" fill="#EEF1F5">Automatic PFS</text>
 <text x="466.0" y="265.0" font-size="17" fill="#9AA3AE" text-anchor="end">Off</text>
 <path d="M12.0 275.5 L480.0 275.5" stroke="#20252C" stroke-width="1"/>
 <text x="12.0" y="300.0" font-size="20" fill="#EEF1F5">Ping</text>

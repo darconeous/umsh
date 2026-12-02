@@ -782,8 +782,8 @@
     <string name="resend_title">Resend this message?</string>
     <!-- Dialog button: send the failed message again as a new message. -->
     <string name="resend_confirm">Resend</string>
-    <!-- Dialog button: send the failed message again without forward secrecy. -->
-    <string name="send_without_forward_secrecy">Send without forward secrecy</string>
+    <!-- Dialog button: send the failed message again without perfect forward secrecy. PFS is an acronym and is not translated. -->
+    <string name="send_without_pfs">Send without PFS</string>
     <!-- Message menu: reply to the message. -->
     <string name="menu_reply">Reply</string>
     <!-- Message menu: copy the message's text. -->

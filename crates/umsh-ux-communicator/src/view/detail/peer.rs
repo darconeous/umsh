@@ -121,7 +121,7 @@ pub(super) fn view(
             .value(Value::of(&detail.heard))
             .height(ROW)
             .show(ui, m);
-        row("Forward secrecy", keys::PEER_SECRECY)
+        row("Automatic PFS", keys::PEER_SECRECY)
             .end(End::Switch(detail.forward_secrecy))
             .show(ui, m)
             .on_press(State::toggle_forward_secrecy);

@@ -132,7 +132,7 @@ object Tags {
     const val THREAD_ALERT = "thread_alert"
     const val RESEND_DIALOG = "resend_dialog"
     const val RESEND_CONFIRM = "resend_confirm"
-    const val RESEND_WITHOUT_FORWARD_SECRECY = "resend_without_forward_secrecy"
+    const val RESEND_WITHOUT_PFS = "resend_without_pfs"
     const val RESEND_CANCEL = "resend_cancel"
     const val ORIGINAL_DIALOG = "original_dialog"
     const val MESSAGE_DETAILS = "message_details"

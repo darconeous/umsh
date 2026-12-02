@@ -396,23 +396,25 @@ Acceptance criteria:
 - Timeout reports **No reply**, not **Offline**, and crosses out the line.
 - Opening Peer Detail does not automatically or repeatedly ping.
 
-### IOS-PEER-05: Establish and inspect a PFS session
+### IOS-PEER-05: Control and inspect PFS with a peer
 
-**As a user,** I want to establish forward secrecy and know when my direct chat
-is using it.
+**As a user,** I want to choose whether my messages to a peer use PFS, and see
+whether a session is held now.
 
 Acceptance criteria:
 
-- **Establish PFS session** confirms the requested duration before sending.
-- Establishing, active with accepted lifetime, ending, and failed states have
-  visible text in Peer Detail and the direct-chat header.
-- A solid or broken outer ring surrounds the stable NodeHint avatar as a
-  redundant cue; no security badge overlaps the avatar, and status is not
-  communicated by color alone.
-- Active traffic remains associated with the stable peer rather than saving
-  a node for an ephemeral address.
-- **End PFS session**, expiration, or either device reboot returns the UI to
-  standard encryption and explains the transition.
+- Peer Detail shows an **Automatic PFS** switch and a **PFS session** row whose
+  value is **None**, **Starting…**, or **Active**.
+- The **PFS session** page shows the status, when an active session ends, who
+  started it, the last session's or attempt's outcome, and any retired
+  session, with one action: **Start session**, **Cancel**, or **End session**.
+- **Start session** and **End session** act at once, with no confirmation, and
+  leave the switch as it is.
+- With **Automatic PFS** on, a message that cannot get a session fails to a
+  resend choice offering **Send without PFS**; it is never sent without PFS
+  silently.
+- Avatars and the conversation header carry no PFS cue, and active traffic
+  remains associated with the stable peer rather than an ephemeral address.
 - Current PFS status does not retroactively label older messages as PFS
   protected.
 

@@ -171,7 +171,7 @@ fn block(
     }
     if direct {
         let secret = if details.forward_secret { "Yes" } else { "No" };
-        Readout::new("Forward secrecy").value(secret).show(ui, m);
+        Readout::new("PFS").value(secret).show(ui, m);
     }
     if !details.reactors.is_empty() {
         caption(ui, m, "Reactions");

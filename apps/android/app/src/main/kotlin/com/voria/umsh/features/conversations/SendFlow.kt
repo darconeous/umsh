@@ -40,7 +40,7 @@ data class EmergencyPrompt(val sends: Boolean)
 
 /** The resend dialog (`bubbles.svg` 5) for [message], worded by how the core would first send it. */
 data class ResendPrompt(val message: ChatMessage, val mode: ResendMode) {
-    /** First sent under forward secrecy: the dialog adds Send without forward secrecy. */
+    /** First sent under forward secrecy: the dialog adds Send without PFS. */
     val offersWithoutForwardSecrecy: Boolean get() = message.isForwardSecret
 }
 

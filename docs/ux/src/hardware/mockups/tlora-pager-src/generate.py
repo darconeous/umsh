@@ -1522,7 +1522,7 @@ def screen_resend():
     o += tr
     o += ridge_header()
     o += composer(placeholder="Message", mode="away")
-    o += choice_card(["Try again", "Send without forward secrecy", "Cancel"],
+    o += choice_card(["Try again", "Send without PFS", "Cancel"],
                      360)
     o += status()
     return o
@@ -1826,7 +1826,7 @@ def screen_peer_detail():
         ("Share contact", None, "action", False),
         ("Route", "Direct · −97 dBm", "read", False),
         ("Last heard", "5 min ago", "read", False),
-        ("Forward secrecy", "Off", "read", False),
+        ("Automatic PFS", "Off", "read", False),
         ("Ping", None, "action", False),
     ]:
         body += setting_row(0, yy, label, val, focused, chev=kind == "action",

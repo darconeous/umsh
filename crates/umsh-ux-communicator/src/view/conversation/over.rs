@@ -316,7 +316,7 @@ fn resend_card(ui: &mut Ui, m: &'static Metrics) {
             choice(
                 ui,
                 m,
-                "Send without forward secrecy",
+                "Send without PFS",
                 keys::RESEND_WITHOUT_SECRECY,
                 theme::TEXT,
                 None,

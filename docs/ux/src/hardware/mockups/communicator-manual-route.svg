@@ -171,7 +171,7 @@
 <text x="12.0" y="114.0" font-size="20" fill="#EEF1F5">Last heard</text>
 <text x="466.0" y="113.0" font-size="17" fill="#9AA3AE" text-anchor="end">5 min ago</text>
 <path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
-<text x="12.0" y="148.0" font-size="20" fill="#EEF1F5">Forward secrecy</text>
+<text x="12.0" y="148.0" font-size="20" fill="#EEF1F5">Automatic PFS</text>
 <rect x="426.0" y="130.0" width="40.0" height="22.0" fill="#3A414B" rx="11.0"/>
 <circle cx="437.0" cy="141.0" r="8.5" fill="#C9CED6"/>
 <path d="M12.0 157.5 L480.0 157.5" stroke="#20252C" stroke-width="1"/>

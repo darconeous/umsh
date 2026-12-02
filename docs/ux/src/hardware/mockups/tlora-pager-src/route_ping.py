@@ -197,7 +197,7 @@ def screen_peer():
         ("Alias", "Pat Okafor", "read", False),
         ("Route", "3 hops", "go", True),
         ("Last heard", "5 min ago", "read", False),
-        ("Forward secrecy", False, "read", False),
+        ("Automatic PFS", False, "read", False),
         ("Ping", None, "go", False),
     ]:
         body += g.setting_row(0, y, label, val, focused, chev=kind == "go",

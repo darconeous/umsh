@@ -121,7 +121,7 @@
     <string name="gallery_pfs_encrypted_detail" translatable="false">Direct or private group</string>
     <string name="gallery_pfs_open" translatable="false">Open</string>
     <string name="gallery_pfs_open_detail" translatable="false">A group anyone can read</string>
-    <string name="gallery_pfs_forward_secret" translatable="false">Forward secret</string>
+    <string name="gallery_pfs_forward_secret" translatable="false">PFS</string>
     <string name="gallery_pfs_forward_secret_detail" translatable="false">Sent under a PFS session</string>
     <string name="gallery_pfs_sample_encrypted" translatable="false">On my way down.</string>
     <string name="gallery_pfs_sample_open" translatable="false">Trail’s clear.</string>
