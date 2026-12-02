@@ -455,3 +455,49 @@ fn a_stranger_writing_to_a_pfs_session_key_is_judged_by_its_own_key() {
     assert_eq!(mac_acks(&queued), 1);
     assert_eq!(mac.counters().rx_sender_declined, 1);
 }
+
+/// A frame a device held and acknowledged on our behalf was taken already,
+/// so it is delivered whatever its sender's standing, with no second ack.
+/// One the device left unacknowledged is judged as any other.
+#[test]
+fn a_frame_a_device_acknowledged_for_us_is_never_declined() {
+    let mut mac = make_mac();
+    let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
+    let dst_hint = local_hint(&mac, local_id);
+    mac.set_auto_register_full_key_peers(true);
+    mac.set_sender_admission(Some(&ACCEPTED_ONLY));
+
+    let stranger = DummyIdentity::new([0xAB; 32]);
+    let keys = mac.crypto().derive_pairwise_keys(
+        &SharedSecret([0u8; 32]),
+        mac.identity(local_id).unwrap().identity().public_key(),
+        stranger.public_key(),
+    );
+    mac.radio_mut().rx_buffered = Some(RxBuffered {
+        age_s: 60,
+        acked: true,
+    });
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&stranger, &keys, &dst_hint, b"held", true, 10);
+    let (delivered, queued) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"held".to_vec()]);
+    assert_eq!(mac_acks(&queued), 0);
+    assert_eq!(mac.counters().rx_sender_declined, 0);
+
+    // Now registered: a later held frame is still taken.
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&stranger, &keys, &dst_hint, b"again", true, 11);
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"again".to_vec()]);
+
+    mac.radio_mut().rx_buffered = Some(RxBuffered {
+        age_s: 60,
+        acked: false,
+    });
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&stranger, &keys, &dst_hint, b"unacked", true, 12);
+    let (delivered, queued) = receive_and_collect(&mut mac);
+    assert!(delivered.is_empty());
+    assert!(queued.is_empty());
+    assert_eq!(mac.counters().rx_sender_declined, 1);
+}

@@ -4559,7 +4559,7 @@ impl<
         let handled = if let Some(local_id) = self.find_local_identity_for_dst(header.dst) {
             let mut handled = false;
             let meet_only = self.answers_meet_only(local_id);
-            self.admit_full_key_source(local_id, frame, header, header.source, None)
+            self.admit_full_key_source(local_id, frame, header, rx, header.source, None)
                 .await;
             for (peer_id, peer_key) in self.resolve_source_peer_candidates(frame, header) {
                 let Ok(keys) = self.ensure_peer_crypto(local_id, peer_id).await else {
@@ -4612,7 +4612,7 @@ impl<
                 // takes it, so its retransmission is judged as new. A
                 // held frame was asked when its sender vouched for it.
                 if !verified
-                    && (self.declines_peer(local_id, peer_id, header, payload)
+                    && (self.declines_peer(local_id, peer_id, header, rx, payload)
                         || self.declines_payload(frame, header, rx, payload))
                 {
                     handled = true;
@@ -5029,6 +5029,7 @@ impl<
                         local_id,
                         frame,
                         header,
+                        rx,
                         source_addr,
                         Some((&address_block.addr, &group_keys)),
                     )
@@ -5096,7 +5097,7 @@ impl<
                             .is_some_and(|v| v.local_id == local_id && v.peer_id == peer_id);
                         // As on the unicast path.
                         if !verified
-                            && (self.declines_peer(local_id, peer_id, header, payload)
+                            && (self.declines_peer(local_id, peer_id, header, rx, payload)
                                 || self.declines_payload(frame, header, rx, payload))
                         {
                             handled = true;
@@ -7426,6 +7427,7 @@ impl<
         local_id: LocalIdentityId,
         frame: &[u8],
         header: &PacketHeader,
+        rx: &RxInfo,
         source: SourceAddrRef,
         group_unicast: Option<(&AddressBlock, &DerivedGroupKeys)>,
     ) {
@@ -7442,8 +7444,10 @@ impl<
             return;
         }
         // A sender this identity does not take frames from is refused
-        // before it costs a key agreement or a slot.
-        if self.declines_sender(local_id, &key, header, None) {
+        // before it costs a key agreement or a slot, unless a device took
+        // the frame for us already.
+        let acked_for_us = rx.buffered.is_some_and(|b| b.acked);
+        if !acked_for_us && self.declines_sender(local_id, &key, header, None) {
             return;
         }
         // Both settled before any crypto: neither depends on the frame.
@@ -8542,8 +8546,14 @@ impl<
         local_id: LocalIdentityId,
         peer_id: PeerId,
         header: &PacketHeader,
+        rx: &RxInfo,
         payload: &[u8],
     ) -> bool {
+        // A frame a device held and acknowledged on our behalf was taken
+        // already; declining it now would discard an acknowledged payload.
+        if rx.buffered.is_some_and(|b| b.acked) {
+            return false;
+        }
         match self.peer_registry.get(peer_id).map(|peer| peer.public_key) {
             Some(sender) => {
                 self.declines_sender(local_id, &sender, header, payload.first().copied())

@@ -488,7 +488,7 @@ pub fn accept_senders(keys: &[[u8; 32]]) {
 /// `sender`: anyone while it does not refuse strangers, else a sender the
 /// chats accept or an administrator.
 #[cfg(feature = "communicator")]
-pub fn admits_sender(sender: &[u8; 32]) -> bool {
+fn admits_sender(sender: &[u8; 32]) -> bool {
     let accepted = ACCEPTED.lock(|accepted| {
         let accepted = accepted.borrow();
         !accepted.refuse || !accepted.named || accepted.overflowed || accepted.keys.contains(sender)
