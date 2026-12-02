@@ -99,16 +99,25 @@ it are the other ways, **My code** and **Enter address**.
 color.
 
 - Pressing a device asks it to exchange, and a turning arc around it shows
-  the wait. Pressing it again cancels. Picking another device cancels and
-  asks that one instead.
-- A device that asks hops in place, and the caption shows its color. Focus
-  jumps to it once, with a chime or a buzz, and a press just after the jump
-  is ignored. Pressing it accepts. Backspace turns it down, and picking
-  another device turns it down and asks that one.
-- Backspace cancels or turns down whatever is under way and stays. It
-  leaves Add peer only when nothing is, so a double press never leaves by
-  surprise. On the T-Deck, touching a device picks it, and the header's back
-  arrow acts as Backspace.
+  the wait. Pressing it again withdraws the ask. Picking another device
+  asks that one instead, so this device has one ask out at most.
+- Any number of devices can ask at once. Each hops in place, one at a
+  time, and in rows each glows. The caption shows the color of the one
+  asking, or says to pick a hopping (in rows, glowing) color when several
+  are; it outranks the wait for this device's own ask. A new asker chimes or buzzes, and
+  focus jumps to it unless it is already on an asker; a press just after
+  the jump is ignored.
+- Pressing an asker accepts it, and the exchange begins: the other askers
+  are told this device is busy, and the radar waits for the asker to go
+  on to the code. Two devices that ask each other agree without another
+  press.
+- A device whose ask was withdrawn or ended is not asked again for a few
+  seconds.
+- Backspace declines the asker focused, else withdraws this device's ask,
+  else backs out of an exchange just accepted, and stays. It leaves Add
+  peer only when none of these is under way, so a double press never
+  leaves by surprise. On the T-Deck, touching a device picks it, and the
+  header's back arrow acts as Backspace.
 
 **Comparing.** Once both agree and there is a code, both screens show it,
 with both colors in the header. The codes match only if nobody is in the
@@ -124,14 +133,18 @@ middle, and both people must press **Same**.
 
 ![Exchanged](../hardware/mockups/tlora-pager-native/39-exchanged.png)
 
-**Endings.** An exchange that ends without contacts shows a notice over the
-radar for about three seconds, naming the other device by its color: it
-declined, was busy or left, or the exchange timed out or the codes
-differed. Nothing is saved. A key or a touch dismisses the notice early and
-does nothing else. While it shows, an ask from another device is answered
-as busy. Then the radar is back, and this device's new color grows in over
-the old one. When Add peer cannot start at all, the caption says so
-and nothing retries until it is opened again.
+**Endings.** When this device's ask ends without an exchange, because it
+was declined, the other device was busy or left, or nobody answered, a
+notice over the radar names the device by its color and says why for
+about three seconds. The radar goes on in the same color; a device that
+was busy or left is no longer listed. When an exchange ends without
+contacts, because it timed out, the codes differed or the other device
+left, the notice says so and nothing is saved; then the radar is back,
+and this device's new color grows in over the old one. A key or a touch
+dismisses a notice early and does nothing else, except Backspace and the
+T-Deck's back arrow: they first decline, withdraw or back out as above.
+When Add peer cannot start at all, the caption says so and nothing
+retries until it is opened again.
 
 **Tap.** On boards with NFC, holding two devices back to back while both
 have Add peer open exchanges contacts with no code: the touch is the

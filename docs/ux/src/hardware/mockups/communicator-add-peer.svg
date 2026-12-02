@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="3232" height="2679" viewBox="0 0 3232 2679" role="img" aria-labelledby="t" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><title id="t">Add peer on the communicator, redesign mockups</title><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity="0.22"/></filter></defs><rect width="3232" height="2679" fill="#ECECEF"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="3232" height="2904" viewBox="0 0 3232 2904" role="img" aria-labelledby="t" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><title id="t">Add peer on the communicator, redesign mockups</title><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity="0.22"/></filter></defs><rect width="3232" height="2904" fill="#ECECEF"/>
 <text x="80.0" y="130.0" font-size="56" fill="#1C1C1E" font-weight="700">Add peer · communicator redesign</text>
 <text x="80.0" y="178.0" font-size="22" fill="#3A3A3C">T-LoRa Pager 480×222 and T-Deck 320×240, drawn at 2×. Follows the iOS Meet radar: both people pick each other's color, no ask card, endings as a brief notice.</text>
 <text x="80.0" y="270.0" font-size="24" fill="#1C1C1E" font-weight="700">1 · Nobody nearby yet</text>
@@ -161,18 +161,20 @@
 <text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
 <path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </g></g>
-<rect x="2168" y="776" width="984" height="225" rx="14" fill="#DCE5F3"/>
+<rect x="2168" y="776" width="984" height="279" rx="14" fill="#DCE5F3"/>
 <text x="2190.0" y="812.0" font-size="19" fill="#1C1C1E">No card and no Not now. The asking device hops, pauses about 2 s, and repeats (drawn mid-hop). The focus</text>
 <text x="2190.0" y="839.0" font-size="19" fill="#1C1C1E">ring stays on its resting place, so the press target never moves.</text>
 <text x="2190.0" y="866.0" font-size="19" fill="#1C1C1E"></text>
-<text x="2190.0" y="893.0" font-size="19" fill="#1C1C1E">Focus jumps to it once, with one chime or buzz, and a press within about 0.4 s of the jump is ignored.</text>
-<text x="2190.0" y="920.0" font-size="19" fill="#1C1C1E">Press accepts. The caption shows the device by its color, not its model: two T-Decks cannot be confused.</text>
-<text x="2190.0" y="947.0" font-size="19" fill="#1C1C1E"></text>
-<text x="2190.0" y="974.0" font-size="19" fill="#1C1C1E">Backspace turns the ask down and stays; picking another device turns it down and asks that one.</text>
-<text x="80.0" y="1091.0" font-size="24" fill="#1C1C1E" font-weight="700">4 · You asked iPhone</text>
-<rect x="80" y="1107" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<text x="2190.0" y="893.0" font-size="19" fill="#1C1C1E">Focus jumps to it, with one chime or buzz, unless it is already on an asker, and a press within about</text>
+<text x="2190.0" y="920.0" font-size="19" fill="#1C1C1E">0.4 s of the jump is ignored. Press accepts. The caption shows the device by its color, not its model:</text>
+<text x="2190.0" y="947.0" font-size="19" fill="#1C1C1E">two T-Decks cannot be confused.</text>
+<text x="2190.0" y="974.0" font-size="19" fill="#1C1C1E"></text>
+<text x="2190.0" y="1001.0" font-size="19" fill="#1C1C1E">Backspace declines it and stays, and the color is kept: declining spends nothing. Picking another device</text>
+<text x="2190.0" y="1028.0" font-size="19" fill="#1C1C1E">asks that one, and the T-Deck goes on asking. Any number of devices can ask at once (9).</text>
+<text x="80.0" y="1145.0" font-size="24" fill="#1C1C1E" font-weight="700">4 · You asked iPhone</text>
+<rect x="80" y="1161" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr8"><rect width="480" height="222"/></clipPath>
-<g transform="translate(92,1119) scale(2)"><g clip-path="url(#scr8)"><rect width="480" height="222" fill="#0B0D10"/>
+<g transform="translate(92,1173) scale(2)"><g clip-path="url(#scr8)"><rect width="480" height="222" fill="#0B0D10"/>
 <text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
 <text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
 <rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
@@ -221,17 +223,18 @@
 <text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
 <path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </g></g>
-<rect x="80" y="1597" width="984" height="198" rx="14" fill="#DCE5F3"/>
-<text x="102.0" y="1633.0" font-size="19" fill="#1C1C1E">Waiting stays on the radar, replacing today's separate Waiting screen. A blue arc turns around the</text>
-<text x="102.0" y="1660.0" font-size="19" fill="#1C1C1E">device asked, outside its focus ring.</text>
-<text x="102.0" y="1687.0" font-size="19" fill="#1C1C1E"></text>
-<text x="102.0" y="1714.0" font-size="19" fill="#1C1C1E">Press on it, or Backspace, cancels and stays. Backspace leaves Add peer only from a screen where nothing</text>
-<text x="102.0" y="1741.0" font-size="19" fill="#1C1C1E">is under way, so a double press never exits by surprise. Picking another device cancels and asks that</text>
-<text x="102.0" y="1768.0" font-size="19" fill="#1C1C1E">one.</text>
-<text x="1124.0" y="1091.0" font-size="24" fill="#1C1C1E" font-weight="700">5 · Codes are up</text>
-<rect x="1124" y="1107" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<rect x="80" y="1651" width="984" height="225" rx="14" fill="#DCE5F3"/>
+<text x="102.0" y="1687.0" font-size="19" fill="#1C1C1E">Waiting stays on the radar, replacing today's separate Waiting screen. A blue arc turns around the</text>
+<text x="102.0" y="1714.0" font-size="19" fill="#1C1C1E">device asked, outside its focus ring.</text>
+<text x="102.0" y="1741.0" font-size="19" fill="#1C1C1E"></text>
+<text x="102.0" y="1768.0" font-size="19" fill="#1C1C1E">Press on it, or Backspace, withdraws the ask and stays, in the same color. Backspace declines a focused</text>
+<text x="102.0" y="1795.0" font-size="19" fill="#1C1C1E">asker first, then withdraws, then backs out of an exchange just accepted; it leaves Add peer only when</text>
+<text x="102.0" y="1822.0" font-size="19" fill="#1C1C1E">none of these is under way, so a double press never exits by surprise. Picking another device asks that</text>
+<text x="102.0" y="1849.0" font-size="19" fill="#1C1C1E">one instead.</text>
+<text x="1124.0" y="1145.0" font-size="24" fill="#1C1C1E" font-weight="700">5 · Codes are up</text>
+<rect x="1124" y="1161" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr9"><rect width="480" height="222"/></clipPath>
-<g transform="translate(1136,1119) scale(2)"><g clip-path="url(#scr9)"><rect width="480" height="222" fill="#0B0D10"/>
+<g transform="translate(1136,1173) scale(2)"><g clip-path="url(#scr9)"><rect width="480" height="222" fill="#0B0D10"/>
 <text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
 <text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
 <rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
@@ -262,15 +265,15 @@
 <rect x="52" y="170" width="180" height="36" rx="10" fill="#18304D" stroke="#4DA3FF" stroke-width="1.6"/><text x="142.0" y="194.0" font-size="17" fill="#4DA3FF" font-weight="700" text-anchor="middle">Same</text>
 <rect x="248" y="170" width="180" height="36" rx="10" fill="#141920" stroke="#3A414B" stroke-width="1.2"/><text x="338.0" y="194.0" font-size="17" fill="#EEF1F5" font-weight="600" text-anchor="middle">Different</text>
 </g></g>
-<rect x="1124" y="1597" width="984" height="144" rx="14" fill="#DCE5F3"/>
-<text x="1146.0" y="1633.0" font-size="19" fill="#1C1C1E">Opens only once there is a code. The bar shows both colors, You and T-Deck. Different keeps today's</text>
-<text x="1146.0" y="1660.0" font-size="19" fill="#1C1C1E">outlined button so it never looks disabled. After Same, today's Waiting line replaces the buttons.</text>
-<text x="1146.0" y="1687.0" font-size="19" fill="#1C1C1E"></text>
-<text x="1146.0" y="1714.0" font-size="19" fill="#1C1C1E">Backspace backs out, which ends the attempt for both.</text>
-<text x="2168.0" y="1091.0" font-size="24" fill="#1C1C1E" font-weight="700">6 · An ending</text>
-<rect x="2168" y="1107" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<rect x="1124" y="1651" width="984" height="144" rx="14" fill="#DCE5F3"/>
+<text x="1146.0" y="1687.0" font-size="19" fill="#1C1C1E">Opens only once there is a code. The bar shows both colors, You and T-Deck. Different keeps today's</text>
+<text x="1146.0" y="1714.0" font-size="19" fill="#1C1C1E">outlined button so it never looks disabled. After Same, today's Waiting line replaces the buttons.</text>
+<text x="1146.0" y="1741.0" font-size="19" fill="#1C1C1E"></text>
+<text x="1146.0" y="1768.0" font-size="19" fill="#1C1C1E">Backspace backs out, which ends the attempt for both.</text>
+<text x="2168.0" y="1145.0" font-size="24" fill="#1C1C1E" font-weight="700">6 · An ending</text>
+<rect x="2168" y="1161" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr11"><rect width="480" height="222"/></clipPath>
-<g transform="translate(2180,1119) scale(2)"><g clip-path="url(#scr11)"><rect width="480" height="222" fill="#0B0D10"/>
+<g transform="translate(2180,1173) scale(2)"><g clip-path="url(#scr11)"><rect width="480" height="222" fill="#0B0D10"/>
 <text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
 <text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
 <rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
@@ -305,18 +308,20 @@
 <path d="M108 117 L119 137 L97 137 Z" fill="none" stroke="#FF5A4F" stroke-width="2" stroke-linejoin="round"/><path d="M108 124 L108 130" stroke="#FF5A4F" stroke-width="2" stroke-linecap="round"/><circle cx="108" cy="133.5" r="1.2" fill="#FF5A4F"/>
 <text x="130.0" y="135.0" font-size="16" fill="#EEF1F5" font-weight="600">Codes differ. Nothing saved.</text>
 </g></g>
-<rect x="2168" y="1597" width="984" height="225" rx="14" fill="#DCE5F3"/>
-<text x="2190.0" y="1633.0" font-size="19" fill="#1C1C1E">Replaces the Codes differ page and its Try again / Done, as on iOS: a notice over the radar for about 3</text>
-<text x="2190.0" y="1660.0" font-size="19" fill="#1C1C1E">s; a key dismisses it early and is not passed on. Then the radar is back, and the new color grows in</text>
-<text x="2190.0" y="1687.0" font-size="19" fill="#1C1C1E">over the old so the change is visible.</text>
-<text x="2190.0" y="1714.0" font-size="19" fill="#1C1C1E"></text>
-<text x="2190.0" y="1741.0" font-size="19" fill="#1C1C1E">Other notices name the device by its disc: "[disc] declined.", "was busy.", "left."; then "Timed out.</text>
-<text x="2190.0" y="1768.0" font-size="19" fill="#1C1C1E">Nothing saved." and "Not exchanged. Nothing saved." Exchanged goes straight to the unsaved peer's sheet,</text>
-<text x="2190.0" y="1795.0" font-size="19" fill="#1C1C1E">as today.</text>
-<text x="80.0" y="1912.0" font-size="24" fill="#1C1C1E" font-weight="700">7 · A crowd</text>
-<rect x="80" y="1928" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
-<clipPath id="scr13"><rect width="480" height="222"/></clipPath>
-<g transform="translate(92,1940) scale(2)"><g clip-path="url(#scr13)"><rect width="480" height="222" fill="#0B0D10"/>
+<rect x="2168" y="1651" width="984" height="279" rx="14" fill="#DCE5F3"/>
+<text x="2190.0" y="1687.0" font-size="19" fill="#1C1C1E">Replaces the Codes differ page and its Try again / Done, as on iOS: a notice over the radar for about 3</text>
+<text x="2190.0" y="1714.0" font-size="19" fill="#1C1C1E">s; a key dismisses it early, except Backspace (and the T-Deck's back arrow), which first declines a</text>
+<text x="2190.0" y="1741.0" font-size="19" fill="#1C1C1E">focused asker or withdraws our ask. An exchange that ends spends the key: the radar comes back, and the</text>
+<text x="2190.0" y="1768.0" font-size="19" fill="#1C1C1E">new color grows in over the old so the change is visible.</text>
+<text x="2190.0" y="1795.0" font-size="19" fill="#1C1C1E"></text>
+<text x="2190.0" y="1822.0" font-size="19" fill="#1C1C1E">When an ask of ours ends before an exchange begins, the notice names the device by its disc ("[disc]</text>
+<text x="2190.0" y="1849.0" font-size="19" fill="#1C1C1E">declined.", "was busy.", "left.", "didn't answer."), and the radar goes on in the same color; a device</text>
+<text x="2190.0" y="1876.0" font-size="19" fill="#1C1C1E">that was busy or left is no longer listed. Exchanged goes straight to the unsaved peer's sheet, as</text>
+<text x="2190.0" y="1903.0" font-size="19" fill="#1C1C1E">today.</text>
+<text x="80.0" y="2020.0" font-size="24" fill="#1C1C1E" font-weight="700">7 · A crowd</text>
+<rect x="80" y="2036" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr14"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,2048) scale(2)"><g clip-path="url(#scr14)"><rect width="480" height="222" fill="#0B0D10"/>
 <text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
 <text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
 <rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
@@ -352,7 +357,8 @@
 <path d="M212.4 111.8 A4 4 0 0 1 212.4 118.2" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
 <path d="M214.8 108.6 A8 8 0 0 1 214.8 121.4" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
 <path d="M217.2 105.4 A12 12 0 0 1 217.2 124.6" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
-<path d="M12 171.5 L230 171.5" stroke="#20252C"/>
+<rect x="4" y="135" width="226" height="36" rx="8" fill="#6CC46F" fill-opacity="0.22"/>
+<defs><radialGradient id="gl13"><stop offset="0.45" stop-color="#6CC46F" stop-opacity="0.85"/><stop offset="1" stop-color="#6CC46F" stop-opacity="0"/></radialGradient></defs><circle cx="26.0" cy="153.0" r="24.0" fill="url(#gl13)"/>
 <circle cx="26.0" cy="153.0" r="13.0" fill="#6CC46F"/>
 <rect x="19.1" y="147.8" width="13.9" height="10.4" rx="1.7" fill="none" stroke="#0E1A22" stroke-width="1.3"/>
 <rect x="21.7" y="150.1" width="8.7" height="2.9" rx="0.7" fill="#0E1A22"/>
@@ -384,15 +390,8 @@
 <path d="M214.8 222.6 A8 8 0 0 1 214.8 235.4" fill="none" stroke="#3A414B" stroke-width="1.6" stroke-linecap="round"/>
 <path d="M217.2 219.4 A12 12 0 0 1 217.2 238.6" fill="none" stroke="#3A414B" stroke-width="1.6" stroke-linecap="round"/>
 <rect x="236" y="60" width="3" height="158" rx="1.5" fill="#20252C"/><rect x="236" y="60" width="3" height="70" rx="1.5" fill="#7F8995"/>
-<text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">Pick</text>
-<circle cx="293.2" cy="75.0" r="9.0" fill="#2FB8A6"/>
-<rect x="288.4" y="71.5" width="9.6" height="7.2" rx="1.2" fill="none" stroke="#0E1A22" stroke-width="0.9"/>
-<rect x="290.2" y="73.0" width="6.0" height="2.0" rx="0.5" fill="#0E1A22"/>
-<rect x="290.0" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
-<rect x="291.8" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
-<rect x="293.6" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
-<rect x="295.4" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
-<text x="307.2" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">to exchange.</text>
+<text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">Pick a glowing color</text>
+<text x="252.0" y="99.0" font-size="15" fill="#9AA3AE" font-weight="500">to exchange.</text>
 <text x="252.0" y="140.0" font-size="12" fill="#7F8995" font-weight="600">Other ways</text>
 <path d="M252 183.5 L468 183.5" stroke="#20252C"/>
 <rect x="254.0" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.3" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="254.0" y="167.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.9" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="263.9" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/>
@@ -402,16 +401,17 @@
 <text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
 <path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </g></g>
-<rect x="80" y="2418" width="984" height="171" rx="14" fill="#DCE5F3"/>
-<text x="102.0" y="2454.0" font-size="19" fill="#1C1C1E">Past six devices the radar gives way to rows (and comes back below four, so it does not flip back and</text>
-<text x="102.0" y="2481.0" font-size="19" fill="#1C1C1E">forth), keeping focus. With no center, the header keeps today's You mark.</text>
-<text x="102.0" y="2508.0" font-size="19" fill="#1C1C1E"></text>
-<text x="102.0" y="2535.0" font-size="19" fill="#1C1C1E">Asking is a tint in the device's color and a steady glow on its disc; focus is today's blue outline.</text>
-<text x="102.0" y="2562.0" font-size="19" fill="#1C1C1E">Here the T-Deck asks and its holder has turned on to iPhone. A scroll bar shows there is more.</text>
-<text x="1124.0" y="1912.0" font-size="24" fill="#1C1C1E" font-weight="700">8 · T-Deck, two nearby</text>
-<rect x="1124" y="1928" width="664" height="504" fill="#050607" rx="16" filter="url(#shadow)"/>
-<clipPath id="scr15"><rect width="320" height="240"/></clipPath>
-<g transform="translate(1136,1940) scale(2)"><g clip-path="url(#scr15)"><rect width="320" height="240" fill="#0B0D10"/>
+<rect x="80" y="2526" width="984" height="198" rx="14" fill="#DCE5F3"/>
+<text x="102.0" y="2562.0" font-size="19" fill="#1C1C1E">Past six devices the radar gives way to rows (and comes back below four, so it does not flip back and</text>
+<text x="102.0" y="2589.0" font-size="19" fill="#1C1C1E">forth), keeping focus. With no center, the header keeps today's You mark.</text>
+<text x="102.0" y="2616.0" font-size="19" fill="#1C1C1E"></text>
+<text x="102.0" y="2643.0" font-size="19" fill="#1C1C1E">Asking is a tint in the device's color and a steady glow on its disc; focus is today's blue outline.</text>
+<text x="102.0" y="2670.0" font-size="19" fill="#1C1C1E">Here the T-Deck and the T-LoRa Pager ask, so the caption says to pick a glowing color, and the holder</text>
+<text x="102.0" y="2697.0" font-size="19" fill="#1C1C1E">has turned on to iPhone. A scroll bar shows there is more.</text>
+<text x="1124.0" y="2020.0" font-size="24" fill="#1C1C1E" font-weight="700">8 · T-Deck, two nearby</text>
+<rect x="1124" y="2036" width="664" height="504" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr16"><rect width="320" height="240"/></clipPath>
+<g transform="translate(1136,2048) scale(2)"><g clip-path="url(#scr16)"><rect width="320" height="240" fill="#0B0D10"/>
 <text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
 <text x="160.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
 <rect x="290" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="292" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="310.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
@@ -419,8 +419,8 @@
 <path d="M254 7.5 L261 14 L257.5 17.5 L257.5 5.5 L261 9 L254 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
 <path d="M14 30 L8 36 L14 42" fill="none" stroke="#EEF1F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="22.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
-<defs><radialGradient id="rg14"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
-<g opacity="1"><circle cx="88" cy="150" r="76" fill="url(#rg14)"/>
+<defs><radialGradient id="rg15"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="88" cy="150" r="76" fill="url(#rg15)"/>
 <circle cx="88" cy="150" r="31.9" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
 <circle cx="88" cy="150" r="76.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
 </g><circle cx="88.0" cy="150.0" r="19.0" fill="#0B0D10"/>
@@ -458,14 +458,14 @@
 <text x="206.0" y="213.7" font-size="13" fill="#EEF1F5" font-weight="500">Enter address</text>
 <path d="M301 204.0 L306 209.0 L301 214.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </g></g>
-<rect x="1124" y="2454" width="664" height="117" rx="14" fill="#DCE5F3"/>
-<text x="1146.0" y="2490.0" font-size="19" fill="#1C1C1E">The same layout at 320×240. The caption at 14 fits its 132 px column</text>
-<text x="1146.0" y="2517.0" font-size="19" fill="#1C1C1E">in two lines; a long model never lands in the caption because devices</text>
-<text x="1146.0" y="2544.0" font-size="19" fill="#1C1C1E">are named there by disc.</text>
-<text x="2168.0" y="1912.0" font-size="24" fill="#1C1C1E" font-weight="700">9 · T-Deck, one asks</text>
-<rect x="2168" y="1928" width="664" height="504" fill="#050607" rx="16" filter="url(#shadow)"/>
-<clipPath id="scr17"><rect width="320" height="240"/></clipPath>
-<g transform="translate(2180,1940) scale(2)"><g clip-path="url(#scr17)"><rect width="320" height="240" fill="#0B0D10"/>
+<rect x="1124" y="2562" width="664" height="117" rx="14" fill="#DCE5F3"/>
+<text x="1146.0" y="2598.0" font-size="19" fill="#1C1C1E">The same layout at 320×240. The caption at 14 fits its 132 px column</text>
+<text x="1146.0" y="2625.0" font-size="19" fill="#1C1C1E">in two lines; a long model never lands in the caption because devices</text>
+<text x="1146.0" y="2652.0" font-size="19" fill="#1C1C1E">are named there by disc.</text>
+<text x="2168.0" y="2020.0" font-size="24" fill="#1C1C1E" font-weight="700">9 · T-Deck, two ask</text>
+<rect x="2168" y="2036" width="664" height="504" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr18"><rect width="320" height="240"/></clipPath>
+<g transform="translate(2180,2048) scale(2)"><g clip-path="url(#scr18)"><rect width="320" height="240" fill="#0B0D10"/>
 <text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
 <text x="160.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
 <rect x="290" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="292" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="310.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
@@ -473,8 +473,8 @@
 <path d="M254 7.5 L261 14 L257.5 17.5 L257.5 5.5 L261 9 L254 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
 <path d="M14 30 L8 36 L14 42" fill="none" stroke="#EEF1F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="22.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
-<defs><radialGradient id="rg16"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
-<g opacity="1"><circle cx="88" cy="150" r="76" fill="url(#rg16)"/>
+<defs><radialGradient id="rg17"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="88" cy="150" r="76" fill="url(#rg17)"/>
 <circle cx="88" cy="150" r="31.9" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
 <circle cx="88" cy="150" r="76.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
 </g><circle cx="88.0" cy="150.0" r="19.0" fill="#0B0D10"/>
@@ -505,16 +505,9 @@
 <rect x="135.0" y="94.0" width="1.9" height="1.7" fill="#0E1A22"/>
 <rect x="138.2" y="94.0" width="1.9" height="1.7" fill="#0E1A22"/>
 <text x="134.3" y="140.3" font-size="11" fill="#EEF1F5" font-weight="700" text-anchor="middle">T-Deck</text>
-<text x="180.0" y="78.0" font-size="14" fill="#9AA3AE" font-weight="500">Pick</text>
-<circle cx="218.8" cy="73.4" r="8.5" fill="#2FB8A6"/>
-<rect x="214.3" y="70.0" width="9.1" height="6.8" rx="1.1" fill="none" stroke="#0E1A22" stroke-width="0.8"/>
-<rect x="216.0" y="71.5" width="5.7" height="1.9" rx="0.5" fill="#0E1A22"/>
-<rect x="215.8" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
-<rect x="217.5" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
-<rect x="219.2" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
-<rect x="220.9" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
-<text x="232.3" y="78.0" font-size="14" fill="#9AA3AE" font-weight="500">to</text>
-<text x="180.0" y="96.0" font-size="14" fill="#9AA3AE" font-weight="500">exchange.</text>
+<text x="180.0" y="78.0" font-size="14" fill="#9AA3AE" font-weight="500">Pick a hopping</text>
+<text x="180.0" y="96.0" font-size="14" fill="#9AA3AE" font-weight="500">color to</text>
+<text x="180.0" y="114.0" font-size="14" fill="#9AA3AE" font-weight="500">exchange.</text>
 <text x="180.0" y="152.0" font-size="11" fill="#7F8995" font-weight="600">Other ways</text>
 <path d="M180 191.5 L312 191.5" stroke="#20252C"/>
 <rect x="182.0" y="167.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="191.3" y="167.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="182.0" y="176.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="191.9" y="176.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="195.4" y="176.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="191.9" y="180.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="195.4" y="180.4" width="2.2" height="2.2" fill="#4DA3FF"/>
@@ -524,7 +517,13 @@
 <text x="206.0" y="213.7" font-size="13" fill="#EEF1F5" font-weight="500">Enter address</text>
 <path d="M301 204.0 L306 209.0 L301 214.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </g></g>
-<rect x="2168" y="2454" width="664" height="90" rx="14" fill="#DCE5F3"/>
-<text x="2190.0" y="2490.0" font-size="19" fill="#1C1C1E">The hop and the guarded focus jump, as on the Pager. Captions say</text>
-<text x="2190.0" y="2517.0" font-size="19" fill="#1C1C1E">"Pick" on both boards: one string, not Press and Tap.</text>
+<rect x="2168" y="2562" width="664" height="252" rx="14" fill="#DCE5F3"/>
+<text x="2190.0" y="2598.0" font-size="19" fill="#1C1C1E">Askers take turns, one hopping at a time: the T-Deck is mid-hop, and</text>
+<text x="2190.0" y="2625.0" font-size="19" fill="#1C1C1E">the iPhone hops when it lands. With several, the caption says to pick</text>
+<text x="2190.0" y="2652.0" font-size="19" fill="#1C1C1E">a hopping color; askers outrank the wait for an ask of ours. A new</text>
+<text x="2190.0" y="2679.0" font-size="19" fill="#1C1C1E">asker chimes once, and takes focus only if focus is not already on an</text>
+<text x="2190.0" y="2706.0" font-size="19" fill="#1C1C1E">asker.</text>
+<text x="2190.0" y="2733.0" font-size="19" fill="#1C1C1E"></text>
+<text x="2190.0" y="2760.0" font-size="19" fill="#1C1C1E">Pressing one accepts it, and the others are told this device is busy.</text>
+<text x="2190.0" y="2787.0" font-size="19" fill="#1C1C1E">Captions say "Pick" on both boards: one string, not Press and Tap.</text>
 </svg>

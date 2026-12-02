@@ -968,19 +968,19 @@ fn a_finger_resting_on_a_disc_when_another_asks_does_nothing() {
     let at = middle_of(&mut app, keys::nearby(2));
     apply_touch(&mut app, Started, at, tick(1000));
     other_holder(&mut app, store, fixture::MeetStep::Asks);
-    assert!(matches!(app.state().meet.exchange, Exchange::Asked(d) if d.id == 1));
+    assert!(app.state().meet.devices.iter().any(|d| d.id == 1 && d.asks));
     // Past the engine's own hold, then lifted.
     for _ in 0..10 {
         expire(&mut app, tick(100));
     }
     apply_touch(&mut app, Ended, at, tick(100));
     input::events(&mut app, tick(0));
-    assert!(matches!(app.state().meet.exchange, Exchange::Asked(d) if d.id == 1));
+    assert!(app.state().meet.devices.iter().any(|d| d.id == 1 && d.asks));
 }
 
-/// The header's back arrow is Backspace: it turns an ask down and stays,
-/// and a second tap right after stays too; the code's goes back to the
-/// radar.
+/// The header's back arrow is Backspace: it declines an ask and stays,
+/// and a second tap right after stays too; it lets go of a notice before
+/// it leaves; the code's goes back to the radar.
 #[test]
 fn the_back_arrow_on_add_peer_acts_as_backspace() {
     use input::TouchPhase::{Ended, Started};
@@ -999,7 +999,16 @@ fn the_back_arrow_on_add_peer_acts_as_backspace() {
     tap(&mut app, 50);
     assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
     assert_eq!(app.state().meet.exchange, Exchange::Idle);
+    assert!(!app.state().meet.devices.iter().any(|d| d.asks));
     tap(&mut app, 100);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    // Our ask ends: the first tap lets go of the notice, and stays.
+    app.focus(keys::nearby(2));
+    run(&mut app, &[Input::Press]);
+    other_holder(&mut app, store, fixture::MeetStep::Busy);
+    assert!(app.state().meet_view.notice.is_some());
+    tap(&mut app, 1000);
+    assert_eq!(app.state().meet_view.notice, None);
     assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
     // From the code, back to the radar.
     app.focus(keys::nearby(1));
@@ -1012,6 +1021,32 @@ fn the_back_arrow_on_add_peer_acts_as_backspace() {
     let screens = app.state().screens.len();
     tap(&mut app, 1000);
     assert_eq!(app.state().screens.len(), screens - 1);
+}
+
+/// A touch on the header's title, or the status strip, lets go of a
+/// notice as any touch does: only the arrow acts as Backspace.
+#[test]
+fn a_header_touch_off_the_arrow_lets_go_of_a_notice() {
+    use input::TouchPhase::{Ended, Started};
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    let m = &BOARD.metrics;
+    let screens = app.state().screens.len();
+    for (device, at) in [
+        (1, ((m.width / 2) as i16, (m.strip + m.header / 2) as i16)),
+        (2, ((m.width / 2) as i16, (m.strip / 2) as i16)),
+    ] {
+        app.focus(keys::nearby(device));
+        run(&mut app, &[Input::Press]);
+        other_holder(&mut app, store, fixture::MeetStep::TimesOut);
+        assert!(app.state().meet_view.notice.is_some());
+        apply_touch(&mut app, Started, at, tick(1000));
+        apply_touch(&mut app, Ended, at, tick(50));
+        input::events(&mut app, tick(0));
+        assert_eq!(app.state().meet_view.notice, None);
+        assert_eq!(app.state().screens.len(), screens);
+    }
 }
 
 #[test]

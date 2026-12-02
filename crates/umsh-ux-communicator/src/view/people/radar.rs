@@ -220,7 +220,14 @@ fn radar(state: &State, ui: &mut Ui, g: &Geometry, entries: &[Entry]) {
                 room,
             );
         }
+        // A label the notice's edge would cut through goes while it shows.
+        let notice = state.meet_view.notice.map(|_| notice_band(g));
         for &(entry, slot, p) in &placed {
+            let label = label_box(g, entry, slot, occupied, p);
+            let (top, bottom) = (label.origin.y, label.origin.y + g.label_h as i32);
+            if notice.is_some_and(|(above, below)| top < below && above < bottom) {
+                continue;
+            }
             let focused = ui.interaction(keys::nearby(entry.device.id)).focused;
             let width = radar::label_width(g, slot, occupied);
             let top = Point::new(p.x, p.y + (g.disc / 2 + g.label_h / 2) as i32);
@@ -335,9 +342,11 @@ fn device(
                     .size(d, d);
                 let step = state
                     .meet_view
-                    .asked
+                    .askers
+                    .iter()
+                    .find(|&&(asker, _)| asker == color)
                     .filter(|_| !state.meet_view.crowd)
-                    .map(|(_, since)| radar::hop(since, state.uptime));
+                    .map(|&(_, since)| radar::hop(since, state.uptime));
                 let lift = step.map_or(0, |s| s.lift.min(room));
                 let ms = Duration::from_millis(u64::from(step.map_or(0, |s| s.ms)));
                 let curve = if lift > 0 {
@@ -578,6 +587,7 @@ fn crowd_row(ui: &mut Ui, g: &Geometry, key: FocusKey, entry: Entry) {
         color,
         model,
         nearness: near,
+        ..
     } = entry.device;
     let asking = entry.role == Role::Asking;
     // Within the focus outline, which is drawn over it.
@@ -763,6 +773,8 @@ enum Say {
     Broken,
     /// The device in this color asks.
     Pick(u32),
+    /// Several devices ask: hopping on the radar, or glowing in a crowd.
+    PickSeveral { crowd: bool },
     /// The device in this color was asked.
     Waiting(u32),
     /// Devices are listed, nothing under way.
@@ -780,7 +792,12 @@ impl Say {
         } else if view.broken {
             Self::Broken
         } else if let Some(asking) = role(Role::Asking) {
-            Self::Pick(asking.device.color)
+            let several = entries.iter().filter(|e| e.role == Role::Asking).count() > 1;
+            if several {
+                Self::PickSeveral { crowd: view.crowd }
+            } else {
+                Self::Pick(asking.device.color)
+            }
         } else if let Some(awaited) = role(Role::Awaited) {
             Self::Waiting(awaited.device.color)
         } else if entries.is_empty() {
@@ -803,6 +820,22 @@ fn caption(say: Say, narrow: bool) -> Lines {
             &[Text("Pick"), Disc(color), Text("to")],
             &[Text("exchange.")],
         ]),
+        (Say::PickSeveral { crowd: false }, true) => {
+            lines(&[&[Text("Pick a hopping color")], &[Text("to exchange.")]])
+        }
+        (Say::PickSeveral { crowd: false }, false) => lines(&[
+            &[Text("Pick a hopping")],
+            &[Text("color to")],
+            &[Text("exchange.")],
+        ]),
+        (Say::PickSeveral { crowd: true }, true) => {
+            lines(&[&[Text("Pick a glowing color")], &[Text("to exchange.")]])
+        }
+        (Say::PickSeveral { crowd: true }, false) => lines(&[
+            &[Text("Pick a glowing")],
+            &[Text("color to")],
+            &[Text("exchange.")],
+        ]),
         (Say::Waiting(color), _) => lines(&[&[Text("Waiting for"), Disc(color)]]),
         (Say::Choose, _) => lines(&[&[Text("Pick the color on")], &[Text("their screen.")]]),
         (Say::Empty, true) => lines(&[
@@ -821,12 +854,19 @@ fn caption(say: Say, narrow: bool) -> Lines {
 
 // --- Notice ---
 
+/// Where the notice's card runs, top to bottom, in the radar's
+/// coordinates: across the middle of the body.
+fn notice_band(g: &Geometry) -> (i32, i32) {
+    let top = ((g.body_h - NOTICE_HEIGHT) / 2) as i32;
+    (top, top + NOTICE_HEIGHT as i32)
+}
+
 /// How an exchange ended, over the radar, until it goes or a key lets go
 /// of it.
 fn notice(ui: &mut Ui, m: &'static Metrics, n: MeetNotice) {
-    let size = radar::geometry(m).caption;
+    let g = radar::geometry(m);
+    let size = g.caption;
     let width = NOTICE_WIDTH.min(m.width - 2 * NOTICE_MARGIN);
-    let body = m.height - m.strip - m.header;
     let said = |ui: &mut Ui, text: &'static str| {
         _ = line(ui, text, &font::SEMIBOLD, size, theme::TEXT);
     };
@@ -844,6 +884,11 @@ fn notice(ui: &mut Ui, m: &'static Metrics, n: MeetNotice) {
                 inline_disc(ui, d.color, size + 2);
                 said(ui, "left.");
             }
+            // Our ask ran out; the session goes on.
+            (ExchangeEnd::TimedOut, Some(d)) if !n.reopen => {
+                inline_disc(ui, d.color, size + 2);
+                said(ui, "didn't answer.");
+            }
             (ExchangeEnd::TimedOut, _) => said(ui, "Timed out. Nothing saved."),
             (ExchangeEnd::Different, _) => {
                 ui.mask(&icon::WARNING).color(theme::RED);
@@ -857,7 +902,7 @@ fn notice(ui: &mut Ui, m: &'static Metrics, n: MeetNotice) {
         .fill_height();
     })
     .size(width, NOTICE_HEIGHT)
-    .margin_top(m.strip + m.header + (body - NOTICE_HEIGHT) / 2)
+    .margin_top(m.strip + m.header + notice_band(&g).0 as u32)
     .align(Alignment::TOP)
     .fill(theme::MENU)
     .radius(NOTICE_RADIUS)
@@ -898,6 +943,8 @@ mod tests {
             let all = [
                 Say::Broken,
                 Say::Pick(0),
+                Say::PickSeveral { crowd: false },
+                Say::PickSeveral { crowd: true },
                 Say::Waiting(0),
                 Say::Choose,
                 Say::Empty,
@@ -963,6 +1010,7 @@ mod tests {
                 (size + 2, "declined."),
                 (size + 2, "was busy."),
                 (size + 2, "left."),
+                (size + 2, "didn't answer."),
                 (0, "Timed out. Nothing saved."),
                 (18, "Codes differ. Nothing saved."),
                 (0, "Not exchanged. Nothing saved."),

@@ -1,5 +1,6 @@
-# Add peer: the radar, a device nearby asks and is turned down; then asking
-# one, its code, Same sent, and an ending that gives way to a new color.
+# Add peer: the radar, a device nearby asks and is declined, keeping the
+# color; then asking one, its code, Same sent, and an ending that gives way
+# to a new color.
 backspace
 turn 1
 press
@@ -9,7 +10,7 @@ meet asks
 shot meet-asked
 wait 1              # past the hop, in its pause
 shot meet-asked-resting
-backspace           # turns the ask down and stays
+backspace           # declines it and stays, the color kept
 shot meet-declined
 wait 1              # past the guard
 press               # asks the device focused

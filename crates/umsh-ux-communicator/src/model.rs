@@ -1225,9 +1225,11 @@ pub struct NearbyDevice {
     /// How near it seems, 0 (far) to 3 (close), when the bearer reports
     /// signal strength.
     pub nearness: Option<u8>,
+    /// It asked to exchange and awaits our holder.
+    pub asks: bool,
 }
 
-/// Why an exchange ended without contacts crossing.
+/// Why an ask or an exchange ended without contacts crossing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExchangeEnd {
     /// The other holder declined.
@@ -1251,12 +1253,12 @@ pub enum Exchange {
     Closed,
     /// Add peer is open and its session is being set up.
     Opening,
-    /// Listed on Add peer, nothing in progress.
+    /// Listed on Add peer, nothing in progress. Devices may be asking us
+    /// ([`NearbyDevice::asks`]).
     Idle,
-    /// We asked `with`; waiting for an answer.
+    /// We asked the device; waiting for an answer. Devices may be asking
+    /// us too.
     Asking(NearbyDevice),
-    /// `with` asked us; waiting for our holder.
-    Asked(NearbyDevice),
     /// We agreed; waiting for `with` to go on.
     Accepted(NearbyDevice),
     /// Both hold `code`. `sent` once our holder pressed Same.
@@ -1265,9 +1267,22 @@ pub enum Exchange {
         code: u32,
         sent: bool,
     },
+    /// The exchange, begun once an ask was accepted, ended without
+    /// contacts crossing. Its session key is spent.
     Ended(ExchangeEnd),
     /// Contacts crossed: who the other device says it is. Nothing is saved.
     Exchanged(Member),
+}
+
+/// How our own ask last ended without an exchange beginning. Add peer
+/// stays open under the same key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AskEnd {
+    /// The device asked, as it was listed.
+    pub device: NearbyDevice,
+    pub reason: ExchangeEnd,
+    /// Counts up with every ask that ends, so each one reads as new.
+    pub seq: u32,
 }
 
 /// What Add peer shows: our own color, the devices nearby, and the
@@ -1279,9 +1294,12 @@ pub struct MeetState {
     pub own_color: Option<u32>,
     /// The devices heard, oldest first.
     pub devices: Vec<NearbyDevice, MAX_NEARBY>,
-    /// The device the exchange is with, or was until it ended.
+    /// The device the exchange or our ask is with, or the exchange was
+    /// with until it ended.
     pub with: Option<NearbyDevice>,
     pub exchange: Exchange,
+    /// How our own ask last ended, while Add peer stays open.
+    pub ask_end: Option<AskEnd>,
 }
 
 impl MeetState {
@@ -1293,6 +1311,7 @@ impl MeetState {
             devices: Vec::new(),
             with: None,
             exchange: Exchange::Closed,
+            ask_end: None,
         }
     }
 }
@@ -2626,8 +2645,9 @@ pub trait Node {
     // ─── Contact exchange ────────────────────────────────────────────
 
     /// Opens Add peer under a session key never used before, keeping the
-    /// devices already listed. Each attempt opens its own: after an
-    /// exchange ends, for any reason, Add peer is opened again.
+    /// devices already listed. Each exchange spends its own: after one
+    /// ends ([`Exchange::Ended`]), Add peer is opened again. An ask that
+    /// ends before an exchange begins keeps the key.
     fn open_meet(&self);
 
     /// Closes Add peer, backing out of any exchange in progress.
@@ -2637,18 +2657,23 @@ pub trait Node {
     /// [`NodeEvent::MeetChanged`].
     fn meet(&self, state: &mut MeetState);
 
-    /// Asks `device` to exchange contacts. Returns whether it was asked.
+    /// Accepts `device`'s ask if it asks us, which begins the exchange;
+    /// otherwise asks it, withdrawing any earlier ask of ours. Returns
+    /// whether it is now asked or accepted.
     fn ask_to_exchange(&self, device: NearbyId) -> bool;
 
-    /// Answers the device that asked.
-    fn answer_exchange(&self, accept: bool);
+    /// Declines `device`'s pending ask. Returns whether it had one.
+    fn decline_ask(&self, device: NearbyId) -> bool;
+
+    /// Withdraws our own ask. Returns whether one was out.
+    fn withdraw_ask(&self) -> bool;
 
     /// Our holder compared the codes. Same sends our contact; Different
     /// ends the exchange and drops whatever arrived.
     fn confirm_code(&self, same: bool);
 
-    /// Backs out of the exchange in progress; Add peer opens again to go
-    /// on.
+    /// Backs out of the exchange in progress (accepted or comparing); Add
+    /// peer opens again to go on.
     fn cancel_exchange(&self);
 
     /// Joins the group `invite` invites to, called `name` here, and returns
@@ -3456,10 +3481,14 @@ impl State {
             NodeEvent::Airtime { wait } => self.airtime_wait = wait,
             NodeEvent::MeetChanged => {
                 self.uptime = now;
-                let before = self.meet_view.asked.map(|(color, _)| color);
+                // A device that starts to ask calls for attention.
+                let before = self.meet_view.askers.clone();
                 self.refresh_meet();
-                let after = self.meet_view.asked.map(|(color, _)| color);
-                return after.is_some() && after != before;
+                return self
+                    .meet_view
+                    .askers
+                    .iter()
+                    .any(|&(color, _)| !before.iter().any(|&(was, _)| was == color));
             }
             NodeEvent::PlacesChanged => self.refresh_places(),
             NodeEvent::Resync => self.reload(),

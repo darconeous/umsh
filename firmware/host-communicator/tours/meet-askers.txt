@@ -1,0 +1,26 @@
+# Add peer with several devices asking at once: each hops on its own beat,
+# one gives up and asks again after a moment, and accepting one ends the
+# others' asks and waits for it to go on to the code.
+backspace
+turn 1
+press
+press
+meet hears 1
+meet asks 1         # focus jumps to it
+meet asks 3
+shot askers-two
+wait 1
+shot askers-two-second-hops   # the first rests as the second hops
+meet gives-up 3
+shot askers-one
+wait 5              # a device that gave up asks again only after this
+meet asks 3
+meet asks 2
+wait 1
+shot askers-three
+press               # accepts the asker focused
+wait 1
+shot askers-accepted
+meet reveals
+wait 1
+shot askers-code

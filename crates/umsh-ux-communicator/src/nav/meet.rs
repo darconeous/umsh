@@ -3,10 +3,10 @@
 //! an exchange moves between the radar and the code.
 //!
 //! Picking a device does what iOS's tap does ([`radar::gesture`]): it
-//! asks, accepts the device that asks, or backs out of the ask under way,
-//! and picking another device turns the ask down, or cancels ours, and
-//! asks that one once the session is open again. Backspace turns down or
-//! cancels first, and leaves only when nothing is under way.
+//! accepts a device that asks, withdraws our own ask, or asks anyone
+//! else. Backspace declines the device focused if it asks, withdraws our
+//! ask, backs out of an exchange, or lets go of a notice first, and leaves
+//! only when nothing is under way.
 
 use heapless::Vec;
 use umsh_embedded_gui::{FocusKey, FocusState, KeyResponse, Move, Point};
@@ -67,37 +67,45 @@ impl State {
     pub fn pick_device(&mut self, device: NearbyId) {
         match radar::gesture(device, &self.meet.exchange) {
             Gesture::Ask(id) => self.ask_to_exchange(id),
-            Gesture::Cancel => self.back_out(),
-            Gesture::CancelAndAsk(id) => {
-                self.meet_view.pending_ask = Some(id);
-                self.back_out();
-            }
-            Gesture::Accept => {
-                self.node.answer_exchange(true);
-                self.refresh_meet();
-            }
-            Gesture::DeclineAndAsk(id) => {
-                self.meet_view.pending_ask = Some(id);
-                self.decline();
+            Gesture::Withdraw => {
+                if self.node.withdraw_ask() {
+                    self.refresh_meet();
+                }
             }
             Gesture::Ignore => {}
         }
     }
 
-    /// Backspace, or the header's back, on Add peer: turns the ask down,
-    /// or backs out of ours, and stays; leaves only when nothing is under
-    /// way, and not just after either.
+    /// Backspace, or the header's back, on Add peer, the first of these
+    /// that applies: declines the device focused if it asks, withdraws our
+    /// ask, backs out of the exchange under way, or lets go of the notice
+    /// shown, and stays; leaves only when none applies, and not just after
+    /// any of them.
     pub fn add_peer_back(&mut self) {
-        match self.meet.exchange {
-            Exchange::Asked(_) => self.decline(),
-            Exchange::Asking(_) | Exchange::Accepted(_) => self.back_out(),
-            _ if self.meet_view.pending_ask.is_some() => {
-                self.meet_view.pending_ask = None;
-                self.guard_back();
-            }
-            _ if self.uptime < self.meet_view.back_guard_until => {}
-            _ => _ = self.back(),
+        if let Some(asker) = self.focused_device().filter(|d| d.asks)
+            && self.node.decline_ask(asker.id)
+        {
+            self.guard_back();
+            self.refresh_meet();
+        } else if matches!(self.meet.exchange, Exchange::Asking(_)) && self.node.withdraw_ask() {
+            self.guard_back();
+            self.refresh_meet();
+        } else if matches!(self.meet.exchange, Exchange::Accepted(_)) {
+            self.back_out();
+        } else if self.meet_view.notice.is_some() {
+            self.dismiss_meet_notice();
+        } else if self.uptime >= self.meet_view.back_guard_until {
+            _ = self.back();
         }
+    }
+
+    /// The device listed on Add peer that focus is on, or is asked to be.
+    fn focused_device(&self) -> Option<NearbyDevice> {
+        let focus = self.screen().focus();
+        let key = focus.pending().or(focus.current())?;
+        let devices = &self.meet.devices;
+        let id = keys::nearby_of(key, devices.iter().map(|d| d.id))?;
+        devices.iter().find(|d| d.id == id).copied()
     }
 
     /// Backs out of the code, which ends the exchange for both, back to
@@ -119,13 +127,6 @@ impl State {
         self.reopen_meet();
     }
 
-    /// Turns the device that asks down, and opens Add peer again under a
-    /// new key.
-    fn decline(&mut self) {
-        self.node.answer_exchange(false);
-        self.reopen_meet();
-    }
-
     fn reopen_meet(&mut self) {
         self.guard_back();
         self.node.open_meet();
@@ -137,18 +138,22 @@ impl State {
         self.meet_view.back_guard_until = self.uptime + radar::BACK_GUARD_MS;
     }
 
-    /// A key or touch lets go of the notice of an ending, and Add peer
-    /// opens again under a new key: a Backspace soon after does not leave.
+    /// A key or touch lets go of the notice of an ending: a Backspace
+    /// soon after does not leave.
     pub(crate) fn dismiss_meet_notice(&mut self) {
         self.guard_back();
         self.close_meet_notice();
     }
 
-    /// Lets go of the notice of an ending, and opens Add peer again under
-    /// a new key.
+    /// Lets go of the notice of an ending. After an exchange's, Add peer
+    /// opens again under a new key; an ask's kept the session.
     fn close_meet_notice(&mut self) {
-        self.meet_view.notice = None;
-        self.node.open_meet();
+        let Some(notice) = self.meet_view.notice.take() else {
+            return;
+        };
+        if notice.reopen {
+            self.node.open_meet();
+        }
         self.refresh_meet();
     }
 
@@ -168,30 +173,25 @@ impl State {
     }
 
     /// The devices Add peer lists, oldest first, as iOS lists them: each
-    /// device heard, and the one an attempt is with, by its part in it,
-    /// added when it is not listed.
+    /// device heard, by whether it asks, and the one our ask or an
+    /// attempt is with, added when it is not listed.
     #[must_use]
     pub fn meet_entries(&self) -> Entries {
-        let devices = &self.meet.devices;
-        let mut entries: Entries = devices
+        let mut entries: Entries = self
+            .meet
+            .devices
             .iter()
             .map(|&device| Entry {
                 device,
-                role: Role::Listed,
+                role: if device.asks {
+                    Role::Asking
+                } else {
+                    Role::Listed
+                },
             })
             .collect();
-        let attempt = match self.meet.exchange {
-            Exchange::Asked(device) => Some((device, Role::Asking)),
-            Exchange::Asking(device) | Exchange::Accepted(device) => Some((device, Role::Awaited)),
-            // To be asked once the session is open again.
-            Exchange::Opening => self
-                .meet_view
-                .pending_ask
-                .and_then(|id| devices.iter().find(|d| d.id == id))
-                .map(|&device| (device, Role::Awaited)),
-            _ => None,
-        };
-        if let Some((device, role)) = attempt {
+        if let Exchange::Asking(device) | Exchange::Accepted(device) = self.meet.exchange {
+            let role = Role::Awaited;
             match entries.iter_mut().find(|e| e.device.id == device.id) {
                 Some(entry) => entry.role = role,
                 None => _ = entries.push(Entry { device, role }),
@@ -200,7 +200,7 @@ impl State {
         entries
     }
 
-    /// The device asked, or to be asked, whose arc turns on the radar: only
+    /// The device asked, or accepted, whose arc turns on the radar: only
     /// while the radar is shown on a lit panel.
     fn meet_awaited(&self) -> Option<NearbyId> {
         if self.dark || self.meet_view.crowd || !matches!(self.screen(), Screen::Nearby { .. }) {
@@ -213,7 +213,7 @@ impl State {
     }
 
     /// When Add peer next changes by itself: the notice going, the own
-    /// color growing in, the next hop of the device that asks, and with
+    /// color growing in, the next hop of a device that asks, and with
     /// `arc`, the arc's next step.
     pub(crate) fn meet_deadline(&self, arc: bool) -> Option<u64> {
         let view = &self.meet_view;
@@ -226,9 +226,11 @@ impl State {
             }
         });
         let hop = view
-            .asked
+            .askers
+            .iter()
             .filter(|_| !self.dark && !view.crowd)
-            .map(|(_, since)| radar::hop(since, self.uptime).until);
+            .map(|&(_, since)| radar::hop(since, self.uptime).until)
+            .min();
         let arc = if arc {
             self.meet_awaited().map(|_| self.arc_step())
         } else {
@@ -365,8 +367,8 @@ impl State {
     }
 
     /// Follows the exchange: between the radar and the code, the notice
-    /// of an ending, focus jumping once to a device that asks, and the
-    /// device asked once the session opened again.
+    /// of an ending, and focus jumping once to a device that starts to
+    /// ask.
     fn follow_meet(&mut self, before: &Before) {
         let nearby = matches!(self.screen(), Screen::Nearby { .. });
         let exchange = matches!(self.screen(), Screen::Exchange { .. });
@@ -380,12 +382,6 @@ impl State {
             self.show_known(member);
             return;
         }
-        // A device to be asked goes with its row.
-        if let Some(id) = self.meet_view.pending_ask
-            && !self.meet.devices.iter().any(|d| d.id == id)
-        {
-            self.meet_view.pending_ask = None;
-        }
         let entries = self.place_devices(before);
         if nearby
             && let (Some(old), Some(new)) = (before.own, self.meet.own_color)
@@ -396,8 +392,7 @@ impl State {
         let uptime = self.uptime;
         match self.meet.exchange {
             Exchange::Comparing { sent, .. } => {
-                self.meet_view.asked = None;
-                self.meet_view.pending_ask = None;
+                self.meet_view.askers.clear();
                 if nearby {
                     self.swap_meet(Screen::Exchange {
                         focus: FocusState::requesting(keys::SAME),
@@ -412,8 +407,7 @@ impl State {
             // opens again.
             Exchange::Ended(ExchangeEnd::Failed) if self.meet.with.is_none() => {
                 self.meet_view.broken = true;
-                self.meet_view.asked = None;
-                self.meet_view.pending_ask = None;
+                self.meet_view.askers.clear();
                 if exchange {
                     self.swap_meet(Screen::Nearby {
                         focus: FocusState::requesting(keys::SHOW_MY_CODE),
@@ -421,8 +415,7 @@ impl State {
                 }
             }
             Exchange::Ended(end) => {
-                self.meet_view.asked = None;
-                self.meet_view.pending_ask = None;
+                self.meet_view.askers.clear();
                 if exchange {
                     self.swap_meet(Screen::Nearby {
                         focus: FocusState::new(),
@@ -434,25 +427,13 @@ impl State {
                         end,
                         with,
                         until: uptime + radar::NOTICE_MS,
+                        reopen: true,
                     });
                     self.forget_press();
                     self.focus_past(with.or(before.with), before, &entries);
                 }
             }
-            Exchange::Asked(device) => {
-                self.meet_view.pending_ask = None;
-                // Once for each device that asks: the id it is listed
-                // under can change, its color cannot.
-                if self.meet_view.asked.map(|(color, _)| color) != Some(device.color) {
-                    self.meet_view.asked = Some((device.color, uptime));
-                    self.meet_view.guard_until = uptime + radar::PRESS_GUARD_MS;
-                    self.focus().request(keys::nearby(device.id));
-                    self.chime(Cue::Direct);
-                    self.forget_press();
-                }
-            }
             Exchange::Idle | Exchange::Opening => {
-                self.meet_view.asked = None;
                 // Our own back out of the code.
                 if exchange {
                     self.swap_meet(Screen::Nearby {
@@ -462,20 +443,61 @@ impl State {
                 }
                 if self.meet.exchange == Exchange::Idle {
                     self.meet_view.broken = false;
-                    if let Some(id) = self.meet_view.pending_ask.take()
-                        && self.node.ask_to_exchange(id)
-                    {
-                        self.refresh_meet();
-                        return;
-                    }
                     self.focus_first_device(&entries);
                 }
+                self.follow_asks();
             }
-            Exchange::Asking(_) | Exchange::Accepted(_) => {
-                self.meet_view.asked = None;
-                self.meet_view.pending_ask = None;
-            }
+            Exchange::Asking(_) => self.follow_asks(),
+            Exchange::Accepted(_) => self.meet_view.askers.clear(),
             Exchange::Closed | Exchange::Exchanged(_) => {}
+        }
+    }
+
+    /// Follows the devices that ask and how our own ask last ended: each
+    /// device that starts to ask hops on its own phase, and chimes; focus
+    /// jumps to it unless it is on a device that asks already; and an
+    /// ask's ending shows its notice once.
+    fn follow_asks(&mut self) {
+        let uptime = self.uptime;
+        let devices = &self.meet.devices;
+        let askers = &mut self.meet_view.askers;
+        askers.retain(|&(color, _)| devices.iter().any(|d| d.asks && d.color == color));
+        let mut fresh: Vec<NearbyDevice, MAX_NEARBY> = Vec::new();
+        for device in devices.iter().filter(|d| d.asks) {
+            if !askers.iter().any(|&(color, _)| color == device.color) {
+                let others: Vec<u64, MAX_NEARBY> = askers.iter().map(|&(_, at)| at).collect();
+                _ = askers.push((device.color, radar::hop_since(uptime, &others)));
+                _ = fresh.push(*device);
+            }
+        }
+        if let Some(&newest) = fresh.last() {
+            self.chime(Cue::Direct);
+            // Focus on a device that asked before stays; on one that just
+            // started to ask, it stays too, guarded as a jump is.
+            let focused = self.focused_device().filter(|d| d.asks);
+            let asked_before = focused.is_some_and(|d| !fresh.iter().any(|f| f.id == d.id));
+            if !asked_before && !matches!(self.screen(), Screen::Exchange { .. }) {
+                let device = focused.unwrap_or(newest);
+                self.meet_view.guard_until = uptime + radar::PRESS_GUARD_MS;
+                self.focus().request(keys::nearby(device.id));
+                self.forget_press();
+            }
+        }
+        match self.meet.ask_end {
+            Some(end) if self.meet_view.ask_end_seen != Some(end.seq) => {
+                self.meet_view.ask_end_seen = Some(end.seq);
+                if self.meet_view.notice.is_none() {
+                    self.meet_view.notice = Some(MeetNotice {
+                        end: end.reason,
+                        with: Some(end.device),
+                        until: uptime + radar::NOTICE_MS,
+                        reopen: false,
+                    });
+                    self.forget_press();
+                }
+            }
+            Some(_) => {}
+            None => self.meet_view.ask_end_seen = None,
         }
     }
 

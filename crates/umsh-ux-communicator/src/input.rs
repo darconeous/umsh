@@ -315,17 +315,25 @@ fn meet_intercept(state: &State, input: &Input) -> Intercept {
     let touched = false;
     // The header's back arrow is Backspace, which the guard lets through.
     #[cfg(feature = "touch")]
-    let below_header = match *input {
-        Input::Touch { y, .. } => {
+    let (below_header, on_arrow) = match *input {
+        Input::Touch { x, y, .. } => {
             let m = state.metrics();
-            u32::try_from(y).is_ok_and(|y| y >= m.strip + m.header)
+            (
+                u32::try_from(y).is_ok_and(|y| y >= m.strip + m.header),
+                crate::view::on_back_arrow(m, x, y),
+            )
         }
-        _ => false,
+        _ => (false, false),
     };
     #[cfg(not(feature = "touch"))]
-    let below_header = false;
+    let (below_header, on_arrow) = (false, false);
     let view = &state.meet_view;
+    // On the radar, Backspace and the header's back arrow let go of the
+    // notice only once nothing comes before it ([`State::add_peer_back`]).
+    let backs = matches!(state.screen(), Screen::Nearby { .. })
+        && (matches!(input, Input::Backspace) || (touched && on_arrow));
     if view.notice.is_some()
+        && !backs
         && (touched
             || matches!(
                 input,

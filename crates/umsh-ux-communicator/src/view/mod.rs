@@ -37,6 +37,8 @@ mod rows;
 mod setting;
 mod status;
 
+#[cfg(feature = "touch")]
+pub(crate) use header::on_back_arrow;
 /// Where a glance lies, and the picker's parts: shared with
 /// [`picker_spot`], which finds what a touch is on.
 pub(crate) use picker_geometry::{
@@ -1258,8 +1260,8 @@ mod tests {
     /// Add peer's motion, painted by damage at each of its deadlines and
     /// the frames after, leaves what a full paint does: the hop of a
     /// device that asks, the arc about one asked (painted again without a
-    /// build), and the notice of an ending going as the new color grows
-    /// in.
+    /// build), both at once, and the notice of an ending going as the new
+    /// color grows in.
     #[test]
     fn add_peers_motion_paints_by_damage() {
         use fixture::MeetStep::{Answers, Asks, Different};
@@ -1268,10 +1270,13 @@ mod tests {
             let mut asking = meeting(board, &[]);
             asking.ask_to_exchange(1);
             damage_matches_over_time(board, "asking-arc", asking, 1300);
-            // Turned down for another: the arc turns as the new color grows.
+            // Asking another while one asks: the asker hops as the arc
+            // turns.
             let mut another = meeting(board, &[Asks]);
             another.pick_device(2);
-            assert!(another.meet_view.grow.is_some());
+            assert!(
+                matches!(another.meet.exchange, crate::model::Exchange::Asking(d) if d.id == 2)
+            );
             damage_matches_over_time(board, "asking-another-arc", another, 1300);
             damage_matches_over_time(
                 board,

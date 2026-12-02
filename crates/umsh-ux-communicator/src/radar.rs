@@ -1,5 +1,5 @@
 //! Add peer's radar, apart from drawing it: where each device sits around
-//! this one, the order focus walks them in, how the device that asks hops
+//! this one, the order focus walks them in, how the devices that ask hop
 //! and the arc around the device asked turns, what picking a device does,
 //! and when the radar gives way to rows.
 //!
@@ -12,7 +12,7 @@ use umsh_embedded_gui::{FocusKey, Point, Rect};
 
 use crate::board::Metrics;
 use crate::input::Arrow;
-use crate::model::{Exchange, ExchangeEnd, NearbyDevice, NearbyId};
+use crate::model::{Exchange, ExchangeEnd, MAX_NEARBY, NearbyDevice, NearbyId};
 
 /// Places on the radar, 60° apart.
 pub const SLOTS: usize = 6;
@@ -23,13 +23,16 @@ pub const RADAR_RETURN: usize = 4;
 /// Presses this soon after focus jumps to a device that asks, or after the
 /// code opens, are ignored.
 pub const PRESS_GUARD_MS: u64 = 400;
-/// A Backspace this soon after one that canceled or turned an ask down
+/// A Backspace this soon after one that declined, withdrew or backed out
 /// does not leave Add peer.
 pub const BACK_GUARD_MS: u64 = 600;
 /// How long the notice of an ending shows.
 pub const NOTICE_MS: u64 = 3000;
 /// A burst of hops and the pause after it.
 pub const HOP_PERIOD_MS: u64 = 3000;
+/// A burst of hops, which another device's never overlaps while there is
+/// room in the period for both.
+pub const HOP_STAGGER_MS: u64 = 1000;
 /// The hops: how far the disc lifts, and over how long it gets there.
 pub const HOP: [(i32, u32); 6] = [(14, 170), (0, 170), (11, 160), (0, 160), (8, 140), (0, 200)];
 /// Steps of the arc in a turn, one each spinner step.
@@ -69,18 +72,18 @@ pub struct MeetView {
     /// The holder turned since Add peer was shown: a device appearing no
     /// longer takes focus.
     pub turned: bool,
-    /// The asking device's session color, and when focus jumped to it: the
-    /// hop's origin. Keyed on the color, which is stable, not the id, which
-    /// changes when an ask arrives before that device's Hello.
-    pub asked: Option<(u32, u64)>,
+    /// The session color of each device that asks, and its hop's origin,
+    /// in the order they started: each hops on its own phase. Keyed on the
+    /// color, which outlives the device's row.
+    pub askers: Vec<(u32, u64), MAX_NEARBY>,
     /// Presses, Enters and touches that start before this are ignored.
     pub guard_until: u64,
     /// A Backspace that would leave Add peer before this is ignored.
     pub back_guard_until: u64,
-    /// A device to ask once the session reopened under a new key.
-    pub pending_ask: Option<NearbyId>,
     /// The notice shown over the radar after an ending.
     pub notice: Option<MeetNotice>,
+    /// The ending of our own ask last noticed, by its `seq`.
+    pub ask_end_seen: Option<u32>,
     /// The session could not be set up: no notice, no reopening.
     pub broken: bool,
     /// The own color before it changed, and when it changed: the grow-in.
@@ -95,11 +98,11 @@ impl MeetView {
             crowd: false,
             crowd_row: 0,
             turned: false,
-            asked: None,
+            askers: Vec::new(),
             guard_until: 0,
             back_guard_until: 0,
-            pending_ask: None,
             notice: None,
+            ask_end_seen: None,
             broken: false,
             grow: None,
         }
@@ -112,12 +115,15 @@ impl Default for MeetView {
     }
 }
 
-/// How an exchange ended, shown over the radar until `until`.
+/// How our ask or an exchange ended, shown over the radar until `until`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeetNotice {
     pub end: ExchangeEnd,
     pub with: Option<NearbyDevice>,
     pub until: u64,
+    /// An exchange ended, which spent the session: Add peer opens again
+    /// once the notice goes. An ask's ending keeps the session.
+    pub reopen: bool,
 }
 
 /// What a device listed on Add peer is doing.
@@ -126,7 +132,7 @@ pub enum Role {
     Listed,
     /// It asks to exchange.
     Asking,
-    /// We asked it, or will once the session reopens.
+    /// We asked it, or agreed to its ask.
     Awaited,
 }
 
@@ -431,7 +437,7 @@ pub const fn label_width(g: &Geometry, slot: u8, occupied: u8) -> u32 {
     if width < 0 { 0 } else { width as u32 }
 }
 
-/// Where the device that asks is in its hop.
+/// Where a device that asks is in its hop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HopStep {
     /// How far the disc lifts.
@@ -442,9 +448,17 @@ pub struct HopStep {
     pub until: u64,
 }
 
-/// The hop at `now`, of a device that began asking at `since`.
+/// The hop at `now`, of a device whose hops start at `since`: at rest
+/// until then.
 #[must_use]
 pub fn hop(since: u64, now: u64) -> HopStep {
+    if now < since {
+        return HopStep {
+            lift: 0,
+            ms: 0,
+            until: since,
+        };
+    }
     let into = now.saturating_sub(since) % HOP_PERIOD_MS;
     let period = now - into;
     let mut start = 0;
@@ -475,7 +489,37 @@ pub fn hop(since: u64, now: u64) -> HopStep {
     }
 }
 
-/// How far the disc of the device that asks, resting at `p`, may hop: to
+/// When the hops of a device that starts to ask at `now` start, given
+/// those of the devices already asking: at once, or else as soon as its
+/// bursts overlap none of theirs. At once too when no time would do, as
+/// with more askers than bursts fit in a period.
+#[must_use]
+pub fn hop_since(now: u64, others: &[u64]) -> u64 {
+    let clear = |at: u64| {
+        others.iter().all(|&since| {
+            // How far `at` runs after `since`, around the period.
+            let apart =
+                (at % HOP_PERIOD_MS + HOP_PERIOD_MS - since % HOP_PERIOD_MS) % HOP_PERIOD_MS;
+            (HOP_STAGGER_MS..=HOP_PERIOD_MS - HOP_STAGGER_MS).contains(&apart)
+        })
+    };
+    // Each other's burst ending, next after `now`.
+    let ends = others.iter().map(|&since| {
+        let end = since + HOP_STAGGER_MS;
+        if end >= now {
+            end
+        } else {
+            now + (HOP_PERIOD_MS - (now - end) % HOP_PERIOD_MS) % HOP_PERIOD_MS
+        }
+    });
+    core::iter::once(now)
+        .chain(ends)
+        .filter(|&at| clear(at))
+        .min()
+        .unwrap_or(now)
+}
+
+/// How far the disc of a device that asks, resting at `p`, may hop: to
 /// the radar's top, or short of the text of a label above it, of those in
 /// `labels`.
 #[must_use]
@@ -504,14 +548,13 @@ pub const fn arc_phase(now: u64) -> u8 {
 /// What picking a device does, as on iOS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesture {
+    /// Accept the device if it asks us, else ask it: the node withdraws
+    /// any ask of ours first.
     Ask(NearbyId),
-    /// Back out of the ask in progress, ours or accepted.
-    Cancel,
-    CancelAndAsk(NearbyId),
-    /// Accept the device that asks.
-    Accept,
-    /// Turn the ask down, then ask this one.
-    DeclineAndAsk(NearbyId),
+    /// Withdraw our own ask.
+    Withdraw,
+    /// Nothing: the session is opening, or an exchange is under way or
+    /// over.
     Ignore,
 }
 
@@ -520,14 +563,11 @@ pub enum Gesture {
 pub fn gesture(tapped: NearbyId, exchange: &Exchange) -> Gesture {
     match exchange {
         Exchange::Idle => Gesture::Ask(tapped),
-        Exchange::Asking(d) if d.id == tapped => Gesture::Cancel,
-        Exchange::Asking(_) => Gesture::CancelAndAsk(tapped),
-        Exchange::Asked(d) if d.id == tapped => Gesture::Accept,
-        Exchange::Asked(_) => Gesture::DeclineAndAsk(tapped),
-        Exchange::Accepted(d) if d.id == tapped => Gesture::Cancel,
-        Exchange::Accepted(_)
-        | Exchange::Closed
+        Exchange::Asking(d) if d.id == tapped => Gesture::Withdraw,
+        Exchange::Asking(_) => Gesture::Ask(tapped),
+        Exchange::Closed
         | Exchange::Opening
+        | Exchange::Accepted(_)
         | Exchange::Comparing { .. }
         | Exchange::Ended(_)
         | Exchange::Exchanged(_) => Gesture::Ignore,
@@ -581,6 +621,7 @@ mod tests {
             model: 0,
             color: 0x10_0000 + id,
             nearness: None,
+            asks: false,
         }
     }
 
@@ -680,17 +721,8 @@ mod tests {
         };
         let cases = [
             (Exchange::Idle, Gesture::Ask(1), Gesture::Ask(other)),
-            (
-                Exchange::Asking(it),
-                Gesture::Cancel,
-                Gesture::CancelAndAsk(other),
-            ),
-            (
-                Exchange::Asked(it),
-                Gesture::Accept,
-                Gesture::DeclineAndAsk(other),
-            ),
-            (Exchange::Accepted(it), Gesture::Cancel, Gesture::Ignore),
+            (Exchange::Asking(it), Gesture::Withdraw, Gesture::Ask(other)),
+            (Exchange::Accepted(it), Gesture::Ignore, Gesture::Ignore),
             (Exchange::Closed, Gesture::Ignore, Gesture::Ignore),
             (Exchange::Opening, Gesture::Ignore, Gesture::Ignore),
             (compare, Gesture::Ignore, Gesture::Ignore),
@@ -720,6 +752,25 @@ mod tests {
             seen.push(crowd);
         }
         assert_eq!(seen, [false, true, true, true, false]);
+    }
+
+    #[test]
+    fn hops_of_several_askers_never_overlap() {
+        // Alone: at once.
+        assert_eq!(hop_since(5_000, &[]), 5_000);
+        // During another's burst: once it ends.
+        assert_eq!(hop_since(5_000, &[4_600]), 5_600);
+        // In another's pause, with a burst's room before it hops again.
+        assert_eq!(hop_since(5_500, &[4_000]), 5_500);
+        // Too close before another's next burst: after it.
+        assert_eq!(hop_since(6_500, &[4_000]), 8_000);
+        // Two at once, then a third: each in its own third of the period.
+        let first = hop_since(5_000, &[]);
+        let second = hop_since(5_000, &[first]);
+        let third = hop_since(5_000, &[first, second]);
+        assert_eq!((first, second, third), (5_000, 6_000, 7_000));
+        // No room left: at once.
+        assert_eq!(hop_since(5_000, &[first, second, third]), 5_000);
     }
 
     #[test]
@@ -779,6 +830,15 @@ mod tests {
             }
         );
         assert_eq!(hop(since, since + 2000).until, since + 3000);
+        // Staggered: at rest until its hops start.
+        assert_eq!(
+            hop(since, since - 400),
+            HopStep {
+                lift: 0,
+                ms: 0,
+                until: since
+            }
+        );
         assert_eq!(
             hop(since, since + 3000),
             HopStep {

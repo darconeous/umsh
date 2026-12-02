@@ -9,19 +9,20 @@ use crate::avatar::{AvatarStyle, BuiltinGroup, PeerShape};
 use crate::board::Board;
 use crate::map::World;
 use crate::model::{
-    About, BatteryReading, Bluetooth, BluetoothReading, Card, Charge, ChatId, ChatKind,
+    About, AskEnd, BatteryReading, Bluetooth, BluetoothReading, Card, Charge, ChatId, ChatKind,
     ChatSummary, Chats, ClockSettings, ClockSource, Contact, ContactUri, Delivery, Details,
     Direction, EventQueue, Exchange, ExchangeEnd, Filters, Fix, Forwarding, GaugeReading, Gnss,
     GnssReading, GroupAccess, GroupChats, GroupEntry, Heard, HintRead, Invite, KeyboardFirmware,
     KeyboardSettings, KnownRepeater, LearnedRoute, Leg, Links, Listed, Listing, ListingAsk,
-    MAX_CHATS, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_NEARBY_NETWORKS, MAX_PATH, MAX_PLACED,
-    MAX_SAVED_NETWORKS, MESSAGE_LEN, ManualRoute, MeetState, Member, Message, MessageId,
-    NearbyDevice, NearbyId, NearbyNetwork, Neighbor, Node, NodeEvent, Parts, PeerDetail, PeerEntry,
-    PeerId, PeerRoute, PeerSummary, PingReply, PingView, PlaceId, PlaceSource, Placed, Presence,
-    Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater, RestartCause,
-    Revisable, RouteKind, Rule, SavedNetwork, SecrecyOutcome, SecrecyStatus, SecrecyView, Sender,
-    Setting, ShareUri, Shareable, Signal, Ssid, State, Statistics, StatusStrip, TRANSMIT_POWER,
-    Via, WifiReading, WifiSecurity, WifiStatus, age, meters_between, route_text, word_match,
+    MAX_CHATS, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_NEARBY, MAX_NEARBY_NETWORKS, MAX_PATH,
+    MAX_PLACED, MAX_SAVED_NETWORKS, MESSAGE_LEN, ManualRoute, MeetState, Member, Message,
+    MessageId, NearbyDevice, NearbyId, NearbyNetwork, Neighbor, Node, NodeEvent, Parts, PeerDetail,
+    PeerEntry, PeerId, PeerRoute, PeerSummary, PingReply, PingView, PlaceId, PlaceSource, Placed,
+    Presence, Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater,
+    RestartCause, Revisable, RouteKind, Rule, SavedNetwork, SecrecyOutcome, SecrecyStatus,
+    SecrecyView, Sender, Setting, ShareUri, Shareable, Signal, Ssid, State, Statistics,
+    StatusStrip, TRANSMIT_POWER, Via, WifiReading, WifiSecurity, WifiStatus, age, meters_between,
+    route_text, word_match,
 };
 use crate::models;
 use crate::picker::RecentText;
@@ -1137,6 +1138,14 @@ pub struct Store {
     meet_deferred: Cell<bool>,
     meet_fails: Cell<bool>,
     meet_quiet: Cell<bool>,
+    /// When, on the board's clock, our ask to each device was last
+    /// withdrawn or ended, and each device last withdrew its own: neither
+    /// asks again within [`REASK_HOLDOFF_MS`].
+    meet_withdrawn: RefCell<Vec<(NearbyId, u64), MAX_NEARBY>>,
+    meet_gave_up: RefCell<Vec<(NearbyId, u64), MAX_NEARBY>>,
+    /// The devices whose asks were declined under the key Add peer holds:
+    /// a node answers their later asks Not now itself.
+    meet_declined: RefCell<Vec<NearbyId, MAX_NEARBY>>,
     events: RefCell<EventQueue<EVENTS>>,
     /// The board's clock, in milliseconds, as it last told the fixture. The
     /// fixture's own clock runs from [`STARTED`] with it.
@@ -1411,6 +1420,9 @@ impl Store {
             meet_deferred: Cell::new(false),
             meet_fails: Cell::new(false),
             meet_quiet: Cell::new(false),
+            meet_withdrawn: RefCell::new(Vec::new()),
+            meet_gave_up: RefCell::new(Vec::new()),
+            meet_declined: RefCell::new(Vec::new()),
             events: RefCell::new(EventQueue::new()),
             now: Cell::new(0),
             set_by: Cell::new(0),
@@ -1604,24 +1616,33 @@ const PEER_INVITATION: &str = "umsh:n:";
 
 /// The mockup's exchange code.
 const MEET_CODE: u32 = 482_931;
+/// As with a node, a device whose ask was withdrawn, or that withdrew its
+/// own, is not asked, or does not ask, again this soon.
+const REASK_HOLDOFF_MS: u64 = 5_000;
 
 /// What the other holder of an exchange does: see [`Store::meet_peer`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MeetStep {
     /// Asks to exchange, from the first device listed.
     Asks,
+    /// Asks to exchange, from the device listed as this.
+    AsksFrom(NearbyId),
     /// Asks to exchange from a device not listed yet: the first that
-    /// [`Store::meet_hears`] would add.
+    /// [`Store::meet_hears`] would add, listed by its ask.
     AsksBeforeHello,
-    /// Answers our request.
+    /// The device listed as this withdraws its ask.
+    GivesUp(NearbyId),
+    /// Answers our ask.
     Answers(bool),
+    /// The device whose ask we accepted goes on to the code.
+    Reveals,
     /// Is in another exchange when we ask.
     Busy,
-    /// Lets the exchange in progress run out of time.
+    /// Lets our ask, or the exchange in progress, run out of time.
     TimesOut,
     Same,
     Different,
-    /// Backs out.
+    /// Backs out of our ask or the exchange in progress.
     Leaves,
     /// The session deferred by [`Store::defer_meet_open`] is set up.
     Opened,
@@ -1635,7 +1656,7 @@ const MEET_BASE: [(NearbyId, u16, u32, u8); 2] = [
     (2, models::SEEED_XIAO_ESP32S3_KIT, 0xE8995F, 1),
 ];
 /// The devices [`Store::meet_hears`] adds, by model and session color, from
-/// id 3 on. None of them is one of [`OWN`], and the first, which asks
+/// id 3 on. None of them is one of [`OWN`], and the first, which can ask
 /// before its Hello ([`MeetStep::AsksBeforeHello`]), is told apart at a
 /// glance from [`OWN`] and [`MEET_BASE`] too: a caption that picks it by
 /// its color names it alone.
@@ -1899,6 +1920,124 @@ impl Store {
             .map(|(_, a)| a.clone())
     }
 
+    /// Our ask ends for `reason` without an exchange beginning: Add peer
+    /// stays open under the same key, and says how it ended. As with a
+    /// node, the device is not asked again within [`REASK_HOLDOFF_MS`],
+    /// and one that was busy or left is no longer listed: its key takes no
+    /// ask from us again. Our own ask running out keeps it listed, as Not
+    /// now does.
+    fn meet_ask_ends(&self, reason: ExchangeEnd) {
+        let mut meet = self.meet.borrow_mut();
+        let Exchange::Asking(device) = meet.exchange else {
+            return;
+        };
+        let seq = meet.ask_end.map_or(0, |end| end.seq.wrapping_add(1));
+        meet.ask_end = Some(AskEnd {
+            device,
+            reason,
+            seq,
+        });
+        if matches!(
+            reason,
+            ExchangeEnd::Busy | ExchangeEnd::Left | ExchangeEnd::Failed
+        ) {
+            meet.devices.retain(|d| d.id != device.id);
+        }
+        meet.with = None;
+        meet.exchange = Exchange::Idle;
+        drop(meet);
+        self.meet_note(&self.meet_withdrawn, device.id);
+        self.queue(NodeEvent::MeetChanged);
+    }
+
+    /// Notes in `list` that `id` withdrew, or was withdrawn from, now.
+    fn meet_note(&self, list: &RefCell<Vec<(NearbyId, u64), MAX_NEARBY>>, id: NearbyId) {
+        let now = self.now.get();
+        let mut list = list.borrow_mut();
+        list.retain(|&(d, at)| d != id && now < at + REASK_HOLDOFF_MS);
+        _ = list.push((id, now));
+    }
+
+    /// Whether `id` is noted in `list` within [`REASK_HOLDOFF_MS`].
+    fn meet_held_off(
+        &self,
+        list: &RefCell<Vec<(NearbyId, u64), MAX_NEARBY>>,
+        id: NearbyId,
+    ) -> bool {
+        let now = self.now.get();
+        list.borrow()
+            .iter()
+            .any(|&(d, at)| d == id && now < at + REASK_HOLDOFF_MS)
+    }
+
+    /// The exchange begins with `device`: with our Accept of its ask, it
+    /// waits for the device to go on ([`MeetStep::Reveals`]); with its
+    /// Accept of ours, the code shows at once. Our ask elsewhere is
+    /// withdrawn, and the other devices' asks end, as they are told we
+    /// are busy.
+    fn meet_begins(&self, device: NearbyDevice, accepted: bool) {
+        let mut meet = self.meet.borrow_mut();
+        for listed in &mut meet.devices {
+            listed.asks = false;
+        }
+        let withdrawn = match meet.exchange {
+            Exchange::Asking(ours) if ours.id != device.id => Some(ours.id),
+            _ => None,
+        };
+        let device = NearbyDevice {
+            asks: false,
+            ..device
+        };
+        meet.with = Some(device);
+        meet.exchange = if accepted {
+            Exchange::Accepted(device)
+        } else {
+            Exchange::Comparing {
+                with: device,
+                code: MEET_CODE,
+                sent: false,
+            }
+        };
+        drop(meet);
+        if let Some(id) = withdrawn {
+            self.meet_note(&self.meet_withdrawn, id);
+        }
+        self.queue(NodeEvent::MeetChanged);
+    }
+
+    /// The device listed as `id` asks us. As with a node, one that withdrew
+    /// its ask a moment ago cannot yet, one whose ask was declined is
+    /// answered Not now without us, and one we are asking ourselves
+    /// crossed our ask: the exchange begins at once, as a node agrees for
+    /// its holder (here, as the one with the higher session key).
+    fn meet_peer_asks(&self, id: NearbyId) {
+        if self.meet_held_off(&self.meet_gave_up, id) || self.meet_declined.borrow().contains(&id) {
+            return;
+        }
+        let crossed = match self.meet.borrow().exchange {
+            Exchange::Asking(ours) if ours.id == id => Some(ours),
+            _ => None,
+        };
+        match crossed {
+            Some(ours) => self.meet_begins(ours, true),
+            None => self.meet_asks(id, true),
+        }
+    }
+
+    /// The device listed as `id` asks us, or no longer does.
+    fn meet_asks(&self, id: NearbyId, asks: bool) {
+        let mut meet = self.meet.borrow_mut();
+        let Some(device) = meet.devices.iter_mut().find(|d| d.id == id) else {
+            return;
+        };
+        if device.asks == asks {
+            return;
+        }
+        device.asks = asks;
+        drop(meet);
+        self.queue(NodeEvent::MeetChanged);
+    }
+
     /// The exchange ends for `end`, or else goes on to `next`.
     fn meet_ends_or(&self, end: Option<ExchangeEnd>, next: Exchange) {
         let mut meet = self.meet.borrow_mut();
@@ -1932,6 +2071,7 @@ impl Store {
                     model,
                     color,
                     nearness: Some(nearness),
+                    asks: false,
                 });
             }
         }
@@ -1960,49 +2100,64 @@ impl Store {
     pub fn meet_peer(&self, step: MeetStep) {
         let exchange = self.meet.borrow().exchange.clone();
         match (step, exchange) {
-            (MeetStep::Asks, Exchange::Idle) => {
-                let device = self.meet.borrow().devices.first().copied();
-                if let Some(device) = device {
-                    let mut meet = self.meet.borrow_mut();
-                    meet.with = Some(device);
-                    meet.exchange = Exchange::Asked(device);
-                    drop(meet);
-                    self.queue(NodeEvent::MeetChanged);
+            (MeetStep::Asks, Exchange::Idle | Exchange::Asking(_)) => {
+                let first = self.meet.borrow().devices.first().map(|d| d.id);
+                if let Some(id) = first {
+                    self.meet_peer_asks(id);
                 }
             }
-            (MeetStep::AsksBeforeHello, Exchange::Idle) => {
+            (MeetStep::AsksFrom(id), Exchange::Idle | Exchange::Asking(_)) => {
+                self.meet_peer_asks(id);
+            }
+            (MeetStep::AsksBeforeHello, Exchange::Idle | Exchange::Asking(_)) => {
                 let (model, color) = MEET_HEARD[0];
-                let listed = self.meet.borrow().devices.iter().any(|d| d.color == color);
-                if !listed {
-                    let device = NearbyDevice {
-                        id: NearbyId::MAX,
+                let mut meet = self.meet.borrow_mut();
+                if !meet.devices.iter().any(|d| d.color == color) {
+                    _ = meet.devices.push(NearbyDevice {
+                        id: FIRST_MEET_HEARD,
                         model,
                         color,
                         nearness: None,
-                    };
-                    let mut meet = self.meet.borrow_mut();
-                    meet.with = Some(device);
-                    meet.exchange = Exchange::Asked(device);
+                        asks: true,
+                    });
                     drop(meet);
                     self.queue(NodeEvent::MeetChanged);
                 }
             }
-            (MeetStep::Busy, Exchange::Asking(_)) => {
-                self.meet_ends_or(Some(ExchangeEnd::Busy), Exchange::Idle);
+            (MeetStep::GivesUp(id), _) => {
+                if self
+                    .meet
+                    .borrow()
+                    .devices
+                    .iter()
+                    .any(|d| d.id == id && d.asks)
+                {
+                    self.meet_note(&self.meet_gave_up, id);
+                    self.meet_asks(id, false);
+                }
             }
-            (
-                MeetStep::TimesOut,
-                Exchange::Asking(_) | Exchange::Accepted(_) | Exchange::Comparing { .. },
-            ) => self.meet_ends_or(Some(ExchangeEnd::TimedOut), Exchange::Idle),
+            (MeetStep::Busy, Exchange::Asking(_)) => self.meet_ask_ends(ExchangeEnd::Busy),
+            (MeetStep::TimesOut, Exchange::Asking(_)) => {
+                self.meet_ask_ends(ExchangeEnd::TimedOut);
+            }
+            (MeetStep::TimesOut, Exchange::Accepted(_) | Exchange::Comparing { .. }) => {
+                self.meet_ends_or(Some(ExchangeEnd::TimedOut), Exchange::Idle);
+            }
             (MeetStep::Opened, Exchange::Opening) => self.meet_session_up(),
-            (MeetStep::Answers(accept), Exchange::Asking(with)) => self.meet_ends_or(
-                (!accept).then_some(ExchangeEnd::NotNow),
-                Exchange::Comparing {
-                    with,
-                    code: MEET_CODE,
-                    sent: false,
-                },
-            ),
+            (MeetStep::Answers(true), Exchange::Asking(with)) => self.meet_begins(with, false),
+            (MeetStep::Reveals, Exchange::Accepted(with)) => {
+                self.meet_ends_or(
+                    None,
+                    Exchange::Comparing {
+                        with,
+                        code: MEET_CODE,
+                        sent: false,
+                    },
+                );
+            }
+            (MeetStep::Answers(false), Exchange::Asking(_)) => {
+                self.meet_ask_ends(ExchangeEnd::NotNow);
+            }
             (MeetStep::Same, Exchange::Comparing { sent: true, .. }) => self.meet_exchanged(),
             (MeetStep::Same, Exchange::Comparing { sent: false, .. }) => {
                 self.meet_theirs.set(true);
@@ -2010,7 +2165,10 @@ impl Store {
             (MeetStep::Different, Exchange::Comparing { .. }) => {
                 self.meet_ends_or(Some(ExchangeEnd::Different), Exchange::Idle);
             }
-            (MeetStep::Leaves, _) => self.cancel_exchange(),
+            (MeetStep::Leaves, Exchange::Asking(_)) => self.meet_ask_ends(ExchangeEnd::Left),
+            (MeetStep::Leaves, Exchange::Accepted(_) | Exchange::Comparing { .. }) => {
+                self.meet_ends_or(Some(ExchangeEnd::Left), Exchange::Idle);
+            }
             _ => {}
         }
     }
@@ -2045,8 +2203,8 @@ impl Store {
 
     /// `count` devices are heard besides the two Add peer opens with, from
     /// id 3 on (up to eight), and no others: those past `count` go out of
-    /// reach. A device that asked before its Hello is reported under its
-    /// id once it is heard.
+    /// reach. A device listed by its ask before its Hello learns how near
+    /// it is.
     pub fn meet_hears(&self, count: usize) {
         let mut meet = self.meet.borrow_mut();
         if meet.exchange == Exchange::Closed {
@@ -2057,22 +2215,19 @@ impl Store {
             .retain(|d| d.id < FIRST_MEET_HEARD + count as NearbyId);
         for (i, &(model, color)) in MEET_HEARD.iter().enumerate().take(count) {
             let id = FIRST_MEET_HEARD + i as NearbyId;
-            if meet.devices.iter().all(|d| d.id != id) {
-                _ = meet.devices.push(NearbyDevice {
-                    id,
-                    model,
-                    color,
-                    nearness: Some((i % 4) as u8),
-                });
-            }
-        }
-        let early = meet.with.filter(|d| d.id == NearbyId::MAX);
-        if let Some(listed) =
-            early.and_then(|e| meet.devices.iter().find(|d| d.color == e.color).copied())
-        {
-            meet.with = Some(listed);
-            if let Exchange::Asked(device) = &mut meet.exchange {
-                *device = listed;
+            let nearness = Some((i % 4) as u8);
+            match meet.devices.iter_mut().find(|d| d.id == id) {
+                Some(early) if early.nearness.is_none() => early.nearness = nearness,
+                Some(_) => {}
+                None => {
+                    _ = meet.devices.push(NearbyDevice {
+                        id,
+                        model,
+                        color,
+                        nearness,
+                        asks: false,
+                    });
+                }
             }
         }
         drop(meet);
@@ -4689,6 +4844,12 @@ impl Node for Store {
     fn open_meet(&self) {
         let mut meet = self.meet.borrow_mut();
         meet.with = None;
+        meet.ask_end = None;
+        // Their asks, and our declines, were to the key given back.
+        for device in &mut meet.devices {
+            device.asks = false;
+        }
+        self.meet_declined.borrow_mut().clear();
         self.meet_theirs.set(false);
         if self.meet_fails.get() {
             meet.devices.clear();
@@ -4714,13 +4875,30 @@ impl Node for Store {
     }
 
     fn ask_to_exchange(&self, device: NearbyId) -> bool {
-        let mut meet = self.meet.borrow_mut();
+        let meet = self.meet.borrow();
         let Some(&device) = meet.devices.iter().find(|d| d.id == device) else {
             return false;
         };
-        if meet.exchange != Exchange::Idle {
+        let earlier = match meet.exchange {
+            Exchange::Idle => None,
+            Exchange::Asking(ours) if ours.id == device.id => return true,
+            Exchange::Asking(ours) => Some(ours.id),
+            _ => return false,
+        };
+        if device.asks {
+            drop(meet);
+            self.meet_begins(device, true);
+            return true;
+        }
+        drop(meet);
+        if self.meet_held_off(&self.meet_withdrawn, device.id) {
             return false;
         }
+        // Any earlier ask of ours is withdrawn.
+        if let Some(id) = earlier {
+            self.meet_note(&self.meet_withdrawn, id);
+        }
+        let mut meet = self.meet.borrow_mut();
         meet.with = Some(device);
         meet.exchange = Exchange::Asking(device);
         drop(meet);
@@ -4728,18 +4906,35 @@ impl Node for Store {
         true
     }
 
-    fn answer_exchange(&self, accept: bool) {
-        let Exchange::Asked(device) = self.meet.borrow().exchange else {
-            return;
+    fn decline_ask(&self, device: NearbyId) -> bool {
+        let asks = self
+            .meet
+            .borrow()
+            .devices
+            .iter()
+            .any(|d| d.id == device && d.asks);
+        if asks {
+            let mut declined = self.meet_declined.borrow_mut();
+            if !declined.contains(&device) {
+                _ = declined.push(device);
+            }
+            drop(declined);
+            self.meet_asks(device, false);
+        }
+        asks
+    }
+
+    fn withdraw_ask(&self) -> bool {
+        let mut meet = self.meet.borrow_mut();
+        let Exchange::Asking(ours) = meet.exchange else {
+            return false;
         };
-        self.meet_ends_or(
-            (!accept).then_some(ExchangeEnd::NotNow),
-            Exchange::Comparing {
-                with: device,
-                code: MEET_CODE,
-                sent: false,
-            },
-        );
+        meet.with = None;
+        meet.exchange = Exchange::Idle;
+        drop(meet);
+        self.meet_note(&self.meet_withdrawn, ours.id);
+        self.queue(NodeEvent::MeetChanged);
+        true
     }
 
     fn confirm_code(&self, same: bool) {
@@ -4767,13 +4962,16 @@ impl Node for Store {
         }
     }
 
+    /// As with a node, backs out of the exchange in progress, or else
+    /// withdraws our ask.
     fn cancel_exchange(&self) {
-        let in_progress = !matches!(
-            self.meet.borrow().exchange,
-            Exchange::Closed | Exchange::Idle | Exchange::Ended(_) | Exchange::Exchanged(_)
-        );
-        if in_progress {
-            self.meet_ends_or(Some(ExchangeEnd::Left), Exchange::Idle);
+        let exchange = self.meet.borrow().exchange.clone();
+        match exchange {
+            Exchange::Accepted(_) | Exchange::Comparing { .. } => {
+                self.meet_ends_or(Some(ExchangeEnd::Left), Exchange::Idle);
+            }
+            Exchange::Asking(_) => _ = self.withdraw_ask(),
+            _ => {}
         }
     }
 

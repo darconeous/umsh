@@ -1502,17 +1502,37 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         }
     }
 
-    fn answer_exchange(&self, accept: bool) {
+    fn decline_ask(&self, device: NearbyId) -> bool {
         #[cfg(feature = "software-crypto")]
         {
             let now_ms = self.clock.now_ms();
+            let mut declined = false;
             self.with_meeting(|meeting, events| {
-                meeting.answer(now_ms, accept, events);
+                declined = meeting.decline(now_ms, device, events);
                 None
             });
+            declined
         }
         #[cfg(not(feature = "software-crypto"))]
-        let _ = accept;
+        {
+            let _ = device;
+            false
+        }
+    }
+
+    fn withdraw_ask(&self) -> bool {
+        #[cfg(feature = "software-crypto")]
+        {
+            let now_ms = self.clock.now_ms();
+            let mut withdrawn = false;
+            self.with_meeting(|meeting, events| {
+                withdrawn = meeting.withdraw(now_ms, events);
+                None
+            });
+            withdrawn
+        }
+        #[cfg(not(feature = "software-crypto"))]
+        false
     }
 
     fn confirm_code(&self, same: bool) {

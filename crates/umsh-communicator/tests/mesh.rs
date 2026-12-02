@@ -934,14 +934,25 @@ impl Tap {
     }
 }
 
+/// The first device `board` lists as asking it.
+fn asker(board: &Board) -> Option<NearbyDevice> {
+    meet(board)
+        .devices
+        .iter()
+        .find(|device| device.asks)
+        .copied()
+}
+
 /// Alice asks Bob, Bob agrees, and both come to the same code.
 async fn comparing(alice: &Board, bob: &Board, bob_listed: NearbyDevice) -> u32 {
     assert!(alice.node.ask_to_exchange(bob_listed.id));
+    let mut asking = None;
     until("Bob was not asked", || {
-        matches!(meet(bob).exchange, Exchange::Asked(_))
+        asking = asker(bob);
+        asking.is_some()
     })
     .await;
-    bob.node.answer_exchange(true);
+    assert!(bob.node.ask_to_exchange(asking.unwrap().id));
     let code = |board: &Board| match meet(board).exchange {
         Exchange::Comparing { code, .. } => Some(code),
         _ => None,
@@ -1079,33 +1090,135 @@ async fn different_after_one_same_discards_the_identity() {
         .await;
 }
 
-/// Not now ends the ask at the asker until it opens Add peer again, and
-/// leaves the declining board on Nearby with nothing more to answer.
+/// Not now ends the ask at the asker, which stays on Nearby under the
+/// same key, and leaves the declining board with nothing more to answer.
 #[tokio::test(flavor = "current_thread")]
-async fn not_now_ends_the_ask_until_try_again() {
+async fn not_now_ends_the_ask_and_keeps_the_session() {
     LocalSet::new()
         .run_until(async {
             let (alice, bob, _tap, bob_listed, _) = on_nearby().await;
+            let color = meet(&alice).own_color;
             assert!(alice.node.ask_to_exchange(bob_listed.id));
+            let mut asking = None;
             until("Bob was not asked", || {
-                matches!(meet(&bob).exchange, Exchange::Asked(_))
+                asking = asker(&bob);
+                asking.is_some()
             })
             .await;
-            bob.node.answer_exchange(false);
+            assert!(bob.node.decline_ask(asking.unwrap().id));
             assert_eq!(meet(&bob).exchange, Exchange::Idle);
+            assert!(asker(&bob).is_none());
+            let mut ended = None;
             until("Alice did not hear Not now", || {
-                meet(&alice).exchange == Exchange::Ended(ExchangeEnd::NotNow)
+                ended = meet(&alice).ask_end;
+                ended.is_some()
             })
             .await;
-            // It stays until Alice moves past it.
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            assert_eq!(meet(&alice).exchange, Exchange::Ended(ExchangeEnd::NotNow));
-            alice.node.open_meet();
-            until("Alice did not open again", || {
-                meet(&alice).exchange == Exchange::Idle
-            })
-            .await;
+            let ended = ended.unwrap();
+            assert_eq!(ended.reason, ExchangeEnd::NotNow);
+            assert_eq!(ended.device.id, bob_listed.id);
+            let state = meet(&alice);
+            assert_eq!(state.exchange, Exchange::Idle);
+            assert_eq!(state.own_color, color);
             assert_eq!(meet(&bob).exchange, Exchange::Idle);
+        })
+        .await;
+}
+
+/// Withdrawing our ask keeps our color, and the board asked stops listing
+/// us as asking.
+#[tokio::test(flavor = "current_thread")]
+async fn a_withdrawn_ask_stops_asking_and_keeps_the_session() {
+    LocalSet::new()
+        .run_until(async {
+            let (alice, bob, _tap, bob_listed, _) = on_nearby().await;
+            let color = meet(&alice).own_color;
+            assert!(alice.node.ask_to_exchange(bob_listed.id));
+            until("Bob was not asked", || asker(&bob).is_some()).await;
+            assert!(alice.node.withdraw_ask());
+            assert!(!alice.node.withdraw_ask());
+            let state = meet(&alice);
+            assert_eq!(state.exchange, Exchange::Idle);
+            assert_eq!(state.own_color, color);
+            until("Bob still lists Alice as asking", || asker(&bob).is_none()).await;
+            assert_eq!(meet(&bob).exchange, Exchange::Idle);
+        })
+        .await;
+}
+
+/// Two boards ask a third at once: it lists both as asking, accepting one
+/// begins that exchange, and the other's ask ends Busy.
+#[tokio::test(flavor = "current_thread")]
+async fn two_askers_and_one_accepted() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let radios = [
+                network.add_radio_with_config(255, 20),
+                network.add_radio_with_config(255, 20),
+                network.add_radio_with_config(255, 20),
+            ];
+            for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+                network.connect_bidirectional(radios[a].id(), radios[b].id());
+            }
+            let [near, middle, far] = radios;
+            let alice = board(near, [0x11; 32]).await;
+            let bob = board(middle, [0x22; 32]).await;
+            let carol = board(far, [0x33; 32]).await;
+            named(&alice, "Alice");
+            named(&bob, "Bob");
+            named(&carol, "Carol");
+            alice.node.set_model(models::LILYGO_T_LORA_PAGER);
+            bob.node.set_model(models::LILYGO_T_DECK);
+            carol.node.set_model(models::LILYGO_T_BEAM_SUPREME);
+            for board in [&alice, &bob, &carol] {
+                board.node.open_meet();
+            }
+            let model_of = |board: &Board, model: u16| {
+                meet(board)
+                    .devices
+                    .iter()
+                    .find(|device| device.model == model)
+                    .copied()
+            };
+            let mut listed = (None, None, None);
+            until("the boards did not list each other", || {
+                listed = (
+                    model_of(&alice, models::LILYGO_T_BEAM_SUPREME),
+                    model_of(&bob, models::LILYGO_T_BEAM_SUPREME),
+                    model_of(&carol, models::LILYGO_T_LORA_PAGER)
+                        .and(model_of(&carol, models::LILYGO_T_DECK)),
+                );
+                listed.0.is_some() && listed.1.is_some() && listed.2.is_some()
+            })
+            .await;
+            assert!(alice.node.ask_to_exchange(listed.0.unwrap().id));
+            assert!(bob.node.ask_to_exchange(listed.1.unwrap().id));
+            until("Carol was not asked by both", || {
+                meet(&carol).devices.iter().filter(|d| d.asks).count() == 2
+            })
+            .await;
+            assert_eq!(meet(&carol).exchange, Exchange::Idle);
+            let alice_at_carol = model_of(&carol, models::LILYGO_T_LORA_PAGER).unwrap();
+            assert!(carol.node.ask_to_exchange(alice_at_carol.id));
+            let bob_color = meet(&bob).own_color;
+            let mut ended = None;
+            until("Bob's ask did not end", || {
+                ended = meet(&bob).ask_end;
+                ended.is_some()
+            })
+            .await;
+            assert_eq!(ended.unwrap().reason, ExchangeEnd::Busy);
+            let state = meet(&bob);
+            assert_eq!(state.exchange, Exchange::Idle);
+            assert_eq!(state.own_color, bob_color);
+            until("Alice and Carol did not reach the codes", || {
+                [&alice, &carol]
+                    .iter()
+                    .all(|board| matches!(meet(board).exchange, Exchange::Comparing { .. }))
+            })
+            .await;
+            assert!(!meet(&carol).devices.iter().any(|device| device.asks));
         })
         .await;
 }

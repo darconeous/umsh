@@ -1,0 +1,18 @@
+# Add peer: an ask while ours is out, declined by Backspace; then ours is
+# turned down, and the color stays.
+backspace
+turn 1
+press
+press
+press               # asks the device focused
+wait 1
+shot asking
+meet asks 2         # focus jumps to the asker; its ask outranks our wait
+shot asking-and-asked
+backspace           # declines it; ours stays out
+wait 1
+shot asker-declined
+meet declines       # ours is turned down
+shot ask-declined
+wait 4
+shot ask-declined-after

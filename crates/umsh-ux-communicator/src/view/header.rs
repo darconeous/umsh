@@ -114,6 +114,18 @@ pub(super) fn bar<R>(
     .fill_width();
 }
 
+/// Whether a touch at `x`, `y` lands on a header's back arrow, or near
+/// enough to take it: within the header's height, out to the gap after the
+/// arrow.
+pub(crate) fn on_back_arrow(m: &Metrics, x: i16, y: i16) -> bool {
+    let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) else {
+        return false;
+    };
+    m.back
+        && x < ARROW_INSET + icon::BACK.size().width + ARROW_GAP
+        && (m.strip..m.strip + m.header).contains(&y)
+}
+
 /// The way back, for touch alone, where the board has touch: the keys have
 /// Back. Its place is the header's height; a finger near it takes it. One
 /// key, [`BACK`], keys every arrow: a screen has one.
