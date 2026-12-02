@@ -75,10 +75,12 @@ struct AddPeerView: View {
     /// The code the scanner handed back, routed once it has closed.
     @State private var scanned: ScannedCode?
     @State private var showsMyCode = false
+    /// The radar's size, shrunk so the whole page fits the sheet.
+    @State private var radarDiameter = MeetRadar.largestDiameter
 
     var body: some View {
         Form {
-            MeetInPersonSection(exchange: exchange, connectRadio: connectRadio)
+            MeetInPersonSection(exchange: exchange, connectRadio: connectRadio, radarDiameter: radarDiameter)
             Section {
                 ActionTileRow {
                     ActionTile(
@@ -102,6 +104,14 @@ struct AddPeerView: View {
             } header: {
                 Text("Other ways", comment: "Add Peer section header: ways to add a peer besides meeting in person.")
             }
+        }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 8, for: .scrollContent)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
+                - geometry.containerSize.height
+        } action: { _, overflow in
+            fitRadar(overflow: overflow)
         }
         .navigationTitle(Text("Add Peer", comment: "Title of the sheet that adds a peer."))
         .navigationBarTitleDisplayMode(.inline)
@@ -146,6 +156,19 @@ struct AddPeerView: View {
                 Task { await exchange.leaveComparison() }
             }
         )
+    }
+
+    /// Shrink the radar by however far the page runs past the sheet, or
+    /// grow it back into room to spare, so the other ways in stay on
+    /// screen. Past the smallest radar, the page scrolls.
+    private func fitRadar(overflow: CGFloat) {
+        let fitted = min(
+            MeetRadar.largestDiameter,
+            max(MeetRadar.smallestDiameter, (radarDiameter - overflow).rounded(.down))
+        )
+        if abs(fitted - radarDiameter) >= 1 {
+            radarDiameter = fitted
+        }
     }
 
     /// Go where the scanned code leads, now that the scanner is down.

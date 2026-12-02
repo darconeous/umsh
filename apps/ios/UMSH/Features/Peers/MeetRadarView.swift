@@ -258,6 +258,13 @@ struct MeetRadar: View {
     let active: Bool
     let entries: [MeetRadarEntry]
     var tap: (UInt32) -> Void = { _ in }
+    /// The widest the rings may draw; the page shrinks it to fit.
+    var maxDiameter: CGFloat = MeetRadar.largestDiameter
+
+    /// The rings' size when nothing presses on them.
+    static let largestDiameter: CGFloat = 320
+    /// Below this, devices around the rings would crowd each other.
+    static let smallestDiameter: CGFloat = 180
 
     @State private var angles: [UInt32: Double] = [:]
 
@@ -284,7 +291,7 @@ struct MeetRadar: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: 320)
+        .frame(maxWidth: maxDiameter)
         .padding(.vertical, 30)
         .frame(maxWidth: .infinity)
         .animation(.smooth, value: entries)

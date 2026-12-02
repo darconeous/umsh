@@ -111,6 +111,8 @@ struct AddPeerSheet<PeerPage: View>: View {
 struct MeetInPersonSection: View {
     let exchange: ContactExchange
     let connectRadio: () -> Void
+    /// The widest the radar may draw.
+    var radarDiameter: CGFloat = MeetRadar.largestDiameter
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -146,7 +148,8 @@ struct MeetInPersonSection: View {
                             ownModel: exchange.ownModel,
                             active: true,
                             entries: entries,
-                            tap: tap
+                            tap: tap,
+                            maxDiameter: radarDiameter
                         )
                         .overlay(alignment: .top) { notice }
                         caption
@@ -156,7 +159,7 @@ struct MeetInPersonSection: View {
             } else {
                 VStack(spacing: 4) {
                     title
-                    MeetRadar(ownColor: nil, ownModel: exchange.ownModel, active: false, entries: [])
+                    MeetRadar(ownColor: nil, ownModel: exchange.ownModel, active: false, entries: [], maxDiameter: radarDiameter)
                     Text("Connect a radio to meet in person.", comment: "Add Peer, under the radar while no radio carries this phone.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
