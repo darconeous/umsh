@@ -66,6 +66,8 @@ pub struct MobileAppStatusRecord {
     pub radio: Option<MobileRadioStateRecord>,
     /// Addresses whose conversations run with forward secrecy now.
     pub forward_secret_conversations: Vec<String>,
+    /// Each peer's session with forward secrecy, as this phone knows it.
+    pub pfs_sessions: Vec<crate::MobilePfsSessionRecord>,
     /// The meet's state; `None` while closed.
     pub meet: Option<MobileMeetStateRecord>,
     /// Whether claimed radios are being revoked now.
@@ -93,6 +95,8 @@ pub struct MobileAppChangesRecord {
     pub conversations_changed: bool,
     /// The whole list, when it changed.
     pub forward_secret_conversations: Option<Vec<String>>,
+    /// The whole list, when any changed.
+    pub pfs_sessions: Option<Vec<crate::MobilePfsSessionRecord>>,
     /// Conversations whose transcripts changed. Read again the ones shown.
     pub transcripts: Vec<String>,
     /// Any transcript may have changed.
@@ -203,6 +207,7 @@ impl MobileAppChangesRecord {
             groups_changed,
             conversations_changed,
             forward_secret_conversations,
+            pfs_sessions,
             transcripts,
             all_transcripts,
             notifications,
@@ -226,6 +231,9 @@ impl MobileAppChangesRecord {
         self.conversations_changed |= conversations_changed;
         if forward_secret_conversations.is_some() {
             self.forward_secret_conversations = forward_secret_conversations;
+        }
+        if pfs_sessions.is_some() {
+            self.pfs_sessions = pfs_sessions;
         }
         self.all_transcripts |= all_transcripts;
         for address in transcripts {

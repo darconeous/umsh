@@ -227,6 +227,7 @@ mod tests {
             is_favorite: false,
             on_device_identity: false,
             notify_when_heard: false,
+            auto_pfs: false,
             advertisement_received_at_ms: None,
         })
         .expect("the address decodes")

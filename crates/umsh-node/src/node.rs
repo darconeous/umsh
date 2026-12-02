@@ -2054,6 +2054,14 @@ impl<M: MacBackend> LocalNode<M> {
         self.state.borrow().pfs.view(peer, now_ms)
     }
 
+    /// [`Self::pfs_view`] for every peer with a session held, being
+    /// negotiated or retired.
+    #[cfg(feature = "software-crypto")]
+    pub async fn pfs_views(&self) -> alloc::vec::Vec<(PublicKey, PfsView)> {
+        let now_ms = self.mac.now_ms().await;
+        self.state.borrow().pfs.views(now_ms)
+    }
+
     #[cfg(feature = "software-crypto")]
     pub async fn pfs_status(&self, peer: &PublicKey) -> Result<PfsStatus, NodeError<M>> {
         let now_ms = self.mac.now_ms().await;

@@ -44,6 +44,7 @@ impl Worker {
         self.reinstall_manual_paths(owner).await;
         self.push_settings().await;
         self.push_senders();
+        self.push_auto_pfs().await;
     }
 
     /// Make sure `Public` and `EMERGENCY` exist. Both start joined with

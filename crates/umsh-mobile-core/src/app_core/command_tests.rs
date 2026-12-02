@@ -1047,6 +1047,7 @@ async fn a_link_replaces_a_stored_identity_only_when_signed_and_newer() {
         is_favorite: false,
         on_device_identity: false,
         notify_when_heard: false,
+        auto_pfs: false,
         advertisement_received_at_ms: None,
     };
     let replaces = |stored: Option<&crate::MobileStoredNodeRecord>, link: Vec<u8>| {

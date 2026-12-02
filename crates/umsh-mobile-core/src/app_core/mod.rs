@@ -262,6 +262,7 @@ struct Snapshot {
     /// The attached radio's state, while one is attached.
     radio: Option<MobileRadioStateRecord>,
     forward_secret_conversations: Vec<String>,
+    pfs_sessions: Vec<crate::MobilePfsSessionRecord>,
     meet: Option<crate::MobileMeetStateRecord>,
     revoking_claimed_radios: bool,
     /// The user agreed to `EMERGENCY`'s warning under `owner`.
@@ -486,6 +487,7 @@ impl MobileAppCore {
                 lifecycle,
                 radio: snapshot.radio.clone(),
                 forward_secret_conversations: snapshot.forward_secret_conversations.clone(),
+                pfs_sessions: snapshot.pfs_sessions.clone(),
                 meet: snapshot.meet.clone(),
                 revoking_claimed_radios: snapshot.revoking_claimed_radios,
                 emergency_certified: snapshot.emergency_certified,
@@ -601,6 +603,7 @@ impl MobileAppCore {
                 attached_host: None,
                 radio: None,
                 forward_secret_conversations: Vec::new(),
+                pfs_sessions: Vec::new(),
                 meet: None,
                 revoking_claimed_radios: false,
                 emergency_certified: false,

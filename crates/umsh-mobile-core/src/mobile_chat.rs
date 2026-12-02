@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use umsh_core::{NodeHint, PublicKey, ShortGroupId};
 use umsh_mac::SendOptions;
-use umsh_node::{LocalNode, MacBackend, PfsStatus};
+use umsh_node::{LocalNode, MacBackend, PfsFailure, PfsStatus};
 use umsh_text::WellKnownGroups;
 use umsh_text::chat::{
     ArchiveLookup, Change, ChatComposeError, ChatFacade, ChatOutput, Delivery, Drain,
@@ -394,6 +394,9 @@ pub(crate) struct MobileChatState {
     /// The peers a session with forward secrecy is held with: what a direct
     /// conversation's next message goes under.
     held: BTreeSet<[u8; 32]>,
+    /// The peers with Automatic PFS on, whose every message goes under such
+    /// a session.
+    automatic: BTreeSet<[u8; 32]>,
     /// Whether each message of ours to a peer goes under such a session, as
     /// decided when it was composed, by the facade session and handle that
     /// name it. Its frames are held to that each time they go.
@@ -413,25 +416,36 @@ async fn ask_secrecy<M: MacBackend>(
     peer: PublicKey,
     flood_hops: u8,
 ) -> bool {
-    if !matches!(node.pfs_status(&peer).await, Ok(PfsStatus::Inactive)) {
-        return false;
-    }
-    let Ok(connection) = node.peer(peer).await else {
-        return false;
-    };
-    let options = with_flood_reach(SendOptions::default(), flood_hops)
-        .with_full_source()
-        .with_ack_requested(true);
-    match connection
-        .request_pfs(umsh_node::DEFAULT_PFS_SESSION_MINUTES, &options)
+    matches!(node.pfs_status(&peer).await, Ok(PfsStatus::Inactive))
+        && request_secrecy(node, queue, peer, flood_hops).await.is_ok()
+}
+
+/// Asks `peer` for a session with forward secrecy, as [`ask_secrecy`]
+/// does, whatever is held.
+async fn request_secrecy<M: MacBackend>(
+    node: &LocalNode<M>,
+    queue: &mut TransmitQueue,
+    peer: PublicKey,
+    flood_hops: u8,
+) -> Result<(), PfsFailure> {
+    let connection = node.peer(peer).await.map_err(|error| error.pfs_failure())?;
+    let ticket = connection
+        .request_pfs(
+            umsh_node::DEFAULT_PFS_SESSION_MINUTES,
+            &secrecy_options(flood_hops),
+        )
         .await
-    {
-        Ok(ticket) => {
-            queue.secrecy_asked(&peer, ticket);
-            true
-        }
-        Err(_) => false,
-    }
+        .map_err(|error| error.pfs_failure())?;
+    queue.secrecy_asked(&peer, ticket);
+    Ok(())
+}
+
+/// How a request for a session, or its end, goes: by full key, in case
+/// the peer has not registered us, and acknowledged.
+fn secrecy_options(flood_hops: u8) -> SendOptions {
+    with_flood_reach(SendOptions::default(), flood_hops)
+        .with_full_source()
+        .with_ack_requested(true)
 }
 
 /// Frames waiting on a session with forward secrecy with one peer.
@@ -453,6 +467,7 @@ impl MobileChatState {
             ),
             pending: None,
             held: BTreeSet::new(),
+            automatic: BTreeSet::new(),
             forward_secret: BTreeMap::new(),
             secrecy_waits: BTreeMap::new(),
         }
@@ -474,11 +489,27 @@ impl MobileChatState {
         true
     }
 
+    /// Takes `peers` as those with Automatic PFS on. Returns whether that
+    /// changed.
+    pub fn automatic_secrecy(&mut self, peers: BTreeSet<[u8; 32]>) -> bool {
+        if self.automatic == peers {
+            return false;
+        }
+        self.automatic = peers;
+        true
+    }
+
+    /// Whether the next message to `peer` goes under a session with forward
+    /// secrecy.
+    fn sends_secret(&self, peer: &[u8; 32]) -> bool {
+        self.held.contains(peer) || self.automatic.contains(peer)
+    }
+
     /// The addresses of the direct conversations whose next message goes
     /// under a session with forward secrecy.
     pub fn forward_secret_conversations(&self) -> Vec<String> {
         self.held
-            .iter()
+            .union(&self.automatic)
             .filter_map(|&peer| {
                 conversation_address(ConversationKey::Direct {
                     peer: PublicKey(peer),
@@ -553,6 +584,38 @@ impl MobileChatState {
             self.secrecy_waits.remove(&peer);
         }
         asked
+    }
+
+    /// Asks `peer` for a session with forward secrecy, as the user did,
+    /// unless one is held or asked for already. Returns whether a request
+    /// went.
+    pub async fn start_secrecy<M: MacBackend>(
+        &mut self,
+        queue: &mut TransmitQueue,
+        node: &LocalNode<M>,
+        peer: PublicKey,
+        flood_hops: u8,
+    ) -> Result<bool, PfsFailure> {
+        if !matches!(node.pfs_status(&peer).await, Ok(PfsStatus::Inactive)) {
+            return Ok(false);
+        }
+        request_secrecy(node, queue, peer, flood_hops).await?;
+        Ok(true)
+    }
+
+    /// Ends the session with forward secrecy with `peer`, or the request
+    /// for one, as the user did; what waits on it fails, undelivered.
+    pub async fn end_secrecy<M: MacBackend>(
+        &mut self,
+        queue: &mut TransmitQueue,
+        node: &LocalNode<M>,
+        peer: PublicKey,
+        flood_hops: u8,
+        now_ms: u64,
+    ) {
+        let _ = node.end_pfs(&peer, &secrecy_options(flood_hops)).await;
+        self.secrecy_waits.remove(&peer.0);
+        queue.fail_secrecy_waits(&peer, &mut self.facade, now_ms);
     }
 
     /// The facade-session namespace stamped on records, so the engine's
@@ -1049,7 +1112,7 @@ impl MobileChatState {
         // frames are held to that.
         let forward_secret = match conversation {
             ConversationKey::Direct { peer } => {
-                let secret = secrecy.unwrap_or_else(|| self.held.contains(&peer.0));
+                let secret = secrecy.unwrap_or_else(|| self.sends_secret(&peer.0));
                 for mutation in &batch.mutations {
                     self.forward_secret
                         .insert((session_id, mutation.handle.0), secret);

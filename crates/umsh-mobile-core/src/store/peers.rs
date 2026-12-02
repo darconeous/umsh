@@ -111,6 +111,9 @@ pub struct MobileStoredNodeRecord {
     /// next time anything is heard from it, then disarm. Cleared by the same
     /// write that records the hearing, so the notice fires exactly once.
     pub notify_when_heard: bool,
+    /// Whether Automatic PFS is on: every direct message to this peer goes
+    /// under a session with forward secrecy.
+    pub auto_pfs: bool,
     /// When `advertisement` was heard off the air. `None` for a bundle that
     /// was imported: nothing about how it arrived dates what it says.
     pub advertisement_received_at_ms: Option<i64>,
@@ -499,6 +502,33 @@ impl MobileAppStore {
         Ok(())
     }
 
+    /// Turn Automatic PFS on or off for a peer.
+    pub fn set_auto_pfs(
+        &self,
+        owner_identity_id: String,
+        public_address: String,
+        enabled: bool,
+    ) -> Result<(), MobileStoreError> {
+        self.connection().execute(
+            "UPDATE node SET auto_pfs = ?
+            WHERE owner_identity_id = ? AND public_address = ?",
+            params![enabled, owner_identity_id, public_address],
+        )?;
+        Ok(())
+    }
+
+    /// The addresses of the peers with Automatic PFS on.
+    pub fn auto_pfs_peers(&self, owner_identity_id: &str) -> Result<Vec<String>, MobileStoreError> {
+        let connection = self.connection();
+        let mut statement = connection.prepare(
+            "SELECT public_address FROM node WHERE owner_identity_id = ? AND auto_pfs = 1",
+        )?;
+        let peers = statement
+            .query_map(params![owner_identity_id], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(peers)
+    }
+
     /// Record that we just heard from a peer by any means. No-ops when the
     /// peer has no row—an unknown peer has nothing to touch and needs no
     /// last-heard until it is added.
@@ -616,7 +646,7 @@ pub(super) fn node_id(
 }
 
 /// The node columns, in the order [`stored_node`] reads them.
-const NODE_COLUMNS: [&str; 15] = [
+const NODE_COLUMNS: [&str; 16] = [
     "id",
     "owner_identity_id",
     "public_address",
@@ -632,6 +662,7 @@ const NODE_COLUMNS: [&str; 15] = [
     "on_dev_identity",
     "notify_when_heard",
     "advertisement_received_at_ms",
+    "auto_pfs",
 ];
 
 /// How many columns [`stored_node`] reads.
@@ -674,6 +705,7 @@ pub(super) fn stored_node(
         on_device_identity: row.get::<_, i64>(offset + 12)? != 0,
         notify_when_heard: row.get::<_, i64>(offset + 13)? != 0,
         advertisement_received_at_ms: row.get(offset + 14)?,
+        auto_pfs: row.get::<_, i64>(offset + 15)? != 0,
     })
 }
 

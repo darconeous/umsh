@@ -88,7 +88,8 @@ pub use mobile_mesh::{
     MobileChatSendError, MobileChatSendRequest, MobileMeshAdvertisementRecord, MobileMeshError,
     MobileMeshOutboundFrameRecord, MobileMeshPeerHeardRecord, MobileMeshPingEventRecord,
     MobileMeshPingOutcome, MobileMeshRouteKind, MobileMeshRouteRecord, MobileMeshRxRecord,
-    MobileMeshSession, MobileMeshSessionUpdateRecord,
+    MobileMeshSession, MobileMeshSessionUpdateRecord, MobilePfsOutcome, MobilePfsPhase,
+    MobilePfsSessionRecord,
 };
 pub use radio_driver::{
     MobileRadioClockRecord, MobileRadioDriver, MobileRadioDriverListener,
@@ -155,7 +156,7 @@ uniffi::setup_scaffolding!();
 ///
 /// Increment this when a binding-visible operation, record, or error contract
 /// changes incompatibly. It is independent of the UMSH wire version.
-pub const MOBILE_API_VERSION: u16 = 107;
+pub const MOBILE_API_VERSION: u16 = 108;
 
 /// Stable error categories consumed by platform adapters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]

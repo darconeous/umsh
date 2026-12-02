@@ -200,6 +200,22 @@ impl Worker {
         Ok(())
     }
 
+    /// Tell the session which peers have Automatic PFS on. A failed read
+    /// leaves the session as it was.
+    pub(super) async fn push_auto_pfs(&self) {
+        let (Some(session), Some(owner)) = (self.session(), self.owner()) else {
+            return;
+        };
+        match self.store.auto_pfs_peers(&owner) {
+            Ok(peers) => {
+                if let Err(error) = session.set_automatic_secrecy(&peers).await {
+                    log::warn!(error:? = error; "Automatic PFS was not set");
+                }
+            }
+            Err(error) => log::warn!(error:? = error; "the Automatic PFS peers were not read"),
+        }
+    }
+
     /// As [`Self::edit_peer`], for a write that accepts the peer: saving or
     /// naming it. A request of theirs becomes their conversation.
     async fn accepting_edit(
@@ -230,6 +246,7 @@ impl Worker {
             return Err(MobileAppError::InvalidRequest);
         }
         self.forget_conversation(&address);
+        self.push_auto_pfs().await;
         self.committed(MobileAppChangesRecord {
             peers_changed: true,
             conversations_changed: with_conversation,
@@ -498,6 +515,48 @@ impl MobileAppCore {
             worker.edit_peer(address, |worker, owner, address| {
                 worker.store.set_notify_when_heard(owner, address, armed)
             })
+        })
+        .await
+    }
+
+    /// Turn Automatic PFS on or off: with it on, every direct message to
+    /// the peer goes under a session with forward secrecy, asking for one
+    /// when none is held. Turning it off ends the session held with the
+    /// peer, and what waits on one fails, undelivered.
+    pub async fn set_auto_pfs(&self, address: String, enabled: bool) -> Result<(), MobileAppError> {
+        checked_address(&address)?;
+        self.command(move |worker| async move {
+            worker.edit_peer(address.clone(), |worker, owner, address| {
+                worker.store.set_auto_pfs(owner, address, enabled)
+            })?;
+            worker.push_auto_pfs().await;
+            if !enabled && let Some(session) = worker.session() {
+                session.end_secrecy(&address).await.map_err(mesh_error)?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Ask the peer for a session with forward secrecy now, unless one is
+    /// held or asked for. How it goes arrives as `pfs_sessions`.
+    pub async fn start_pfs(&self, address: String) -> Result<(), MobileAppError> {
+        checked_address(&address)?;
+        self.command(move |worker| async move {
+            let session = worker.radio_session()?;
+            session.start_secrecy(&address).await.map_err(mesh_error)
+        })
+        .await
+    }
+
+    /// End the session with forward secrecy held with the peer, or the
+    /// request for one. What waits on it fails, undelivered; Automatic PFS
+    /// is left as it is.
+    pub async fn end_pfs(&self, address: String) -> Result<(), MobileAppError> {
+        checked_address(&address)?;
+        self.command(move |worker| async move {
+            let session = worker.session().ok_or(MobileAppError::NotRunning)?;
+            session.end_secrecy(&address).await.map_err(mesh_error)
         })
         .await
     }

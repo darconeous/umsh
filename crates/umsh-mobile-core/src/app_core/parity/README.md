@@ -57,7 +57,7 @@ A line is its kind followed by ` name=value` pairs in the order given.
 ### State lines
 
 ```
-peer id=<int> address=<string> hint=<string> alias=<string|-> advertised_name=<string|-> system_role=<enum|-> node_kind=<enum|-> advertised=<identity|-> authenticated=<bool> received_at=<int|-> last_heard=<int|-> saved=<bool> favorite=<bool> on_device=<bool> notify_when_heard=<bool>
+peer id=<int> address=<string> hint=<string> alias=<string|-> advertised_name=<string|-> system_role=<enum|-> node_kind=<enum|-> advertised=<identity|-> authenticated=<bool> received_at=<int|-> last_heard=<int|-> saved=<bool> favorite=<bool> on_device=<bool> notify_when_heard=<bool> auto_pfs=<bool>
 group id=<string> kind=<enum> canonical_name=<string|-> name=<string|-> alias=<string|-> group_hint_hex=<string> tint=<bytes> region_code=<bytes|-> max_flood_hops=<int|-> joined_phone=<bool> notifications=<bool> joined_at=<int|->
 direct id=<int> peer=<string> draft=<string> unread=<int> created=<int> notifications=<bool> last=<preview|->
 group_conversation id=<int> group=<string> address=<string> draft=<string> unread=<int> created=<int> last=<preview|->

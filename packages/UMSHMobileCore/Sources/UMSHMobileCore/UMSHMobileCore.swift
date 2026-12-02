@@ -1107,6 +1107,13 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func discoveryWaitMs() throws  -> UInt64
 
     /**
+     * End the session with forward secrecy held with the peer, or the
+     * request for one. What waits on it fails, undelivered; Automatic PFS
+     * is left as it is.
+     */
+    func endPfs(address: String) async throws
+
+    /**
      * Ask a peer for its identity. The answer arrives as a peers change.
      */
     func fetchIdentity(address: String) async throws
@@ -1149,6 +1156,14 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func setAlias(address: String, alias: String?) async throws
 
     /**
+     * Turn Automatic PFS on or off: with it on, every direct message to
+     * the peer goes under a session with forward secrecy, asking for one
+     * when none is held. Turning it off ends the session held with the
+     * peer, and what waits on one fails, undelivered.
+     */
+    func setAutoPfs(address: String, enabled: Bool) async throws
+
+    /**
      * Whether a direct conversation may notify. A group's is
      * `set_group_notifications`.
      */
@@ -1170,6 +1185,12 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
      * with its address.
      */
     func startConversation(address: String) async throws  -> String
+
+    /**
+     * Ask the peer for a session with forward secrecy now, unless one is
+     * held or asked for. How it goes arrives as `pfs_sessions`.
+     */
+    func startPfs(address: String) async throws
 
     /**
      * The radios this phone was host of recently, most recent first.
@@ -2499,6 +2520,27 @@ open func discoveryWaitMs()throws  -> UInt64  {
 }
 
     /**
+     * End the session with forward secrecy held with the peer, or the
+     * request for one. What waits on it fails, undelivered; Automatic PFS
+     * is left as it is.
+     */
+open func endPfs(address: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_end_pfs(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(address)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
      * Ask a peer for its identity. The answer arrives as a peers change.
      */
 open func fetchIdentity(address: String)async throws   {
@@ -2639,6 +2681,28 @@ open func setAlias(address: String, alias: String?)async throws   {
 }
 
     /**
+     * Turn Automatic PFS on or off: with it on, every direct message to
+     * the peer goes under a session with forward secrecy, asking for one
+     * when none is held. Turning it off ends the session held with the
+     * peer, and what waits on one fails, undelivered.
+     */
+open func setAutoPfs(address: String, enabled: Bool)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_set_auto_pfs(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(address),FfiConverterBool.lower(enabled)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
      * Whether a direct conversation may notify. A group's is
      * `set_group_notifications`.
      */
@@ -2713,6 +2777,26 @@ open func startConversation(address: String)async throws  -> String  {
             completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Ask the peer for a session with forward secrecy now, unless one is
+     * held or asked for. How it goes arrives as `pfs_sessions`.
+     */
+open func startPfs(address: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_start_pfs(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(address)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
             errorHandler: FfiConverterTypeMobileAppError_lift
         )
 }
@@ -3685,6 +3769,11 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
     func updateGroupDetails(id: String, alias: String?, regionCode: Data?, maxFloodHops: UInt8?, notificationsEnabled: Bool) throws
 
     /**
+     * The addresses of the peers with Automatic PFS on.
+     */
+    func autoPfsPeers(ownerIdentityId: String) throws  -> [String]
+
+    /**
      * Drop every transient row that nothing else depends on: saved peers,
      * the companion radio, rows on the device identity, rows with a
      * conversation, and rows carrying a pending watch all stay.
@@ -3765,6 +3854,11 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
      * gain a transient row carrying the flag so lists can show them.
      */
     func reconcileDeviceIdentityPeers(ownerIdentityId: String, addresses: [String]) throws
+
+    /**
+     * Turn Automatic PFS on or off for a peer.
+     */
+    func setAutoPfs(ownerIdentityId: String, publicAddress: String, enabled: Bool) throws
 
     /**
      * Arm or disarm the one-shot "tell me the next time this node is heard"
@@ -4589,6 +4683,19 @@ open func updateGroupDetails(id: String, alias: String?, regionCode: Data?, maxF
 }
 
     /**
+     * The addresses of the peers with Automatic PFS on.
+     */
+open func autoPfsPeers(ownerIdentityId: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_auto_pfs_peers(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
+    )
+})
+}
+
+    /**
      * Drop every transient row that nothing else depends on: saved peers,
      * the companion radio, rows on the device identity, rows with a
      * conversation, and rows carrying a pending watch all stay.
@@ -4748,6 +4855,20 @@ open func reconcileDeviceIdentityPeers(ownerIdentityId: String, addresses: [Stri
             self.uniffiCloneHandle(),
         FfiConverterString.lower(ownerIdentityId),
         FfiConverterSequenceString.lower(addresses),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Turn Automatic PFS on or off for a peer.
+     */
+open func setAutoPfs(ownerIdentityId: String, publicAddress: String, enabled: Bool)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_set_auto_pfs(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),
+        FfiConverterString.lower(publicAddress),
+        FfiConverterBool.lower(enabled),uniffiCallStatus
     )
 }
 }
@@ -14671,6 +14792,10 @@ public struct MobileAppChangesRecord: Equatable, Hashable {
      */
     public var forwardSecretConversations: [String]?
     /**
+     * The whole list, when any changed.
+     */
+    public var pfsSessions: [MobilePfsSessionRecord]?
+    /**
      * Conversations whose transcripts changed. Read again the ones shown.
      */
     public var transcripts: [String]
@@ -14738,6 +14863,9 @@ public struct MobileAppChangesRecord: Equatable, Hashable {
          * The whole list, when it changed.
          */forwardSecretConversations: [String]?,
         /**
+         * The whole list, when any changed.
+         */pfsSessions: [MobilePfsSessionRecord]?,
+        /**
          * Conversations whose transcripts changed. Read again the ones shown.
          */transcripts: [String],
         /**
@@ -14777,6 +14905,7 @@ public struct MobileAppChangesRecord: Equatable, Hashable {
         self.groupsChanged = groupsChanged
         self.conversationsChanged = conversationsChanged
         self.forwardSecretConversations = forwardSecretConversations
+        self.pfsSessions = pfsSessions
         self.transcripts = transcripts
         self.allTranscripts = allTranscripts
         self.notifications = notifications
@@ -14812,6 +14941,7 @@ public struct FfiConverterTypeMobileAppChangesRecord: FfiConverterRustBuffer {
                 groupsChanged: FfiConverterBool.read(from: &buf),
                 conversationsChanged: FfiConverterBool.read(from: &buf),
                 forwardSecretConversations: FfiConverterOptionSequenceString.read(from: &buf),
+                pfsSessions: FfiConverterOptionSequenceTypeMobilePfsSessionRecord.read(from: &buf),
                 transcripts: FfiConverterSequenceString.read(from: &buf),
                 allTranscripts: FfiConverterBool.read(from: &buf),
                 notifications: FfiConverterSequenceTypeMobileNotificationEventRecord.read(from: &buf),
@@ -14833,6 +14963,7 @@ public struct FfiConverterTypeMobileAppChangesRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.groupsChanged, into: &buf)
         FfiConverterBool.write(value.conversationsChanged, into: &buf)
         FfiConverterOptionSequenceString.write(value.forwardSecretConversations, into: &buf)
+        FfiConverterOptionSequenceTypeMobilePfsSessionRecord.write(value.pfsSessions, into: &buf)
         FfiConverterSequenceString.write(value.transcripts, into: &buf)
         FfiConverterBool.write(value.allTranscripts, into: &buf)
         FfiConverterSequenceTypeMobileNotificationEventRecord.write(value.notifications, into: &buf)
@@ -16666,6 +16797,10 @@ public struct MobileAppStatusRecord: Equatable, Hashable {
      */
     public var forwardSecretConversations: [String]
     /**
+     * Each peer's session with forward secrecy, as this phone knows it.
+     */
+    public var pfsSessions: [MobilePfsSessionRecord]
+    /**
      * The meet's state; `None` while closed.
      */
     public var meet: MobileMeetStateRecord?
@@ -16689,6 +16824,9 @@ public struct MobileAppStatusRecord: Equatable, Hashable {
          * Addresses whose conversations run with forward secrecy now.
          */forwardSecretConversations: [String],
         /**
+         * Each peer's session with forward secrecy, as this phone knows it.
+         */pfsSessions: [MobilePfsSessionRecord],
+        /**
          * The meet's state; `None` while closed.
          */meet: MobileMeetStateRecord?,
         /**
@@ -16701,6 +16839,7 @@ public struct MobileAppStatusRecord: Equatable, Hashable {
         self.lifecycle = lifecycle
         self.radio = radio
         self.forwardSecretConversations = forwardSecretConversations
+        self.pfsSessions = pfsSessions
         self.meet = meet
         self.revokingClaimedRadios = revokingClaimedRadios
         self.emergencyCertified = emergencyCertified
@@ -16725,6 +16864,7 @@ public struct FfiConverterTypeMobileAppStatusRecord: FfiConverterRustBuffer {
                 lifecycle: FfiConverterTypeMobileAppLifecycle.read(from: &buf),
                 radio: FfiConverterOptionTypeMobileRadioStateRecord.read(from: &buf),
                 forwardSecretConversations: FfiConverterSequenceString.read(from: &buf),
+                pfsSessions: FfiConverterSequenceTypeMobilePfsSessionRecord.read(from: &buf),
                 meet: FfiConverterOptionTypeMobileMeetStateRecord.read(from: &buf),
                 revokingClaimedRadios: FfiConverterBool.read(from: &buf),
                 emergencyCertified: FfiConverterBool.read(from: &buf)
@@ -16735,6 +16875,7 @@ public struct FfiConverterTypeMobileAppStatusRecord: FfiConverterRustBuffer {
         FfiConverterTypeMobileAppLifecycle.write(value.lifecycle, into: &buf)
         FfiConverterOptionTypeMobileRadioStateRecord.write(value.radio, into: &buf)
         FfiConverterSequenceString.write(value.forwardSecretConversations, into: &buf)
+        FfiConverterSequenceTypeMobilePfsSessionRecord.write(value.pfsSessions, into: &buf)
         FfiConverterOptionTypeMobileMeetStateRecord.write(value.meet, into: &buf)
         FfiConverterBool.write(value.revokingClaimedRadios, into: &buf)
         FfiConverterBool.write(value.emergencyCertified, into: &buf)
@@ -21273,6 +21414,11 @@ public struct MobileMeshSessionUpdateRecord: Equatable, Hashable {
      */
     public var forwardSecretConversations: [String]?
     /**
+     * Each peer's session with forward secrecy, as this phone knows it,
+     * when any changed since the last poll.
+     */
+    public var pfsSessions: [MobilePfsSessionRecord]?
+    /**
      * Add Peer's contact exchange, when it changed since the last poll.
      */
     public var meet: MobileMeetStateRecord?
@@ -21307,6 +21453,10 @@ public struct MobileMeshSessionUpdateRecord: Equatable, Hashable {
          * last poll. A session starts with none.
          */forwardSecretConversations: [String]?,
         /**
+         * Each peer's session with forward secrecy, as this phone knows it,
+         * when any changed since the last poll.
+         */pfsSessions: [MobilePfsSessionRecord]?,
+        /**
          * Add Peer's contact exchange, when it changed since the last poll.
          */meet: MobileMeetStateRecord?) {
         self.outboundFrames = outboundFrames
@@ -21317,6 +21467,7 @@ public struct MobileMeshSessionUpdateRecord: Equatable, Hashable {
         self.chatChanges = chatChanges
         self.localDestinationHints = localDestinationHints
         self.forwardSecretConversations = forwardSecretConversations
+        self.pfsSessions = pfsSessions
         self.meet = meet
     }
 
@@ -21344,6 +21495,7 @@ public struct FfiConverterTypeMobileMeshSessionUpdateRecord: FfiConverterRustBuf
                 chatChanges: FfiConverterOptionTypeMobileChatChangesRecord.read(from: &buf),
                 localDestinationHints: FfiConverterOptionSequenceData.read(from: &buf),
                 forwardSecretConversations: FfiConverterOptionSequenceString.read(from: &buf),
+                pfsSessions: FfiConverterOptionSequenceTypeMobilePfsSessionRecord.read(from: &buf),
                 meet: FfiConverterOptionTypeMobileMeetStateRecord.read(from: &buf)
         )
     }
@@ -21357,6 +21509,7 @@ public struct FfiConverterTypeMobileMeshSessionUpdateRecord: FfiConverterRustBuf
         FfiConverterOptionTypeMobileChatChangesRecord.write(value.chatChanges, into: &buf)
         FfiConverterOptionSequenceData.write(value.localDestinationHints, into: &buf)
         FfiConverterOptionSequenceString.write(value.forwardSecretConversations, into: &buf)
+        FfiConverterOptionSequenceTypeMobilePfsSessionRecord.write(value.pfsSessions, into: &buf)
         FfiConverterOptionTypeMobileMeetStateRecord.write(value.meet, into: &buf)
     }
 }
@@ -22022,6 +22175,117 @@ public func FfiConverterTypeMobilePeerUpsertRecord_lift(_ buf: RustBuffer) throw
 #endif
 public func FfiConverterTypeMobilePeerUpsertRecord_lower(_ value: MobilePeerUpsertRecord) -> RustBuffer {
     return FfiConverterTypeMobilePeerUpsertRecord.lower(value)
+}
+
+
+/**
+ * A peer's session with forward secrecy, as this phone knows it.
+ */
+public struct MobilePfsSessionRecord: Equatable, Hashable {
+    /**
+     * The peer's address.
+     */
+    public var address: String
+    public var phase: MobilePfsPhase
+    /**
+     * When an active session ends, in milliseconds since the Unix epoch.
+     */
+    public var endsAtMs: UInt64?
+    /**
+     * Whether this phone asked for the session.
+     */
+    public var startedHere: Bool
+    public var last: MobilePfsOutcome?
+    /**
+     * When the retired session kept for the peer ends, in milliseconds
+     * since the Unix epoch.
+     */
+    public var retiredEndsAtMs: UInt64?
+    /**
+     * Whether the retired session is being ended, and waits for the peer
+     * to acknowledge it.
+     */
+    public var retiredClosing: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The peer's address.
+         */address: String, phase: MobilePfsPhase,
+        /**
+         * When an active session ends, in milliseconds since the Unix epoch.
+         */endsAtMs: UInt64?,
+        /**
+         * Whether this phone asked for the session.
+         */startedHere: Bool, last: MobilePfsOutcome?,
+        /**
+         * When the retired session kept for the peer ends, in milliseconds
+         * since the Unix epoch.
+         */retiredEndsAtMs: UInt64?,
+        /**
+         * Whether the retired session is being ended, and waits for the peer
+         * to acknowledge it.
+         */retiredClosing: Bool) {
+        self.address = address
+        self.phase = phase
+        self.endsAtMs = endsAtMs
+        self.startedHere = startedHere
+        self.last = last
+        self.retiredEndsAtMs = retiredEndsAtMs
+        self.retiredClosing = retiredClosing
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobilePfsSessionRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobilePfsSessionRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobilePfsSessionRecord {
+        return
+            try MobilePfsSessionRecord(
+                address: FfiConverterString.read(from: &buf),
+                phase: FfiConverterTypeMobilePfsPhase.read(from: &buf),
+                endsAtMs: FfiConverterOptionUInt64.read(from: &buf),
+                startedHere: FfiConverterBool.read(from: &buf),
+                last: FfiConverterOptionTypeMobilePfsOutcome.read(from: &buf),
+                retiredEndsAtMs: FfiConverterOptionUInt64.read(from: &buf),
+                retiredClosing: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobilePfsSessionRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.address, into: &buf)
+        FfiConverterTypeMobilePfsPhase.write(value.phase, into: &buf)
+        FfiConverterOptionUInt64.write(value.endsAtMs, into: &buf)
+        FfiConverterBool.write(value.startedHere, into: &buf)
+        FfiConverterOptionTypeMobilePfsOutcome.write(value.last, into: &buf)
+        FfiConverterOptionUInt64.write(value.retiredEndsAtMs, into: &buf)
+        FfiConverterBool.write(value.retiredClosing, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobilePfsSessionRecord_lift(_ buf: RustBuffer) throws -> MobilePfsSessionRecord {
+    return try FfiConverterTypeMobilePfsSessionRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobilePfsSessionRecord_lower(_ value: MobilePfsSessionRecord) -> RustBuffer {
+    return FfiConverterTypeMobilePfsSessionRecord.lower(value)
 }
 
 
@@ -26749,6 +27013,11 @@ public struct MobileStoredNodeRecord: Equatable, Hashable {
      */
     public var notifyWhenHeard: Bool
     /**
+     * Whether Automatic PFS is on: every direct message to this peer goes
+     * under a session with forward secrecy.
+     */
+    public var autoPfs: Bool
+    /**
      * When `advertisement` was heard off the air. `None` for a bundle that
      * was imported: nothing about how it arrived dates what it says.
      */
@@ -26795,6 +27064,10 @@ public struct MobileStoredNodeRecord: Equatable, Hashable {
          * write that records the hearing, so the notice fires exactly once.
          */notifyWhenHeard: Bool,
         /**
+         * Whether Automatic PFS is on: every direct message to this peer goes
+         * under a session with forward secrecy.
+         */autoPfs: Bool,
+        /**
          * When `advertisement` was heard off the air. `None` for a bundle that
          * was imported: nothing about how it arrived dates what it says.
          */advertisementReceivedAtMs: Int64?) {
@@ -26812,6 +27085,7 @@ public struct MobileStoredNodeRecord: Equatable, Hashable {
         self.isFavorite = isFavorite
         self.onDeviceIdentity = onDeviceIdentity
         self.notifyWhenHeard = notifyWhenHeard
+        self.autoPfs = autoPfs
         self.advertisementReceivedAtMs = advertisementReceivedAtMs
     }
 
@@ -26845,6 +27119,7 @@ public struct FfiConverterTypeMobileStoredNodeRecord: FfiConverterRustBuffer {
                 isFavorite: FfiConverterBool.read(from: &buf),
                 onDeviceIdentity: FfiConverterBool.read(from: &buf),
                 notifyWhenHeard: FfiConverterBool.read(from: &buf),
+                autoPfs: FfiConverterBool.read(from: &buf),
                 advertisementReceivedAtMs: FfiConverterOptionInt64.read(from: &buf)
         )
     }
@@ -26864,6 +27139,7 @@ public struct FfiConverterTypeMobileStoredNodeRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isFavorite, into: &buf)
         FfiConverterBool.write(value.onDeviceIdentity, into: &buf)
         FfiConverterBool.write(value.notifyWhenHeard, into: &buf)
+        FfiConverterBool.write(value.autoPfs, into: &buf)
         FfiConverterOptionInt64.write(value.advertisementReceivedAtMs, into: &buf)
     }
 }
@@ -38154,6 +38430,199 @@ public func FfiConverterTypeMobileNotificationEventRecord_lower(_ value: MobileN
 
 
 /**
+ * How the last session with a peer ended, or how this phone's last
+ * request for one failed.
+ */
+
+public enum MobilePfsOutcome: Equatable, Hashable {
+
+    case expired
+    case endedHere
+    case endedByPeer
+    /**
+     * A request, or a session's traffic, went unanswered.
+     */
+    case noResponse
+    /**
+     * No room for another session.
+     */
+    case tooMany
+    /**
+     * The request could not be sent.
+     */
+    case notSent
+    case failed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobilePfsOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobilePfsOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = MobilePfsOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobilePfsOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .expired
+
+        case 2: return .endedHere
+
+        case 3: return .endedByPeer
+
+        case 4: return .noResponse
+
+        case 5: return .tooMany
+
+        case 6: return .notSent
+
+        case 7: return .failed
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobilePfsOutcome, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .expired:
+            writeInt(&buf, Int32(1))
+
+
+        case .endedHere:
+            writeInt(&buf, Int32(2))
+
+
+        case .endedByPeer:
+            writeInt(&buf, Int32(3))
+
+
+        case .noResponse:
+            writeInt(&buf, Int32(4))
+
+
+        case .tooMany:
+            writeInt(&buf, Int32(5))
+
+
+        case .notSent:
+            writeInt(&buf, Int32(6))
+
+
+        case .failed:
+            writeInt(&buf, Int32(7))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobilePfsOutcome_lift(_ buf: RustBuffer) throws -> MobilePfsOutcome {
+    return try FfiConverterTypeMobilePfsOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobilePfsOutcome_lower(_ value: MobilePfsOutcome) -> RustBuffer {
+    return FfiConverterTypeMobilePfsOutcome.lower(value)
+}
+
+
+
+/**
+ * Where a session with a peer stands.
+ */
+
+public enum MobilePfsPhase: Equatable, Hashable {
+
+    case none
+    /**
+     * Asked for, by either end, and not yet confirmed.
+     */
+    case starting
+    case active
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobilePfsPhase: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobilePfsPhase: FfiConverterRustBuffer {
+    typealias SwiftType = MobilePfsPhase
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobilePfsPhase {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .none
+
+        case 2: return .starting
+
+        case 3: return .active
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobilePfsPhase, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .none:
+            writeInt(&buf, Int32(1))
+
+
+        case .starting:
+            writeInt(&buf, Int32(2))
+
+
+        case .active:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobilePfsPhase_lift(_ buf: RustBuffer) throws -> MobilePfsPhase {
+    return try FfiConverterTypeMobilePfsPhase.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobilePfsPhase_lower(_ value: MobilePfsPhase) -> RustBuffer {
+    return FfiConverterTypeMobilePfsPhase.lower(value)
+}
+
+
+
+/**
  * What a read learned of one property.
  */
 
@@ -46137,6 +46606,30 @@ fileprivate struct FfiConverterOptionTypeMobileMeshRouteKind: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMobilePfsOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = MobilePfsOutcome?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobilePfsOutcome.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobilePfsOutcome.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMobilePropertyState: FfiConverterRustBuffer {
     typealias SwiftType = MobilePropertyState?
 
@@ -46609,6 +47102,30 @@ fileprivate struct FfiConverterOptionSequenceTypeMobileMapNodeRecord: FfiConvert
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceTypeMobileMapNodeRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeMobilePfsSessionRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobilePfsSessionRecord]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeMobilePfsSessionRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeMobilePfsSessionRecord.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -47679,6 +48196,31 @@ fileprivate struct FfiConverterSequenceTypeMobilePeerRegistrationRecord: FfiConv
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMobilePeerRegistrationRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobilePfsSessionRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobilePfsSessionRecord]
+
+    public static func write(_ value: [MobilePfsSessionRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobilePfsSessionRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobilePfsSessionRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobilePfsSessionRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobilePfsSessionRecord.read(from: &buf))
         }
         return seq
     }
@@ -50429,6 +50971,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_discovery_wait_ms() != 42576) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_end_pfs() != 19864) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_fetch_identity() != 58842) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -50450,6 +50995,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_alias() != 26972) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_auto_pfs() != 62063) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_conversation_notifications() != 5833) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -50460,6 +51008,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_start_conversation() != 27174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_start_pfs() != 30577) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_claimed_radios() != 49230) {
@@ -51173,6 +51724,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_update_group_details() != 61370) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_auto_pfs_peers() != 9537) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_clear_transient_peers() != 38572) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -51201,6 +51755,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_reconcile_device_identity_peers() != 20706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_set_auto_pfs() != 34614) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_set_notify_when_heard() != 39038) {

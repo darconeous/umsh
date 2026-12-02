@@ -797,6 +797,7 @@ mod render {
             .put("favorite", number(stored.is_favorite))
             .put("on_device", number(stored.on_device_identity))
             .put("notify_when_heard", number(stored.notify_when_heard))
+            .put("auto_pfs", number(stored.auto_pfs))
             .line("peer")
     }
 

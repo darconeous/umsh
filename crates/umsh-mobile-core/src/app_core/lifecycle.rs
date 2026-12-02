@@ -357,13 +357,15 @@ impl Worker {
         self.radio_policy_changed();
     }
 
-    /// Forget what the old session left: its forward-secret conversations,
-    /// its meet, its policy gates and per-attach flags.
+    /// Forget what the old session left: its forward-secret conversations
+    /// and sessions, its meet, its policy gates and per-attach flags.
     fn reset_session_state(&self) {
         self.shared.publish(|snapshot| {
             snapshot.forward_secret_conversations.clear();
+            snapshot.pfs_sessions.clear();
             MobileAppChangesRecord {
                 forward_secret_conversations: Some(Vec::new()),
+                pfs_sessions: Some(Vec::new()),
                 ..MobileAppChangesRecord::default()
             }
         });

@@ -159,6 +159,15 @@ impl Worker {
                 }
             });
         }
+        if let Some(sessions) = update.pfs_sessions {
+            self.shared.publish(|snapshot| {
+                snapshot.pfs_sessions.clone_from(&sessions);
+                MobileAppChangesRecord {
+                    pfs_sessions: Some(sessions),
+                    ..MobileAppChangesRecord::default()
+                }
+            });
+        }
         if let Some(meet) = update.meet {
             self.pipeline.borrow_mut().meet_requested = None;
             self.meet_changed(Some(meet));

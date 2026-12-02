@@ -908,6 +908,22 @@ impl PfsSessionManager {
         PfsView { phase, retired }
     }
 
+    /// [`Self::view`] for each peer with a session or a retired one.
+    pub(crate) fn views(&self, now_ms: u64) -> Vec<(PublicKey, PfsView)> {
+        let mut peers: Vec<PublicKey> = self
+            .sessions
+            .iter()
+            .map(|session| session.peer_long_term)
+            .chain(self.retired.iter().map(|retired| retired.peer_long_term))
+            .collect();
+        peers.sort_unstable_by_key(|peer| peer.0);
+        peers.dedup();
+        peers
+            .into_iter()
+            .map(|peer| (peer, self.view(&peer, now_ms)))
+            .collect()
+    }
+
     /// Remove a session held with `peer`, whether established or waiting.
     fn take_peer(&mut self, peer: &PublicKey) -> Option<PfsSession> {
         let index = self

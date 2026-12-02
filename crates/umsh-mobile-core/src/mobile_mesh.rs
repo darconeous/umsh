@@ -40,7 +40,7 @@ use umsh_mac::{
 use umsh_node::meet::MeetCommand;
 use umsh_node::{
     Host, LocalNode, MacBackend, NodeCapabilities, NodeIdentityPayload, NodeIdentityProfile,
-    NodeRole, PfsSessionRecord, PfsStatus, PongMetadata, Transport,
+    NodeRole, PfsSessionRecord, PongMetadata, Transport,
     location::{MAX_PRECISION, NodeLocation},
 };
 use umsh_sync::AsyncRefCell;
@@ -68,6 +68,7 @@ use crate::ulcp::{MobileAnnouncementRecord, UlcpPropertyFrameRecord, UlcpSyncRec
 use crate::{MobileCounterStore, MobileError, MobileIdentity};
 
 mod chat_store;
+mod pfs;
 #[cfg(test)]
 mod refusal_tests;
 mod senders;
@@ -76,6 +77,7 @@ mod senders;
 pub(crate) use chat_store::ChatStoreFaults;
 use chat_store::{ChatStore, ChatStoreCommand};
 pub use chat_store::{MobileChatSendError, MobileChatSendRequest};
+pub use pfs::{MobilePfsOutcome, MobilePfsPhase, MobilePfsSessionRecord};
 pub(crate) use senders::SENDERS;
 
 const MAX_FRAME_SIZE: usize = 256;
@@ -1016,6 +1018,9 @@ pub struct MobileMeshSessionUpdateRecord {
     /// under a session with forward secrecy, when they changed since the
     /// last poll. A session starts with none.
     pub forward_secret_conversations: Option<Vec<String>>,
+    /// Each peer's session with forward secrecy, as this phone knows it,
+    /// when any changed since the last poll.
+    pub pfs_sessions: Option<Vec<MobilePfsSessionRecord>>,
     /// Add Peer's contact exchange, when it changed since the last poll.
     pub meet: Option<MobileMeetStateRecord>,
 }
@@ -1243,6 +1248,18 @@ enum WorkerCommand {
     },
     SetFloodHops {
         settings: FloodHopSettings,
+        response: oneshot::Sender<()>,
+    },
+    AutomaticSecrecy {
+        peers: BTreeSet<[u8; 32]>,
+        response: oneshot::Sender<()>,
+    },
+    StartSecrecy {
+        peer: PublicKey,
+        response: oneshot::Sender<()>,
+    },
+    EndSecrecy {
+        peer: PublicKey,
         response: oneshot::Sender<()>,
     },
     PeerRoute {
@@ -1784,7 +1801,7 @@ pub struct MobileMeshSession {
     advertisements: Mutex<std_mpsc::Receiver<MobileMeshAdvertisementRecord>>,
     peer_heard: Arc<HeardSlot>,
     local_hints: Arc<Slot<Vec<Vec<u8>>>>,
-    forward_secret_conversations: Arc<Slot<Vec<String>>>,
+    forward_secret_conversations: Arc<Slot<SecrecyReport>>,
     meet_states: Arc<Slot<MobileMeetStateRecord>>,
     /// The longest frame's airtime at the radio's settings, in ms; 0 until
     /// the platform reports it.
@@ -1846,6 +1863,54 @@ impl MobileMeshSession {
             .map(|key| key.0)
             .collect();
         SENDERS.set(&self.local_key, refuse_strangers, accepted);
+    }
+
+    /// Name the peers with Automatic PFS on: each direct message to them
+    /// goes under a session with forward secrecy unless the composer says
+    /// otherwise. An address that does not parse names nobody.
+    pub(crate) async fn set_automatic_secrecy(
+        &self,
+        peers: &[String],
+    ) -> Result<(), MobileMeshError> {
+        let peers = peers
+            .iter()
+            .filter_map(|address| decode_peer(address).ok())
+            .map(|key| key.0)
+            .collect();
+        self.worker(|response| WorkerCommand::AutomaticSecrecy { peers, response })
+            .await
+    }
+
+    /// Ask `address` for a session with forward secrecy, unless one is held
+    /// or asked for. How it goes arrives as `pfs_sessions`.
+    pub(crate) async fn start_secrecy(&self, address: &str) -> Result<(), MobileMeshError> {
+        let peer = decode_peer(address).map_err(|_| MobileMeshError::InvalidPeer)?;
+        self.worker(|response| WorkerCommand::StartSecrecy { peer, response })
+            .await
+    }
+
+    /// End the session with forward secrecy with `address`, or the request
+    /// for one. What waits on it fails, undelivered.
+    pub(crate) async fn end_secrecy(&self, address: &str) -> Result<(), MobileMeshError> {
+        let peer = decode_peer(address).map_err(|_| MobileMeshError::InvalidPeer)?;
+        self.worker(|response| WorkerCommand::EndSecrecy { peer, response })
+            .await
+    }
+
+    /// Send the worker the command `command` makes, and wait for its
+    /// answer.
+    async fn worker(
+        &self,
+        command: impl FnOnce(oneshot::Sender<()>) -> WorkerCommand,
+    ) -> Result<(), MobileMeshError> {
+        let (response, result) = oneshot::channel();
+        self.commands
+            .send(command(response))
+            .await
+            .map_err(|_| MobileMeshError::SessionUnavailable)?;
+        result
+            .await
+            .map_err(|_| MobileMeshError::SessionUnavailable)
     }
 }
 
@@ -3152,7 +3217,11 @@ impl MobileMeshSession {
         let peer_heard_events = self.peer_heard.take();
         // Each report is whole, so only the latest matters.
         let local_destination_hints = self.local_hints.take();
-        let forward_secret_conversations = self.forward_secret_conversations.take();
+        let (forward_secret_conversations, pfs_sessions) = self
+            .forward_secret_conversations
+            .take()
+            .map(|report| (report.conversations, report.sessions))
+            .unzip();
         let meet = self.meet_states.take();
         for line in self.dropped.report() {
             log::warn!("{line}");
@@ -3171,9 +3240,16 @@ impl MobileMeshSession {
             chat_changes,
             local_destination_hints,
             forward_secret_conversations,
+            pfs_sessions,
             meet,
         }
     }
+}
+
+/// What the worker reports of forward secrecy, each part whole.
+struct SecrecyReport {
+    conversations: Vec<String>,
+    sessions: Vec<MobilePfsSessionRecord>,
 }
 
 impl MobileMeshSession {
@@ -4308,7 +4384,7 @@ async fn run_worker(
     advertisements: NotifyingSender<MobileMeshAdvertisementRecord>,
     peer_heard: Arc<HeardSlot>,
     local_hints: Arc<Slot<Vec<Vec<u8>>>>,
-    forward_secret_conversations: Arc<Slot<Vec<String>>>,
+    forward_secret_conversations: Arc<Slot<SecrecyReport>>,
     meet_states: Arc<Slot<MobileMeetStateRecord>>,
     frame_ms: Arc<AtomicU32>,
     chat_events: NotifyingSender<MobileChatWorkerEvent>,
@@ -4402,10 +4478,21 @@ async fn run_worker(
     });
     let secrecy = secrecy_changed.clone();
     let pfs_established_subscription = node.on_pfs_established(move |_| secrecy.set(true));
+    // How each peer's last session ended, or this phone's last request
+    // for one failed.
+    let mut pfs_book = pfs::PfsBook::default();
     let secrecy = secrecy_changed.clone();
-    let pfs_ended_subscription = node.on_pfs_ended(move |_, _| secrecy.set(true));
+    let mut ended = pfs_book.ended();
+    let pfs_ended_subscription = node.on_pfs_ended(move |peer, why| {
+        ended(peer, why);
+        secrecy.set(true);
+    });
     let secrecy = secrecy_changed.clone();
-    let pfs_failed_subscription = node.on_pfs_failed(move |_, _| secrecy.set(true));
+    let mut failed = pfs_book.failed();
+    let pfs_failed_subscription = node.on_pfs_failed(move |peer, why| {
+        failed(peer, why);
+        secrecy.set(true);
+    });
     // What this phone currently says about itself. The session starts
     // discoverable with no name and no location; the app pushes the
     // stored preferences via `set_discoverable` and
@@ -5101,6 +5188,72 @@ async fn run_worker(
                             flood_hops = settings;
                             let _ = response.send(());
                         }
+                        Some(WorkerCommand::AutomaticSecrecy { peers, response }) => {
+                            if chat.automatic_secrecy(peers) {
+                                secrecy_changed.set(true);
+                                refresh_secrecy(
+                                    &node,
+                                    &mut chat,
+                                    &mut pfs_book,
+                                    &secrecy_changed,
+                                    &forward_secret_conversations,
+                                )
+                                .await;
+                            }
+                            let _ = response.send(());
+                        }
+                        Some(WorkerCommand::StartSecrecy { peer, response }) => {
+                            match chat
+                                .start_secrecy(&mut chat_queue, &node, peer, flood_hops.default_hops)
+                                .await
+                            {
+                                // A request spends a frame counter, as a frame does.
+                                Ok(true) => {
+                                    persist_counters().await;
+                                }
+                                Ok(false) => {}
+                                Err(why) => pfs_book.note_failure(&peer, why),
+                            }
+                            secrecy_changed.set(true);
+                            refresh_secrecy(
+                                &node,
+                                &mut chat,
+                                &mut pfs_book,
+                                &secrecy_changed,
+                                &forward_secret_conversations,
+                            )
+                            .await;
+                            let _ = response.send(());
+                        }
+                        Some(WorkerCommand::EndSecrecy { peer, response }) => {
+                            let phase = node.pfs_view(&peer).await.phase;
+                            if phase != umsh_node::PfsPhase::None {
+                                if matches!(phase, umsh_node::PfsPhase::Active { .. }) {
+                                    pfs_book.note(&peer, MobilePfsOutcome::EndedHere);
+                                }
+                                let now_ms = handle.now_ms().await;
+                                chat.end_secrecy(
+                                    &mut chat_queue,
+                                    &node,
+                                    peer,
+                                    flood_hops.default_hops,
+                                    now_ms,
+                                )
+                                .await;
+                                publish_chat_drain(chat.drain(), &mut chat_queue, &chat_events);
+                                persist_counters().await;
+                            }
+                            secrecy_changed.set(true);
+                            refresh_secrecy(
+                                &node,
+                                &mut chat,
+                                &mut pfs_book,
+                                &secrecy_changed,
+                                &forward_secret_conversations,
+                            )
+                            .await;
+                            let _ = response.send(());
+                        }
                         Some(WorkerCommand::SetDiscoverable { enabled, name, response }) => {
                             discoverable = enabled;
                             responder_name = name;
@@ -5208,6 +5361,7 @@ async fn run_worker(
                                 refresh_secrecy(
                                     &node,
                                     &mut chat,
+                                    &mut pfs_book,
                                     &secrecy_changed,
                                     &forward_secret_conversations,
                                 )
@@ -5685,6 +5839,7 @@ async fn run_worker(
                     refresh_secrecy(
                         &node,
                         &mut chat,
+                        &mut pfs_book,
                         &secrecy_changed,
                         &forward_secret_conversations,
                     )
@@ -6036,29 +6191,45 @@ async fn pump_chat<M: MacBackend>(
     sent + asked
 }
 
-/// The peers `node` holds a session with forward secrecy with now.
-async fn held_secrecy<M: MacBackend>(node: &LocalNode<M>) -> BTreeSet<[u8; 32]> {
-    let mut held = BTreeSet::new();
-    for record in node.pfs_session_records(None).await {
-        if let Ok(PfsStatus::Active { .. }) = node.pfs_status(&record.peer).await {
-            held.insert(record.peer.0);
-        }
-    }
-    held
-}
-
-/// Takes again which peers a session with forward secrecy is held with, once
-/// `changed` says that may have changed, and reports the conversations whose
-/// next message goes under one when they changed.
+/// Takes again where each peer's session with forward secrecy stands, once
+/// `changed` says that may have changed, and reports it, with the
+/// conversations whose next message goes under one.
 async fn refresh_secrecy<M: MacBackend>(
     node: &LocalNode<M>,
     chat: &mut MobileChatState,
+    book: &mut pfs::PfsBook,
     changed: &Cell<bool>,
-    report: &Slot<Vec<String>>,
+    report: &Slot<SecrecyReport>,
 ) {
-    if changed.replace(false) && chat.hold_secrecy(held_secrecy(node).await) {
-        report.set(chat.forward_secret_conversations());
+    if !changed.replace(false) {
+        return;
     }
+    let views = node.pfs_views().await;
+    chat.hold_secrecy(
+        views
+            .iter()
+            .filter(|(_, view)| matches!(view.phase, umsh_node::PfsPhase::Active { .. }))
+            .map(|(peer, _)| peer.0)
+            .collect(),
+    );
+    let sessions = book.sessions(&views, unix_ms());
+    if let Some((conversations, sessions)) =
+        book.changed(chat.forward_secret_conversations(), sessions)
+    {
+        report.set(SecrecyReport {
+            conversations,
+            sessions,
+        });
+    }
+}
+
+/// Milliseconds since the Unix epoch.
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 /// Publish a drain's records, and queue its frames for the radio.
@@ -9711,6 +9882,97 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// A peer with Automatic PFS on is reported as one whose next message
+    /// goes under a session with forward secrecy, with none held. Starting
+    /// a session reports it starting, asked for here; ending the request
+    /// reports none, and no session ended.
+    #[tokio::test]
+    async fn automatic_pfs_and_a_started_session_are_reported() {
+        let directory = tempfile::tempdir().unwrap();
+        let alice_identity = identity(86);
+        let alice = MobileMeshSession::start(
+            alice_identity,
+            MobileCounterStore::new(directory.path().join("pfs-page").display().to_string())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+        let carol_key = *SoftwareIdentity::from_secret_bytes(&[87; 32]).public_key();
+        let carol = encode_peer_address(&carol_key);
+        alice
+            .register_peers(vec![stationary(carol.clone())])
+            .await
+            .unwrap();
+        // The latest of each report, and how many frames went, across
+        // polls; each frame is completed as the radio would.
+        let mut conversations = None;
+        let mut sessions = None;
+        let mut sent = 0;
+        type Want<'a> =
+            &'a dyn Fn(&Option<Vec<String>>, &Option<Vec<MobilePfsSessionRecord>>, usize) -> bool;
+        let mut reported = |want: Want<'_>, what: &str| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let update = alice.poll_update();
+                for outbound in &update.outbound_frames {
+                    alice.complete_outbound_frame(outbound.id, true).unwrap();
+                    sent += 1;
+                }
+                if update.forward_secret_conversations.is_some() {
+                    conversations = update.forward_secret_conversations;
+                }
+                if update.pfs_sessions.is_some() {
+                    sessions = update.pfs_sessions;
+                }
+                if want(&conversations, &sessions, sent) {
+                    return (conversations.clone(), sessions.clone());
+                }
+                assert!(Instant::now() < deadline, "{what} was not reported");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+
+        alice
+            .set_automatic_secrecy(std::slice::from_ref(&carol))
+            .await
+            .unwrap();
+        let (conversations, sessions) = reported(
+            &|conversations, _, _| conversations.is_some(),
+            "Automatic PFS",
+        );
+        assert_eq!(conversations, Some(vec![carol.clone()]));
+        assert_eq!(sessions, Some(Vec::new()));
+
+        alice.start_secrecy(&carol).await.unwrap();
+        // The request goes before anything is ended.
+        let (_, sessions) = reported(
+            &|_, sessions, sent| sent > 0 && sessions.as_ref().is_some_and(|s| !s.is_empty()),
+            "the request",
+        );
+        let session = &sessions.unwrap()[0];
+        assert_eq!(session.address, carol);
+        assert_eq!(session.phase, MobilePfsPhase::Starting);
+        assert!(session.started_here);
+        assert_eq!(session.last, None);
+
+        alice.end_secrecy(&carol).await.unwrap();
+        let (conversations, _) = reported(
+            &|_, sessions, _| sessions.as_ref().is_some_and(Vec::is_empty),
+            "the end",
+        );
+        assert_eq!(
+            conversations,
+            Some(vec![carol.clone()]),
+            "Automatic PFS stays on"
+        );
+
+        alice.set_automatic_secrecy(&[]).await.unwrap();
+        reported(
+            &|conversations, _, _| conversations.as_ref().is_some_and(Vec::is_empty),
+            "Automatic PFS off",
+        );
     }
 
     /// While a session with forward secrecy is held with a peer, their

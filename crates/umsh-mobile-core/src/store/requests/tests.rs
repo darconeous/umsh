@@ -394,7 +394,7 @@ fn v36_sorts_what_v35_kept_into_conversations_and_requests() {
             .unwrap();
     }
     let store = MobileAppStore::open(path).unwrap();
-    assert_eq!(store.schema_version(), Ok(36));
+    assert_eq!(store.schema_version(), Ok(37));
 
     let conversations: Vec<String> = store
         .list_direct_conversations(OWNER.into())

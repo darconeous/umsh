@@ -333,6 +333,7 @@ fn an_upsert_adds_what_it_knows_and_keeps_what_it_does_not() {
             is_favorite: false,
             on_device_identity: false,
             notify_when_heard: false,
+            auto_pfs: false,
             advertisement_received_at_ms: Some(1_700_000_000_123),
         }
     );
@@ -648,4 +649,23 @@ fn a_swift_store_migrates_its_nodes() {
     assert_eq!(stored.alias.as_deref(), Some("Straße"));
     assert_eq!(stored.last_heard_at_ms, Some(1_700_000_002_123));
     assert_eq!(stored.advertisement_received_at_ms, Some(1_700_000_002_124));
+}
+
+#[test]
+fn automatic_pfs_is_kept_per_peer() {
+    let (_directory, store) = open();
+    upsert(&store, "kept", named(None, None));
+    upsert(&store, "other", named(None, None));
+    assert!(!node(&store, "kept").auto_pfs);
+    assert!(store.auto_pfs_peers(OWNER).unwrap().is_empty());
+    store
+        .set_auto_pfs(OWNER.into(), "kept".into(), true)
+        .unwrap();
+    assert!(node(&store, "kept").auto_pfs);
+    assert!(!node(&store, "other").auto_pfs);
+    assert_eq!(store.auto_pfs_peers(OWNER).unwrap(), ["kept"]);
+    store
+        .set_auto_pfs(OWNER.into(), "kept".into(), false)
+        .unwrap();
+    assert!(store.auto_pfs_peers(OWNER).unwrap().is_empty());
 }
