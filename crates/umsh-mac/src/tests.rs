@@ -1271,7 +1271,9 @@ fn new_ephemeral_identity_starts_with_random_frame_counter() {
     let parent_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
 
-    let ephemeral_id = mac.register_ephemeral(parent_id, ephemeral).unwrap();
+    let ephemeral_id = mac
+        .register_ephemeral(parent_id, ephemeral, test_pubkey(0xAB))
+        .unwrap();
 
     assert_eq!(
         mac.identity(ephemeral_id).unwrap().frame_counter(),
@@ -1337,7 +1339,9 @@ fn removing_an_ephemeral_identity_lets_go_of_its_queued_frames() {
     let mut mac = make_mac();
     let parent_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
-    let ephemeral_id = mac.register_ephemeral(parent_id, ephemeral).unwrap();
+    let ephemeral_id = mac
+        .register_ephemeral(parent_id, ephemeral, test_pubkey(0xAB))
+        .unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
     let keys = PairwiseKeys {
@@ -1382,7 +1386,9 @@ fn sends_sharing_a_receipt_across_identities_each_await_their_ack() {
     let mut mac = make_mac();
     let parent_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
-    let ephemeral_id = mac.register_ephemeral(parent_id, ephemeral).unwrap();
+    let ephemeral_id = mac
+        .register_ephemeral(parent_id, ephemeral, test_pubkey(0xAB))
+        .unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
     let keys = PairwiseKeys {
@@ -1827,7 +1833,8 @@ fn receive_one_delivers_broadcast_once_past_ephemeral_identities() {
     let mut mac = make_mac();
     let parent = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
-    mac.register_ephemeral(parent, ephemeral).unwrap();
+    mac.register_ephemeral(parent, ephemeral, test_pubkey(0xAB))
+        .unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
 
     mac.radio_mut()

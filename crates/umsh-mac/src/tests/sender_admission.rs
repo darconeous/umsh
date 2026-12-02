@@ -9,13 +9,16 @@ use super::*;
 std::thread_local! {
     static ACCEPTED: RefCell<std::vec::Vec<PublicKey>> =
         const { RefCell::new(std::vec::Vec::new()) };
+    static ASKED_FOR: RefCell<Option<PublicKey>> = const { RefCell::new(None) };
 }
 
-/// Takes frames from the senders in [`ACCEPTED`].
+/// Takes frames from the senders in [`ACCEPTED`], noting the local
+/// identity last asked for in [`ASKED_FOR`].
 struct Accepted;
 
 impl SenderAdmission for Accepted {
-    fn admits(&self, _local: &PublicKey, sender: &PublicKey) -> bool {
+    fn admits(&self, local: &PublicKey, sender: &PublicKey) -> bool {
+        ASKED_FOR.with(|asked| *asked.borrow_mut() = Some(*local));
         ACCEPTED.with(|accepted| accepted.borrow().contains(sender))
     }
 }
@@ -338,4 +341,64 @@ fn a_meet_session_key_takes_a_stranger_without_asking() {
     assert_eq!(delivered, [meet.to_vec()]);
     assert_eq!(mac_acks(&queued), 1);
     assert_eq!(mac.counters().rx_sender_declined, 0);
+}
+
+/// A forward-secret session's frames are judged by the long-term peer it
+/// was made with, to the identity that made it: taken while that peer is
+/// accepted, and declined, unacknowledged and with the window untouched,
+/// once it is not.
+#[cfg(feature = "software-crypto")]
+#[test]
+fn a_pfs_session_is_judged_by_its_long_term_peer() {
+    let mut mac = make_mac();
+    let parent = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
+    let parent_key = *mac.identity(parent).unwrap().identity().public_key();
+    let long_term_peer = test_pubkey(0xCD);
+    let session = mac
+        .register_ephemeral(
+            parent,
+            umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]),
+            long_term_peer,
+        )
+        .unwrap();
+    let remote = DummyIdentity::new([0xAB; 32]);
+    let peer_id = mac
+        .hold_peer(*remote.public_key(), PeerHolder::Session)
+        .unwrap();
+    let keys = PairwiseKeys {
+        k_enc: [1; 32],
+        k_mic: [2; 32],
+    };
+    mac.install_pairwise_keys(session, peer_id, keys.clone())
+        .unwrap();
+    let dst_hint = local_hint(&mac, session);
+    mac.set_sender_admission(Some(&ACCEPTED_ONLY));
+
+    accept(long_term_peer);
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, b"hello", true, 10);
+    let (delivered, queued) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"hello".to_vec()]);
+    assert_eq!(mac_acks(&queued), 1);
+    assert_eq!(mac.counters().rx_sender_declined, 0);
+    assert_eq!(ASKED_FOR.with(|asked| *asked.borrow()), Some(parent_key));
+
+    unaccept(&long_term_peer);
+    // The session's own peer key being accepted is no substitute.
+    accept(*remote.public_key());
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, b"again", true, 11);
+    let declined = last_queued_received(&mac);
+    let (delivered, queued) = receive_and_collect(&mut mac);
+    assert!(delivered.is_empty());
+    assert!(queued.is_empty(), "a declined frame is not acknowledged");
+    assert_eq!(mac.counters().rx_sender_declined, 1);
+
+    accept(long_term_peer);
+    mac.clock().advance_ms(10_000);
+    mac.radio_mut().queue_received_frame(&declined);
+    let (delivered, queued) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"again".to_vec()], "its window was untouched");
+    assert_eq!(mac_acks(&queued), 1);
+    assert_eq!(mac.counters().rx_sender_declined, 1);
 }

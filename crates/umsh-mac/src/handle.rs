@@ -568,16 +568,18 @@ impl<
     }
 
     #[cfg(feature = "software-crypto")]
-    /// Registers an ephemeral software identity with the shared coordinator.
+    /// Registers a forward-secret session's key with `peer`; see
+    /// [`Mac::register_ephemeral`].
     pub async fn register_ephemeral(
         &self,
         parent: LocalIdentityId,
         identity: umsh_crypto::software::SoftwareIdentity,
+        peer: PublicKey,
     ) -> Result<LocalIdentityId, CapacityError> {
         self.mac
             .borrow_mut()
             .await
-            .register_ephemeral(parent, identity)
+            .register_ephemeral(parent, identity, peer)
     }
 
     #[cfg(feature = "software-crypto")]
