@@ -14,6 +14,9 @@ alloc = []
 ## `MacBackend::set_payload_admission`; see the `umsh-mac` feature of the
 ## same name.
 payload-admission = ["umsh-mac/payload-admission"]
+## `MacBackend::set_sender_admission`; see the `umsh-mac` feature of the
+## same name.
+sender-admission = ["umsh-mac/sender-admission"]
 software-crypto = ["dep:zeroize", "umsh-crypto/software-crypto", "umsh-mac/software-crypto"]
 ## Use f64 arithmetic internally for geographic coordinate encoding/decoding.
 ## Without this feature all math uses f32, which limits useful precision to ~5

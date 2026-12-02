@@ -16,6 +16,12 @@ use umsh_mac::SendOptions;
 /// 16-byte MIC.
 pub const PING_MIC_SIZE: MicSize = MicSize::Mic8;
 
+/// How long after asking a peer for its peer repeaters its page is taken
+/// whatever the node's sender admission says: long enough for a flooded
+/// request and its answer to cross the mesh.
+#[cfg(feature = "sender-admission")]
+pub const PEER_REPEATERS_ANSWER_MS: u64 = 120_000;
+
 use crate::node::{LocalNode, NodeError, Subscription, SubscriptionHandle};
 use crate::receive::ReceivedPacketRef;
 use crate::ticket::SendProgressTicket;
@@ -390,6 +396,13 @@ where
         buf[0] = umsh_core::PayloadType::MacCommand as u8;
         let n = crate::mac_command::encode(&cmd, &mut buf[1..])? + 1;
 
+        // Its page asks to be acknowledged, and a repeater asked for its
+        // list is seldom a peer the node otherwise takes frames from.
+        #[cfg(feature = "sender-admission")]
+        self.transport
+            .local_node()
+            .solicit(self.peer, PEER_REPEATERS_ANSWER_MS)
+            .await;
         self.send(&buf[..n], options).await
     }
 

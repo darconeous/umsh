@@ -799,6 +799,24 @@ impl<M: MacBackend> LocalNode<M> {
         self.mac.clear_peer_route(peer)
     }
 
+    /// Decline new acknowledgment-requested frames from senders
+    /// `admission` refuses; see [`umsh_mac::Mac::set_sender_admission`].
+    #[cfg(feature = "sender-admission")]
+    pub fn set_sender_admission(
+        &self,
+        admission: Option<&'static dyn umsh_mac::SenderAdmission>,
+    ) -> impl Future<Output = ()> {
+        self.mac.set_sender_admission(admission)
+    }
+
+    /// Take acknowledgment-requested MAC commands from `sender` for the next
+    /// `for_ms`, whatever the sender admission says: it is answering a
+    /// request of ours.
+    #[cfg(feature = "sender-admission")]
+    pub fn solicit(&self, sender: PublicKey, for_ms: u64) -> impl Future<Output = ()> {
+        self.mac.solicit(sender, for_ms)
+    }
+
     /// Install a route learned before this MAC existed, returning whether
     /// `peer` was registered to receive it.
     ///

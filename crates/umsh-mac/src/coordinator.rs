@@ -1181,6 +1181,20 @@ impl<RadioError> From<RadioError> for MacError<RadioError> {
     }
 }
 
+/// Which senders a local identity takes acknowledgment-requested frames
+/// from; see [`Mac::set_sender_admission`].
+#[cfg(feature = "sender-admission")]
+pub trait SenderAdmission: Sync {
+    /// Whether the identity `local` takes acknowledgment-requested frames
+    /// from `sender`.
+    fn admits(&self, local: &PublicKey, sender: &PublicKey) -> bool;
+}
+
+/// How many senders may be [solicited](Mac::solicit) at once. A further
+/// one takes the place of the one due to lapse first.
+#[cfg(feature = "sender-admission")]
+pub const SOLICITED: usize = 4;
+
 /// Central MAC coordinator that owns and drives the full UMSH radio-facing state machine.
 ///
 /// `Mac` is the top-level entry point for UMSH protocol operation. It combines a radio driver,
@@ -1301,6 +1315,12 @@ pub struct MacCounters {
     /// MIC, that it refused to accept, deliver, or acknowledge because
     /// they carry a delivery-critical option it cannot interpret.
     pub rx_delivery_refused: u32,
+    /// Acknowledgment-requested frames addressed to this node that it
+    /// declined because their sender is not one it accepts; see
+    /// [`Mac::set_sender_admission`]. A frame naming a sender not yet
+    /// registered is declined before it is opened, so this counts claims
+    /// as well as proven senders.
+    pub rx_sender_declined: u32,
     /// Frames this repeater would have forwarded, dropped because the
     /// rewritten frame does not fit the outgoing link, even with its trace
     /// truncated to a lone marker.
@@ -1439,6 +1459,14 @@ pub struct Mac<
     /// payload, by payload type; see [`Self::set_payload_admission`].
     #[cfg(feature = "payload-admission")]
     payload_admission: Option<fn(u8) -> bool>,
+    /// The senders each local identity takes acknowledgment-requested
+    /// frames from; see [`Self::set_sender_admission`].
+    #[cfg(feature = "sender-admission")]
+    sender_admission: Option<&'static dyn SenderAdmission>,
+    /// Senders whose answer to a request of ours is expected, admitted
+    /// whatever the sender admission says until the instant beside each.
+    #[cfg(feature = "sender-admission")]
+    solicited: Vec<(PublicKey, u64), SOLICITED>,
     admissions: crate::admission::Admissions,
     /// What the receive path may spend on Ed25519 verification.
     verify_budget: VerifyBudget,
@@ -1523,6 +1551,10 @@ impl<
             auto_register_full_key_peers: false,
             #[cfg(feature = "payload-admission")]
             payload_admission: None,
+            #[cfg(feature = "sender-admission")]
+            sender_admission: None,
+            #[cfg(feature = "sender-admission")]
+            solicited: Vec::new(),
             admissions: crate::admission::Admissions::new(),
             verify_budget: VerifyBudget::new(),
             counters: MacCounters::default(),
@@ -1795,6 +1827,51 @@ impl<
     #[cfg(feature = "payload-admission")]
     pub fn set_payload_admission(&mut self, admits: Option<fn(u8) -> bool>) {
         self.payload_admission = admits;
+    }
+
+    /// Ask `admission` whether a local identity takes a new
+    /// acknowledgment-requested unicast or group unicast from its sender.
+    /// One from a sender it refuses is declined as
+    /// [Packet Processing][spec] declines one it has no room for: neither
+    /// acknowledged, delivered, nor taken by the replay window. A sender
+    /// not yet registered is refused before any key agreement, and is not
+    /// registered. Frames that request no acknowledgment are not asked
+    /// about.
+    ///
+    /// Taken without asking: a frame to a contact-exchange session key or
+    /// to a forward-secret session's key, and a MAC command from a sender
+    /// [solicited](Self::solicit). `None` takes everything.
+    ///
+    /// [spec]: https://darconeous.github.io/umsh/docs/protocol/packet-processing.html
+    #[cfg(feature = "sender-admission")]
+    pub fn set_sender_admission(&mut self, admission: Option<&'static dyn SenderAdmission>) {
+        self.sender_admission = admission;
+    }
+
+    /// Take acknowledgment-requested MAC commands from `sender` for the
+    /// next `for_ms`, whatever the
+    /// [sender admission](Self::set_sender_admission) says: it is answering
+    /// a request of ours. Soliciting a sender again extends its time.
+    #[cfg(feature = "sender-admission")]
+    pub fn solicit(&mut self, sender: PublicKey, for_ms: u64) {
+        let now_ms = self.clock.now_ms();
+        let until = now_ms.saturating_add(for_ms);
+        self.solicited.retain(|(_, until)| *until > now_ms);
+        if let Some(entry) = self.solicited.iter_mut().find(|(key, _)| *key == sender) {
+            entry.1 = entry.1.max(until);
+            return;
+        }
+        if self.solicited.is_full()
+            && let Some(first) = self
+                .solicited
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, (_, until))| *until)
+                .map(|(index, _)| index)
+        {
+            self.solicited.swap_remove(first);
+        }
+        let _ = self.solicited.push((sender, until));
     }
 
     /// Register one long-term local identity.
@@ -4504,7 +4581,10 @@ impl<
                 // A new frame with no room is declined before the window
                 // takes it, so its retransmission is judged as new. A
                 // held frame was asked when its sender vouched for it.
-                if !verified && self.declines_payload(frame, header, rx, payload) {
+                if !verified
+                    && (self.declines_peer(local_id, peer_id, header, payload)
+                        || self.declines_payload(frame, header, rx, payload))
+                {
                     handled = true;
                     break;
                 }
@@ -4985,7 +5065,10 @@ impl<
                         let verified = verified
                             .is_some_and(|v| v.local_id == local_id && v.peer_id == peer_id);
                         // As on the unicast path.
-                        if !verified && self.declines_payload(frame, header, rx, payload) {
+                        if !verified
+                            && (self.declines_peer(local_id, peer_id, header, payload)
+                                || self.declines_payload(frame, header, rx, payload))
+                        {
                             handled = true;
                             break;
                         }
@@ -7328,6 +7411,11 @@ impl<
         if self.peer_registry.lookup_by_key(&key).is_some() {
             return;
         }
+        // A sender this identity does not take frames from is refused
+        // before it costs a key agreement or a slot.
+        if self.declines_sender(local_id, &key, header, None) {
+            return;
+        }
         // Both settled before any crypto: neither depends on the frame.
         let now_ms = self.clock.now_ms();
         match self.peer_registry.vacancy_for_self_proven(now_ms) {
@@ -8343,6 +8431,75 @@ impl<
             MacCounters::bump(&mut self.counters.rx_delivery_refused);
         }
         refused
+    }
+
+    /// Whether `local_id` declines a new acknowledgment-requested frame
+    /// from `sender`, who is not one it accepts; see
+    /// [`Self::set_sender_admission`]. `payload_type` is the frame's, or
+    /// `None` for a frame not yet opened, which a solicited sender's
+    /// answer may yet turn out to be. Counted when it does.
+    fn declines_sender(
+        &mut self,
+        local_id: LocalIdentityId,
+        sender: &PublicKey,
+        header: &PacketHeader,
+        payload_type: Option<u8>,
+    ) -> bool {
+        #[cfg(feature = "sender-admission")]
+        {
+            let Some(admission) = self.sender_admission else {
+                return false;
+            };
+            if !header.ack_requested() {
+                return false;
+            }
+            let Some(slot) = self.identity(local_id) else {
+                return false;
+            };
+            // A session key answers only the peer its session was made
+            // with, which was admitted when the session was.
+            if slot.answers_meet_only() || slot.pfs_parent().is_some() {
+                return false;
+            }
+            let local = *slot.identity().public_key();
+            if *sender == local {
+                return false;
+            }
+            // A solicited sender's answer is a MAC command.
+            let answer = payload_type.is_none_or(|kind| kind == PayloadType::MacCommand as u8);
+            let now_ms = self.clock.now_ms();
+            let solicited = answer
+                && self
+                    .solicited
+                    .iter()
+                    .any(|(key, until)| key == sender && *until > now_ms);
+            if solicited || admission.admits(&local, sender) {
+                return false;
+            }
+            MacCounters::bump(&mut self.counters.rx_sender_declined);
+            true
+        }
+        #[cfg(not(feature = "sender-admission"))]
+        {
+            let _ = (local_id, sender, header, payload_type);
+            false
+        }
+    }
+
+    /// [`Self::declines_sender`] for a registered peer's opened frame.
+    fn declines_peer(
+        &mut self,
+        local_id: LocalIdentityId,
+        peer_id: PeerId,
+        header: &PacketHeader,
+        payload: &[u8],
+    ) -> bool {
+        match self.peer_registry.get(peer_id).map(|peer| peer.public_key) {
+            Some(sender) => {
+                self.declines_sender(local_id, &sender, header, payload.first().copied())
+            }
+            None => false,
+        }
     }
 
     /// Whether an endpoint declines a new frame for want of room: one it

@@ -621,6 +621,23 @@ impl<
         self.mac.borrow_mut().await.set_payload_admission(admits);
     }
 
+    /// Decline new acknowledgment-requested frames from senders
+    /// `admission` refuses; see [`Mac::set_sender_admission`].
+    #[cfg(feature = "sender-admission")]
+    pub async fn set_sender_admission(
+        &self,
+        admission: Option<&'static dyn crate::SenderAdmission>,
+    ) {
+        self.mac.borrow_mut().await.set_sender_admission(admission);
+    }
+
+    /// Take acknowledgment-requested MAC commands from `sender` for the next
+    /// `for_ms`; see [`Mac::solicit`].
+    #[cfg(feature = "sender-admission")]
+    pub async fn solicit(&self, sender: PublicKey, for_ms: u64) {
+        self.mac.borrow_mut().await.solicit(sender, for_ms);
+    }
+
     /// Cancel a pending ACK-requested send, stopping retransmissions.
     ///
     /// Returns `true` if the pending ACK was found and removed.

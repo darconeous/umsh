@@ -15,6 +15,9 @@ unsafe-advanced = []
 # A consumer that buffers received payloads: `Mac::set_payload_admission`
 # declines an acknowledgment-requested frame it has no room for.
 payload-admission = []
+# An endpoint that takes acknowledgment-requested frames only from senders
+# it accepts: `Mac::set_sender_admission` declines the rest.
+sender-admission = []
 
 [dependencies]
 embedded-hal-async.workspace = true

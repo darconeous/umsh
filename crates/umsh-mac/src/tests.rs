@@ -15,6 +15,8 @@ mod queue_resilience;
 mod retired_addresses;
 mod routing_reliability;
 mod send_shapes;
+#[cfg(feature = "sender-admission")]
+mod sender_admission;
 #[cfg(feature = "software-crypto")]
 mod signed_frames;
 

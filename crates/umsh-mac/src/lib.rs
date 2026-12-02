@@ -381,6 +381,8 @@ pub use coordinator::{
     RepeaterConfig, RepeaterMode, RepeaterState, RetiredAddress, SendDestination, SendError,
     WakeReason,
 };
+#[cfg(feature = "sender-admission")]
+pub use coordinator::{SOLICITED, SenderAdmission};
 pub use echo_watch::ECHO_WATCH_MS;
 pub use handle::MacHandle;
 pub use observations::{

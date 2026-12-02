@@ -200,6 +200,24 @@ pub trait MacBackend: Clone {
         let _ = admits;
     }
 
+    /// Decline new acknowledgment-requested frames from senders
+    /// `admission` refuses; see [`umsh_mac::Mac::set_sender_admission`].
+    /// A backend that cannot decline one takes everything.
+    #[cfg(feature = "sender-admission")]
+    async fn set_sender_admission(
+        &self,
+        admission: Option<&'static dyn umsh_mac::SenderAdmission>,
+    ) {
+        let _ = admission;
+    }
+
+    /// Take acknowledgment-requested MAC commands from `sender` for the next
+    /// `for_ms`; see [`umsh_mac::Mac::solicit`].
+    #[cfg(feature = "sender-admission")]
+    async fn solicit(&self, sender: PublicKey, for_ms: u64) {
+        let _ = (sender, for_ms);
+    }
+
     /// Return the live TX frame counter for `from`, if it identifies a registered identity.
     async fn frame_counter(&self, from: LocalIdentityId) -> Option<u32> {
         let _ = from;
@@ -576,6 +594,19 @@ impl<
     #[cfg(feature = "payload-admission")]
     fn set_payload_admission(&self, admits: Option<fn(u8) -> bool>) -> impl Future<Output = ()> {
         self.set_payload_admission(admits)
+    }
+
+    #[cfg(feature = "sender-admission")]
+    fn set_sender_admission(
+        &self,
+        admission: Option<&'static dyn umsh_mac::SenderAdmission>,
+    ) -> impl Future<Output = ()> {
+        self.set_sender_admission(admission)
+    }
+
+    #[cfg(feature = "sender-admission")]
+    fn solicit(&self, sender: PublicKey, for_ms: u64) -> impl Future<Output = ()> {
+        self.solicit(sender, for_ms)
     }
 
     fn frame_counter(&self, from: LocalIdentityId) -> impl Future<Output = Option<u32>> {
