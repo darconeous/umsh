@@ -1669,16 +1669,21 @@ fn bob_accepts(keys: &[[u8; 32]]) {
     *BOB_ACCEPTS.lock().unwrap() = Some(keys.to_vec());
 }
 
+/// Whom Bob's device node admits: anyone his chats accept.
+fn bob_admits(key: &[u8; 32]) -> bool {
+    BOB_ACCEPTS
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_none_or(|keys| keys.contains(key))
+}
+
 /// Bob's device node, declining anyone his chats do not accept.
 struct BobRefuses;
 
 impl umsh_mac::SenderAdmission for BobRefuses {
     fn admits(&self, _local: &PublicKey, sender: &PublicKey) -> bool {
-        BOB_ACCEPTS
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_none_or(|keys| keys.contains(&sender.0))
+        bob_admits(&sender.0)
     }
 }
 
@@ -1695,7 +1700,7 @@ async fn an_accepted_stranger_is_taken_at_once() {
             network.connect_bidirectional(near.id(), far.id());
             let alice = board(near, [0x11; 32]).await;
             let bob = board(far, [0x22; 32]).await;
-            bob.node.publish_accepted(bob_accepts);
+            bob.node.publish_accepted(bob_accepts, bob_admits);
             assert!(BOB_ACCEPTS.lock().unwrap().is_some());
             bob.mac.set_sender_admission(Some(&BobRefuses)).await;
             refusing(&bob, true).await;

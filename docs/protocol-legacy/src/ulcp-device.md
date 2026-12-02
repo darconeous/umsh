@@ -2433,6 +2433,8 @@ The property is included in `CMD_SAVE`.
 While set, the device declines acknowledgment-requested frames to its own
 identity from senders it has not accepted. A declined frame is neither
 acknowledged nor delivered. Frames that request no acknowledgment are not
-affected. A device without it answers `STATUS_PROP_NOT_FOUND`.
+declined, though a device may discard text messages among them from
+senders it has not accepted. A device without it answers
+`STATUS_PROP_NOT_FOUND`.
 
 The property is included in `CMD_SAVE`.
