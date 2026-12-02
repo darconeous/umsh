@@ -1,6 +1,6 @@
-//! A saved peer: who they are, their whole address, then one focusable list
-//! of actions and readouts that the wheel scrolls through, the head
-//! scrolling with it. Their alias is edited in place; Forget is last and
+//! A saved peer, under a header that stays put and says who they are: their
+//! whole address, then one focusable list of actions and readouts that the wheel
+//! scrolls through. Their alias is edited in place; Forget is last and
 //! asks to confirm. Backspace, and the arrow, go back, keeping an alias
 //! being typed.
 
@@ -8,9 +8,10 @@ use super::removal;
 use crate::map::compass;
 use crate::model::{PeerDetail, PeerId, PlaceId, Placed, State, hops_text, meters_between};
 use crate::nav::{Ask, JoinName, keys};
-use crate::view::form::{address, detail_head, edited_name};
-use crate::view::setting::{End, ROW as NAME_ROW, Readout, Removal, Row, Value, shell};
-use crate::view::{Ui, list};
+use crate::view::Ui;
+use crate::view::form::{address, edited_name};
+use crate::view::header::{about as after, titled};
+use crate::view::setting::{End, ROW as NAME_ROW, Readout, Removal, Row, Value, titled_page};
 use crate::{font, theme};
 
 /// The rows, and the step the wheel scrolls them by.
@@ -50,102 +51,109 @@ pub(super) fn view(
     let back = |s: &mut State| {
         s.back_from_peer();
     };
-    shell(ui, |ui| {
-        list(ui, |ui| {
-            detail_head(ui, m, &summary.avatar, &summary.name, &about, Some(back));
-            address(
-                ui,
-                &detail.address,
-                &font::REGULAR,
-                m.small,
-                theme::TEXT_SECONDARY,
-                m.width - 2 * INSET,
-                ADDRESS,
-            )
-            .pad_left(INSET)
-            .fill_width();
-            let row = |name, key| Row::new(name, key).height(ROW);
-            row("Message", keys::PEER_MESSAGE)
-                .end(End::Chevron)
+    let head = |ui: &mut Ui| {
+        titled(
+            ui,
+            m,
+            &summary.name,
+            theme::TEXT,
+            Some(&summary.avatar),
+            back,
+            |ui| {
+                after(ui, m, about.as_str());
+            },
+        );
+    };
+    titled_page(ui, head, back, ROW, |ui| {
+        address(
+            ui,
+            &detail.address,
+            &font::REGULAR,
+            m.small,
+            theme::TEXT_SECONDARY,
+            m.width - 2 * INSET,
+            ADDRESS,
+        )
+        .pad_left(INSET)
+        .fill_width();
+        let row = |name, key| Row::new(name, key).height(ROW);
+        row("Message", keys::PEER_MESSAGE)
+            .end(End::Chevron)
+            .show(ui, m)
+            .on_press(State::message_peer);
+        row("View QR code", keys::PEER_CODE)
+            .end(End::Chevron)
+            .show(ui, m)
+            .on_press(State::open_peer_code);
+        row("Share contact", keys::PEER_SHARE)
+            .end(End::Chevron)
+            .show(ui, m)
+            .on_press(State::share_contact);
+        if let Some(placed) = state.node.locate(&PlaceId::Node(detail.address.clone())) {
+            let at = located(state, &placed);
+            row("Location", keys::PEER_LOCATION)
+                .end(End::ValueChevron(Value::Shown(&at)))
                 .show(ui, m)
-                .on_press(State::message_peer);
-            row("View QR code", keys::PEER_CODE)
-                .end(End::Chevron)
-                .show(ui, m)
-                .on_press(State::open_peer_code);
-            row("Share contact", keys::PEER_SHARE)
-                .end(End::Chevron)
-                .show(ui, m)
-                .on_press(State::share_contact);
-            if let Some(placed) = state.node.locate(&PlaceId::Node(detail.address.clone())) {
-                let at = located(state, &placed);
-                row("Location", keys::PEER_LOCATION)
-                    .end(End::ValueChevron(Value::Shown(&at)))
-                    .show(ui, m)
-                    .on_press(State::open_map_on_peer);
-            }
-            // As tall as other pages' names.
-            edited_name(
-                ui,
-                m,
-                "Alias",
-                keys::PEER_ALIAS,
-                alias,
-                State::peer_alias_mut,
-                State::peer_alias_active,
-                NAME_ROW,
-            );
-            if let Some(own) = advertised {
-                Readout::new("Advertised name")
-                    .value(Value::Shown(&own))
-                    .height(ROW)
-                    .show(ui, m);
-            }
-            row("Route", keys::PEER_ROUTE)
-                .end(End::ValueChevron(Value::Shown(&route)))
-                .show(ui, m)
-                .on_press(State::open_route);
-            Readout::new("Last heard")
-                .value(Value::of(&detail.heard))
+                .on_press(State::open_map_on_peer);
+        }
+        // As tall as other pages' names.
+        edited_name(
+            ui,
+            m,
+            "Alias",
+            keys::PEER_ALIAS,
+            alias,
+            State::peer_alias_mut,
+            State::peer_alias_active,
+            NAME_ROW,
+        );
+        if let Some(own) = advertised {
+            Readout::new("Advertised name")
+                .value(Value::Shown(&own))
                 .height(ROW)
                 .show(ui, m);
-            row("Forward secrecy", keys::PEER_SECRECY)
-                .end(End::Switch(detail.forward_secrecy))
-                .show(ui, m)
-                .on_press(State::toggle_forward_secrecy);
-            if detail.forwards {
-                row("Neighbors", keys::PEER_NEIGHBORS)
-                    .end(End::Chevron)
-                    .show(ui, m)
-                    .on_press(State::open_neighbors);
-            }
-            row("Ping", keys::PEER_PING)
+        }
+        row("Route", keys::PEER_ROUTE)
+            .end(End::ValueChevron(Value::Shown(&route)))
+            .show(ui, m)
+            .on_press(State::open_route);
+        Readout::new("Last heard")
+            .value(Value::of(&detail.heard))
+            .height(ROW)
+            .show(ui, m);
+        row("Forward secrecy", keys::PEER_SECRECY)
+            .end(End::Switch(detail.forward_secrecy))
+            .show(ui, m)
+            .on_press(State::toggle_forward_secrecy);
+        if detail.forwards {
+            row("Neighbors", keys::PEER_NEIGHBORS)
                 .end(End::Chevron)
                 .show(ui, m)
-                .on_press(State::open_ping);
-            row("Refresh identity", keys::PEER_IDENTITY)
-                .end(if requested {
-                    End::Value(Value::Text("Requested"))
-                } else {
-                    End::Nothing
-                })
-                .show(ui, m)
-                .on_press(State::request_peer_identity);
-            if messages > 0 {
-                row("Clear messages", keys::CLEAR_MESSAGES)
-                    .danger()
-                    .show(ui, m)
-                    .on_press(State::ask_clear_messages);
-            }
-            row("Forget", keys::PEER_FORGET)
+                .on_press(State::open_neighbors);
+        }
+        row("Ping", keys::PEER_PING)
+            .end(End::Chevron)
+            .show(ui, m)
+            .on_press(State::open_ping);
+        row("Refresh identity", keys::PEER_IDENTITY)
+            .end(if requested {
+                End::Value(Value::Text("Requested"))
+            } else {
+                End::Nothing
+            })
+            .show(ui, m)
+            .on_press(State::request_peer_identity);
+        if messages > 0 {
+            row("Clear messages", keys::CLEAR_MESSAGES)
                 .danger()
                 .show(ui, m)
-                .on_press(State::ask_forget);
-        })
-        .step(ROW)
-        .fill_height();
-    })
-    .on_back(back);
+                .on_press(State::ask_clear_messages);
+        }
+        row("Forget", keys::PEER_FORGET)
+            .danger()
+            .show(ui, m)
+            .on_press(State::ask_forget);
+    });
     if let Some(asked) = confirm {
         let forget = Removal::Named {
             label: "Forget",

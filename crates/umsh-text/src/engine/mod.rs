@@ -27,6 +27,7 @@ use crate::model::{
     ConversationKey, FRAGMENT_BODY_MAX, FRAGMENT_COUNT_MAX, Fragment, MessageSequence, MessageType,
     REASSEMBLED_BODY_MAX, Regarding, SenderScope, TextMessage,
 };
+use crate::requests::{Standing, UNACCEPTED_SLOTS, UNACCEPTED_STREAMS};
 use crate::validate::{self, Envelope, TextProfile, ValidateError, Validated};
 
 use fragment::{FragmentPlan, InsertOutcome, Manual, ReassemblyPool, RenderSentinels, empty_slot};
@@ -444,6 +445,9 @@ pub enum Diagnostic {
     },
     /// A stream table was full and its least-recently-active entry evicted.
     StreamEvicted,
+    /// An unaccepted sender's message was dropped: every stream it could
+    /// have taken belongs to an accepted sender.
+    UnacceptedStreamRefused,
     /// Presentation options were duplicated; first occurrences were kept.
     RepeatedPresentationOptions {
         mask: u16,
@@ -1172,11 +1176,33 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
     /// `sender_full_key` resolves a claimed multicast member to a full public
     /// key when the platform knows it; it is required for that sender's
     /// streams to be repairable.
+    ///
+    /// The sender is taken as accepted; see [`Engine::receive_with_standing`].
     pub fn receive(
         &mut self,
         envelope: &Envelope,
         sender_full_key: Option<PublicKey>,
         payload: &[u8],
+        now_ms: u64,
+    ) -> Result<(), ReceiveError> {
+        self.receive_with_standing(
+            envelope,
+            sender_full_key,
+            payload,
+            Standing::Accepted,
+            now_ms,
+        )
+    }
+
+    /// [`Engine::receive`] from a sender of the given `standing` (see
+    /// [`crate::requests`]). It is recorded on the conversation's stream,
+    /// which [`Engine::set_standing`] also updates.
+    pub fn receive_with_standing(
+        &mut self,
+        envelope: &Envelope,
+        sender_full_key: Option<PublicKey>,
+        payload: &[u8],
+        standing: Standing,
         now_ms: u64,
     ) -> Result<(), ReceiveError> {
         let (message, info) = codec::parse_with_info(payload).map_err(|error| {
@@ -1215,7 +1241,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 if let Some(reason) = content.undisplayable {
                     self.push_output(Output::Diagnostic(Diagnostic::NotDisplayed { reason }));
                 }
-                self.receive_content(envelope, sender_full_key, &content, now_ms);
+                self.receive_content(envelope, sender_full_key, &content, standing, now_ms);
             }
             Validated::ResendRequest {
                 sequence,
@@ -1513,13 +1539,17 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         envelope: &Envelope,
         sender_full_key: Option<PublicKey>,
         content: &validate::ContentMessage<'_>,
+        standing: Standing,
         now_ms: u64,
     ) {
         let key = StreamKey {
             conversation: envelope.conversation,
             sender: envelope.sender,
         };
-        self.ensure_inbound(key, now_ms);
+        if !self.ensure_inbound(key, standing, now_ms) {
+            self.push_output(Output::Diagnostic(Diagnostic::UnacceptedStreamRefused));
+            return;
+        }
         let stream = self.inbound.get_mut(&key).expect("just ensured");
         stream.last_active_ms = now_ms;
 
@@ -1636,6 +1666,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                     let gap = delta - 1;
                     let collided = stream.collided;
                     let epoch = stream.epoch;
+                    let unaccepted = stream.unaccepted;
                     let can_repair = gap > 0
                         && gap <= self.config.max_auto_repair_gap
                         && !collided
@@ -1645,8 +1676,11 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                             matches!(envelope.conversation, ConversationKey::GroupChat { .. });
                         // A group gap is repaired on its own only by a member
                         // that spoke lately, and later the longer ago that
-                        // was; anyone else holds it for the user.
-                        let delay = if group_chat {
+                        // was; anyone else holds it for the user. So is
+                        // every gap of an unaccepted sender's.
+                        let delay = if unaccepted {
+                            None
+                        } else if group_chat {
                             self.group_repair_delay(&envelope.conversation, now_ms)
                         } else {
                             Some(0)
@@ -1972,11 +2006,24 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                     0
                 };
                 slot.repair_at_ms = now_ms + self.config.fragment_grace_ms + jitter;
+                let unaccepted = self
+                    .inbound
+                    .get(&key)
+                    .is_some_and(|stream| stream.unaccepted);
+                slot.unaccepted = unaccepted;
+                // Unaccepted senders share a capped part of the pool, and
+                // make room only among themselves.
+                if unaccepted
+                    && self.pool.unaccepted_slots() >= UNACCEPTED_SLOTS
+                    && let Some(oldest) = self.pool.victim_slot(None, false, true)
+                {
+                    self.finalize_slot(oldest, now_ms, RepairOutcome::Expired, true);
+                }
                 match self.pool.open_slot(slot.clone()) {
                     Some(index) => index,
                     None => {
                         // Evict an assembly to make room.
-                        if let Some(oldest) = self.pool.victim_slot(None, false) {
+                        if let Some(oldest) = self.pool.victim_slot(None, false, unaccepted) {
                             self.finalize_slot(oldest, now_ms, RepairOutcome::Expired, true);
                         }
                         match self.pool.open_slot(slot) {
@@ -2042,11 +2089,12 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             .insert_fragment(slot_index, fragment.index, content.body);
         if outcome == InsertOutcome::NoSpace {
             // Free pages by evicting another slot, then retry. A re-fetch
-            // takes room only from another re-fetch.
-            let refetch = self.pool.slots[slot_index]
+            // takes room only from another re-fetch, and an unaccepted
+            // sender's slot only from another unaccepted sender's.
+            let (refetch, unaccepted) = self.pool.slots[slot_index]
                 .as_ref()
-                .is_some_and(|slot| slot.is_refetch());
-            let oldest = self.pool.victim_slot(Some(slot_index), refetch);
+                .map_or((false, false), |slot| (slot.is_refetch(), slot.unaccepted));
+            let oldest = self.pool.victim_slot(Some(slot_index), refetch, unaccepted);
             if let Some(oldest) = oldest {
                 self.finalize_slot(oldest, now_ms, RepairOutcome::Expired, true);
                 outcome = self
@@ -2674,7 +2722,9 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             let id = slot.message_id;
             // What a person asked for goes now, once per fragment.
             let manual = slot.manual.is_some();
+            // An unaccepted sender's missing fragments wait for the user.
             let deadline = match key.conversation {
+                _ if slot.unaccepted && !manual => None,
                 ConversationKey::GroupChat { .. } if !manual => self
                     .group_repair_delay(&key.conversation, now_ms)
                     .map(|delay| now_ms + delay),
@@ -3020,9 +3070,18 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 slot_index
             }
             MissingTarget::Refetch => {
+                // A person asked for it: the stream keeps the standing it
+                // has, or is taken as accepted until told otherwise.
+                let standing = match self.inbound.get(&key) {
+                    Some(stream) if stream.unaccepted => Standing::Unaccepted,
+                    _ => Standing::Accepted,
+                };
+                if !self.ensure_inbound(key, standing, now_ms) {
+                    return Err(MissingRefused::Busy);
+                }
                 let handle = handle.unwrap_or_else(|| self.alloc_handle());
-                self.ensure_inbound(key, now_ms);
                 let stream = self.inbound.get_mut(&key).expect("just ensured");
+                let unaccepted = stream.unaccepted;
                 stream.sender_key = stream.sender_key.or(partial.sender_key);
                 // Kept from eviction while its answers are awaited.
                 stream.last_active_ms = now_ms;
@@ -3041,6 +3100,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 slot.have_meta = true;
                 slot.announced = true;
                 slot.notified = true;
+                slot.unaccepted = unaccepted;
                 slot.deadline_ms = now_ms + 2 * self.config.request_retry_ms;
                 // A stream's epoch and IDs start over when it is made
                 // again, so nothing tells this is still the message asked
@@ -4040,22 +4100,130 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         let _ = self.cold_checkpoints.push((conversation, next_id, epoch));
     }
 
-    fn ensure_inbound(&mut self, key: StreamKey, now_ms: u64) {
+    /// Make sure `key` has an inbound stream of the given standing,
+    /// evicting another to make room. Unaccepted senders hold at most
+    /// [`UNACCEPTED_STREAMS`] streams and evict only among themselves, so
+    /// `false` means an unaccepted sender found every stream accepted.
+    fn ensure_inbound(&mut self, key: StreamKey, standing: Standing, now_ms: u64) -> bool {
+        let unaccepted = !standing.is_accepted();
         if self.inbound.contains_key(&key) {
-            return;
+            self.restand(key, unaccepted, now_ms);
+            return true;
+        }
+        if unaccepted && self.unaccepted_streams() >= UNACCEPTED_STREAMS {
+            self.evict_stream(Some(key), true, now_ms);
         }
         if self.inbound.len() == self.inbound.capacity()
-            && let Some(oldest) = self
-                .inbound
-                .iter()
-                .min_by_key(|(_, stream)| stream.last_active_ms)
-                .map(|(key, _)| *key)
+            && !self.evict_stream(None, unaccepted, now_ms)
         {
-            self.drop_stream_slots(&oldest, now_ms);
-            self.inbound.remove(&oldest);
-            self.push_output(Output::Diagnostic(Diagnostic::StreamEvicted));
+            return false;
         }
-        let _ = self.inbound.insert(key, InboundStream::new(now_ms));
+        let mut stream = InboundStream::new(now_ms);
+        stream.unaccepted = unaccepted;
+        let _ = self.inbound.insert(key, stream);
+        true
+    }
+
+    fn unaccepted_streams(&self) -> usize {
+        self.inbound
+            .values()
+            .filter(|stream| stream.unaccepted)
+            .count()
+    }
+
+    /// Evict the least recently active stream, an unaccepted sender's
+    /// first, other than `keep`; `unaccepted_only` limits it to those.
+    /// Whether one was.
+    fn evict_stream(
+        &mut self,
+        keep: Option<StreamKey>,
+        unaccepted_only: bool,
+        now_ms: u64,
+    ) -> bool {
+        let Some(oldest) = self
+            .inbound
+            .iter()
+            .filter(|(key, _)| Some(**key) != keep)
+            .filter(|(_, stream)| !unaccepted_only || stream.unaccepted)
+            .min_by_key(|(_, stream)| (!stream.unaccepted, stream.last_active_ms))
+            .map(|(key, _)| *key)
+        else {
+            return false;
+        };
+        self.drop_stream_slots(&oldest, now_ms);
+        self.inbound.remove(&oldest);
+        self.push_output(Output::Diagnostic(Diagnostic::StreamEvicted));
+        true
+    }
+
+    /// Update the standing of the senders' streams (see
+    /// [`crate::requests`]). A stream that loses its standing stops
+    /// repairing on its own—its gaps wait for the user—and the capped
+    /// shares are restored by evicting the oldest unaccepted streams and
+    /// reassemblies. One that gains it keeps any held gaps for the user.
+    pub fn set_standing(&mut self, classify: impl Fn(&ConversationKey) -> Standing, now_ms: u64) {
+        let keys: heapless::Vec<StreamKey, 16> = self.inbound.keys().copied().collect();
+        for key in keys {
+            let unaccepted = !classify(&key.conversation).is_accepted();
+            self.restand(key, unaccepted, now_ms);
+        }
+    }
+
+    /// Give one stream, and its reassemblies, the standing `unaccepted`.
+    fn restand(&mut self, key: StreamKey, unaccepted: bool, now_ms: u64) {
+        let Some(stream) = self.inbound.get_mut(&key) else {
+            return;
+        };
+        if stream.unaccepted == unaccepted {
+            return;
+        }
+        stream.unaccepted = unaccepted;
+        for slot in self.pool.slots.iter_mut().flatten() {
+            if slot.stream == key {
+                slot.unaccepted = unaccepted;
+            }
+        }
+        if !unaccepted {
+            return;
+        }
+        // Automatic repair stops; what a person asked for goes on.
+        let mut held: heapless::Vec<(u8, Option<MessageHandle>, bool), 8> = heapless::Vec::new();
+        let stream = self.inbound.get_mut(&key).expect("present");
+        for entry in stream.pending.iter_mut() {
+            if entry.manual || entry.deadline_ms.is_none() {
+                continue;
+            }
+            let started = entry.attempts > 0;
+            entry.deadline_ms = None;
+            entry.attempts = 0;
+            let _ = held.push((
+                entry.message_id,
+                entry.handle.filter(|_| entry.fragment.is_none()),
+                started,
+            ));
+        }
+        for (message_id, placeholder, started) in held {
+            if started {
+                self.push_output(Output::Event(Event::RepairFinished {
+                    conversation: key.conversation,
+                    sender: key.sender,
+                    message_id,
+                    outcome: RepairOutcome::Exhausted,
+                }));
+            }
+            if let Some(handle) = placeholder {
+                self.set_placeholder(key, message_id, handle, Presence::GapIdle);
+            }
+        }
+        while self.unaccepted_streams() > UNACCEPTED_STREAMS
+            && self.evict_stream(Some(key), true, now_ms)
+        {}
+        while self.pool.unaccepted_slots() > UNACCEPTED_SLOTS {
+            let Some(oldest) = self.pool.victim_slot(None, false, true) else {
+                break;
+            };
+            self.finalize_slot(oldest, now_ms, RepairOutcome::Expired, true);
+        }
     }
 
     fn alloc_handle(&mut self) -> MessageHandle {
