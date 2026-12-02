@@ -56,7 +56,8 @@ pub struct AskEnd {
     /// The device asked, as it was listed.
     pub device: Nearby,
     pub reason: EndReason,
-    /// Counts up with every ask that ends, so each one reads as new.
+    /// Counts up with every ask that ends, across every opening of Add
+    /// peer, so each one reads as new.
     pub seq: u32,
 }
 
@@ -129,6 +130,9 @@ pub struct Meeting<T> {
     /// row goes once the attempt ends.
     with: Option<Nearby>,
     last_ask_end: Option<AskEnd>,
+    /// The `seq` the next ask that ends takes. Never reset: a view that
+    /// outlives one opening must not take a new ending for one it showed.
+    next_ask_end_seq: u32,
     exchanged: Option<T>,
     commands: VecDeque<MeetCommand>,
 }
@@ -145,6 +149,7 @@ impl<T: Clone> Meeting<T> {
             next_id: 0,
             with: None,
             last_ask_end: None,
+            next_ask_end_seq: 0,
             exchanged: None,
             commands: VecDeque::new(),
         }
@@ -477,7 +482,8 @@ impl<T: Clone> Meeting<T> {
         // As the device was listed: its row may already be gone.
         if let Some(meet) = &self.meet {
             for (peer, reason) in ask_ends {
-                let seq = self.last_ask_end.map_or(0, |end| end.seq.wrapping_add(1));
+                let seq = self.next_ask_end_seq;
+                self.next_ask_end_seq = seq.wrapping_add(1);
                 self.last_ask_end = Some(AskEnd {
                     device: self.device_of(&peer, meet),
                     reason,
@@ -702,6 +708,43 @@ mod tests {
         assert!(matches!(ben.meeting.exchange(), Exchange::Comparing { .. }));
         assert!(matches!(ana.meeting.exchange(), Exchange::Comparing { .. }));
         assert_eq!(ben.meeting.askers().count(), 0);
+    }
+
+    #[test]
+    fn ask_end_seq_keeps_counting_across_openings() {
+        let mut phones = [Phone::new(1), Phone::new(2)];
+        settle(0, &mut phones);
+        let [ana, ben] = &mut phones;
+        let ben_at_ana = ana.id_of(ben);
+        let ana_at_ben = ben.id_of(ana);
+        assert!(ana.meeting.ask(1_000, ben_at_ana, &mut || {}));
+        settle(1_000, &mut phones);
+        let [_, ben] = &mut phones;
+        assert!(ben.meeting.decline(2_000, ana_at_ben, &mut || {}));
+        settle(2_000, &mut phones);
+        let [ana, _] = &mut phones;
+        assert_eq!(ana.meeting.last_ask_end().map(|end| end.seq), Some(0));
+
+        // Add peer opens again; the first ask that ends there is still new.
+        let own = *SoftwareIdentity::from_secret_bytes(&[ana.tag; 32]).public_key();
+        ana.meeting.open(3_000, own, Some(1_000), &mut || {});
+        assert_eq!(ana.meeting.last_ask_end(), None);
+        settle(3_000, &mut phones);
+        let mut now = 3_000;
+        while phones[0].meeting.devices().count() == 0 {
+            now += 1_000;
+            for phone in phones.iter_mut() {
+                phone.meeting.tick(now, &mut || {});
+            }
+            settle(now, &mut phones);
+        }
+        let [ana, ben] = &mut phones;
+        let ben_at_ana = ana.id_of(ben);
+        assert!(ana.meeting.ask(now, ben_at_ana, &mut || {}));
+        settle(now, &mut phones);
+        let [ana, _] = &mut phones;
+        let end = ana.meeting.last_ask_end().unwrap();
+        assert_eq!((end.reason, end.seq), (EndReason::NotNow, 1));
     }
 
     #[test]
