@@ -28,7 +28,7 @@
 	merged-bin-xiao-esp32s3 \
 	release-artifacts release-stage release-publish release-mirror \
 	ios-mobile-core ios-archive ios-upload \
-	android-mobile-core android-debug android-release android-test \
+	android-mobile-core android-debug android-release android-bundle android-sign-bundle android-upload-keys android-ykcs11-cfg android-test \
 	android-install android-avd android-emulator android-connected-test android-notification-ask-test android-shots android-bridge android-bridge-config \
 	android-ble-peripheral android-ble-device ble-test-peripheral-check ble-test-vectors \
 	build-simulator-communicator run-simulator-communicator \
@@ -775,6 +775,40 @@ android-debug:
 
 android-release:
 	$(GRADLE) assembleRelease
+
+# The release app bundle for Play, unsigned. `android-sign-bundle` builds it
+# and signs it with the upload key on a YubiKey (PIV, through ykcs11) into
+# app-release-signed.aab; jarsigner asks for the PIV PIN. UPLOAD_KEY_ALIAS is
+# ykcs11's name for the key's slot, such as "X.509 Certificate for Digital
+# Signature"; `android-upload-keys` lists them.
+ANDROID_BUNDLE_DIR := apps/android/app/build/outputs/bundle/release
+YKCS11_LIBRARY ?= $(firstword $(wildcard /opt/homebrew/lib/libykcs11.dylib /usr/local/lib/libykcs11.dylib))
+UPLOAD_KEY_ALIAS ?=
+YKCS11_CFG := apps/android/app/build/ykcs11.cfg
+JAVA_BIN := $(if $(JAVA_HOME),$(JAVA_HOME)/bin/,)
+PKCS11_KEYSTORE = -keystore NONE -storetype PKCS11 -addprovider SunPKCS11 -providerArg $(YKCS11_CFG)
+
+android-bundle:
+	$(GRADLE) :app:bundleRelease
+
+android-ykcs11-cfg:
+	@test -n "$(YKCS11_LIBRARY)" || { echo "libykcs11 not found: brew install yubico-piv-tool, or set YKCS11_LIBRARY"; exit 1; }
+	@mkdir -p $(dir $(YKCS11_CFG))
+	@printf 'name = yubikey\nlibrary = %s\n' "$(YKCS11_LIBRARY)" > $(YKCS11_CFG)
+
+android-upload-keys: android-ykcs11-cfg
+	$(JAVA_BIN)keytool -list $(PKCS11_KEYSTORE)
+
+android-sign-bundle: android-ykcs11-cfg
+	@test -n "$(UPLOAD_KEY_ALIAS)" || { echo "Set UPLOAD_KEY_ALIAS; make android-upload-keys lists the names"; exit 1; }
+	$(MAKE) android-bundle
+	rm -f $(ANDROID_BUNDLE_DIR)/app-release-signed.aab
+	$(JAVA_BIN)jarsigner $(PKCS11_KEYSTORE) -sigalg SHA256withRSA -digestalg SHA-256 \
+		-signedjar $(ANDROID_BUNDLE_DIR)/app-release-signed.aab \
+		$(ANDROID_BUNDLE_DIR)/app-release.aab "$(UPLOAD_KEY_ALIAS)"
+	$(JAVA_BIN)jarsigner -verify $(ANDROID_BUNDLE_DIR)/app-release-signed.aab
+	$(JAVA_BIN)keytool -printcert -jarfile $(ANDROID_BUNDLE_DIR)/app-release-signed.aab | grep -E 'Owner|SHA256'
+	@echo "Upload $(ANDROID_BUNDLE_DIR)/app-release-signed.aab with apps/android/app/build/outputs/mapping/release/mapping.txt"
 
 # The JVM unit tests, against a host build of the core, and the custom lint
 # checks' own tests.
