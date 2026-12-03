@@ -778,12 +778,22 @@ android-release:
 
 # The release app bundle for Play, unsigned. `android-sign-bundle` builds it
 # and signs it with the upload key on a YubiKey (PIV, through ykcs11) into
-# app-release-signed.aab; jarsigner asks for the PIV PIN. UPLOAD_KEY_ALIAS is
-# ykcs11's name for the key's slot, such as "X.509 Certificate for Digital
-# Signature"; `android-upload-keys` lists them.
+# app-release-signed.aab; jarsigner asks for the PIV PIN. UPLOAD_KEY_SLOT is
+# the key's PIV slot (9a, 9c, 9d, 9e, or 82–95), which becomes ykcs11's name
+# for it; UPLOAD_KEY_ALIAS gives that name directly instead.
+# `android-upload-keys` lists the names.
 ANDROID_BUNDLE_DIR := apps/android/app/build/outputs/bundle/release
 YKCS11_LIBRARY ?= $(firstword $(wildcard /opt/homebrew/lib/libykcs11.dylib /usr/local/lib/libykcs11.dylib))
-UPLOAD_KEY_ALIAS ?=
+PIV_SLOT_NAME_9a := PIV Authentication
+PIV_SLOT_NAME_9c := Digital Signature
+PIV_SLOT_NAME_9d := Key Management
+PIV_SLOT_NAME_9e := Card Authentication
+PIV_RETIRED_SLOTS := 82:1 83:2 84:3 85:4 86:5 87:6 88:7 89:8 8a:9 8b:10 \
+	8c:11 8d:12 8e:13 8f:14 90:15 91:16 92:17 93:18 94:19 95:20
+$(foreach p,$(PIV_RETIRED_SLOTS),$(eval PIV_SLOT_NAME_$(word 1,$(subst :, ,$(p))) := Retired Key $(word 2,$(subst :, ,$(p)))))
+UPLOAD_KEY_SLOT ?=
+UPLOAD_KEY_SLOT_NAME = $(PIV_SLOT_NAME_$(shell printf '%s' '$(UPLOAD_KEY_SLOT)' | tr A-F a-f))
+UPLOAD_KEY_ALIAS ?= $(if $(UPLOAD_KEY_SLOT_NAME),X.509 Certificate for $(UPLOAD_KEY_SLOT_NAME))
 YKCS11_CFG := apps/android/app/build/ykcs11.cfg
 JAVA_BIN := $(if $(JAVA_HOME),$(JAVA_HOME)/bin/,)
 PKCS11_KEYSTORE = -keystore NONE -storetype PKCS11 -addprovider SunPKCS11 -providerArg $(YKCS11_CFG)
@@ -800,7 +810,7 @@ android-upload-keys: android-ykcs11-cfg
 	$(JAVA_BIN)keytool -list $(PKCS11_KEYSTORE)
 
 android-sign-bundle: android-ykcs11-cfg
-	@test -n "$(UPLOAD_KEY_ALIAS)" || { echo "Set UPLOAD_KEY_ALIAS; make android-upload-keys lists the names"; exit 1; }
+	@test -n "$(UPLOAD_KEY_ALIAS)" || { echo "Set UPLOAD_KEY_SLOT to the upload key's PIV slot (9a, 9c, 9d, 9e, 82–95)"; exit 1; }
 	$(MAKE) android-bundle
 	rm -f $(ANDROID_BUNDLE_DIR)/app-release-signed.aab
 	$(JAVA_BIN)jarsigner $(PKCS11_KEYSTORE) -sigalg SHA256withRSA -digestalg SHA-256 \
