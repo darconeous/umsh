@@ -781,7 +781,7 @@ android-release:
 # app-release-signed.aab; jarsigner asks for the PIV PIN. UPLOAD_KEY_SLOT is
 # the key's PIV slot (9a, 9c, 9d, 9e, or 82–95), which becomes ykcs11's name
 # for it; UPLOAD_KEY_ALIAS gives that name directly instead.
-# `android-upload-keys` lists the names.
+# `android-upload-keys` lists the names. See docs/android-releases.md.
 ANDROID_BUNDLE_DIR := apps/android/app/build/outputs/bundle/release
 YKCS11_LIBRARY ?= $(firstword $(wildcard /opt/homebrew/lib/libykcs11.dylib /usr/local/lib/libykcs11.dylib))
 PIV_SLOT_NAME_9a := PIV Authentication

@@ -76,6 +76,9 @@ then `release-publish` and `release-mirror`. GitHub Releases are the archive;
 GitHub's release assets send no CORS headers. Runbook, artifact table, manifest
 schema, and the hardware checklist: `docs/firmware-releases.md`.
 
+The Android app's keys, Play App Signing, `make android-sign-bundle` and the GitHub APK:
+`docs/android-releases.md`.
+
 ## Quirks & conventions
 
 - **Serial ports**: never use shell redirection (`<`/`>`/`exec`) against `/dev/cu.usbmodem*`—use kermit/screen or ask the user. Before diagnosing "dead" hardware, check `ps` for orphaned background serial watchers holding the port.
