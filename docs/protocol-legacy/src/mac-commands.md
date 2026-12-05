@@ -19,8 +19,8 @@ A node answering a command carries its response the way the request was carried,
 |---:|---|---|
 | 0 | UNALLOCATED | -- |
 | 1 | Identity Request | Request |
-| 2 | Signal Report Request | Request |
-| 3 | Signal Report Response | Response |
+| 2 | *UNALLOCATED* | -- |
+| 3 | *UNALLOCATED* | -- |
 | 4 | Echo Request | Request |
 | 5 | Echo Response | Response |
 | 6 | PFS Session Request | Request |
@@ -31,6 +31,8 @@ A node answering a command carries its response the way the request was carried,
 | 11 | Peer Repeaters Response | Response |
 | 12 | Verify Frame | Request |
 | 13 | Frame Verified | Response |
+| 14 | Route Report Request | Request |
+| 15 | Route Report | Response |
 
 ## Identity Request (1)
 
@@ -151,21 +153,6 @@ Non-filter options (such as NONCE) do not participate in this matching.
 | 3 | Yes | FILTER_NODE_HINT | 1–3 bytes | Respond only if this is a leading part of the responder's own [node hint](addressing.md#node-hint). A 3-byte value is the whole hint; a 2-byte value is the [repeater hint](addressing.md#repeater-hint), which is all a [Source Route](packet-options.md#source-route-option-3) or [Trace](packet-options.md#trace-option-7) reveals about the hops it names. A zero-length value matches nothing. |
 | 5 | Yes | FILTER_NODE_ROLE | 1 byte | Respond only if the responder's [primary role](node-identity.md#node-primary-role) equals this value. |
 | 7 | Yes | FILTER_NODE_CAPS | 1 byte | Respond only if the responder's [capability bitmap](node-identity.md#capability-bitmap) has every bit set that is set in this value. |
-
-## Signal Report Request (2)
-
-Requests that the destination respond with signal quality information about the link.
-
-No command-specific payload.
-
-## Signal Report Response (3)
-
-Reports signal quality measurements in response to a Signal Report Request.
-
-| Field | Size | Description |
-|---|---:|---|
-| RSSI | 1 byte | Received signal strength as an unsigned value representing negative dBm (e.g. 130 = -130 dBm) |
-| SNR | 1 byte | Signal-to-noise ratio as a signed value in quarter-dB steps |
 
 ## Echo Request (4)
 
@@ -300,3 +287,38 @@ Answers a Verify Frame naming a packet the responder sent and is still waiting t
 | Nonce | 4 bytes | Copied from the Verify Frame |
 
 The packet carrying the command MUST request an acknowledgment. Its acknowledgment acknowledges the verified packet as well.
+
+## Route Report Request (14)
+
+Asks the destination to acknowledge the packet with a [Route Report](#route-report-15): how the packet arrived, so that its sender learns the route its own packets take. Carried by unicast and group unicast only.
+
+No command-specific payload. A sender MAY follow the command identifier with filler bytes, as for [No-Op](#no-op-9).
+
+A Request is normally carried by a packet that requests an acknowledgment (UNAR or GUAR). A destination that implements the command answers each acknowledgment it gives the packet—the copy it accepts, and any duplicate eligible for acknowledgment—with a Route Report in place of a MAC ack. A destination that does not implement it acknowledges the packet as it would any other. A Request carried by UNIC or GUNI is answered, best effort, with an [unsolicited report](beacons.md#unsolicited-reports). A packet carrying a Request SHOULD carry a [Trace option](packet-options.md#trace-option-7).
+
+A node MUST NOT send both a MAC ack and a Route Report about the same copy. A MAC ack answers that the packet was delivered and that no report follows, and a node MAY always answer a Request with one: when it holds no reading of the copy, has no frame counter it may yet send under, cannot fit the report in a frame, has reached a rate limit, or chooses not to disclose how it heard the packet. A copy with source-route hints still pending, or a packet held for [counter resynchronization](security.md#counter-resynchronization), draws no report.
+
+## Route Report (15)
+
+Describes how the sender received one copy of a packet the receiver sent it.
+
+```text
++------------+------+-----+-------+-------+----------------+
+| COMMAND ID | RSSI | SNR | FHOPS | FLAGS | ECHOED OPTIONS |
+|    0x0F    | 1 B  | 1 B |  1 B  |  1 B  |      0+ B      |
++------------+------+-----+-------+-------+----------------+
+```
+
+| Field | Size | Description |
+|---|---:|---|
+| RSSI | 1 byte | How the reporting node received the copy, written as the RSSI byte of a [trace](packet-options.md#trace-option-7) hop record |
+| SNR | 1 byte | Likewise, the SNR byte of a hop record |
+| FHOPS | 1 byte | The copy's [flood hop count](packet-structure.md#flood-hop-count) byte as received, or `00` when it carried none |
+| FLAGS | 1 byte | Bit 0 `H`: the copy carried `FHOPS`. Bit 1 `A`: the copy is the one [replay detection](security.md#replay-detection) accepted. Bit 2 `P`: some echoed options were left out. Bits 3–7: written 0, ignored on receipt |
+| Echoed options | 0+ bytes | An options block holding every dynamic option the copy carried, recognized or not, in the order received and with their [packet option](packet-options.md) numbers, with no end marker |
+
+`00 00` for RSSI and SNR is written only for a copy that arrived over a shared medium or a point-to-point link; a node that received the copy on a radio but holds no reading of it does not report it. Unlike those of the [Peer Repeaters](#peer-repeaters-request-10) commands, the echoed option numbers are not local to the command. A receiver ignores the fields of a report shorter than its fixed fields or whose options block is malformed; the packet's Ack MIC option, if it carries one, still acknowledges the packet it names.
+
+A **solicited** report answers a Route Report Request carried in UNAR or GUAR. It carries an [Ack MIC option](packet-options.md#ack-mic-option-8) naming the packet, and so acknowledges it as a MAC ack would; it is sent under the keys, group, and PFS session that secured the request, SHOULD NOT request an acknowledgment, and may be sent as an [immediate acknowledgment](channel-access.md#immediate-ack-transmission). A duplicate eligible for acknowledgment draws a report built from its own reception, with `A` clear; a node sends at most one report about a duplicate per `10 × T_frame`, across all peers, and only within 5 minutes of accepting the packet, and answers with a MAC ack past either limit. A solicited report is routed exactly as the MAC ack it replaces, never carries a Route Retry option, and carries a trace wherever that ack would.
+
+An **unsolicited** report MUST NOT carry an Ack MIC option: it acknowledges nothing, names no packet, and is best effort. See [Route Reports](beacons.md#route-reports) for when one is sent, how a report is trimmed to fit a frame, and what the receiver learns from it.

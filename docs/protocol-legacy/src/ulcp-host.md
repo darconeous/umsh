@@ -666,6 +666,8 @@ A delegated ACK also requires that no unconsumed source-route hints remain. An e
 
 Delegated ACKs follow the [return-path guidance](beacons.md#scoping-flood-hops-to-a-known-route), carry a trace [when one is due](beacons.md#when-to-include-a-trace), and preserve the request's region codes on both flooded and source-routed returns.
 
+A delegated acknowledgment is always a bare MAC ack, including for a frame carrying a [Route Report Request](mac-commands.md#route-report-request-14): the device holds no frame counter for the host identity, and sends no [Route Report](mac-commands.md#route-report-15) on its behalf. A delegated re-acknowledgment of a duplicate that carries the [Route Retry option](packet-options.md#route-retry-option-6) is built as [Lost Acknowledgments](repeater-operation.md#lost-acknowledgments) defines: a scoped flood with no source route, carrying a trace and the Route Retry option with the duplicate's retry count.
+
 **Duplicates.** An authenticated frame that replay detection identifies as
 a previously accepted frame—typically a retransmission whose original
 ack was lost—is not queued again, but while the original entry is still

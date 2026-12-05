@@ -21,7 +21,7 @@ If an ack-requested packet sent on a cached source route exhausts its retry budg
 - remove the stale source route
 - add or refresh flood hops
 - include a Trace option so a fresh path can be learned
-- set the [Route Retry option](packet-options.md#route-retry-option-6)
+- set the [Route Retry option](packet-options.md#route-retry-option-6), with its retry count
 
 The key point is that this is still the same logical packet, not a new application message. The destination therefore accepts it at most once according to the normal replay rules, while repeaters treat the Route Retry form as a distinct forwarding opportunity for duplicate-suppression purposes.
 

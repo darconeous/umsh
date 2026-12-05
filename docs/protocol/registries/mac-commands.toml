@@ -77,3 +77,15 @@ value = 13
 name = "Frame Verified"
 uep = 7
 anchor = "frame-verified"
+
+[[value]]
+value = 14
+name = "Route Report Request"
+uep = 16
+anchor = "route-report-request"
+
+[[value]]
+value = 15
+name = "Route Report"
+uep = 16
+anchor = "route-report"
