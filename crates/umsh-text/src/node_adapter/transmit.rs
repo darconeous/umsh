@@ -665,7 +665,7 @@ impl TransmitQueue {
                     entry.session_id,
                     entry.transmission_id,
                     TransmitUpdate::Acked {
-                        via_flood: entry.ticket.was_acked_via_route_retry(),
+                        via_flood: entry.ticket.was_acked_via_flooded_retry(),
                     },
                     now_ms,
                 );

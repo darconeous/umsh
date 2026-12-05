@@ -633,6 +633,9 @@ fn summarize_mac_event(event: &MacEventRef<'_>) -> String {
         MacEventRef::AckTimeout { peer, receipt } => {
             format!("ack-timeout peer={} receipt={receipt:?}", full_key(peer))
         }
+        MacEventRef::RouteReportReceived { peer, .. } => {
+            format!("route-report peer={}", full_key(peer))
+        }
         MacEventRef::Transmitted {
             identity_id,
             receipt,

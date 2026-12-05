@@ -562,7 +562,7 @@ function captureFields(event) {
     ["Trace route", options?.trace_route_len != null ? `${options.trace_route_len} bytes` : null],
     ["Minimum RSSI", options?.min_rssi_dbm != null ? `${options.min_rssi_dbm} dBm` : null],
     ["Minimum SNR", options?.min_snr_db != null ? `${options.min_snr_db} dB` : null],
-    ["Route retry", options?.route_retry ? "Requested" : null],
+    ["Route retry", options?.route_retry ? `Retry ${options.route_retry}` : null],
     ["Unknown forwarding-critical option", options?.unknown_forwarding_critical ? "Present" : null],
     ["Unknown delivery-critical option", options?.unknown_delivery_critical ? "Present" : null],
   ];

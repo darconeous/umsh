@@ -108,6 +108,8 @@ pub enum CommandId {
     PeerRepeatersResponse = 11,
     VerifyFrame = 12,
     FrameVerified = 13,
+    RouteReportRequest = 14,
+    RouteReport = 15,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,6 +173,18 @@ pub enum MacCommand<'a> {
     FrameVerified {
         nonce: u32,
     },
+    /// Ask the destination to acknowledge with a Route Report: how it heard
+    /// the packet. The MAC sends and answers it itself.
+    RouteReportRequest,
+    /// How the sender heard a packet of ours. The MAC reads it itself, and
+    /// raises what it says on the acknowledgment it completes.
+    ///
+    /// `body` is the whole payload after the command id. Interpret it with
+    /// [`RouteReport::from_body`](umsh_core::route_report::RouteReport::from_body),
+    /// which ignores the fields of a report that is short or malformed.
+    RouteReport {
+        body: &'a [u8],
+    },
 }
 
 /// Parse a MAC command. A fixed-length command reads the bytes it defines
@@ -224,6 +238,11 @@ pub fn parse(payload: &[u8]) -> Result<MacCommand<'_>, AppParseError> {
         13 => Ok(MacCommand::FrameVerified {
             nonce: parse_nonce(body)?,
         }),
+        // Filler past the command is ignored.
+        14 => Ok(MacCommand::RouteReportRequest),
+        // Read lazily: a report whose fields are malformed still names,
+        // by its Ack MIC option, the packet it acknowledges.
+        15 => Ok(MacCommand::RouteReport { body }),
         other => Err(AppParseError::InvalidCommandId(other)),
     }
 }
@@ -306,6 +325,10 @@ pub enum OwnedMacCommand {
     FrameVerified {
         nonce: u32,
     },
+    RouteReportRequest,
+    RouteReport {
+        body: Vec<u8>,
+    },
 }
 
 impl From<MacCommand<'_>> for OwnedMacCommand {
@@ -348,6 +371,10 @@ impl From<MacCommand<'_>> for OwnedMacCommand {
             },
             MacCommand::VerifyFrame { nonce } => Self::VerifyFrame { nonce },
             MacCommand::FrameVerified { nonce } => Self::FrameVerified { nonce },
+            MacCommand::RouteReportRequest => Self::RouteReportRequest,
+            MacCommand::RouteReport { body } => Self::RouteReport {
+                body: Vec::from(body),
+            },
         }
     }
 }
@@ -408,6 +435,13 @@ pub fn encode(cmd: &MacCommand<'_>, buf: &mut [u8]) -> Result<usize, AppEncodeEr
         MacCommand::FrameVerified { nonce } => {
             push_byte(buf, &mut pos, CommandId::FrameVerified as u8)?;
             copy_into(buf, &mut pos, &nonce.to_be_bytes())?;
+        }
+        MacCommand::RouteReportRequest => {
+            push_byte(buf, &mut pos, CommandId::RouteReportRequest as u8)?;
+        }
+        MacCommand::RouteReport { body } => {
+            push_byte(buf, &mut pos, CommandId::RouteReport as u8)?;
+            copy_into(buf, &mut pos, body)?;
         }
     }
     Ok(pos)
@@ -1557,6 +1591,71 @@ mod tests {
     #[test]
     fn noop_tolerates_a_body_it_has_no_use_for() {
         assert_eq!(parse(&[0x09, 0xDE, 0xAD]).unwrap(), MacCommand::Noop);
+    }
+
+    #[test]
+    fn a_route_report_request_is_its_id_and_ignores_filler() {
+        encode_decode(MacCommand::RouteReportRequest);
+        let mut buf = [0u8; 4];
+        let len = encode(&MacCommand::RouteReportRequest, &mut buf).unwrap();
+        assert_eq!(&buf[..len], &[0x0E]);
+        assert_eq!(
+            parse(&[0x0E, 0xA5, 0xA5]).unwrap(),
+            MacCommand::RouteReportRequest
+        );
+    }
+
+    /// The UEP-0016 vectors: the accepted copy, a duplicate of the second
+    /// Route Retry, and a copy heard directly.
+    #[test]
+    fn route_reports_round_trip_the_spec_vectors() {
+        use umsh_core::route_report::RouteReport;
+
+        let accepted = [
+            0x0F, 0x61, 0x19, 0x03, 0x03, 0x7C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12, 0x00, 0x00,
+            0xC0, 0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+        ];
+        let duplicate = [
+            0x0F, 0x61, 0x19, 0x03, 0x01, 0x61, 0x02, 0x1C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12,
+            0x00, 0x00, 0xC0, 0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+        ];
+        let direct = [0x0F, 0x4B, 0x28, 0x00, 0x02];
+        for vector in [&accepted[..], &duplicate, &direct] {
+            encode_decode(MacCommand::RouteReport { body: &vector[1..] });
+            let command = parse(vector).unwrap();
+            assert_eq!(command, MacCommand::RouteReport { body: &vector[1..] });
+            assert_eq!(
+                OwnedMacCommand::from(command),
+                OwnedMacCommand::RouteReport {
+                    body: vector[1..].to_vec()
+                }
+            );
+            assert_eq!(
+                RouteReport::from_body(&vector[1..]),
+                RouteReport::parse(vector)
+            );
+        }
+        let report = RouteReport::from_body(&duplicate[1..]).unwrap();
+        assert!(!report.accepted());
+        assert_eq!(report.echoed().route_retry_count, 2);
+    }
+
+    /// A report shorter than its fixed fields, or with a malformed echo,
+    /// still parses as a command, since its Ack MIC option still names
+    /// the packet it acknowledges; its fields are ignored.
+    #[test]
+    fn a_short_or_malformed_route_report_has_no_fields() {
+        use umsh_core::route_report::RouteReport;
+
+        for vector in [
+            &[0x0F, 0x61, 0x19, 0x03][..],
+            &[0x0F, 0x61, 0x19, 0x03, 0x03, 0xFF],
+        ] {
+            let MacCommand::RouteReport { body } = parse(vector).unwrap() else {
+                panic!("not a report");
+            };
+            assert_eq!(RouteReport::from_body(body), None);
+        }
     }
 
     // --- OwnedMacCommand From conversion ---

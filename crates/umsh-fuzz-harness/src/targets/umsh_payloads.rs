@@ -1,5 +1,7 @@
 //! The application payloads behind a frame's payload type.
 
+use umsh_core::OptionNumber;
+use umsh_core::route_report::{ReportedCopy, RouteReport};
 use umsh_node::NodeIdentityPayload;
 use umsh_node::location::NodeLocation;
 use umsh_node::mac_command::{
@@ -36,12 +38,56 @@ fn mac_command(input: &[u8]) {
                 let _ = entry.regions().count();
             }
         }
+        MacCommand::RouteReport { body } => route_report(body),
         _ => {}
     }
     let mut out = [0u8; 1024];
     if let Ok(len) = mac_command::encode(&command, &mut out) {
         assert_eq!(mac_command::parse(&out[..len]), Ok(command));
     }
+}
+
+/// A Route Report's fields, read as the requester reads them. One whose
+/// echo holds dynamic options alone is what a reporter writes, and
+/// re-encoding it with room for everything gives back the same echo.
+fn route_report(body: &[u8]) {
+    let Some(report) = RouteReport::from_body(body) else {
+        return;
+    };
+    let _ = (report.signal(), report.fhops(), report.partial());
+    let _ = report.path_hop_count();
+    let _ = report.echoed();
+    if let Some(trace) = report.trace() {
+        let _ = trace.entries().count();
+        let _ = trace.complete_hints().map(Iterator::count);
+    }
+    let mut options = 0;
+    for (number, _) in report.options() {
+        options += 1;
+        assert!(options <= body.len(), "echoed options never ended");
+        if !OptionNumber::from(number).is_dynamic() {
+            return;
+        }
+    }
+    let copy = ReportedCopy {
+        signal: report.signal(),
+        fhops: report.fhops(),
+        accepted: report.accepted(),
+        options: report.echo(),
+    };
+    let mut out = [0u8; 1024];
+    let len = copy.encode(&mut out).expect("room for the whole echo");
+    let again = RouteReport::parse(&out[..len]).expect("an encoded report parses");
+    assert_eq!(again.echo(), report.echo());
+    assert_eq!(
+        (
+            again.signal(),
+            again.fhops(),
+            again.accepted(),
+            again.partial()
+        ),
+        (report.signal(), report.fhops(), report.accepted(), false)
+    );
 }
 
 fn identity(input: &[u8]) {

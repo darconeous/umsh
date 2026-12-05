@@ -8,11 +8,13 @@ mod colliding_groups;
 #[cfg(feature = "software-crypto")]
 mod emergency_priority;
 mod forward_confirmation;
+mod immediate_slot;
 #[cfg(feature = "payload-admission")]
 mod payload_admission;
 mod provisional_routes;
 mod queue_resilience;
 mod retired_addresses;
+mod route_reports;
 mod routing_reliability;
 mod send_shapes;
 #[cfg(feature = "sender-admission")]
@@ -117,14 +119,14 @@ fn test_session_peer() -> PfsSessionPeer {
 fn hash_key(hash: u32) -> DupCacheKey {
     DupCacheKey::Hash32 {
         hash,
-        route_retry: false,
+        route_retry: 0,
     }
 }
 
 fn ack_key(hash: u32) -> DupCacheKey {
     DupCacheKey::AckHash32 {
         hash,
-        route_retry: false,
+        route_retry: 0,
     }
 }
 
@@ -223,12 +225,65 @@ fn route_retry_changes_authenticated_duplicate_key_without_changing_mic() {
     let key_retried = duplicate_key_for_secure_frame(retried.as_slice());
 
     assert_ne!(key_plain, key_retried);
-    // A value on the option is reserved; it is still a retry.
-    let valued = build(Some(&[0x2A]));
-    assert_eq!(
-        duplicate_key_for_secure_frame(valued.as_slice()),
-        key_retried
-    );
+
+    // Each count is an identity of its own, and the forwarder's own key
+    // agrees with the one computed here.
+    let keys: std::vec::Vec<_> = [&[][..], &[2], &[3]]
+        .into_iter()
+        .map(|value| {
+            let frame = build(Some(value));
+            let key = duplicate_key_for_secure_frame(frame.as_slice());
+            assert_eq!(
+                crate::forward_id::forwarding_dup_key(frame.as_slice()),
+                Some(key.clone())
+            );
+            key
+        })
+        .collect();
+    assert_eq!(keys[0], key_retried);
+    for (at, key) in keys.iter().enumerate() {
+        assert_ne!(*key, key_plain);
+        assert!(keys[at + 1..].iter().all(|other| other != key));
+    }
+    // A byte past the cap reads as the cap, and any other value as 1.
+    for (value, count) in [(&[0x2A][..], 3u8), (&[0x00], 1), (&[0x00, 0x02], 1)] {
+        assert_eq!(
+            duplicate_key_for_secure_frame(build(Some(value)).as_slice()),
+            keys[usize::from(count) - 1],
+            "{value:02X?}"
+        );
+    }
+}
+
+/// A MAC ack carries no MIC, so its identity is a hash that leaves its
+/// dynamic options out; the Route Retry count it echoes still separates the
+/// acks of each retry.
+#[test]
+fn mac_ack_identity_carries_the_route_retry_count() {
+    let key = |value: Option<&[u8]>| {
+        let mut buf = [0u8; 64];
+        let mut builder = PacketBuilder::new(&mut buf).mac_ack([0xA5; 8]);
+        if let Some(value) = value {
+            builder = builder.option(OptionNumber::RouteRetry, value);
+        }
+        crate::forward_id::forwarding_dup_key(builder.build().unwrap()).unwrap()
+    };
+    let hash = match key(None) {
+        DupCacheKey::AckHash32 {
+            hash,
+            route_retry: 0,
+        } => hash,
+        other => panic!("{other:?}"),
+    };
+    for (value, count) in [(&[][..], 1), (&[2], 2), (&[3], 3)] {
+        assert_eq!(
+            key(Some(value)),
+            DupCacheKey::AckHash32 {
+                hash,
+                route_retry: count
+            }
+        );
+    }
 }
 
 #[test]
@@ -2889,7 +2944,9 @@ fn drain_tx_queue_transmits_all_queued_frames_in_priority_order() {
     assert_eq!(sent[0].as_slice(), b"ack");
     assert_eq!(sent[1].as_slice(), b"retry");
     assert_eq!(sent[2].as_slice(), b"app");
-    assert_eq!(mac.radio().cad_calls, 2);
+    // An ack put straight in the queue answers no reception, so it holds
+    // no immediate slot and senses the channel like the rest.
+    assert_eq!(mac.radio().cad_calls, 3);
 }
 
 #[test]
@@ -3112,8 +3169,10 @@ fn transmit_next_drops_identityless_frame_without_event_after_cad_exhaustion() {
     assert_eq!(events, 0);
 }
 
+/// Only the reply holding the immediate slot skips channel sensing; an ack
+/// that answers no reception just now is sensed like any frame.
 #[test]
-fn transmit_next_immediate_ack_skips_cad() {
+fn transmit_next_senses_an_immediate_ack_outside_the_slot() {
     let mut mac = make_mac();
     mac.radio_mut().cad_responses.push_back(true).unwrap();
     mac.tx_queue_mut()
@@ -3123,9 +3182,9 @@ fn transmit_next_immediate_ack_skips_cad() {
     let receipt = block_on(mac.transmit_next(&mut |_, _| {})).unwrap();
 
     assert_eq!(receipt, None);
-    assert_eq!(mac.radio().cad_calls, 0);
-    assert_eq!(mac.radio().transmitted.len(), 1);
-    assert_eq!(mac.radio().transmitted[0].as_slice(), b"ack");
+    assert_eq!(mac.radio().cad_calls, 1);
+    assert!(mac.radio().transmitted.is_empty());
+    assert_eq!(mac.tx_queue().len(), 1);
 }
 
 #[test]
@@ -6513,8 +6572,9 @@ fn stranger_registrations_are_held_to_a_quota() {
 }
 
 /// Each repeater on the way adds the same to the wait for an acknowledged
-/// answer: one crossing for the question, two for the answer and its
-/// acknowledgment, one for the Route Retry.
+/// answer: one crossing for the question, and for each Route Retry the
+/// answerer may make, two for the answer and its acknowledgment and one for
+/// the retry.
 #[test]
 fn an_acknowledged_answer_is_waited_for_by_the_distance() {
     let mac = make_mac();
@@ -6522,7 +6582,8 @@ fn an_acknowledged_answer_is_waited_for_by_the_distance() {
         .map(|forwards| mac.acknowledged_answer_wait_ms(forwards))
         .collect();
     let step = waits[1] - waits[0];
-    assert!(step > 0);
+    let retries = u64::from(crate::coordinator::ROUTE_RETRIES_PER_SEND);
+    assert_eq!(step, mac.forward_crossing_ms() * (1 + 3 * retries));
     assert!(waits.windows(2).all(|pair| pair[1] - pair[0] == step));
     assert_eq!(
         mac.acknowledged_answer_wait_ms(0),
@@ -9303,10 +9364,9 @@ fn receive_one_repeater_adds_ack_guard_to_flood_forward_of_ack_requested_packet(
 
         mac.radio_mut().queue_received_frame(packet.as_bytes());
         let now_ms = mac.clock().now_ms();
-        let guard_ms = u64::from(mac.radio_mut().t_frame_ms())
-            * u64::from(mac.repeater_config().flood_contention_ack_guard_percent)
-            / 100;
-        assert!(guard_ms > 0);
+        // `D_ack`, as the radio gives it: a quarter of its 100 ms frame.
+        let guard_ms = u64::from(mac.radio().ack_timing().d_ack_ms);
+        assert_eq!(guard_ms, 25);
 
         let handled = block_on(mac.receive_one(|_, _| {})).unwrap();
         assert!(handled);
@@ -11492,7 +11552,7 @@ fn modeled_route_retry_recovers_after_mid_route_break_via_alternate_repeaters() 
                 && packet.payload_bytes() == b"recover-via-route-retry"
             {
                 bob_recovered_delivery.set(bob_recovered_delivery.get() + 1);
-                if packet.options().route_retry {
+                if packet.options().route_retry() {
                     route_retry_seen.set(true);
                 }
             }
@@ -13083,7 +13143,7 @@ fn service_pending_ack_timeouts_reroutes_failed_source_route_once() {
     let retry_header = PacketHeader::parse(retry.frame.as_slice()).unwrap();
     let retry_options =
         ParsedOptions::extract(retry.frame.as_slice(), retry_header.options_range.clone()).unwrap();
-    assert!(retry_options.route_retry);
+    assert!(retry_options.route_retry());
     assert!(retry_options.trace.is_some());
     assert!(retry_options.source_route.is_none());
     assert_eq!(retry_header.flood_hops.unwrap().remaining(), 5);
@@ -13112,7 +13172,7 @@ fn service_pending_ack_timeouts_reroutes_failed_source_route_once() {
         pending_header.options_range.clone(),
     )
     .unwrap();
-    assert!(pending_options.route_retry);
+    assert!(pending_options.route_retry());
 }
 
 /// Send a flooded, ack-requested unicast and report how long the MAC will wait
@@ -13342,7 +13402,7 @@ fn route_retry_adds_a_trace_with_signal() {
     let frame = retry.frame.as_slice();
     let header = PacketHeader::parse(frame).unwrap();
     let options = ParsedOptions::extract(frame, header.options_range).unwrap();
-    assert!(options.route_retry);
+    assert!(options.route_retry());
     assert!(options.source_route.is_none());
     let trace = options.trace(frame).expect("route retry carries a trace");
     assert_eq!(trace.form(), TraceForm::Signal);
@@ -13413,7 +13473,7 @@ fn route_retry_escalates_a_send_narrowed_by_a_cached_direct_route() {
     let retry_header = PacketHeader::parse(retry.frame.as_slice()).unwrap();
     let retry_options =
         ParsedOptions::extract(retry.frame.as_slice(), retry_header.options_range.clone()).unwrap();
-    assert!(retry_options.route_retry);
+    assert!(retry_options.route_retry());
     assert!(
         retry_options.trace.is_some(),
         "the retry should ask for a replacement route"
@@ -13556,7 +13616,7 @@ fn route_retry_restores_the_full_budget_after_a_narrowed_source_routed_send() {
     let retry_header = PacketHeader::parse(retry.frame.as_slice()).unwrap();
     let retry_options =
         ParsedOptions::extract(retry.frame.as_slice(), retry_header.options_range.clone()).unwrap();
-    assert!(retry_options.route_retry);
+    assert!(retry_options.route_retry());
     assert_eq!(retry_header.flood_hops.unwrap().remaining(), 5);
 }
 
@@ -14903,7 +14963,7 @@ fn duplicate_key_for_secure_frame(frame: &[u8]) -> DupCacheKey {
     DupCacheKey::Mic {
         bytes,
         len: mic.len() as u8,
-        route_retry: options.route_retry,
+        route_retry: options.route_retry_count,
     }
 }
 
@@ -15568,6 +15628,16 @@ struct DummyRadio {
     rx_buffered: Option<RxBuffered>,
     /// The spreading factor the radio reports, if any.
     spreading_factor: Option<u8>,
+    /// The CAD policy each frame in `transmitted` was offered with.
+    transmitted_cad: heapless::Vec<umsh_hal::CadPolicy, 16>,
+    /// The radio's own clock, which reception end times and
+    /// `CadPolicy::SkipUntil` deadlines are read on. It is not the MAC's.
+    radio_now_ms: u64,
+    /// The end time stamped on every received frame, on that clock.
+    rx_end_ms: u64,
+    /// Whether the radio's preamble is long enough for an immediate reply
+    /// other than a MAC ack.
+    long_preamble: bool,
 }
 
 impl DummyRadio {
@@ -16170,7 +16240,7 @@ impl Radio for DummyRadio {
             self.duty_refusals -= 1;
             return Err(TxError::DutyLimited);
         }
-        if !matches!(options.cad, umsh_hal::CadPolicy::Skip) {
+        if !options.cad.skips_cad_at(self.radio_now_ms) {
             self.cad_calls = self.cad_calls.wrapping_add(1);
             if self.cad_responses.pop_front().unwrap_or(false) {
                 return Err(TxError::CadTimeout);
@@ -16186,6 +16256,7 @@ impl Radio for DummyRadio {
         }
         self.transmitted.push(stored).unwrap();
         self.transmitted_power.push(options.power_dbm).unwrap();
+        self.transmitted_cad.push(options.cad).unwrap();
         Ok(())
     }
     fn poll_receive(
@@ -16204,6 +16275,7 @@ impl Radio for DummyRadio {
             lqi: None,
             origin: self.rx_origin,
             buffered: self.rx_buffered,
+            rx_end_ms: self.rx_end_ms,
         }))
     }
     fn max_frame_size(&self) -> usize {
@@ -16214,6 +16286,12 @@ impl Radio for DummyRadio {
     }
     fn spreading_factor(&self) -> Option<u8> {
         self.spreading_factor
+    }
+    fn ack_timing(&self) -> umsh_hal::AckTiming {
+        umsh_hal::AckTiming {
+            long_preamble: self.long_preamble,
+            ..umsh_hal::AckTiming::from_t_frame_ms(self.t_frame_ms())
+        }
     }
 }
 

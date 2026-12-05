@@ -164,7 +164,7 @@ fn assert_capacity_is_exact(mut setup: Setup, kind: Kind, options: &SendOptions)
     if options.ack_requested && options.flood_hops.is_some_and(|hops| hops > 0) {
         let retry = setup.route_retry(receipt.unwrap());
         let retry_options = options_of(&retry);
-        assert!(retry_options.route_retry && retry_options.trace.is_some());
+        assert!(retry_options.route_retry() && retry_options.trace.is_some());
         assert!(
             retry.len() < MAX_FRAME,
             "{kind:?}: a route retry of {} bytes",

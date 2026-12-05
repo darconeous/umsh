@@ -15,7 +15,7 @@ serial-radio = ["umsh/serial-radio", "dep:tokio-serial"]
 ble-radio = ["umsh/ble-radio"]
 
 [dependencies]
-umsh = { path = "../../umsh", features = ["tokio-support"] }
+umsh = { path = "../../umsh", features = ["tokio-support", "route-report-requester", "route-report-candidates", "route-reports-unsolicited"] }
 umsh-gnss = { path = "../../crates/umsh-gnss" }
 # `--lan` hosts a soft device in this process on the LAN bearer's group,
 # and `lan browse` reads the participants' DNS-SD records.

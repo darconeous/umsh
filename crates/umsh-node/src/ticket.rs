@@ -90,8 +90,11 @@ pub(crate) struct TicketState {
     pub repeats: RepeatTally,
     /// Transport ACK received from the destination.
     pub acked: bool,
-    /// The ACK answered the route-retry flood that followed a missed route.
-    pub acked_via_route_retry: bool,
+    /// The Route Retry count of the attempt the ACK answered: zero for the
+    /// original send.
+    pub acked_route_retry: u8,
+    /// The ACK answered the send's flooded Route Retry.
+    pub acked_flooded: bool,
     /// ACK timeout—all retransmits exhausted without ACK.
     pub failed: bool,
     /// Failed because the session it went under ended first.
@@ -191,10 +194,22 @@ impl SendProgressTicket {
         self.state.borrow().acked
     }
 
-    /// True when the ACK answered the route-retry flood that followed a miss
-    /// on the cached route, rather than the original send.
+    /// True when the ACK answered a Route Retry that followed a miss on the
+    /// route the send went out on, rather than the original send.
     pub fn was_acked_via_route_retry(&self) -> bool {
-        self.state.borrow().acked_via_route_retry
+        self.state.borrow().acked_route_retry != 0
+    }
+
+    /// The Route Retry count of the attempt the ACK answered: zero for the
+    /// original send, or before any ACK.
+    pub fn acked_route_retry(&self) -> u8 {
+        self.state.borrow().acked_route_retry
+    }
+
+    /// True when the ACK answered the send's flooded Route Retry, rather
+    /// than the original send or a retry along another route.
+    pub fn was_acked_via_flooded_retry(&self) -> bool {
+        self.state.borrow().acked_flooded
     }
 
     /// True when the ACK timed out—all retransmits exhausted without ACK.

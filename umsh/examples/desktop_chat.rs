@@ -737,6 +737,10 @@ fn format_mac_command(command: &umsh::node::OwnedMacCommand) -> String {
         umsh::node::OwnedMacCommand::FrameVerified { nonce } => {
             format!("FrameVerified nonce=0x{nonce:08x}")
         }
+        umsh::node::OwnedMacCommand::RouteReportRequest => String::from("RouteReportRequest"),
+        umsh::node::OwnedMacCommand::RouteReport { body } => {
+            format!("RouteReport {} bytes", body.len())
+        }
     }
 }
 

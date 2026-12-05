@@ -11,11 +11,46 @@
 
 #![no_std]
 
-use unicode_segmentation::UnicodeSegmentation;
+use unicode_segmentation::{Graphemes, UnicodeSegmentation};
 
 /// The extended grapheme clusters of `text`, in order.
-pub fn clusters(text: &str) -> impl DoubleEndedIterator<Item = &str> + Clone {
-    text.graphemes(true)
+pub fn clusters(text: &str) -> Clusters<'_> {
+    Clusters(text.graphemes(true))
+}
+
+/// The extended grapheme clusters of a text, from [`clusters`].
+///
+/// Each step goes through one out-of-line function, so the segmenter is
+/// not inlined again into every loop that walks clusters.
+#[derive(Clone)]
+pub struct Clusters<'a>(Graphemes<'a>);
+
+impl<'a> Iterator for Clusters<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<&'a str> {
+        step(&mut self.0)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+}
+
+impl<'a> DoubleEndedIterator for Clusters<'a> {
+    fn next_back(&mut self) -> Option<&'a str> {
+        step_back(&mut self.0)
+    }
+}
+
+#[inline(never)]
+fn step<'a>(graphemes: &mut Graphemes<'a>) -> Option<&'a str> {
+    graphemes.next()
+}
+
+#[inline(never)]
+fn step_back<'a>(graphemes: &mut Graphemes<'a>) -> Option<&'a str> {
+    graphemes.next_back()
 }
 
 /// The longest prefix of `text` that is at most `max` bytes long and ends

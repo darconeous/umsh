@@ -79,9 +79,9 @@ fn shape_of(frame: &[u8]) -> Shape {
     let options = ParsedOptions::extract(frame, header.options_range.clone()).unwrap();
     Shape {
         flood_hops: header.flood_hops.map(|hops| hops.remaining()),
+        route_retry: options.route_retry(),
         source_route: options.source_route.map(|range| frame[range].to_vec()),
         trace: options.trace.is_some(),
-        route_retry: options.route_retry,
     }
 }
 

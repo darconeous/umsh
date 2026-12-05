@@ -312,14 +312,35 @@ where
             || opcode == LeClearResolvingList::OPCODE
             || opcode == LeSetAddrResolutionEnable::OPCODE
             || opcode == LeSetResolvablePrivateAddrTimeout::OPCODE;
-        if !tracked {
-            return self.inner.exec(command).await;
-        }
+        // One await of the inner command, and the bookkeeping outside this
+        // generic body: every untracked instance would otherwise carry the
+        // tracked path's dead await states.
         let mut bytes = [0; 40];
-        command
-            .params()
-            .write_hci(&mut bytes[..])
-            .map_err(|_| cmd::Error::Hci(bt_hci::param::Error::INVALID_HCI_PARAMETERS))?;
+        if tracked {
+            command
+                .params()
+                .write_hci(&mut bytes[..])
+                .map_err(|_| cmd::Error::Hci(bt_hci::param::Error::INVALID_HCI_PARAMETERS))?;
+            self.before(opcode, &bytes).await?;
+        }
+        let result = self.inner.exec(command).await;
+        if tracked {
+            let error = result.as_ref().err().map(|e| e as &dyn core::fmt::Debug);
+            self.after(opcode, &bytes, error);
+        }
+        result
+    }
+}
+impl<C> Guarded<C>
+where
+    C: ControllerCmdSync<LeReadResolvingListSize>,
+{
+    /// Checks a tracked command must pass before it reaches the controller.
+    async fn before(
+        &self,
+        opcode: cmd::Opcode,
+        bytes: &[u8; 40],
+    ) -> Result<(), cmd::Error<C::Error>> {
         if opcode == LeSetAdvEnable::OPCODE && bytes[0] != 0 && !self.state.with(|s| s.ready()) {
             return Err(cmd::Error::Hci(bt_hci::param::Error::CMD_DISALLOWED));
         }
@@ -341,15 +362,21 @@ where
                 s.resolution = false;
             });
         }
-        let result = self.inner.exec(command).await;
-        if let Err(error) = &result {
+        Ok(())
+    }
+}
+impl<C> Guarded<C> {
+    /// Records a tracked command's outcome and wakes anyone waiting on it.
+    #[inline(never)]
+    fn after(&self, opcode: cmd::Opcode, bytes: &[u8; 40], error: Option<&dyn core::fmt::Debug>) {
+        if let Some(error) = error {
             crate::log::debug_log(format_args!(
                 "BLE privacy HCI command 0x{:04x} failed: {error:?}",
                 opcode.to_raw()
             ));
         }
         self.state.with(|s| {
-            if result.is_err() {
+            if error.is_some() {
                 s.failed = true;
                 return;
             }
@@ -371,7 +398,6 @@ where
             }
         });
         self.state.1.signal(());
-        result
     }
 }
 impl<C: ControllerCmdAsync<T>, T: AsyncCmd> ControllerCmdAsync<T> for Guarded<C> {

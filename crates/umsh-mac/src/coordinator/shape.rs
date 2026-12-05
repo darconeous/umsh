@@ -130,13 +130,13 @@ impl ShapedFrame<'_> {
     }
 }
 
-/// Apply the shape's options, which every builder type spells the same way
-/// but no trait unites. They go in ascending number order: Source Route (3),
-/// Operator Callsign (4), Trace (7), Ack MIC (8), Region Code (11). A
-/// broadcast's Frame Signature (0) goes ahead of them all, added by
-/// [`build_shaped`].
+/// Apply the shape's options, and the further region codes `regions`,
+/// which every builder type spells the same way but no trait unites. They go
+/// in ascending number order: Source Route (3), Operator Callsign (4), Trace
+/// (7), Ack MIC (8), Region Code (11). A broadcast's Frame Signature (0)
+/// goes ahead of them all, added by [`build_shaped`].
 macro_rules! apply_shape {
-    ($builder:expr, $shape:expr) => {{
+    ($builder:expr, $shape:expr, $regions:expr) => {{
         let shape: &SendShape = $shape;
         let mut builder = $builder;
         if let Some(hops) = shape.flood_hops {
@@ -157,11 +157,20 @@ macro_rules! apply_shape {
         if let Some(region_code) = shape.region_code {
             builder = builder.region_code(region_code);
         }
+        for region_code in $regions {
+            builder = builder.region_code(*region_code);
+        }
         builder
     }};
 }
 
-/// Build `payload` into `buf` in `shape`, from `source`.
+/// Build `payload` into `buf` in `shape`, from `source`, carrying the
+/// region codes `regions` after any the shape names: an acknowledgment
+/// carries every region its request did.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a frame's every part apart from its shape"
+)]
 pub(super) fn build_shaped<'b>(
     target: SendTarget,
     source: &PublicKey,
@@ -169,6 +178,7 @@ pub(super) fn build_shaped<'b>(
     frame_counter: u32,
     salt: Option<u16>,
     payload: &[u8],
+    regions: &[[u8; 2]],
     buf: &'b mut [u8],
 ) -> Result<ShapedFrame<'b>, BuildError> {
     macro_rules! with_source {
@@ -189,7 +199,9 @@ pub(super) fn build_shaped<'b>(
             if shape.signed {
                 builder = builder.signed();
             }
-            apply_shape!(builder, shape).payload(payload).build()
+            apply_shape!(builder, shape, regions)
+                .payload(payload)
+                .build()
         }};
     }
     let builder = PacketBuilder::new(buf);
@@ -199,7 +211,11 @@ pub(super) fn build_shaped<'b>(
             if shape.signed {
                 builder = builder.signed(frame_counter);
             }
-            ShapedFrame::Plain(apply_shape!(builder, shape).payload(payload).build()?)
+            ShapedFrame::Plain(
+                apply_shape!(builder, shape, regions)
+                    .payload(payload)
+                    .build()?,
+            )
         }
         SendTarget::Multicast(group) => {
             let mut builder = with_source!(builder.multicast(group)).frame_counter(frame_counter);
@@ -232,7 +248,9 @@ pub(super) fn build_shaped<'b>(
     })
 }
 
-/// Whether a send earns its one Route Retry when its ack times out.
+/// Whether a send earns its first Route Retry when its ack times out. Any
+/// further one follows only a send that earned the first
+/// ([`next_route_retry`]).
 ///
 /// Shared by the timeout path, which knows every input, and send-time
 /// planning, which asks whether a retry could ever happen and so takes the
@@ -246,13 +264,11 @@ pub(super) fn build_shaped<'b>(
 pub(super) fn route_retry_eligible(
     expects_ack: bool,
     requested_flood_hops: Option<u8>,
-    already_retried: bool,
     route_assumed: bool,
     peer_worth_a_second_flood: bool,
 ) -> bool {
     expects_ack
         && requested_flood_hops.is_some_and(|hops| hops > 0)
-        && !already_retried
         && (route_assumed || peer_worth_a_second_flood)
 }
 
@@ -468,7 +484,7 @@ impl<
         // Planning asks whether a retry could ever happen, so the inputs only
         // known at timeout are taken as true.
         let route_retry =
-            route_retry_eligible(options.ack_requested, options.flood_hops, false, true, true);
+            route_retry_eligible(options.ack_requested, options.flood_hops, true, true);
         let primary = SendShape {
             flood_hops,
             source_route: route.clone(),
@@ -556,6 +572,7 @@ impl<
             0,
             salt,
             payload,
+            &[],
             &mut buf,
         )?;
         let len = frame.len();
@@ -567,7 +584,15 @@ impl<
                 )
                 .ok()
                 .map(|resend| resend.with_requested_flood_hops(requested_flood_hops))
-                .and_then(|resend| self.synthesize_route_retry_resend(peer, &resend))
+                // The flooded retry at the highest count it can carry.
+                .and_then(|resend| {
+                    self.synthesize_route_retry_resend(
+                        peer,
+                        &resend,
+                        super::LAST_FLOODED_ROUTE_RETRY,
+                        None,
+                    )
+                })
                 .map_or(usize::MAX, |retry| retry.frame.len()),
             ),
             _ => None,

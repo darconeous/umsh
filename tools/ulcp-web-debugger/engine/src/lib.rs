@@ -1069,7 +1069,8 @@ pub struct PacketOptionsSummary {
     pub trace_route_len: Option<usize>,
     pub min_rssi_dbm: Option<i16>,
     pub min_snr_db: Option<i8>,
-    pub route_retry: bool,
+    /// The Route Retry count: zero for a packet without the option.
+    pub route_retry: u8,
     /// An unrecognized option a repeater must not forward the frame over.
     pub unknown_forwarding_critical: bool,
     /// An unrecognized option an endpoint must not deliver the frame over.
@@ -2200,7 +2201,7 @@ fn summarize_packet(bytes: &[u8], header: &PacketHeader) -> PacketSummary {
                 trace_route_len: options.trace.map(|route| route.len()),
                 min_rssi_dbm: options.min_rssi,
                 min_snr_db: options.min_snr,
-                route_retry: options.route_retry,
+                route_retry: options.route_retry_count,
                 unknown_forwarding_critical: options.has_unknown_forwarding_critical,
                 unknown_delivery_critical: options.has_unknown_delivery_critical,
             }),

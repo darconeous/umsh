@@ -184,7 +184,8 @@ pub use mac_command::{CommandId, MacCommand};
 #[cfg(feature = "software-crypto")]
 pub use node::BoundGroup;
 pub use node::{
-    IdentityFilter, LocalNode, NodeError, PfsEndReason, PfsFailure, PongMetadata, Subscription,
+    ForwardLeg, IdentityFilter, LocalNode, NodeError, PfsEndReason, PfsFailure, PongMetadata,
+    Subscription,
 };
 #[cfg(feature = "software-crypto")]
 pub use node::{PfsPhase, PfsStatus, PfsView, RetiredPfsView};
@@ -638,6 +639,15 @@ mod tests {
         )
     }
 
+    /// How a directly heard acknowledgment of a first send came back.
+    #[cfg(feature = "software-crypto")]
+    fn direct_answer() -> crate::node::PingAnswer<'static> {
+        crate::node::PingAnswer {
+            hop_count: Some(1),
+            ..Default::default()
+        }
+    }
+
     /// The acknowledgment of the send `receipt` names, heard directly at
     /// `received_at_ms`.
     #[cfg(feature = "software-crypto")]
@@ -645,10 +655,12 @@ mod tests {
         MacEventRef::AckReceived {
             peer,
             receipt: SendReceipt(receipt),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: heard_at(received_at_ms),
             hop_count: Some(1),
             trace: None,
+            report: None,
         }
     }
 
@@ -686,9 +698,7 @@ mod tests {
             ticket.token().unwrap(),
             1_250,
             &heard_at(1_250),
-            Some(1),
-            None,
-            false,
+            direct_answer(),
         );
         assert!(answered);
         assert_eq!(pongs.borrow().as_slice(), &[250]);
@@ -726,11 +736,11 @@ mod tests {
         );
 
         assert!(
-            !node.resolve_ping(old, 1_250, &heard_at(1_250), Some(1), None, false),
+            !node.resolve_ping(old, 1_250, &heard_at(1_250), direct_answer()),
             "the canceled ping's answer is ignored"
         );
         assert!(pongs.borrow().is_empty());
-        assert!(node.resolve_ping(new, 1_250, &heard_at(1_250), Some(1), None, false));
+        assert!(node.resolve_ping(new, 1_250, &heard_at(1_250), direct_answer()));
         assert_eq!(pongs.borrow().len(), 1, "the new ping is answered");
         assert!(!node.fail_ping(old) && !node.fail_ping(new));
         assert_eq!(*timeouts.borrow(), 0, "neither ping is left to time out");
@@ -765,9 +775,11 @@ mod tests {
                 ticket.token().unwrap(),
                 1_250,
                 &heard_at(1_250),
-                Some(3),
-                Some(TraceRef::parse(trace).expect("a well-formed trace")),
-                false,
+                crate::node::PingAnswer {
+                    hop_count: Some(3),
+                    trace: Some(TraceRef::parse(trace).expect("a well-formed trace")),
+                    ..Default::default()
+                },
             );
 
             let pong = seen.borrow_mut().take().expect("pong");
@@ -833,10 +845,12 @@ mod tests {
             MacEventRef::AckReceived {
                 peer,
                 receipt: SendReceipt(5),
-                via_route_retry: true,
+                route_retry: 1,
+                flooded: true,
                 rx: heard_at(1_250),
                 hop_count: Some(3),
                 trace: umsh_core::options::TraceRef::parse(trace),
+                report: None,
             },
         );
         block_on_ready(host.step()).unwrap();
@@ -857,7 +871,90 @@ mod tests {
         assert_eq!(pong.rssi_dbm, Some(-90));
         assert_eq!(pong.snr_centibels, Some(40));
         assert!(pong.via_route_retry);
+        assert!(pong.flooded);
+        #[cfg(feature = "route-report-requester")]
+        assert_eq!(
+            pong.forward, None,
+            "a bare acknowledgment reports no way out"
+        );
         assert_eq!(acks.borrow().len(), 1, "a ping's ack is its pong");
+    }
+
+    /// A ping asking for a Route Report sends the request, with a trace for
+    /// the report to echo. A report fills in the way out; a bare
+    /// acknowledgment answers the ping all the same.
+    #[cfg(all(feature = "software-crypto", feature = "route-report-requester"))]
+    #[test]
+    fn a_ping_with_a_report_reads_the_way_out() {
+        // The UEP-0016 vector: the copy B accepted, heard from R3 at
+        // -97 dBm.
+        const REPORT: &[u8] = &[
+            0x0F, 0x61, 0x19, 0x03, 0x03, 0x7C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12, 0x00, 0x00,
+            0xC0, 0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+        ];
+        for reported in [true, false] {
+            let mac = FakeMac::new(vec![[7u8; 32]]);
+            mac.hand_out_receipts(&[5]);
+            let mut host = crate::Host::new(mac.clone());
+            let node = host.add_node(LocalIdentityId(1));
+            let peer = PublicKey([0x55; 32]);
+            let peer_connection = block_on_ready(node.peer(peer)).unwrap();
+            block_on_ready(peer_connection.ping_with_report(3, &SendOptions::default())).unwrap();
+            let sent = mac.take_unicasts().pop().expect("the request");
+            assert_eq!(sent.payload, [0x02, 0x0E, 0xA5, 0xA5, 0xA5]);
+            assert!(sent.options.ack_requested && sent.options.trace);
+
+            let pongs = Rc::new(RefCell::new(Vec::new()));
+            let log = pongs.clone();
+            let _subscription =
+                node.on_pong_with_metadata(move |_, pong| log.borrow_mut().push(pong.clone()));
+            mac.script(
+                LocalIdentityId(1),
+                MacEventRef::AckReceived {
+                    peer,
+                    receipt: SendReceipt(5),
+                    route_retry: 0,
+                    flooded: false,
+                    rx: heard_at(1_250),
+                    hop_count: Some(4),
+                    trace: None,
+                    report: reported
+                        .then(|| umsh_core::route_report::RouteReport::parse(REPORT).unwrap()),
+                },
+            );
+            block_on_ready(host.step()).unwrap();
+            let pongs = pongs.borrow();
+            assert_eq!(pongs.len(), 1, "reported={reported}");
+            if !reported {
+                assert_eq!(pongs[0].forward, None);
+                continue;
+            }
+            let forward = pongs[0].forward.clone().expect("the way out");
+            assert_eq!(forward.hop_count, Some(4));
+            assert_eq!(
+                forward.route_hints,
+                [
+                    umsh_core::RepeaterHint([0xC0, 0x50]),
+                    umsh_core::RepeaterHint([0x20, 0x12]),
+                    umsh_core::RepeaterHint([0xF8, 0x0C]),
+                ]
+            );
+            // A→R1, R1→R2 (unmeasured), R2→R3; then R3→B.
+            let readings: Vec<_> = forward
+                .trace_signal
+                .iter()
+                .map(|signal| (signal.rssi_dbm(), signal.snr_centibels()))
+                .collect();
+            assert_eq!(
+                readings,
+                [(Some(-90), Some(75)), (None, None), (Some(-101), Some(-43))]
+            );
+            assert_eq!(
+                (forward.rssi_dbm, forward.snr_centibels),
+                (Some(-97), Some(63))
+            );
+            assert!(forward.accepted && !forward.trace_truncated);
+        }
     }
 
     /// An Echo Response answers no ping: it is an ordinary MAC command to
@@ -885,6 +982,45 @@ mod tests {
         assert_eq!(
             commands.borrow().as_slice(),
             &[OwnedMacCommand::EchoResponse { data: vec![7, 7] }]
+        );
+    }
+
+    /// The MAC answers a Route Report Request and reads a Route Report
+    /// itself: the node sends nothing for either, and passes them to its
+    /// command handlers as it does any command.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn the_node_answers_no_route_report_command() {
+        let (mac, mut host, node, peer) = pinging_host();
+        let commands = Rc::new(RefCell::new(Vec::new()));
+        let log = commands.clone();
+        let _command_subscription =
+            node.on_mac_command(move |_, command| log.borrow_mut().push(command.clone()));
+        let request: &'static [u8] = &[umsh_core::PayloadType::MacCommand as u8, 0x0E];
+        let report: &'static [u8] = &[
+            umsh_core::PayloadType::MacCommand as u8,
+            0x0F,
+            0x4B,
+            0x28,
+            0x00,
+            0x02,
+        ];
+        for payload in [request, report] {
+            mac.script(
+                LocalIdentityId(1),
+                MacEventRef::Received(test_unicast_packet(peer, payload)),
+            );
+            block_on_ready(host.step()).unwrap();
+        }
+        assert!(mac.take_unicasts().is_empty());
+        assert_eq!(
+            commands.borrow().as_slice(),
+            &[
+                OwnedMacCommand::RouteReportRequest,
+                OwnedMacCommand::RouteReport {
+                    body: report[2..].to_vec()
+                },
+            ]
         );
     }
 
@@ -990,10 +1126,12 @@ mod tests {
             MacEventRef::AckReceived {
                 peer,
                 receipt: SendReceipt(5),
-                via_route_retry: true,
+                route_retry: 1,
+                flooded: true,
                 rx: heard_at(128_000),
                 hop_count: Some(4),
                 trace: None,
+                report: None,
             },
         );
         block_on_ready(host.step()).unwrap();
@@ -1075,10 +1213,12 @@ mod tests {
             &MacEventRef::AckReceived {
                 peer: pairwise_from_pfs,
                 receipt: SendReceipt(42),
-                via_route_retry: false,
+                route_retry: 0,
+                flooded: false,
                 rx: Default::default(),
                 hop_count: None,
                 trace: None,
+                report: None,
             },
         );
         assert!(ticket.was_acked());
@@ -1149,10 +1289,12 @@ mod tests {
         let ack = |receipt| MacEventRef::AckReceived {
             peer: PublicKey([0x44; 32]),
             receipt: SendReceipt(receipt),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: Default::default(),
             hop_count: None,
             trace: None,
+            report: None,
         };
         dispatcher.dispatch_ticket_state(LocalIdentityId(10), &ack(1));
 
@@ -2227,10 +2369,12 @@ mod tests {
         let ack = |receipt| MacEventRef::AckReceived {
             peer,
             receipt: SendReceipt(receipt),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: Default::default(),
             hop_count: None,
             trace: None,
+            report: None,
         };
         mac.script(LocalIdentityId(1), ack(41));
         block_on_ready(host.step()).unwrap();
@@ -2288,10 +2432,12 @@ mod tests {
         let delivered = MacEventRef::AckReceived {
             peer: peer_ephemeral,
             receipt: SendReceipt(43),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: Default::default(),
             hop_count: None,
             trace: None,
+            report: None,
         };
         mac.script(session, delivered);
         undelivered(2);
@@ -3769,10 +3915,12 @@ mod tests {
             MacEventRef::AckReceived {
                 peer,
                 receipt,
-                via_route_retry: false,
+                route_retry: 0,
+                flooded: false,
                 rx: Default::default(),
                 hop_count: None,
                 trace: None,
+                report: None,
             },
             MacEventRef::AckTimeout { peer, receipt },
             MacEventRef::TxAbandoned {

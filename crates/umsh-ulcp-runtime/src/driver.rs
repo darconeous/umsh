@@ -1743,10 +1743,11 @@ async fn apply_effect<A, S, const TXQ: usize, M, const RX: usize, const TX: usiz
             // Mark the load for the board's battery level estimator (the
             // radio runner transmits within milliseconds of this).
             env.note_transmit_load();
-            let cad = if session.tx_nocca() {
-                CadPolicy::Skip
-            } else {
-                CadPolicy::Gate
+            // An immediate acknowledgment goes unsensed only until its
+            // deadline, which the runner checks as it keys up.
+            let cad = match session.tx_nocca_until() {
+                Some(deadline_ms) => CadPolicy::SkipUntil { deadline_ms },
+                None => CadPolicy::Gate,
             };
             rt.radio
                 .tx
@@ -3049,6 +3050,7 @@ where
                 let rx_info = match info.origin {
                     RxOrigin::Air => {
                         RadioRxInfo::measured(info.rssi, info.snr.as_centibels(), info.lqi)
+                            .ended_at(info.rx_end_ms)
                     }
                     // Backhaul frames travel host-to-node, so the session
                     // never sees one arriving.

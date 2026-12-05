@@ -1358,6 +1358,8 @@ enum ChatComposeRequest {
 
 struct InboundFrame {
     record: MobileMeshRxRecord,
+    /// When the platform handed the frame over.
+    received: tokio::time::Instant,
 }
 
 #[derive(Clone)]
@@ -1510,6 +1512,15 @@ struct BridgeRadio {
     /// The longest frame's airtime at the radio's settings, in ms, once
     /// the platform reports it; 0 until then.
     frame_ms: Arc<AtomicU32>,
+    /// Where this radio's clock starts: the one reception end times and
+    /// `CadPolicy::SkipUntil` deadlines are read on.
+    epoch: tokio::time::Instant,
+}
+
+impl BridgeRadio {
+    fn radio_ms(&self, at: tokio::time::Instant) -> u64 {
+        at.saturating_duration_since(self.epoch).as_millis() as u64
+    }
 }
 
 impl Radio for BridgeRadio {
@@ -1523,10 +1534,13 @@ impl Radio for BridgeRadio {
         if data.len() > MAX_FRAME_SIZE {
             return Err(TxError::Io(BridgeRadioError::FrameTooLarge));
         }
-        // The MAC skips CAD only for immediate acks (channel-access.md
-        // § Immediate ACK Transmission); every other policy asks the
-        // device to listen before talking.
-        let nocca = matches!(options.cad, umsh_hal::CadPolicy::Skip);
+        // The MAC skips CAD only for an immediate reply before its deadline
+        // (UEP-0012 § Immediate Acknowledgment); every other policy asks
+        // the device to listen before talking. The device checks the
+        // deadline again against its own reception of the frame.
+        let nocca = options
+            .cad
+            .skips_cad_at(self.radio_ms(tokio::time::Instant::now()));
         let (completion_tx, completion_rx) = oneshot::channel();
         let generation = self.completions.generation();
         let Some(id) = self
@@ -1613,6 +1627,7 @@ impl Radio for BridgeRadio {
                         age_s: frame.record.age_seconds,
                         acked: frame.record.was_acknowledged,
                     }),
+                    rx_end_ms: self.radio_ms(frame.received),
                 }))
             }
             Poll::Ready(None) => Poll::Ready(Err(BridgeRadioError::Closed)),
@@ -4409,6 +4424,7 @@ async fn run_worker(
         outbound,
         completions: transmit_completions,
         frame_ms: frame_ms.clone(),
+        epoch: tokio::time::Instant::now(),
     };
     let records_store = counter_store.0.clone();
     let mac = MobileMac::new(
@@ -5673,7 +5689,10 @@ async fn run_worker(
                             // A radio that cannot keep up loses frames, as
                             // it would over the air.
                             if let Err(mpsc::error::TrySendError::Full(_)) =
-                                inbound_tx.try_send(InboundFrame { record })
+                                inbound_tx.try_send(InboundFrame {
+                                    record,
+                                    received: tokio::time::Instant::now(),
+                                })
                             {
                                 dropped.count(Dropped::INBOUND);
                             }
@@ -6423,6 +6442,13 @@ mod tests {
         assert_eq!(bridged.snr_centibels, None);
     }
 
+    /// The measurements of an answer that carried nothing, for a test to
+    /// fill in: whatever fields the node's features give it are left as
+    /// they are.
+    fn unanswered_pong() -> PongMetadata {
+        PongMetadata::from_path(0, &Default::default(), None, None, false)
+    }
+
     /// A complete trace is reported hop for hop; one that lost hops in
     /// transit is withheld, keeping the hop count, so it is never drawn as
     /// the whole path.
@@ -6437,7 +6463,7 @@ mod tests {
             rssi_dbm: Some(-90),
             snr_centibels: Some(40),
             lqi: None,
-            via_route_retry: false,
+            ..unanswered_pong()
         };
         let whole = ping_reply_record(7, &metadata(false, Some(2)));
         assert_eq!(whole.route_hints, [vec![0xA1, 0x01]]);
@@ -6465,6 +6491,7 @@ mod tests {
             snr_centibels: None,
             lqi: None,
             via_route_retry,
+            ..unanswered_pong()
         };
         assert!(ping_reply_record(7, &metadata(true)).via_route_retry);
         assert!(!ping_reply_record(7, &metadata(false)).via_route_retry);

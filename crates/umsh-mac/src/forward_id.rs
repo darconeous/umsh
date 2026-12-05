@@ -32,7 +32,7 @@ pub fn forwarding_dup_key_parsed(header: &PacketHeader, frame: &[u8]) -> Option<
     let options = ParsedOptions::extract(frame, header.options_range.clone());
     if !header.packet_type().is_secure() {
         let hash = normalized_routable_hash32(header, frame);
-        let route_retry = options.is_ok_and(|options| options.route_retry);
+        let route_retry = options.map_or(0, |options| options.route_retry_count);
         // Acks carry the same hash under their own variant so the cache
         // can age them out once the copies of one exchange have passed.
         return Some(if header.packet_type() == PacketType::MacAck {
@@ -51,7 +51,7 @@ pub fn forwarding_dup_key_parsed(header: &PacketHeader, frame: &[u8]) -> Option<
     Some(DupCacheKey::Mic {
         bytes,
         len: mic.len() as u8,
-        route_retry: options.route_retry,
+        route_retry: options.route_retry_count,
     })
 }
 

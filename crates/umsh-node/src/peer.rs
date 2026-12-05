@@ -294,15 +294,50 @@ where
     ///
     /// A new ping cancels any ping to this peer still waiting for an answer:
     /// its send is canceled, and nothing more is reported of it.
-    pub async fn ping(
+    // Returns the future rather than awaiting it: an `async fn` here would
+    // build a state machine only to poll another one.
+    pub fn ping(
         &self,
         padding: usize,
         options: &SendOptions,
+    ) -> impl Future<Output = Result<crate::ticket::SendProgressTicket, NodeError<M>>> {
+        self.send_ping(crate::mac_command::CommandId::Noop, padding, options)
+    }
+
+    /// Ping this peer as [`Self::ping`] does, with a Route Report Request
+    /// in place of the No-Op: a peer that implements it acknowledges with a
+    /// Route Report, and the pong's
+    /// [`forward`](crate::PongMetadata::forward) says how the ping went
+    /// out. A peer that does not answers with a bare acknowledgment, which
+    /// answers the ping all the same.
+    ///
+    /// The request always carries a trace, which is what the report
+    /// echoes back.
+    #[cfg(feature = "route-report-requester")]
+    pub fn ping_with_report(
+        &self,
+        padding: usize,
+        options: &SendOptions,
+    ) -> impl Future<Output = Result<crate::ticket::SendProgressTicket, NodeError<M>>> {
+        self.send_ping(
+            crate::mac_command::CommandId::RouteReportRequest,
+            padding,
+            options,
+        )
+    }
+
+    /// Send `command`, followed by `padding` bytes of filler, as a ping.
+    async fn send_ping(
+        &self,
+        command: crate::mac_command::CommandId,
+        padding: usize,
+        options: &SendOptions,
     ) -> Result<crate::ticket::SendProgressTicket, NodeError<M>> {
-        // A destination ignores whatever follows a No-Op's command byte.
+        // A destination ignores whatever follows a No-Op's or a Route
+        // Report Request's command byte.
         let mut payload = alloc::vec![0xA5u8; 2 + padding];
         payload[0] = umsh_core::PayloadType::MacCommand as u8;
-        payload[1] = crate::mac_command::CommandId::Noop as u8;
+        payload[1] = command as u8;
 
         let node = self.transport.local_node();
         if let Some(superseded) = node.take_ping(self.peer) {
@@ -315,10 +350,14 @@ where
         // forced, because the ack is what answers it, and with it the Route
         // Retry that a lost ack needs. Neither changes the frame.
         let sent_at_ms = node.now_ms().await;
-        let opts = options
+        let mut opts = options
             .clone()
             .with_ack_requested(true)
             .as_reachability_test();
+        // A report echoes the trace its request arrived with.
+        if command == crate::mac_command::CommandId::RouteReportRequest {
+            opts = opts.with_trace();
+        }
         let ticket = self.send(&payload, &opts).await?;
         // Recorded before anything else can run: no answer arrives before
         // the ping has aired, and it has not even been handed over yet.

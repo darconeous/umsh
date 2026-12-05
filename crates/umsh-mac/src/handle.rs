@@ -454,33 +454,46 @@ impl<
     }
 
     /// Enqueues a unicast frame for transmission.
-    pub async fn send_unicast(
+    ///
+    /// Hands back the shared path's future rather than awaiting it: an
+    /// `async fn` would add a state machine.
+    pub fn send_unicast(
         &self,
         from: LocalIdentityId,
         dst: &PublicKey,
         payload: &[u8],
         options: &SendOptions,
-    ) -> Result<Option<SendReceipt>, SendError> {
-        self.mac
-            .borrow_mut()
-            .await
-            .send_unicast(from, dst, payload, options)
-            .await
+    ) -> impl Future<Output = Result<Option<SendReceipt>, SendError>> {
+        self.send_secured_unicast(from, dst, None, payload, options)
     }
 
     /// Enqueues a group-unicast frame for transmission.
-    pub async fn send_group_unicast(
+    ///
+    /// Hands back the shared path's future, as [`Self::send_unicast`] does.
+    pub fn send_group_unicast(
         &self,
         from: LocalIdentityId,
         dst: &PublicKey,
         group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
+    ) -> impl Future<Output = Result<Option<SendReceipt>, SendError>> {
+        self.send_secured_unicast(from, dst, Some(group), payload, options)
+    }
+
+    /// Enqueues a unicast, or a group unicast through `group`.
+    async fn send_secured_unicast(
+        &self,
+        from: LocalIdentityId,
+        dst: &PublicKey,
+        group: Option<&GroupKey>,
+        payload: &[u8],
+        options: &SendOptions,
     ) -> Result<Option<SendReceipt>, SendError> {
         self.mac
             .borrow_mut()
             .await
-            .send_group_unicast(from, dst, group, payload, options)
+            .send_secured_unicast(from, dst, group, payload, options)
             .await
     }
 

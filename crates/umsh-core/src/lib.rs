@@ -48,6 +48,7 @@ pub mod options;
 mod packet;
 #[cfg(feature = "region-codec")]
 mod region;
+pub mod route_report;
 mod route_slack;
 
 pub use builder::{
@@ -60,10 +61,10 @@ pub use error::{
 pub use packet::{
     AddressBlock, FRAME_SIGNATURE_OPTION_LEN, Fcf, FloodHops, FrameSignatureRef, GroupHint,
     GroupId, GroupKey, MAX_FRAME_LEN, MicSize, NodeHint, OptionNumber, PacketHeader, PacketType,
-    ParsedOptions, PayloadType, PublicKey, RepeaterHint, RepeaterHintCandidates,
+    ParsedOptions, PayloadType, PublicKey, ROUTE_RETRY_CAP, RepeaterHint, RepeaterHintCandidates,
     SIGNATURE_INPUT_MAX, SIGNATURE_LABEL, SIGNATURE_LEN, Scf, SecInfo, ShortGroupId, SourceAddr,
     SourceAddrRef, UMSH_VERSION, UnsealedPacket, feed_aad, is_callsign, iter_options,
-    signature_input,
+    route_retry_count, route_retry_value, signature_input,
 };
 #[cfg(feature = "region-codec")]
 pub use region::{REGION_NAME_MAX_LEN, RegionCode, RegionCodeError};

@@ -75,6 +75,19 @@ impl Hop {
         }
     }
 
+    /// What a [Route Report] says about a hop of this node's own packet:
+    /// how the node at the hop's far end heard it, which is the direction
+    /// this node sends in.
+    ///
+    /// [Route Report]: umsh_core::route_report::RouteReport
+    #[cfg(feature = "route-report-requester")]
+    pub(crate) fn from_reported_entry(entry: HopSignal) -> Self {
+        match entry.snr_centibels() {
+            Some(snr) => Self::Outbound(snr),
+            None => Self::PointToPoint,
+        }
+    }
+
     fn charge_cb(self) -> i32 {
         match self {
             Self::Outbound(snr) => shortfall_charge(i32::from(snr)),
@@ -195,6 +208,26 @@ mod tests {
         assert_eq!(
             Hop::from_trace_entry(HopSignal::new(-98, 40)),
             Hop::Inbound(40)
+        );
+    }
+
+    /// A report's entries were measured the way this node sends, so the
+    /// same reading counts for more than one taken toward it.
+    #[cfg(feature = "route-report-requester")]
+    #[test]
+    fn a_reported_hop_is_measured_outbound() {
+        assert_eq!(
+            Hop::from_reported_entry(HopSignal::new(-98, 40)),
+            Hop::Outbound(40)
+        );
+        assert_eq!(
+            Hop::from_reported_entry(HopSignal::POINT_TO_POINT),
+            Hop::PointToPoint
+        );
+        let reading = HopSignal::new(-110, -60);
+        assert!(
+            path_score([Hop::from_reported_entry(reading)])
+                > path_score([Hop::from_trace_entry(reading)])
         );
     }
 

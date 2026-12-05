@@ -436,7 +436,14 @@ pub fn merge<'a>(
     }
 
     // Stable, so peers heard in the same instant keep identity-first order.
-    merged.sort_by_key(|(last_heard_ms, _)| core::cmp::Reverse(*last_heard_ms));
+    // An insertion sort: driftsort cost about 3 KB of flash for this short list.
+    for i in 1..merged.len() {
+        let mut j = i;
+        while j > 0 && merged[j - 1].0 < merged[j].0 {
+            merged.swap(j - 1, j);
+            j -= 1;
+        }
+    }
     merged.into_iter().map(|(_, entry)| entry).collect()
 }
 

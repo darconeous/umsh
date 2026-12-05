@@ -438,7 +438,7 @@ where
                 },
                 signal: pong.trace_signal.clone(),
                 truncated: pong.trace_truncated,
-                flooded: pong.via_route_retry,
+                flooded: pong.flooded,
             });
         }),
         node.on_ping_timeout(move |peer| inbox.push(Arrival::PingTimeout { peer })),

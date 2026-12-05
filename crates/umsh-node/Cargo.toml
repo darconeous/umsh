@@ -18,6 +18,14 @@ payload-admission = ["umsh-mac/payload-admission"]
 ## same name.
 sender-admission = ["umsh-mac/sender-admission"]
 software-crypto = ["dep:zeroize", "umsh-crypto/software-crypto", "umsh-mac/software-crypto"]
+## Route Report Requests, and learning from the reports; see the `umsh-mac`
+## feature of the same name.
+route-report-requester = ["umsh-mac/route-report-requester"]
+## Candidate routes from Route Reports; see the `umsh-mac` feature of the
+## same name.
+route-report-candidates = ["route-report-requester", "umsh-mac/route-report-candidates"]
+## Unsolicited Route Reports; see the `umsh-mac` feature of the same name.
+route-reports-unsolicited = ["umsh-mac/route-reports-unsolicited"]
 ## Use f64 arithmetic internally for geographic coordinate encoding/decoding.
 ## Without this feature all math uses f32, which limits useful precision to ~5
 ## bytes (cell size ≥ 19 m). Enable for sub-meter accuracy at 6–7 byte precision.

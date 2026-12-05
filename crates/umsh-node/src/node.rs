@@ -7,6 +7,7 @@ use core::cell::RefCell;
 use core::num::NonZeroU32;
 
 use umsh_core::options::{HopSignal, TraceRef};
+use umsh_core::route_report::RouteReport;
 use umsh_core::{GroupKey, NodeHint, PublicKey, RepeaterHint};
 #[cfg(feature = "software-crypto")]
 use umsh_mac::PeerHolder;
@@ -212,6 +213,90 @@ pub struct PongMetadata {
     /// Whether the ping got through only as a Route Retry, once the route
     /// it was first sent along had failed.
     pub via_route_retry: bool,
+    /// Whether the Route Retry that got through was the ping's flooded
+    /// one, rather than one sent along another route.
+    pub flooded: bool,
+    /// The way the ping went out, as the peer reported hearing it, when the
+    /// ping asked for a Route Report and the peer answered with one. Only
+    /// with the `route-report-requester` feature, without which the MAC
+    /// reads no report.
+    #[cfg(feature = "route-report-requester")]
+    pub forward: Option<ForwardLeg>,
+}
+
+/// The way a ping went out, from the Route Report that answered it
+/// (UEP-0016 § Reading a Report).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForwardLeg {
+    /// Radio links the ping crossed, counting the final one into the peer:
+    /// a ping the peer heard directly is one hop. `None` when the ping
+    /// followed a source route without a complete trace.
+    pub hop_count: Option<u8>,
+    /// The repeaters the ping's trace names, in the order it crossed them.
+    /// When the trace was truncated in transit, only the ones nearest the
+    /// peer.
+    pub route_hints: Vec<RepeaterHint>,
+    /// How each repeater in `route_hints` heard the node before it, entry
+    /// for entry: the first is how the first repeater heard this node.
+    /// Empty when the trace carried no signal.
+    pub trace_signal: Vec<HopSignal>,
+    /// Whether the trace lost its oldest hops in transit, so `route_hints`
+    /// is not the whole path.
+    pub trace_truncated: bool,
+    /// How the peer heard the last hop into it. Both are `None` when it
+    /// received the ping over a point-to-point link.
+    pub rssi_dbm: Option<i16>,
+    pub snr_centibels: Option<i16>,
+    /// Whether the report describes the copy the peer accepted, rather than
+    /// a later copy of the ping.
+    pub accepted: bool,
+}
+
+impl ForwardLeg {
+    /// What `report` says about the way out.
+    pub fn from_report(report: &RouteReport<'_>) -> Self {
+        let trace = report.trace();
+        let mut route_hints: Vec<RepeaterHint> = trace
+            .iter()
+            .flat_map(|trace| trace.entries().map(|entry| entry.hint))
+            .collect();
+        route_hints.reverse();
+        let mut trace_signal: Vec<HopSignal> = trace
+            .filter(|trace| trace.has_signal())
+            .iter()
+            .flat_map(|trace| trace.entries().filter_map(|entry| entry.signal))
+            .collect();
+        trace_signal.reverse();
+        let signal = report.signal();
+        Self {
+            hop_count: report.path_hop_count(),
+            route_hints,
+            trace_signal,
+            trace_truncated: trace.is_some_and(|trace| !trace.is_complete()),
+            rssi_dbm: signal.rssi_dbm(),
+            snr_centibels: signal.snr_centibels(),
+            accepted: report.accepted(),
+        }
+    }
+}
+
+/// How the acknowledgment that answers a ping came back, apart from the
+/// reception itself.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PingAnswer<'a> {
+    /// The hops the acknowledgment took, as
+    /// [`ReceivedPacketRef::hop_count`](umsh_mac::ReceivedPacketRef::hop_count)
+    /// counts them.
+    pub hop_count: Option<u8>,
+    /// The acknowledgment's trace, most recent hop first.
+    pub trace: Option<TraceRef<'a>>,
+    /// The Route Retry count of the attempt it acknowledged.
+    pub route_retry: u8,
+    /// Whether that attempt was the flooded Route Retry.
+    pub flooded: bool,
+    /// The Route Report that carried it, if one did.
+    #[cfg(feature = "route-report-requester")]
+    pub report: Option<RouteReport<'a>>,
 }
 
 impl PongMetadata {
@@ -225,9 +310,26 @@ impl PongMetadata {
         trace: Option<TraceRef<'_>>,
         via_route_retry: bool,
     ) -> Self {
+        Self::answered(
+            round_trip_ms,
+            rx,
+            PingAnswer {
+                hop_count,
+                trace,
+                route_retry: u8::from(via_route_retry),
+                ..PingAnswer::default()
+            },
+        )
+    }
+
+    /// The measurements of an acknowledgment that came back
+    /// `round_trip_ms` after the ping it answers, heard as `rx`, and as
+    /// `answer` says.
+    pub(crate) fn answered(round_trip_ms: u64, rx: &RxMetadata, answer: PingAnswer<'_>) -> Self {
+        let trace = answer.trace;
         Self {
             round_trip_ms,
-            hop_count,
+            hop_count: answer.hop_count,
             route_hints: trace
                 .iter()
                 .flat_map(|trace| trace.entries().map(|entry| entry.hint))
@@ -241,7 +343,10 @@ impl PongMetadata {
             rssi_dbm: rx.rssi(),
             snr_centibels: rx.snr().map(|snr| snr.as_centibels()),
             lqi: rx.lqi().map(core::num::NonZeroU8::get),
-            via_route_retry,
+            via_route_retry: answer.route_retry != 0,
+            flooded: answer.flooded,
+            #[cfg(feature = "route-report-requester")]
+            forward: answer.report.as_ref().map(ForwardLeg::from_report),
         }
     }
 }
@@ -1844,22 +1949,20 @@ impl<M: MacBackend> LocalNode<M> {
     /// handlers fire. Returns whether it did.
     ///
     /// `answered_ms` is when the acknowledgment was heard, on a frame heard
-    /// as `rx` that took `hop_count` hops and recorded `trace` on the way.
+    /// as `rx` that came back as `answer` says.
     pub(crate) fn resolve_ping(
         &self,
         token: SendToken,
         answered_ms: u64,
         rx: &RxMetadata,
-        hop_count: Option<u8>,
-        trace: Option<TraceRef<'_>>,
-        via_route_retry: bool,
+        answer: PingAnswer<'_>,
     ) -> bool {
         let Some(ping) = self.take_ping_carried_by(token) else {
             return false;
         };
         let from = ping.peer;
         let rtt_ms = answered_ms.saturating_sub(ping.aired_ms);
-        let metadata = PongMetadata::from_path(rtt_ms, rx, hop_count, trace, via_route_retry);
+        let metadata = PongMetadata::answered(rtt_ms, rx, answer);
         self.each_handler(
             |state| Some(&state.find_peer_subscriptions(from)?.pong_handlers),
             |h| h(rtt_ms),

@@ -23,9 +23,12 @@ use tokio::time::Instant;
 use umsh_core::{GroupKey, RegionCode};
 use umsh_crypto::CryptoEngine;
 use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
-use umsh_hal::{CadPolicy, Radio, RxBuffered, RxInfo, RxOrigin, Snr, TxError, TxOptions};
+use umsh_hal::{
+    ACK_TIMING_PREAMBLE_SYMBOLS, AckTiming, CadPolicy, Radio, RxBuffered, RxInfo, RxOrigin, Snr,
+    TxError, TxOptions,
+};
 use umsh_ulcp::Status;
-use umsh_ulcp::airtime::lora_airtime_ms_with_preamble;
+use umsh_ulcp::airtime::{lora_ack_timing_ms, lora_airtime_ms_with_preamble};
 use umsh_ulcp::alert::AlertState;
 use umsh_ulcp::announce::Announcement;
 use umsh_ulcp::battery::BatteryStatus;
@@ -290,6 +293,8 @@ const NODE_MSG_QUEUE_DEPTH: usize = 16;
 struct RxPacket {
     data: Vec<u8>,
     meta: RxMeta,
+    /// When the frame reached this host.
+    received: Instant,
     /// Raw trailing metadata bytes, preserving the full protocol's
     /// buffered-frame extension for callers that decode it.
     raw_meta: Vec<u8>,
@@ -1707,6 +1712,9 @@ pub struct UlcpDevice<L> {
     /// Optional per-frame trace sink for both directions.
     trace: Option<FrameTrace>,
     mode: AttachMode,
+    /// Where this handle's radio clock starts: the one reception end times
+    /// and `CadPolicy::SkipUntil` deadlines are read on.
+    epoch: Instant,
 }
 
 /// The relationships a host can have with a device.
@@ -1750,6 +1758,7 @@ where
             node_msgs: VecDeque::new(),
             responses: VecDeque::new(),
             prop_events: VecDeque::new(),
+            epoch: Instant::now(),
             seen_reset: None,
             seen_session_end: None,
             session_start_due: false,
@@ -3916,6 +3925,7 @@ where
                 self.rx_queue.push_back(RxPacket {
                     data: payload.data.to_vec(),
                     meta,
+                    received: Instant::now(),
                     raw_meta: payload.metadata.to_vec(),
                 });
                 return true;
@@ -4374,7 +4384,15 @@ where
                 RxOrigin::Air
             },
             buffered,
+            // Stamped as the frame reached this host. The device, which
+            // stamped it as it left the air, holds the precise deadline.
+            rx_end_ms: self.radio_ms(packet.received),
         })
+    }
+
+    /// `at` on this handle's radio clock.
+    fn radio_ms(&self, at: Instant) -> u64 {
+        at.saturating_duration_since(self.epoch).as_millis() as u64
     }
 
     /// Issue one `CMD_STR_SEND` with an already-encoded metadata block
@@ -4581,17 +4599,20 @@ where
             power: TxMeta::power_for(options.power_dbm),
             ..TxMeta::default()
         };
+        // An immediate reply goes unsensed only before its deadline; the
+        // device checks it again against its own reception of the frame.
         let cca_deadline = match options.cad {
-            CadPolicy::Skip => {
+            cad if cad.skips_cad_at(self.radio_ms(Instant::now())) => {
                 meta.flags |= TX_FLAG_NOCCA;
                 None
             }
-            // Gate is a single attempt: a zero-length budget, so a busy channel
-            // fails immediately with CadTimeout.
-            CadPolicy::Gate => Some(Instant::now()),
             CadPolicy::RetryFor { timeout_ms } => {
                 Some(Instant::now() + Duration::from_millis(timeout_ms.into()))
             }
+            // Gate, and a reply past its deadline, is a single attempt: a
+            // zero-length budget, so a busy channel fails immediately with
+            // CadTimeout.
+            CadPolicy::Skip | CadPolicy::SkipUntil { .. } | CadPolicy::Gate => Some(Instant::now()),
         };
         let mut meta_buf = [0u8; TxMeta::WIRE_LEN];
         let meta_len = meta
@@ -4648,6 +4669,19 @@ where
 
     fn spreading_factor(&self) -> Option<u8> {
         Some(self.config.spreading_factor)
+    }
+
+    fn ack_timing(&self) -> AckTiming {
+        let (d_ack_ms, deadline_ms) = lora_ack_timing_ms(
+            self.config.spreading_factor,
+            self.config.bandwidth_hz,
+            self.config.coding_rate_denom,
+        );
+        AckTiming {
+            d_ack_ms,
+            deadline_ms,
+            long_preamble: FIRMWARE_TX_PREAMBLE >= ACK_TIMING_PREAMBLE_SYMBOLS,
+        }
     }
 }
 

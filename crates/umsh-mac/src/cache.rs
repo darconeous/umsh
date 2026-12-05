@@ -6,21 +6,26 @@ use heapless::Deque;
 pub use umsh_crypto::replay::{RecentMic, ReplayVerdict, ReplayWindow, RxAcceptance};
 
 /// Duplicate-suppression key derived from an accepted packet.
+///
+/// Each variant carries the packet's Route Retry count
+/// ([`ParsedOptions::route_retry_count`](umsh_core::ParsedOptions::route_retry_count)),
+/// zero for a packet without the option, so that every retry of a packet is
+/// a forwarding identity of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DupCacheKey {
     /// Authenticated routable packet keyed by its MIC bytes.
     Mic {
         bytes: [u8; 16],
         len: u8,
-        route_retry: bool,
+        route_retry: u8,
     },
     /// MIC-less routable packet keyed by a stable local hash over non-dynamic
-    /// fields, and whether it carries Route Retry, as a MIC-keyed packet is.
-    Hash32 { hash: u32, route_retry: bool },
+    /// fields, and its Route Retry count, as a MIC-keyed packet is.
+    Hash32 { hash: u32, route_retry: u8 },
     /// MAC ack keyed the same way as [`Hash32`](Self::Hash32), carried as its
     /// own variant because acks age out of the cache on a much shorter clock
     ///—see [`DuplicateCache::set_ack_ttl_ms`].
-    AckHash32 { hash: u32, route_retry: bool },
+    AckHash32 { hash: u32, route_retry: u8 },
 }
 
 /// How long a forwarding-cache key stays suppressed.
@@ -51,7 +56,7 @@ pub const FIRST_COPY_CACHE_TTL_MS: u64 = 60 * 60 * 1000;
 ///
 /// An ack's entry only has to outlive the copies of one exchange: late
 /// flood copies and a routed ack's single retry. A re-acknowledgment that
-/// answers a Route Retry carries the option itself, so it is a different
+/// answers a Route Retry carries the retry's count, so it is a different
 /// key and is carried whatever this lifetime is.
 pub const ACK_DUP_CACHE_TTL_MS: u64 = 10 * 1000;
 

@@ -4,7 +4,9 @@
 //! becomes a node, but it needs no authorization from the far end: a ping
 //! is a No-Op that asks for an acknowledgment, and every node's MAC
 //! acknowledges it on its own. `--echo` sends an Echo Request instead and
-//! times the Echo Response.
+//! times the Echo Response. `--report` sends a Route Report Request in place
+//! of the No-Op, and a node that implements it answers with a Route Report
+//! that says how the ping went out.
 //! What a ping is for is measuring the path that real traffic will take, so
 //! the flags here are the frame's own shape—MIC size, source form, flood
 //! budget, an explicit route, the group it rides—and they carry through
@@ -20,7 +22,7 @@ use rand::{Rng as _, rng};
 use tokio::time::Instant;
 use umsh::core::PayloadType;
 use umsh::mac::{MAX_FLOOD_HOPS, SendOptions};
-use umsh::node::{CommandId, MacCommand, PongMetadata, ReceivedPacketRef, mac_command};
+use umsh::node::{CommandId, ForwardLeg, MacCommand, PongMetadata, ReceivedPacketRef, mac_command};
 
 use super::manage::Ctl;
 use super::values::{GroupArg, KeyArg, MicArg, RegionCodeArg, RouteArg};
@@ -97,6 +99,14 @@ pub struct PingArgs {
     /// an echo that goes unanswered.
     #[arg(long)]
     pub echo: bool,
+
+    /// Ask for a Route Report in place of the bare acknowledgment, and
+    /// print the way out it describes: the repeaters the ping crossed and
+    /// how each heard the one before it. A target that does not implement
+    /// it answers with a bare acknowledgment, which still counts as a
+    /// reply. Always traced.
+    #[arg(long, conflicts_with_all = ["echo", "untraced"])]
+    pub report: bool,
 
     /// MIC size in bytes.
     #[arg(long, value_name = "BYTES", default_value = "8")]
@@ -289,7 +299,7 @@ pub async fn run(ctl: &mut Ctl<'_>, args: PingArgs) -> Result<()> {
             }
         };
         sent += 1;
-        report(seq, &reply);
+        report(seq, &reply, args.report);
         if let Reply::Answer(metadata) = &reply {
             rtts.push(metadata.round_trip_ms);
         }
@@ -373,9 +383,16 @@ async fn one_ping(
         // The acknowledgment is the answer, so the ticket follows the ping
         // out the way any acknowledged send's does.
         let padding = usize::from(args.size);
-        match bound {
-            Some(bound) => bound.peer(ctl.target).ping(padding, options).await,
-            None => peer.ping(padding, options).await,
+        match (bound, args.report) {
+            (Some(bound), false) => bound.peer(ctl.target).ping(padding, options).await,
+            (Some(bound), true) => {
+                bound
+                    .peer(ctl.target)
+                    .ping_with_report(padding, options)
+                    .await
+            }
+            (None, false) => peer.ping(padding, options).await,
+            (None, true) => peer.ping_with_report(padding, options).await,
         }
         .map_err(describe_send)?
     };
@@ -441,6 +458,8 @@ fn describe_shape(args: &PingArgs, options: &SendOptions) -> String {
     let mut parts = Vec::new();
     if args.echo {
         parts.push(format!("{} bytes echo", args.size));
+    } else if args.report {
+        parts.push(format!("{} bytes route report request", args.size));
     } else {
         parts.push(format!("{} bytes no-op, ack requested", args.size));
     }
@@ -470,8 +489,9 @@ fn describe_shape(args: &PingArgs, options: &SendOptions) -> String {
     parts.join(", ")
 }
 
-/// One line per ping, in the order they were sent.
-fn report(seq: u32, reply: &Reply) {
+/// One line per ping, in the order they were sent, and with `--report` a
+/// second for the way out.
+fn report(seq: u32, reply: &Reply, asked_for_report: bool) {
     match reply {
         Reply::Answer(metadata) => {
             let mut line = format!("seq {seq}: reply in {}", seconds(metadata.round_trip_ms));
@@ -497,10 +517,15 @@ fn report(seq: u32, reply: &Reply) {
             if let Some(snr) = metadata.snr_centibels {
                 line.push_str(&format!(", snr {:.1} dB", f32::from(snr) / 10.0));
             }
-            if metadata.via_route_retry {
+            if metadata.flooded {
+                line.push_str(", after flooded route retry");
+            } else if metadata.via_route_retry {
                 line.push_str(", after route retry");
             }
             println!("{line}");
+            if asked_for_report {
+                println!("{}", forward_line(metadata.forward.as_ref()));
+            }
         }
         Reply::Silence { after_ms, progress } => {
             let mut line = format!("seq {seq}: no reply after {}", seconds(*after_ms));
@@ -516,6 +541,55 @@ fn report(seq: u32, reply: &Reply) {
             }
             println!("{line}");
         }
+    }
+}
+
+/// The way out a Route Report described: each repeater the ping crossed,
+/// first first, with how it heard the node before it, then how the target
+/// heard the last hop.
+fn forward_line(forward: Option<&ForwardLeg>) -> String {
+    let Some(forward) = forward else {
+        return "  out: no route report".to_owned();
+    };
+    let mut line = String::from("  out:");
+    if let Some(hops) = forward.hop_count {
+        line.push_str(&format!(" {hops} hop{}", if hops == 1 { "" } else { "s" }));
+    }
+    // Entry for entry with the hints, unless the trace carried no signal.
+    let mut path: Vec<String> = forward
+        .route_hints
+        .iter()
+        .enumerate()
+        .map(|(index, hint)| match forward.trace_signal.get(index) {
+            Some(signal) => format!(
+                "{hint} ({})",
+                reading(signal.rssi_dbm(), signal.snr_centibels())
+            ),
+            None => hint.to_string(),
+        })
+        .collect();
+    // A truncated trace keeps the hops nearest the target.
+    if forward.trace_truncated {
+        path.insert(0, "…".into());
+    }
+    if !path.is_empty() {
+        line.push_str(&format!(" via {}", path.join(" → ")));
+    }
+    line.push_str(&format!(
+        ", heard at {}",
+        reading(forward.rssi_dbm, forward.snr_centibels)
+    ));
+    if !forward.accepted {
+        line.push_str(", a later copy");
+    }
+    line
+}
+
+/// One hop's reading, or that it crossed no radio.
+fn reading(rssi_dbm: Option<i16>, snr_centibels: Option<i16>) -> String {
+    match (rssi_dbm, snr_centibels) {
+        (Some(rssi), Some(snr)) => format!("{rssi} dBm, snr {:.1} dB", f32::from(snr) / 10.0),
+        _ => "no radio".to_owned(),
     }
 }
 
@@ -548,4 +622,37 @@ fn seconds(ms: u64) -> String {
 
 fn bare_seconds(ms: u64) -> String {
     format!("{:.2}", ms as f64 / 1000.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use umsh::core::route_report::RouteReport;
+
+    use super::*;
+
+    /// The UEP-0016 vector: the copy the target accepted, three repeaters
+    /// out, the second of which crossed no radio.
+    #[test]
+    fn the_way_out_names_each_hop_and_its_reading() {
+        let report = RouteReport::parse(&[
+            0x0F, 0x61, 0x19, 0x03, 0x03, 0x7C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12, 0x00, 0x00,
+            0xC0, 0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+        ])
+        .unwrap();
+        let forward = ForwardLeg::from_report(&report);
+        let hints: Vec<String> = forward
+            .route_hints
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            forward_line(Some(&forward)),
+            format!(
+                "  out: 4 hops via {} (-90 dBm, snr 7.5 dB) → {} (no radio) → {} (-101 dBm, snr \
+                 -4.3 dB), heard at -97 dBm, snr 6.3 dB",
+                hints[0], hints[1], hints[2]
+            )
+        );
+        assert_eq!(forward_line(None), "  out: no route report");
+    }
 }
