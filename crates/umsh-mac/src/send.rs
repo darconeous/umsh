@@ -2,7 +2,7 @@ use core::num::NonZeroU8;
 use heapless::Vec;
 use umsh_core::{
     FloodHops, GroupHint, GroupKey, MicSize, NodeHint, PacketHeader, PacketType, ParsedOptions,
-    PayloadType, PublicKey, RepeaterHint, SecInfo, options::TraceRef,
+    PayloadType, PublicKey, RegionList, RegionOption, RepeaterHint, SecInfo, options::TraceRef,
 };
 use umsh_hal::Snr;
 
@@ -106,8 +106,9 @@ pub struct SendOptions {
     pub source_route: Option<Vec<RepeaterHint, MAX_SOURCE_ROUTE_HINTS>>,
     /// Flood budget past the end of the route, overriding the MAC's own.
     pub route_slack: Option<u8>,
-    /// Optional region-code option.
-    pub region_code: Option<[u8; 2]>,
+    /// The regions a flood of the frame is confined to. Empty sends no
+    /// Region option.
+    pub regions: RegionList,
     /// Whether to include a random salt in SECINFO.
     pub salt: bool,
     /// Optional delay before the first transmit attempt, in milliseconds.
@@ -154,7 +155,7 @@ impl Default for SendOptions {
             trace: false,
             source_route: None,
             route_slack: None,
-            region_code: None,
+            regions: RegionList::new(),
             salt: false,
             tx_delay_ms: None,
             ack_mic: None,
@@ -254,9 +255,9 @@ impl SendOptions {
         self
     }
 
-    /// Set the region-code option.
-    pub fn with_region_code(mut self, code: [u8; 2]) -> Self {
-        self.region_code = Some(code);
+    /// Confine a flood of the frame to `regions`.
+    pub fn with_regions(mut self, regions: RegionList) -> Self {
+        self.regions = regions;
         self
     }
 
@@ -1647,8 +1648,9 @@ impl<'a> ReceivedPacketRef<'a> {
         self.header.flood_hops
     }
 
-    pub fn region_code(&self) -> Option<[u8; 2]> {
-        self.options.region_code
+    /// The packet's first Region option.
+    pub fn region(&self) -> Option<RegionOption> {
+        self.options.region
     }
 
     pub fn min_rssi(&self) -> Option<i16> {

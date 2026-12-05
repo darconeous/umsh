@@ -608,8 +608,10 @@ fn older_ack_cannot_replace_a_newer_routed_path() {
     );
 }
 
+/// A destination does not include a Region option in an ack, whatever the
+/// packet it acknowledges carried (UEP-0016 § Routing Acknowledgments).
 #[test]
-fn host_source_route_ack_tail_preserves_received_regions() {
+fn an_ack_carries_no_region_option() {
     let (mut mac, local_id, _, _) = mac_with_keyed_peer();
     let dst = mac
         .identity(local_id)
@@ -625,8 +627,7 @@ fn host_source_route_ack_tail_preserves_received_regions() {
         .ack_requested()
         .option(OptionNumber::SourceRoute, &[])
         .option(OptionNumber::Trace, &[0xFE, 1, 2])
-        .region_code([3, 4])
-        .region_code([5, 6])
+        .regions(&umsh_core::RegionList::from_slice(&[[3, 4], [5, 6]]).unwrap())
         .payload(b"payload")
         .build()
         .unwrap();
@@ -647,10 +648,10 @@ fn host_source_route_ack_tail_preserves_received_regions() {
     let regions: Vec<Vec<u8>> = iter_options(&ack.frame, header.options_range)
         .filter_map(|entry| {
             let (number, value) = entry.unwrap();
-            (OptionNumber::from(number) == OptionNumber::RegionCode).then(|| value.to_vec())
+            (OptionNumber::from(number) == OptionNumber::Region).then(|| value.to_vec())
         })
         .collect();
-    assert_eq!(regions, vec![vec![3, 4], vec![5, 6]]);
+    assert!(regions.is_empty());
 }
 
 #[test]
@@ -1722,7 +1723,7 @@ fn queue_request(
         builder = builder.option(OptionNumber::Trace, &hints[..len]);
     }
     let mut packet = builder
-        .region_code(LOST_REPLY_REGION)
+        .regions(&umsh_core::RegionList::one(LOST_REPLY_REGION))
         .payload(b"payload")
         .build()
         .unwrap();
@@ -1771,7 +1772,7 @@ fn queued_ack_shape(mac: &mut TestMac) -> AckShape {
     assert!(trace.is_none_or(|trace| trace.has_signal()));
     let regions = umsh_core::iter_options(&frame, header.options_range.clone())
         .map(Result::unwrap)
-        .filter(|(number, _)| *number == OptionNumber::RegionCode.as_u16())
+        .filter(|(number, _)| *number == OptionNumber::Region.as_u16())
         .map(|(_, value)| [value[0], value[1]])
         .collect();
     AckShape {
@@ -1822,9 +1823,9 @@ fn a_route_retry_of_an_acked_request_reacks_by_scoped_flood_and_keeps_the_route(
             0,
             "a duplicate is not delivered"
         );
-        // The re-ack reaches as far as the retry came, plus a hop, within
-        // its regions, and traces so the sender learns a way back. It carries
-        // Route Retry, so repeaters that carried the first ack carry it too.
+        // The re-ack reaches as far as the retry came, plus a hop, and
+        // traces so the sender learns a way back. Like any ack, it lists no
+        // regions, though the request did. It carries Route Retry, so repeaters that carried the first ack carry it too.
         assert_eq!(
             queued_ack_shape(&mut mac),
             AckShape {
@@ -1832,7 +1833,7 @@ fn a_route_retry_of_an_acked_request_reacks_by_scoped_flood_and_keeps_the_route(
                 source_route: None,
                 traced: true,
                 route_retry: true,
-                regions: vec![LOST_REPLY_REGION],
+                regions: vec![],
             }
         );
         assert!(mac.tx_queue().is_empty());

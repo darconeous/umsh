@@ -484,9 +484,15 @@ fn option_chip(number: u16, value: &[u8]) -> String {
         ),
         OptionNumber::Trace => format!("trace=[{}]", trace_text(value)),
         OptionNumber::SourceRoute => format!("route=[{}]", route_text(value)),
-        OptionNumber::RegionCode if value.len() == 2 => {
-            format!("region={}", RegionCode::from_bytes([value[0], value[1]]))
-        }
+        OptionNumber::Region if value.len() == 1 => format!("region=intent:0x{:02X}", value[0]),
+        OptionNumber::Region if !value.is_empty() && value.len().is_multiple_of(2) => format!(
+            "region={}",
+            value
+                .chunks_exact(2)
+                .map(|code| RegionCode::from_bytes([code[0], code[1]]).to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
         // A zero-length threshold selects the receiver's default, which the
         // frame itself does not name.
         OptionNumber::MinRssi if value.is_empty() => "min-rssi=default".to_owned(),
@@ -763,6 +769,8 @@ mod tests {
     #[test]
     fn option_chips_decode_each_known_option() {
         assert_eq!(option_chip(11, &[0x78, 0x53]), "region=SJC");
+        assert_eq!(option_chip(11, &[0x78, 0x53, 0x52, 0x42]), "region=SJC,MFR");
+        assert_eq!(option_chip(11, &[0x0A]), "region=intent:0x0A");
         assert_eq!(option_chip(5, &[130]), "min-rssi=-130");
         assert_eq!(option_chip(5, &[]), "min-rssi=default");
         assert_eq!(option_chip(9, &[0xfd]), "min-snr=-3");

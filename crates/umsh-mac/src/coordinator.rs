@@ -6,8 +6,8 @@ use rand::{Rng, RngExt as _};
 use umsh_core::{
     AddressBlock, BuildError, FloodHops, GroupHint, GroupId, GroupKey, NodeHint, OptionNumber,
     PacketBuilder, PacketHeader, PacketType, ParseError, ParsedOptions, PayloadType, PublicKey,
-    RepeaterHint, RouteEvidence, SIGNATURE_INPUT_MAX, SourceAddrRef, UnsealedPacket,
-    established_route_slack,
+    RegionList, RegionOption, RepeaterHint, RouteEvidence, SIGNATURE_INPUT_MAX, SourceAddrRef,
+    UnsealedPacket, established_route_slack,
     options::{HopSignal, OptionEncoder, TraceRecord, TraceRef},
 };
 use umsh_crypto::{
@@ -900,15 +900,15 @@ impl Default for OperatingPolicy {
 ///
 /// - **`enabled`**—master on/off switch. When `false`, all inbound forwarding logic is
 ///   skipped even if the other fields are populated.
-/// - **`regions`**—a local list of 2-byte ARNCE region codes used as the flood-forwarding
-///   eligibility filter. When non-empty, packets carrying region codes are flood-forwarded only
-///   if at least one of those codes appears here; when empty, forwarding imposes no region check
-///   and a tagged packet is forwarded whatever its region.
-/// - **`default_region`**—the region code inserted into a flood-forwarded packet that carries
-///   none. `None`—the default—means the repeater never tags: untagged packets are forwarded
-///   untagged. Tagging is deliberately opt-in and independent of `regions`, because inserting a
-///   code asserts where the packet *is*, not merely which regions the repeater will carry. An
-///   already-tagged packet is always forwarded with its codes unchanged.
+/// - **`regions`**—a local list of 2-byte region codes used as the flood-forwarding
+///   eligibility filter. When non-empty, a packet confined to regions is flood-forwarded only
+///   if one of them appears here; when empty, forwarding imposes no region check. An
+///   unconfined packet (an intent, or no Region option) is forwarded whatever this list holds.
+/// - **`default_region`**—the region code a flood-forwarded unconfined packet is confined to,
+///   replacing any intent. `None`—the default—forwards unconfined packets unconfined.
+///   Insertion is deliberately opt-in and independent of `regions`, because inserting a
+///   code asserts where the packet *is*, not merely which regions the repeater will carry. A
+///   confined packet is always forwarded with its region list unchanged.
 /// - **`min_rssi` / `min_snr`**—signal-quality thresholds for flood forwarding. Packets
 ///   received below these values are not flood-forwarded; this prevents marginal receptions
 ///   from being re-injected into the network at full power, which would degrade SNR for
@@ -931,8 +931,8 @@ pub struct RepeaterConfig {
     pub mode: RepeaterMode,
     /// Allowed repeater region codes. Empty imposes no region check.
     pub regions: Vec<[u8; 2], 8>,
-    /// Region code inserted into an untagged flood-forwarded packet.
-    /// `None` forwards untagged packets untagged.
+    /// Region code an unconfined flood-forwarded packet is confined to.
+    /// `None` forwards unconfined packets unconfined.
     pub default_region: Option<[u8; 2]>,
     /// Minimum RSSI threshold for flood forwarding.
     pub min_rssi: Option<i16>,
@@ -2850,7 +2850,6 @@ impl<
             peer_id,
             AckTrailer::Verbatim(ack_trailer),
             trace_route,
-            &[],
             None,
             false,
         )
@@ -2868,7 +2867,6 @@ impl<
         peer_id: PeerId,
         ack_trailer: AckTrailer<'_>,
         trace_route: bool,
-        request_regions: &[[u8; 2]],
         unknown_route_budget: Option<u8>,
         retransmission: bool,
     ) -> Result<(), SendError> {
@@ -2911,13 +2909,6 @@ impl<
         let flood_hops = flood_hops.min(MAX_FLOOD_HOPS);
         let trace_route = trace_route
             && Self::frame_is_repeatable((flood_hops > 0).then_some(flood_hops), source_route);
-        let regions = if !request_regions.is_empty() {
-            request_regions
-        } else if let Some(CachedRoute::Flood { regions, .. }) = cached {
-            regions.as_slice()
-        } else {
-            &[]
-        };
         let mut buf = [0u8; FRAME];
         let frame = self.build_mac_ack(
             &mut buf,
@@ -2926,7 +2917,6 @@ impl<
             trace_route,
             false,
             source_route,
-            regions,
         )?;
         self.enqueue_mac_ack(from, peer_id, frame, requires_forwarding)
     }
@@ -2937,15 +2927,14 @@ impl<
     /// The route the lost ack followed may be what failed, so no cached
     /// route is consulted, held or not. The flood reaches as
     /// far as the request traveled (`request_accumulated`, its `FHOPS_ACC`)
-    /// plus the slack a retransmission earns, within the request's regions,
-    /// and its trace gives the sender a path back here.
+    /// plus the slack a retransmission earns, and its trace gives the sender
+    /// a path back here.
     fn queue_lost_reply_mac_ack(
         &mut self,
         from: LocalIdentityId,
         peer_id: PeerId,
         ack_trailer: AckTrailer<'_>,
         request_accumulated: u8,
-        request_regions: &[[u8; 2]],
     ) -> Result<(), SendError> {
         let slack = established_route_slack(RouteEvidence {
             peer_retransmitted: true,
@@ -2958,15 +2947,7 @@ impl<
         // The re-ack answers a Route Retry, and carries the option itself:
         // repeaters that carried the first ack hold its identity, and the
         // option makes this one a different one.
-        let frame = self.build_mac_ack(
-            &mut buf,
-            ack_trailer,
-            flood_hops,
-            true,
-            true,
-            None,
-            request_regions,
-        )?;
+        let frame = self.build_mac_ack(&mut buf, ack_trailer, flood_hops, true, true, None)?;
         self.enqueue_mac_ack(from, peer_id, frame, true)
     }
 
@@ -2978,8 +2959,11 @@ impl<
     /// computed over it here, and a verbatim trailer's must already cover
     /// it.
     ///
+    /// An ack carries no Region option (UEP-0016 § Routing
+    /// Acknowledgments): the first repeater to flood it inserts its own
+    /// default region.
+    ///
     /// [ack tag]: https://darconeous.github.io/umsh/docs/protocol/security.html#ack-tag-construction
-    #[allow(clippy::too_many_arguments)]
     fn build_mac_ack<'a>(
         &self,
         buf: &'a mut [u8; FRAME],
@@ -2988,7 +2972,6 @@ impl<
         trace_route: bool,
         route_retry: bool,
         source_route: Option<&[RepeaterHint]>,
-        regions: &[[u8; 2]],
     ) -> Result<&'a [u8], SendError> {
         let (placeholder, seal) = match ack_trailer {
             AckTrailer::Sealed { v, keys } => {
@@ -3014,9 +2997,6 @@ impl<
         }
         if trace_route {
             builder = builder.trace();
-        }
-        for region in regions {
-            builder = builder.region_code(*region);
         }
         let len = builder.build()?.len();
         if let Some((v, keys)) = seal {
@@ -3108,7 +3088,6 @@ impl<
             false,
             false,
             None,
-            &[],
         )?;
         if frame.len() > self.radio.max_frame_size() {
             return Err(SendError::Build(BuildError::BufferTooSmall));
@@ -6753,7 +6732,6 @@ impl<
         let Ok(options) = ParsedOptions::extract(frame, header.options_range.clone()) else {
             return;
         };
-        let regions = Self::region_codes_from_options(frame, header.options_range.clone());
         let queued = if occasion == AckOccasion::LostReply {
             self.peer_registry.doubt_route(peer_id);
             self.queue_lost_reply_mac_ack(
@@ -6761,7 +6739,6 @@ impl<
                 peer_id,
                 ack_trailer,
                 header.flood_hops.map_or(0, |hops| hops.accumulated()),
-                &regions,
             )
         } else {
             self.queue_answering_mac_ack(
@@ -6771,7 +6748,6 @@ impl<
                 frame,
                 header,
                 &options,
-                &regions,
                 occasion == AckOccasion::Repeat,
             )
         };
@@ -6798,7 +6774,6 @@ impl<
         frame: &[u8],
         header: &PacketHeader,
         options: &ParsedOptions,
-        regions: &[[u8; 2]],
         retransmission: bool,
     ) -> Result<(), SendError> {
         // An ack is a response like any other: it traces when the packet it
@@ -6823,7 +6798,6 @@ impl<
             peer_id,
             ack_trailer,
             options.trace.is_some() || flooded,
-            regions,
             unknown_budget,
             retransmission,
         )
@@ -8082,10 +8056,12 @@ impl<
                 Some(flood_hops) => RouteOffer {
                     route: CachedRoute::Flood {
                         flood_hops: flood_hops.accumulated(),
-                        regions: Self::region_codes_from_options(
-                            frame,
-                            header.options_range.clone(),
-                        ),
+                        // Kept to its first four regions; an intent confines
+                        // nothing, and is not carried on.
+                        regions: match options.region {
+                            Some(RegionOption::List(list)) => list,
+                            Some(RegionOption::Intent(_)) | None => RegionList::new(),
+                        },
                     },
                     score: None,
                     supersedes,
@@ -8205,28 +8181,6 @@ impl<
             Some(peer) => self.first_hop(peer.public_key.repeater_hint(), inbound, now_ms),
             None => inbound,
         }
-    }
-
-    fn region_codes_from_options(
-        frame: &[u8],
-        options_range: core::ops::Range<usize>,
-    ) -> Vec<[u8; 2], 8> {
-        let mut regions = Vec::new();
-        if options_range.is_empty() {
-            return regions;
-        }
-        for entry in umsh_core::iter_options(frame, options_range) {
-            let Ok((number, value)) = entry else {
-                continue;
-            };
-            if OptionNumber::from(number) != OptionNumber::RegionCode || value.len() != 2 {
-                continue;
-            }
-            if regions.push([value[0], value[1]]).is_err() {
-                break;
-            }
-        }
-        regions
     }
 
     fn resolve_broadcast_source(
@@ -8976,29 +8930,25 @@ impl<
                     return None;
                 }
             }
-            let mut saw_region_code = false;
-            let mut matched_region_code = false;
-            if !header.options_range.is_empty() {
-                for entry in umsh_core::iter_options(frame, header.options_range.clone()) {
-                    let (number, value) = entry.ok()?;
-                    if OptionNumber::from(number) != OptionNumber::RegionCode || value.len() != 2 {
-                        continue;
-                    }
-                    saw_region_code = true;
-                    let region_code = [value[0], value[1]];
-                    if self.repeater.regions.contains(&region_code) {
-                        matched_region_code = true;
+            // Region policy and insertion (UEP-0023). A packet that lists
+            // regions is confined to them; one with an intent, or no Region
+            // option, is unconfined, and takes this repeater's default
+            // region, which replaces any intent.
+            match options.region {
+                Some(RegionOption::List(confined)) => {
+                    // An empty configured list imposes no regional restriction.
+                    if !self.repeater.regions.is_empty()
+                        && !confined
+                            .iter()
+                            .any(|code| self.repeater.regions.contains(&code))
+                    {
+                        MacCounters::bump(&mut self.counters.forward_dropped_policy);
+                        return None;
                     }
                 }
-            }
-            if saw_region_code {
-                // An empty configured list imposes no regional restriction.
-                if !self.repeater.regions.is_empty() && !matched_region_code {
-                    MacCounters::bump(&mut self.counters.forward_dropped_policy);
-                    return None;
+                Some(RegionOption::Intent(_)) | None => {
+                    insert_region_code = self.repeater.default_region;
                 }
-            } else {
-                insert_region_code = self.repeater.default_region;
             }
             delay_ms = self.sample_flood_contention_delay_ms(rx, options);
             if adaptive_flood {
@@ -9056,7 +9006,7 @@ impl<
     ///
     /// A Trace option's value is the only part of the rewrite that depends
     /// on the room left: the frame is first rewritten with an empty Trace,
-    /// which measures everything else it carries (inserted Region Code and
+    /// which measures everything else it carries (inserted Region and
     /// Station Callsign included), and then again with the trace given
     /// whatever that leaves.
     fn rewrite_forwarded_frame(
@@ -9207,10 +9157,10 @@ impl<
                 }
                 if !inserted_region
                     && let Some(region_code) = plan.insert_region_code
-                    && number > OptionNumber::RegionCode.as_u16()
+                    && number > OptionNumber::Region.as_u16()
                 {
                     encoder
-                        .put(OptionNumber::RegionCode.as_u16(), &region_code)
+                        .put(OptionNumber::Region.as_u16(), &region_code)
                         .map_err(|_| CapacityError)?;
                     inserted_region = true;
                 }
@@ -9223,9 +9173,16 @@ impl<
                 }
 
                 match OptionNumber::from(number) {
-                    OptionNumber::RegionCode => {
+                    // The first Region option, the only one carried on. An
+                    // insertion planned for a packet that carries one
+                    // replaces its intent; a list is carried unchanged.
+                    OptionNumber::Region => {
                         inserted_region = true;
-                        encoder.put(number, value).map_err(|_| CapacityError)?;
+                        let carried = match plan.insert_region_code {
+                            Some(ref code) if value.len() == 1 => code.as_slice(),
+                            _ => value,
+                        };
+                        encoder.put(number, carried).map_err(|_| CapacityError)?;
                     }
                     // `plan_forwarding` refused a malformed trace, so this
                     // one parses.
@@ -9272,7 +9229,7 @@ impl<
             && !inserted_region
         {
             encoder
-                .put(OptionNumber::RegionCode.as_u16(), &region_code)
+                .put(OptionNumber::Region.as_u16(), &region_code)
                 .map_err(|_| CapacityError)?;
         }
         if let Some(value) = station {

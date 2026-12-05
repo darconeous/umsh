@@ -48,6 +48,7 @@ pub mod options;
 mod packet;
 #[cfg(feature = "region-codec")]
 mod region;
+mod region_option;
 mod route_slack;
 
 pub use builder::{
@@ -67,6 +68,7 @@ pub use packet::{
 };
 #[cfg(feature = "region-codec")]
 pub use region::{REGION_NAME_MAX_LEN, RegionCode, RegionCodeError};
+pub use region_option::{MAX_REGIONS, RegionList, RegionListFull, RegionOption};
 pub use route_slack::{
     ESTABLISHED_ROUTE_EXTRA_FLOOD_HOPS, RouteEvidence, STRONG_DIRECT_RSSI_DBM,
     WEAK_LAST_HOP_RSSI_DBM, established_route_slack,
@@ -251,14 +253,43 @@ mod tests {
             .frame_counter(10)
             .encrypted()
             .trace()
-            .region_code([0x78, 0x53])
+            .regions(&crate::RegionList::one([0x78, 0x53]))
             .payload(b"hey")
             .build()
             .unwrap();
 
         // New layout: FCF DST(3) SRC(3) SECINFO(5) OPTIONS...
-        // Options start at byte 12: trace(0x70) + region_code(0x42,0x78,0x53) + 0xFF
+        // Options start at byte 12: trace(0x70) + region(0x42,0x78,0x53) + 0xFF
         assert_eq!(&packet.as_bytes()[12..17], &[0x70, 0x42, 0x78, 0x53, 0xFF]);
+    }
+
+    #[test]
+    fn a_region_list_is_one_option() {
+        // UEP-0023 § A Region List: `SJC` and `MFR` as one option 11.
+        let mut buf = [0u8; 64];
+        let regions = crate::RegionList::from_slice(&[[0x78, 0x53], [0x52, 0x42]]).unwrap();
+        let packet = PacketBuilder::new(&mut buf)
+            .unicast(NodeHint([0xC3, 0xD4, 0x25]))
+            .source_hint(NodeHint([0xA1, 0xB2, 0x03]))
+            .frame_counter(10)
+            .regions(&regions)
+            .payload(b"hey")
+            .build()
+            .unwrap();
+        assert_eq!(
+            &packet.as_bytes()[12..18],
+            &[0xB4, 0x78, 0x53, 0x52, 0x42, 0xFF]
+        );
+        // No regions, no option.
+        let packet = PacketBuilder::new(&mut buf)
+            .unicast(NodeHint([0xC3, 0xD4, 0x25]))
+            .source_hint(NodeHint([0xA1, 0xB2, 0x03]))
+            .frame_counter(10)
+            .regions(&crate::RegionList::new())
+            .payload(b"hey")
+            .build()
+            .unwrap();
+        assert_eq!(packet.as_bytes()[12], 0xFF);
     }
 
     #[test]
@@ -266,7 +297,7 @@ mod tests {
         // New layout for unicast with hint source, encrypted, MIC8, no fhops:
         // FCF | DST(3) | SRC(3) | SECINFO(5) | OPTIONS(5) | 0xFF | payload(3) | MIC(8)
         // Total = 1 + 3 + 3 + 5 + 4 + 1 + 3 + 8 = 28 bytes
-        // Options: trace (7, len 0) + region code (11, len 2)—both dynamic, excluded from AAD
+        // Options: trace (7, len 0) + region (11, len 2)—both dynamic, excluded from AAD
         let mut bytes = [0u8; 64];
         bytes[0] = Fcf::new(PacketType::Unicast, false, false).0;
         bytes[1..4].copy_from_slice(&[0xC3, 0xD4, 0x25]); // DST
@@ -274,7 +305,7 @@ mod tests {
         bytes[7] = Scf::new(true, MicSize::Mic8, false).0; // SCF
         bytes[8..12].copy_from_slice(&42u32.to_be_bytes()); // frame counter
         bytes[12] = 0x70; // trace: delta=7, len=0
-        bytes[13] = 0x42; // region code: delta=4, len=2
+        bytes[13] = 0x42; // region: delta=4, len=2
         bytes[14] = 0x78;
         bytes[15] = 0x53;
         bytes[16] = 0xFF; // end marker
@@ -381,7 +412,7 @@ mod tests {
         let frame = PacketBuilder::new(&mut buf)
             .broadcast()
             .source_hint(hint)
-            .region_code([0x12, 0x34])
+            .regions(&crate::RegionList::one([0x12, 0x34]))
             .payload(b"hello")
             .build()
             .unwrap();
@@ -392,7 +423,7 @@ mod tests {
             .unicast(dst)
             .source_hint(hint)
             .frame_counter(9)
-            .region_code([0x12, 0x34])
+            .regions(&crate::RegionList::one([0x12, 0x34]))
             .encrypted()
             .mic_size(MicSize::Mic8)
             .payload(b"hello")
@@ -435,7 +466,7 @@ mod tests {
         let mut buf = [0u8; 255];
         let frame = PacketBuilder::new(&mut buf)
             .mac_ack([1, 2, 3, 4, 5, 6, 7, 8])
-            .region_code([0x12, 0x34])
+            .regions(&crate::RegionList::one([0x12, 0x34]))
             .build()
             .unwrap();
         frames.push(frame.to_vec());
@@ -595,7 +626,7 @@ mod tests {
                 .multicast(crate::GroupHint([0x7E, 0x5F]))
                 .source_full(&src)
                 .frame_counter(9)
-                .region_code([0x12, 0x34])
+                .regions(&crate::RegionList::one([0x12, 0x34]))
                 .mic_size(MicSize::Mic8);
             let builder = if encrypted {
                 builder.encrypted()

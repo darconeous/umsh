@@ -251,7 +251,7 @@ M.OPT_ROUTE_RETRY      = 6   -- Non-Critical,        Dynamic, 0 bytes (flag)
 M.OPT_TRACE            = 7   -- Forwarding-Critical, Dynamic, 0+ bytes
 M.OPT_ACK_MIC          = 8   -- Non-Critical,        Static,  4 bytes
 M.OPT_MIN_SNR          = 9   -- Forwarding-Critical, Static,  0-1 bytes
-M.OPT_REGION_CODE      = 11  -- Forwarding-Critical, Dynamic, 2 bytes
+M.OPT_REGION           = 11  -- Forwarding-Critical, Dynamic, region list or intent
 M.OPT_STATION_CALLSIGN = 15  -- Forwarding-Critical, Dynamic, ARNCE
 M.OPT_FENCE            = 257 -- Forwarding-Critical, Static,  0 bytes (flag)
 
@@ -270,15 +270,12 @@ M.KNOWN_OPTION_NAMES = {
   [8] = "Ack MIC",
   [9] = "Min SNR",
   [10] = "Unassigned",
-  [11] = "Region Code",
+  [11] = "Region",
   [15] = "Station Callsign",
   [257] = "Fence",
 }
 
--- Options a sender MUST NOT include more than one of. Region Code is
--- deliberately absent: several may legitimately appear on one packet, and
--- the rule that a repeater must not *add* a second is about an action no
--- single frame records.
+-- Options a sender MUST NOT include more than one of.
 M.SINGLETON_OPTIONS = {
   [M.OPT_FRAME_SIGNATURE] = true,
   [M.OPT_SOURCE_ROUTE] = true,
@@ -286,7 +283,11 @@ M.SINGLETON_OPTIONS = {
   [M.OPT_ROUTE_RETRY]  = true,
   [M.OPT_TRACE]        = true,
   [M.OPT_MIN_SNR]      = true,
+  [M.OPT_REGION]       = true,
 }
+
+-- The most regions a sender may list in one Region option.
+M.MAX_REGIONS = 4
 
 -- ---------------------------------------------------------------------------
 -- Trace option value (packet-options.md § Trace Option Value)

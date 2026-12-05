@@ -1,7 +1,9 @@
 use core::num::NonZeroU32;
 
 use heapless::{LinearMap, Vec};
-use umsh_core::{GroupHint, GroupKey, NodeHint, PublicKey, RepeaterHint, options::HopSignal};
+use umsh_core::{
+    GroupHint, GroupKey, NodeHint, PublicKey, RegionList, RepeaterHint, options::HopSignal,
+};
 use umsh_crypto::{DerivedGroupKeys, PairwiseKeys};
 
 use crate::CapacityError;
@@ -44,7 +46,9 @@ pub enum CachedRoute {
     /// that relation holds for it; see [`CachedRoute::hop_count`].
     Flood {
         flood_hops: u8,
-        regions: Vec<[u8; 2], 8>,
+        /// The regions of the Region option the packet carried: none when
+        /// it carried an intent or no option.
+        regions: RegionList,
     },
 }
 
@@ -52,8 +56,9 @@ impl CachedRoute {
     /// Maximum repeater hints a source route can name, matching
     /// `MAX_SOURCE_ROUTE_HINTS`.
     pub const MAX_HINTS: usize = 15;
-    /// Maximum region codes a learned flood route carries.
-    pub const MAX_REGIONS: usize = 8;
+    /// Maximum region codes a learned flood route carries: the first
+    /// [`umsh_core::MAX_REGIONS`] of the Region option it was learned from.
+    pub const MAX_REGIONS: usize = umsh_core::MAX_REGIONS;
 
     /// Build a source route from `hints`, or `None` if there are more
     /// than a packet could carry.
@@ -68,7 +73,7 @@ impl CachedRoute {
     /// Build a flood route from `flood_hops` and `regions`, or `None` if
     /// there are more region codes than one carries.
     pub fn flood(flood_hops: u8, regions: &[[u8; 2]]) -> Option<Self> {
-        Vec::from_slice(regions).ok().map(|regions| Self::Flood {
+        RegionList::from_slice(regions).map(|regions| Self::Flood {
             flood_hops,
             regions,
         })

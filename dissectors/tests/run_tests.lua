@@ -72,7 +72,7 @@ end
 -- ─────────────────────────────────────────────────────────────────────────────
 section("ARNCE decode")
 
--- "SJC"—from Example 7 Region Code option value 78 53
+-- "SJC"—from Example 7 Region option value 78 53
 -- chunk = 0x7853 = 30803
 -- c0 = floor(30803/1600)%40 = floor(19.25)%40 = 19 → S
 -- c1 = floor(30803/40)%40  = floor(770.075)%40 = 770%40 = 10 → J
@@ -101,7 +101,7 @@ section("Options codec")
 
 -- Example 7 options block: 70 42 78 53 FF
 -- Option 7 (Trace), delta=7, len=0
--- Option 11 (Region Code), delta=4, len=2, value=78 53
+-- Option 11 (Region), delta=4, len=2, value=78 53
 -- End marker FF
 local opts7 = from_hex("70 427853 FF")
 
@@ -120,7 +120,7 @@ check("options Example7: opt[2] val", vals[2], from_hex("7853"))
 check("options Example7: scan_length", options.scan_length(opts7, 1), 5)
 
 -- Static-option flag (bit 1 of option number)
-check("is_static(11)", options.is_static(11), false)  -- Region Code = 11 = 0b1011 → bit1=1 → dynamic
+check("is_static(11)", options.is_static(11), false)  -- Region = 11 = 0b1011 → bit1=1 → dynamic
 check("is_static(7)",  options.is_static(7),  false)  -- Trace = 7 = 0b0111 → bit1=1 → dynamic
 check("is_dynamic(8)", options.is_dynamic(8), false)  -- Ack MIC = 8 = 0b1000 → static
 
@@ -236,7 +236,7 @@ local SPEC_OPTIONS = {
   [4]  = "Operator Callsign", [5]  = "Min RSSI",
   [6]  = "Route Retry",       [7]  = "Trace",
   [8]  = "Ack MIC",           [9]  = "Min SNR",
-  [10] = "Unassigned",        [11] = "Region Code",
+  [10] = "Unassigned",        [11] = "Region",
   [15] = "Station Callsign",
 }
 
@@ -261,10 +261,8 @@ check("trace is single-occurrence",
       options.SINGLETON_OPTIONS[options.OPT_TRACE], true)
 check("route retry is single-occurrence",
       options.SINGLETON_OPTIONS[options.OPT_ROUTE_RETRY], true)
--- Several region codes may legitimately ride one packet; the rule that a
--- repeater must not add a second binds an action no frame records.
-check("region code is NOT single-occurrence",
-      options.SINGLETON_OPTIONS[options.OPT_REGION_CODE], nil)
+check("region is single-occurrence",
+      options.SINGLETON_OPTIONS[options.OPT_REGION], true)
 
 -- Classification comes from the option number's low bits.
 check("frame signature is static",               options.is_static(0), true)
@@ -2232,6 +2230,31 @@ else
     umsh_proto.init()
   end
 
+  -- The Region option (UEP-0023): a list of region codes, or an intent.
+  local list = dissect_frame("C0 ED54A5 B4 7853 5242")
+  check("region list: both codes", has(list, "Region: SJC, MFR"), true)
+  check("region list: each code", has(list, "Region 2: MFR"), true)
+  check("region list: no violation", has(list, "Protocol Violation"), false)
+  local named = dissect_frame("C0 ED54A5 B2 C0F9")
+  check("region list: a named region's code", has(named, "Region: 0xC0F9"), true)
+  local intent = dissect_frame("C0 ED54A5 B1 0A")
+  check("region intent: shown unconfined",
+        has(intent, "Region: intent 0x0A (unconfined)"), true)
+  check("region intent: a sender MUST NOT send one",
+        has(intent, "a sender MUST NOT send one"), true)
+  local odd = dissect_frame("C0 ED54A5 B3 785352")
+  check("region of three bytes: malformed",
+        has(odd, "Region: malformed (3 bytes), not forwarded"), true)
+  local five = dissect_frame("C0 ED54A5 BA 0640 0680 06C0 0700 0740")
+  check("region list of five: a violation",
+        has(five, "Region option lists 5 regions"), true)
+  local twice = dissect_frame("C0 ED54A5 B2 7853 02 5242")
+  check("two region options: the first is read", has(twice, "Region: SJC"), true)
+  check("two region options: the second is ignored",
+        has(twice, "Region: ignored (not the first)"), true)
+  check("two region options: a violation",
+        has(twice, "Region option appears 2 times"), true)
+
   local HELLO = "Decrypted Payload (5 B): 48656C6C6F"
   local MIC_OK = "EXPERT: MIC verified OK"
   local SEED_ONLY = {
@@ -2240,7 +2263,7 @@ else
      HELLO, true},
     {"unicast, full SRC (Example 4)", EXAMPLE_4,
      "Decrypted Payload (3 B): 686579", false},
-    {"unicast with trace, region code and flood hops (Example 7)",
+    {"unicast with trace, region and flood hops (Example 7)",
      "D1 40 6C28FD ED54A5 E0 0000000A 70 427853 FF B7C459 EC72BDEAE959DB86BAAD149C925FB40B",
      "Decrypted Payload (3 B): 686579", true},
     {"unicast with a static callsign and a trace",

@@ -5,8 +5,8 @@ use core::str::FromStr;
 use heapless::{Deque, Vec as HeaplessVec};
 use umsh_core::options::{HopSignal, OptionDecoder, OptionEncoder, TraceRef};
 use umsh_core::{
-    EncodeError, GroupId, GroupKey, NodeHint, OptionNumber, PacketBuilder, PacketHeader,
-    PacketType, ParsedOptions, PayloadType, PublicKey, RegionCode, RouteEvidence, SourceAddrRef,
+    EncodeError, GroupId, GroupKey, NodeHint, PacketBuilder, PacketHeader, PacketType,
+    ParsedOptions, PayloadType, PublicKey, RegionCode, RouteEvidence, SourceAddrRef,
     established_route_slack,
 };
 use umsh_crypto::budget::VerifyBudget;
@@ -921,9 +921,6 @@ struct AckPlan {
     /// repeater may carry, so the sender learns the path from the only
     /// frame an ack-only exchange gives it.
     trace: bool,
-    /// Region codes the acknowledged frame flooded under, replayed on a
-    /// flooded ack so it stays in the same domain.
-    regions: HeaplessVec<[u8; 2], MAX_ACK_REGIONS>,
     /// Valid only during the synchronous evaluate/stage path; peer-table
     /// mutations cannot interleave. Used after staging succeeds, never before.
     replay: Option<(usize, RxIdentity)>,
@@ -932,8 +929,6 @@ struct AckPlan {
 /// Repeater hints an ack's source route can name: one per repeater, the
 /// same ceiling as a trace route.
 const MAX_ACK_ROUTE_HINTS: usize = 15;
-/// Region codes a flooded ack replays.
-const MAX_ACK_REGIONS: usize = 8;
 /// Flood budget for an ack whose frame arrived by source route without a
 /// trace: the frame's `FHOPS_ACC` counts only the flood tail past the
 /// route's end, so nothing on it says how far the sender is. The MAC's
@@ -1018,7 +1013,6 @@ impl AckPlan {
                 floor,
                 evidence,
                 trace: flooded,
-                regions: HeaplessVec::new(),
                 replay: None,
             };
         };
@@ -1046,20 +1040,6 @@ impl AckPlan {
                 (None, false, Some(accumulated)) => flood_back(accumulated),
                 (None, false, None) => direct,
             };
-        let mut regions = HeaplessVec::new();
-        if !header.options_range.is_empty() {
-            for entry in umsh_core::iter_options(frame, header.options_range.clone()) {
-                let Ok((number, value)) = entry else {
-                    continue;
-                };
-                if OptionNumber::from(number) != OptionNumber::RegionCode || value.len() != 2 {
-                    continue;
-                }
-                if regions.push([value[0], value[1]]).is_err() {
-                    break;
-                }
-            }
-        }
         Self {
             v,
             keys,
@@ -1068,7 +1048,6 @@ impl AckPlan {
             floor,
             evidence,
             trace,
-            regions,
             replay: None,
         }
     }
@@ -6277,7 +6256,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if !self.host.auto_ack || !self.session.pending.is_empty() {
             return None;
         }
-        // Includes a full trace/source route, flood allowance, and regions.
+        // Includes a full trace/source route and flood allowance. Like any
+        // ack, it carries no Region option.
         let mut buf = [0u8; 96];
         // Sealing fills the tag half.
         let mut placeholder = [0u8; 8];
@@ -6292,9 +6272,6 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         }
         if plan.traced() {
             builder = builder.trace();
-        }
-        for region in &plan.regions {
-            builder = builder.region_code(*region);
         }
         // The device has no operator callsign, so its ack carries no static
         // option and its tag's AAD is the ack's FCF and the terminator. A
@@ -11529,6 +11506,7 @@ fn validate_announce_interval(value: &[u8]) -> Result<u32, Status> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use umsh_core::OptionNumber;
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
     use umsh_ulcp::frame::FrameWriter;
 
@@ -19909,7 +19887,7 @@ mod tests {
     }
 
     #[test]
-    fn delegated_source_route_tail_preserves_request_regions() {
+    fn a_delegated_ack_carries_no_region_option() {
         let mut session = auto_ack_session();
         let mut buf = [0u8; 128];
         let mut packet = PacketBuilder::new(&mut buf)
@@ -19920,8 +19898,7 @@ mod tests {
             .mic_size(MicSize::Mic8)
             .option(OptionNumber::SourceRoute, &[])
             .option(OptionNumber::Trace, &[0xFE, 1, 2])
-            .region_code([3, 4])
-            .region_code([5, 6])
+            .regions(&umsh_core::RegionList::from_slice(&[[3, 4], [5, 6]]).unwrap())
             .payload(&[3, 1, 2])
             .build()
             .unwrap();
@@ -19938,10 +19915,10 @@ mod tests {
         let regions: Vec<Vec<u8>> = umsh_core::iter_options(ack, header.options_range)
             .filter_map(|entry| {
                 let (number, value) = entry.unwrap();
-                (OptionNumber::from(number) == OptionNumber::RegionCode).then(|| value.to_vec())
+                (OptionNumber::from(number) == OptionNumber::Region).then(|| value.to_vec())
             })
             .collect();
-        assert_eq!(regions, vec![vec![3, 4], vec![5, 6]]);
+        assert!(regions.is_empty());
     }
 
     /// A sealed multicast frame on `group_key` (group keys act as

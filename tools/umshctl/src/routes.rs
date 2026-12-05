@@ -278,10 +278,7 @@ fn render_route(route: &CachedRoute) -> String {
             flood_hops,
             regions,
         } => {
-            format!(
-                "flood {flood_hops} {}",
-                render_pairs(regions.iter().copied())
-            )
+            format!("flood {flood_hops} {}", render_pairs(regions.iter()))
         }
     }
 }
@@ -376,7 +373,7 @@ pub fn describe(route: &CachedRoute) -> String {
                 text.push_str(
                     &regions
                         .iter()
-                        .map(|code| umsh::core::RegionCode::from_bytes(*code).to_string())
+                        .map(|code| umsh::core::RegionCode::from_bytes(code).to_string())
                         .collect::<Vec<_>>()
                         .join(" "),
                 );

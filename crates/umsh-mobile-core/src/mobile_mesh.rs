@@ -5986,7 +5986,7 @@ fn group_identity_request_options(
     // has no flood left to confine.
     if reach == 0 {
         SendOptions {
-            region_code: None,
+            regions: umsh_core::RegionList::new(),
             ..options.no_flood()
         }
     } else {
@@ -7113,7 +7113,7 @@ mod tests {
         let (well_known, public, emergency, private) = default_group_keys();
         for (key, confined) in [(public, true), (private, true), (emergency, false)] {
             let options = group_send_options(&well_known, &key, 5, Some([0x12, 0x34]));
-            assert_eq!(options.region_code.is_some(), confined);
+            assert_eq!(!options.regions.is_empty(), confined);
         }
     }
 
@@ -9413,7 +9413,7 @@ mod tests {
                             header.options_range.clone(),
                         )
                         .unwrap();
-                        return options.region_code;
+                        return options.region;
                     }
                     assert!(Instant::now() < deadline, "group message never queued");
                     tokio::time::sleep(Duration::from_millis(5)).await;
@@ -9423,7 +9423,9 @@ mod tests {
 
         assert_eq!(
             sent_region(Some(vec![0x78, 0x53]), "regroup at the ridge").await,
-            Some([0x78, 0x53])
+            Some(umsh_core::RegionOption::List(umsh_core::RegionList::one([
+                0x78, 0x53
+            ])))
         );
         assert_eq!(sent_region(None, "anywhere at all").await, None);
         assert_eq!(
