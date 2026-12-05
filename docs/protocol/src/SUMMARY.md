@@ -40,7 +40,6 @@
 - [ULCP: Radio Control]()
 - [ULCP: Repeater Control]()
 - [ULCP: Announcing]()
-- [Signal Reports]()
 - [Signal-Quality Filtering]()
 - [MeshCore Forwarding]()
 - [ULCP: Wi-Fi]()

@@ -193,6 +193,23 @@ check("trace: sentinel then half a hint is malformed", trace_summary("FE 01"), "
 check("trace: FF then two and a half hints is malformed",
       trace_summary("FF 0102 0304 05"), "malformed")
 
+-- ── Route Retry count ──
+-- Count 1 is an empty value, 2 and 3 one byte. A one-byte value above 3
+-- reads as 3; anything else reads as 1. The second result says whether a
+-- sender may write the value.
+local function retry_count(value_hex)
+  local count, canonical = options.route_retry_count(from_hex(value_hex))
+  return string.format("%d/%s", count, tostring(canonical))
+end
+check("route retry: empty is count 1",           retry_count(""),     "1/true")
+check("route retry: 02 is count 2",              retry_count("02"),   "2/true")
+check("route retry: 03 is count 3",              retry_count("03"),   "3/true")
+check("route retry: 07 reads as 3",              retry_count("07"),   "3/false")
+check("route retry: FF reads as 3",              retry_count("FF"),   "3/false")
+check("route retry: 00 reads as 1",              retry_count("00"),   "1/false")
+check("route retry: 01 reads as 1, not written", retry_count("01"),   "1/false")
+check("route retry: a 2-byte value reads as 1",  retry_count("0203"), "1/false")
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Keystore rebuild / lookup tests
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -1828,6 +1845,189 @@ local vf_multicast = dissect_payload("02 0C 0A0B0C0D", 4, "11223344")
 check("a multicast verify frame is flagged", #vf_multicast.violations > 0, true)
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- Route Report Request / Route Report (UEP-0016, Route Reports)
+--
+-- A Request has no fields. A Report carries the destination's reception of
+-- the reported copy as hop-record signal bytes, that copy's FHOPS byte, a
+-- FLAGS byte (H: the copy carried FHOPS; A: it is the accepted copy; P: some
+-- echoed options were left out), and the copy's dynamic options under their
+-- Packet Options numbers. A report carrying an Ack MIC option is solicited
+-- and stands in for a MAC ack; one without is unsolicited.
+--
+-- The vectors are UEP-0016 Appendix A's, over its R1–R3 path.
+-- ─────────────────────────────────────────────────────────────────────────────
+section("Route Reports")
+do  -- its own scope: the main chunk is near Lua's 200-local limit
+
+  local rrq = dissect_payload("02 0E", 3)
+  check("request names the command", has(rrq, "Command: Route Report Req (14)"), true)
+  check("request info line", rrq.info, " MAC Command: Route Report Req")
+  check("an ack-requested request is not flagged", #rrq.violations, 0)
+
+  local rrq_unic = dissect_payload("02 0E", 2)
+  check("a request without an ack request is not flagged", #rrq_unic.violations, 0)
+
+  local rrq_filler = dissect_payload("02 0E 000000", 3)
+  check("request filler is shown", has(rrq_filler, "Filler: 000000"), true)
+  check("request filler is counted on the info line",
+        rrq_filler.info, " MAC Command: Route Report Req (3 filler bytes)")
+  check("request filler is not flagged", #rrq_filler.violations, 0)
+
+  check("a multicast request is flagged", #dissect_payload("02 0E", 4).violations, 1)
+  check("a broadcast report is flagged",
+        #dissect_payload("02 0F 4B 28 00 02", 0).violations, 1)
+
+  -- The accepted copy: B heard R3 at -97 dBm / 6.25 dB, FHOPS 0 remaining of
+  -- 3, H and A set, echoing a complete trace and a region code.
+  local ACCEPTED = "02 0F 61 19 03 03 7C F8 0C 65 EF 20 12 00 00 C0 50 5A 1E 42 78 53"
+  local rr = dissect_payload(ACCEPTED, 2, "11223344")
+  check("report names the command", has(rr, "Command: Route Report (15)"), true)
+  check("report RSSI", has(rr, "RSSI: -97 dBm"), true)
+  check("report SNR",  has(rr, "SNR: 6.25 dB"), true)
+  check("report copy FHOPS", has(rr, "Copy FHOPS: 3 of 3"), true)
+  check("report flags", has(rr, "Flags: 0x03 (H, A)"), true)
+  check("report echo size", has(rr, "Echoed Options (16 bytes, 2 options)"), true)
+  check("echoed trace, most recent first", has(rr, "Trace: "), true)
+  check("echoed trace counts its repeaters", has(rr, "(3 repeaters)"), true)
+  check("R2→R3 signal",
+        has(rr, "Repeater 1: " .. base58.repeater_hint_full(from_hex("F80C"))
+                .. ", heard -101 dBm, -4.25 dB SNR"), true)
+  check("R1→R2 is unmeasured",
+        has(rr, "Repeater 2: " .. base58.repeater_hint_full(from_hex("2012"))
+                .. ", hop not measured"), true)
+  check("A→R1 signal",
+        has(rr, "Repeater 3: " .. base58.repeater_hint_full(from_hex("C050"))
+                .. ", heard -90 dBm, 7.50 dB SNR"), true)
+  check("echoed region code", has(rr, "Region Code: SJC"), true)
+  check("report info line",
+        rr.info, " MAC Command: Route Report (solicited, accepted copy, -97 dBm, 6.25 dB SNR)")
+  check("a clean solicited report has no violations", #rr.violations, 0)
+  check("a solicited report without an ack request draws no note",
+        has(rr, "EXPERT:"), false)
+
+  -- The same report with a hints-only echo, as Fitting the Frame shortens it.
+  local rr_hints = dissect_payload("02 0F 61 19 03 03 77 FE F8 0C 20 12 C0 50 42 78 53",
+                                   2, "11223344")
+  check("hints-only echo", has(rr_hints, "Trace (hints only): "), true)
+  check("hints-only echo keeps its repeaters", has(rr_hints, "(3 repeaters)"), true)
+  check("hints-only echo shows no signal", has(rr_hints, "heard"), false)
+  check("hints-only echo is clean", #rr_hints.violations, 0)
+
+  -- Heard directly: no FHOPS, nothing to echo.
+  local rr_direct = dissect_payload("02 0F 4B 28 00 02", 2, "11223344")
+  check("direct RSSI", has(rr_direct, "RSSI: -75 dBm"), true)
+  check("direct SNR",  has(rr_direct, "SNR: 10.00 dB"), true)
+  check("direct copy had no FHOPS", has(rr_direct, "Copy FHOPS: none (0x00)"), true)
+  check("direct flags", has(rr_direct, "Flags: 0x02 (A)"), true)
+  check("direct report has no echo", has(rr_direct, "Echoed Options"), false)
+  check("direct info line",
+        rr_direct.info, " MAC Command: Route Report (solicited, accepted copy, -75 dBm, 10.00 dB SNR)")
+  check("direct report is clean", #rr_direct.violations, 0)
+
+  -- A duplicate that arrived on the second Route Retry.
+  local rr_dup = dissect_payload(
+    "02 0F 61 19 03 01 61 02 1C F8 0C 65 EF 20 12 00 00 C0 50 5A 1E 42 78 53",
+    2, "11223344")
+  check("duplicate flags", has(rr_dup, "Flags: 0x01 (H)"), true)
+  check("echoed route retry count", has(rr_dup, "Route Retry: count 2"), true)
+  check("duplicate echo size", has(rr_dup, "(18 bytes, 3 options)"), true)
+  check("duplicate info line names the attempt",
+        rr_dup.info, " MAC Command: Route Report (solicited, duplicate, -97 dBm, 6.25 dB SNR, retry 2)")
+  check("duplicate report is clean", #rr_dup.violations, 0)
+
+  local rr_retry7 = dissect_payload("02 0F 4B 28 00 00 61 07", 2)
+  check("an echoed retry above 3 reads as 3",
+        has(rr_retry7, "Route Retry: count 3 (value 0x07 read as 3)"), true)
+
+  -- Unsolicited: no Ack MIC option. It names no packet and may ask for an ack.
+  local rr_unsol = dissect_payload("02 0F 4B 28 00 00", 3)
+  check("unsolicited info line",
+        rr_unsol.info, " MAC Command: Route Report (unsolicited, duplicate, -75 dBm, 10.00 dB SNR)")
+  check("an ack-requested unsolicited report is clean", #rr_unsol.violations, 0)
+  check("an ack-requested unsolicited report draws no note", has(rr_unsol, "EXPERT:"), false)
+
+  -- A solicited report SHOULD NOT request an acknowledgment: a note, not a
+  -- violation.
+  for _, pkt in ipairs({3, 7}) do
+    local acked = dissect_payload("02 0F 4B 28 00 02", pkt, "11223344")
+    check("an ack-requested solicited report draws a note (type " .. pkt .. ")",
+          has(acked, "EXPERT: A solicited Route Report should not request an acknowledgment"),
+          true)
+    check("an ack-requested solicited report is not a violation (type " .. pkt .. ")",
+          #acked.violations, 0)
+  end
+
+  -- A hop that was not measured.
+  local rr_p2p = dissect_payload("02 0F 00 00 00 02", 2, "11223344")
+  check("unmeasured signal",
+        has(rr_p2p, "Signal: not measured (shared medium or point-to-point link)"), true)
+  check("unmeasured signal shows no RSSI", has(rr_p2p, "RSSI:"), false)
+  check("unmeasured signal on the info line",
+        rr_p2p.info:find("hop not measured", 1, true) ~= nil, true)
+
+  -- Echoed options left out to fit.
+  local rr_partial = dissect_payload("02 0F 61 19 03 07 77 FE F8 0C 20 12 C0 50", 2, "11223344")
+  check("partial flags", has(rr_partial, "Flags: 0x07 (H, A, P)"), true)
+  check("partial echo on the info line",
+        rr_partial.info:find("partial echo", 1, true) ~= nil, true)
+
+  -- Repeats keep their order under delta 0, and a dynamic option the
+  -- dissector does not know is echoed like any other.
+  local rr_repeat = dissect_payload("02 0F 4B 28 00 02 B2 7853 02 8638 32 0102", 2, "11223344")
+  check("first region code", has(rr_repeat, "Region Code: SJC"), true)
+  check("repeated region code", has(rr_repeat, "Region Code: US"), true)
+  check("unknown dynamic option", has(rr_repeat, "Option 14 (2 bytes)"), true)
+  check("repeats and unknown dynamic options are clean", #rr_repeat.violations, 0)
+
+  -- Only dynamic options are echoed.
+  local rr_static = dissect_payload("02 0F 4B 28 00 02 84 AABBCCDD", 2, "11223344")
+  check("an echoed Ack MIC is flagged",
+        rr_static.violations[1] and
+          rr_static.violations[1]:find("echoes Ack MIC, which is not a dynamic option", 1, true) ~= nil,
+        true)
+  local rr_static_unk = dissect_payload("02 0F 4B 28 00 02 C0", 2, "11223344")
+  check("an echoed unknown static option is flagged by number",
+        rr_static_unk.violations[1] and
+          rr_static_unk.violations[1]:find("echoes option 12", 1, true) ~= nil,
+        true)
+
+  -- Malformed reports. A receiver ignores their fields; the frame is a
+  -- sender's error.
+  local rr_short = dissect_payload("02 0F 4B 28", 2, "11223344")
+  check("a short report is flagged",
+        rr_short.violations[1] and
+          rr_short.violations[1]:find("4 bytes), got 2 bytes", 1, true) ~= nil,
+        true)
+  check("a short report still says it is solicited",
+        rr_short.info, " MAC Command: Route Report (solicited)")
+
+  local rr_h_clear = dissect_payload("02 0F 4B 28 21 02", 2, "11223344")
+  check("FHOPS without H is flagged",
+        rr_h_clear.violations[1] and
+          rr_h_clear.violations[1]:find("must be 0x00 when H is clear (is 0x21)", 1, true) ~= nil,
+        true)
+
+  local rr_rsvd = dissect_payload("02 0F 4B 28 00 0A", 2, "11223344")
+  check("reserved flag bits are flagged",
+        rr_rsvd.violations[1] and
+          rr_rsvd.violations[1]:find("bits 3–7 are reserved", 1, true) ~= nil,
+        true)
+
+  local rr_marker = dissect_payload("02 0F 4B 28 00 02 B2 7853 FF", 2, "11223344")
+  check("an end marker in the echo is flagged",
+        rr_marker.violations[1] and
+          rr_marker.violations[1]:find("must not carry an end marker", 1, true) ~= nil,
+        true)
+  check("the options before the marker are still shown", has(rr_marker, "Region Code: SJC"), true)
+
+  local rr_cut = dissect_payload("02 0F 4B 28 00 02 7C F80C", 2, "11223344")
+  check("a truncated echo is flagged",
+        rr_cut.violations[1] and
+          rr_cut.violations[1]:find("echoed options are malformed", 1, true) ~= nil,
+        true)
+end
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- Signing rules in the app layer (docs/protocol-legacy/src/groups.md,
 -- node-identity.md)
 --
@@ -2177,6 +2377,23 @@ else
   local bad_odd = beacon("73 ED546C")
   check("trace: odd length without a sentinel is malformed",
         has(bad_odd, "Trace: malformed (3 bytes)"), true)
+
+  -- Route Retry carries its count: empty is 1, one byte 2 or 3. A byte
+  -- above 3 reads as 3 and anything else as 1, either way flagged.
+  check("route retry: empty is count 1", has(beacon("60"), "Route Retry: count 1"), true)
+  check("route retry: 02 is count 2", has(beacon("61 02"), "Route Retry: count 2"), true)
+  local retry3 = beacon("61 03")
+  check("route retry: 03 is count 3", has(retry3, "Route Retry: count 3"), true)
+  check("route retry: 03 is not flagged", has(retry3, "EXPERT: Route Retry"), false)
+  local retry7 = beacon("61 07")
+  check("route retry: 07 reads as 3",
+        has(retry7, "Route Retry: count 3 (value 0x07 read as 3)"), true)
+  check("route retry: 07 is flagged",
+        has(retry7, "EXPERT: Route Retry value must be empty"), true)
+  check("route retry: 00 reads as 1",
+        has(beacon("61 00"), "Route Retry: count 1 (value 0x00 read as 1)"), true)
+  check("route retry: a 2-byte value reads as 1",
+        has(beacon("62 0203"), "Route Retry: count 1 (value 0x0203 read as 1)"), true)
 
   -- Station Callsign at 15 (delta 15 = 13 + extended byte 2), N0CALL.
   local station = beacon("D4 02 5BBB082C")

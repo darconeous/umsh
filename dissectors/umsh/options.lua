@@ -247,7 +247,7 @@ M.OPT_FRAME_SIGNATURE  = 0   -- Non-Critical,        Static,  68 bytes
 M.OPT_SOURCE_ROUTE     = 3   -- Forwarding-Critical, Dynamic, 0+ bytes
 M.OPT_OP_CALLSIGN      = 4   -- Non-Critical,        Static,  ARNCE
 M.OPT_MIN_RSSI         = 5   -- Forwarding-Critical, Static,  0-1 bytes
-M.OPT_ROUTE_RETRY      = 6   -- Non-Critical,        Dynamic, 0 bytes (flag)
+M.OPT_ROUTE_RETRY      = 6   -- Non-Critical,        Dynamic, 0-1 bytes (retry count)
 M.OPT_TRACE            = 7   -- Forwarding-Critical, Dynamic, 0+ bytes
 M.OPT_ACK_MIC          = 8   -- Non-Critical,        Static,  4 bytes
 M.OPT_MIN_SNR          = 9   -- Forwarding-Critical, Static,  0-1 bytes
@@ -287,6 +287,27 @@ M.SINGLETON_OPTIONS = {
   [M.OPT_TRACE]        = true,
   [M.OPT_MIN_SNR]      = true,
 }
+
+-- ---------------------------------------------------------------------------
+-- Route Retry option value: the retry count, 1 to 3.
+--
+-- A count of 1 is an empty value, and 2 or 3 one byte. A receiver reads a
+-- one-byte value above 3 as 3, and any other value as 1. Returns the count
+-- and whether the value is one a sender may write.
+-- ---------------------------------------------------------------------------
+
+M.ROUTE_RETRY_MAX = 3
+
+function M.route_retry_count(value)
+  local len = #value
+  if len == 0 then return 1, true end
+  if len == 1 then
+    local b = value:byte(1)
+    if b == 2 or b == 3 then return b, true end
+    if b > 3 then return M.ROUTE_RETRY_MAX, false end
+  end
+  return 1, false
+end
 
 -- ---------------------------------------------------------------------------
 -- Trace option value (packet-options.md § Trace Option Value)

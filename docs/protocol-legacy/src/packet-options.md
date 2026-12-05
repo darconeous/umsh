@@ -54,7 +54,7 @@ This distinction allows forwarding-related metadata (source routes, traces, stat
 | 3 | Source Route | Forwarding-Critical, Dynamic | 0+ bytes |
 | 4 | Operator Callsign | Non-Critical, Static | ARNCE/HAM-64 |
 | 5 | Minimum RSSI | Forwarding-Critical, Static | 0–1 bytes |
-| 6 | Route Retry | Non-Critical, Dynamic | 0 bytes |
+| 6 | Route Retry | Non-Critical, Dynamic | 0–1 bytes |
 | 7 | Trace | Forwarding-Critical, Dynamic | 0+ bytes |
 | 8 | Ack MIC | Non-Critical, Static | 4 bytes|
 | 9 | Minimum SNR | Forwarding-Critical, Static | 0–1 bytes |
@@ -98,12 +98,13 @@ This distinction allows forwarding-related metadata (source routes, traces, stat
 - If a repeater has a locally configured minimum RSSI, it must use the higher of the packet's minimum RSSI threshold and the repeater's configured minimum RSSI threshold.
 
 ### Route Retry (option 6)
-- Type: flag. A sender includes it with no value; a receiver treats the option as present whatever its value, and a forwarder carries the value unchanged.
+- Value: the **retry count**, 1 to 3. A count of 1 is encoded as an empty value, and 2 or 3 as one byte. A receiver reads a one-byte value above 3 as 3, and any other value as 1. A forwarder carries the value unchanged, and MUST NOT add the option or change its value.
 - Semantics: indicates that the originator is re-attempting delivery of the same logical packet after its acknowledgment timed out: either a route it had assumed failed, or, for a packet that assumed none, the acknowledgment was lost on its way back ([Route Failure Recovery](repeater-operation.md#route-failure-recovery)).
 - A sender MUST NOT include more than one. A receiver reads the first and ignores the rest, and a forwarder carries only the first.
-- This option is intended for sender-originated route recovery, not for ordinary first transmission. A sender sends at most one Route Retry of a logical packet.
+- This option is intended for sender-originated route recovery, not for ordinary first transmission. A sender MUST NOT send more than three Route Retries of a logical packet, and counts them 1, 2, and 3 in order ([Route Failure Recovery](repeater-operation.md#route-failure-recovery)).
 - The failed assumption need not be a source route. A sender that narrowed `FHOPS` because it believed the destination was directly reachable, or reachable within a known flood distance, has made the same kind of assumption; nothing on the wire distinguishes that packet from an ordinary short-radius flood, and the recovery is the same.
-- When present, repeaters treat the packet as a distinct forwarding attempt for duplicate-suppression purposes even though the MIC and frame counter are unchanged.
+- Repeaters treat each retry count as a distinct forwarding attempt for duplicate-suppression purposes even though the MIC and frame counter are unchanged, so a packet has at most four forwarding identities.
+- A destination that acknowledges a packet carrying the option with a MAC ack includes the option in the ack, with the retry's count. The option is outside the ack's `ack_tag`.
 - The destination does **not** treat this option as creating a new logical packet. Replay acceptance and duplicate application delivery remain governed by the packet's normal security state, especially its frame counter.
 - A Route Retry that duplicates a packet the destination already acknowledged suggests that acknowledgment was lost. The destination re-acknowledges by a scoped, traced flood instead of along the route the lost acknowledgment took. Because anyone can add the option to a copy, it retires no route: the route is held in doubt until the sender's next packet confirms or replaces it ([Lost Acknowledgments](repeater-operation.md#lost-acknowledgments)).
 - A sender using this option for route recovery typically:
@@ -138,7 +139,7 @@ This option is a piggy-backed acknowledgment: a packet carrying it acknowledges 
 
 The option carries only the correlation handle, not a keyed ack tag: the packet carrying the option is itself authenticated to the original sender, so its own MIC already proves the acknowledgment is genuine. The `ack_mic` value simply identifies which outstanding request the reply acknowledges. The original sender accepts the option only on a packet authenticated as coming from the destination of the packet it names.
 
-The option is a courtesy to the original sender. A sender that cannot fit it into a frame omits it.
+The option is a courtesy to the original sender. A sender that cannot fit it into a frame omits it. A [Route Report](mac-commands.md#route-report-15) that answers a Route Report Request is the exception: it always carries the option, in place of the MAC ack it stands in for. A duplicate is acknowledged as the first copy was, by a MAC ack or by a packet carrying this option built from the duplicate's own reception.
 
 Because the option sits in the plaintext options block, forwarders read it under the same terms as a standalone MAC ack, including as an [overheard acknowledgment](repeater-operation.md#ack-cancellation).
 
