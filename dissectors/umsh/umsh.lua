@@ -74,7 +74,7 @@ f.opt_op_callsign  = ProtoField.string ("umsh.opt.op_callsign",   "Operator Call
 f.opt_sta_callsign = ProtoField.string ("umsh.opt.sta_callsign",  "Station Callsign")
 f.opt_min_rssi     = ProtoField.int8   ("umsh.opt.min_rssi",      "Min RSSI",         base.DEC)
 f.opt_min_snr      = ProtoField.int8   ("umsh.opt.min_snr",       "Min SNR",          base.DEC)
-f.opt_route_retry  = ProtoField.none   ("umsh.opt.route_retry",   "Route Retry")
+f.opt_route_retry  = ProtoField.uint8  ("umsh.opt.route_retry",   "Route Retry Count", base.DEC)
 f.opt_fence        = ProtoField.none   ("umsh.opt.fence",         "Fence")
 f.opt_ack_mic      = ProtoField.bytes  ("umsh.opt.ack_mic",       "Ack MIC")
 f.opt_frame_sig    = ProtoField.bytes  ("umsh.opt.frame_signature", "Frame Signature")
@@ -827,11 +827,18 @@ local function parse_options(buf, start_off, bound, tree, static_opts_out, pinfo
         end
 
       elseif num == options.OPT_ROUTE_RETRY then
-        -- A zero-length flag: the sender is re-attempting a route it had
-        -- assumed and now considers failed.
-        local item = opts_tree:add(f.opt_route_retry, buf(opt_off, consumed))
-        if val_len ~= 0 then
-          item:set_text(string.format("Route Retry (%d unexpected bytes)", val_len))
+        -- The sender is attempting the packet again after its acknowledgment
+        -- timed out. The value counts the attempts, 1 to 3: empty for the
+        -- first, one byte for the others.
+        local count, canonical = options.route_retry_count(val)
+        local item = opts_tree:add(f.opt_route_retry, buf(opt_off, consumed), count)
+        if canonical then
+          item:set_text(string.format("Route Retry: count %d", count))
+        else
+          item:set_text(string.format("Route Retry: count %d (value 0x%s read as %d)",
+                                      count, bytes_to_hex(val), count))
+          item:add_proto_expert_info(ef.bad_opt_value,
+            "Route Retry value must be empty (count 1) or one byte of 2 or 3")
         end
 
       elseif num == options.OPT_FENCE then

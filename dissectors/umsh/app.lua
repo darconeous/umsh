@@ -116,6 +116,7 @@ local MAC_COMMANDS = {
   [8]="End PFS Session",    [9]="No-op",
   [10]="Peer Repeaters Req",[11]="Peer Repeaters Resp",
   [12]="Verify Frame",      [13]="Frame Verified",
+  [14]="Route Report Req",  [15]="Route Report",
 }
 f.mac_cmd_id   = ProtoField.uint8  ("umsh.app.mac.cmd",     "Command",        base.HEX, MAC_COMMANDS)
 f.mac_nonce    = ProtoField.bytes  ("umsh.app.mac.nonce",   "Nonce")
@@ -141,6 +142,22 @@ f.pr_heard     = ProtoField.uint16 ("umsh.app.mac.pr.heard", "Last Heard (min)",
 f.pr_location  = ProtoField.bytes  ("umsh.app.mac.pr.loc",   "Location")
 f.pr_regions   = ProtoField.string ("umsh.app.mac.pr.regions","Supported Flood Regions")
 f.pr_unknown   = ProtoField.bytes  ("umsh.app.mac.pr.unk",   "Unknown Option")
+
+-- Route Report Request and Route Report (MAC commands 14 and 15)
+f.rr_filler    = ProtoField.bytes  ("umsh.app.mac.rr.filler", "Filler")
+f.rr_signal    = ProtoField.string ("umsh.app.mac.rr.signal", "Signal")
+f.rr_fhops     = ProtoField.uint8  ("umsh.app.mac.rr.fhops",  "Copy FHOPS",     base.HEX)
+f.rr_fhops_rem = ProtoField.uint8  ("umsh.app.mac.rr.fhops.rem", "Remaining",   base.DEC, nil, 0xF0)
+f.rr_fhops_acc = ProtoField.uint8  ("umsh.app.mac.rr.fhops.acc", "Accumulated", base.DEC, nil, 0x0F)
+f.rr_flags     = ProtoField.uint8  ("umsh.app.mac.rr.flags",  "Flags",          base.HEX)
+f.rr_flag_h    = ProtoField.bool   ("umsh.app.mac.rr.flags.h", "H: copy carried FHOPS", 8, nil, 0x01)
+f.rr_flag_a    = ProtoField.bool   ("umsh.app.mac.rr.flags.a", "A: accepted copy",      8, nil, 0x02)
+f.rr_flag_p    = ProtoField.bool   ("umsh.app.mac.rr.flags.p", "P: echo partial",       8, nil, 0x04)
+f.rr_flag_rsvd = ProtoField.uint8  ("umsh.app.mac.rr.flags.reserved", "Reserved", base.HEX, nil, 0xF8)
+f.rr_echo      = ProtoField.bytes  ("umsh.app.mac.rr.echo",   "Echoed Options")
+f.rr_opt       = ProtoField.bytes  ("umsh.app.mac.rr.opt",    "Echoed Option")
+f.rr_retry     = ProtoField.uint8  ("umsh.app.mac.rr.retry",  "Echoed Route Retry Count", base.DEC)
+f.rr_hint      = ProtoField.string ("umsh.app.mac.rr.hint",   "Repeater Hint")
 
 -- Text Message
 f.txt_opts     = ProtoField.bytes  ("umsh.app.txt.opts",    "Message Options")
@@ -196,6 +213,9 @@ proto.fields = {
   f.pr_cursor, f.pr_total, f.pr_entry, f.pr_hint, f.pr_name,
   f.pr_rssi, f.pr_snr, f.pr_heard, f.pr_location, f.pr_regions,
   f.pr_unknown,
+  f.rr_filler, f.rr_signal, f.rr_fhops, f.rr_fhops_rem, f.rr_fhops_acc,
+  f.rr_flags, f.rr_flag_h, f.rr_flag_a, f.rr_flag_p, f.rr_flag_rsvd,
+  f.rr_echo, f.rr_opt, f.rr_retry, f.rr_hint,
   f.txt_opts, f.txt_opt_type, f.txt_handle, f.txt_seq,
   f.txt_regarding, f.txt_edit, f.txt_bg_color, f.txt_fg_color,
   f.txt_group_resend, f.txt_unknown, f.txt_body,
@@ -204,6 +224,14 @@ proto.fields = {
   f.nm_token, f.nm_opts, f.nm_cursor, f.nm_remaining, f.nm_unknown,
   f.nm_frame,
 }
+
+-- A solicited Route Report stands in for a MAC ack, and a lost one is
+-- recovered as a lost ack is, so asking for an acknowledgment of it is a
+-- SHOULD NOT rather than a prohibition: a note, not a violation.
+local ef_report_acked = ProtoExpert.new("umsh.app.mac.rr.solicited_ack",
+  "Solicited Route Report requests an acknowledgment",
+  expert.group.PROTOCOL, expert.severity.NOTE)
+proto.experts = {ef_report_acked}
 
 -- ──────────────────────────────────────────────────────────────────────────
 -- Helpers: work on raw Lua strings (not Tvb) since this module receives
@@ -505,6 +533,182 @@ local function dissect_peer_repeater_entry(opts_module, payload, start, entry_le
 end
 
 -- ──────────────────────────────────────────────────────────────────────────
+-- Route Report echoed options (MAC command 15, after the fixed fields)
+--
+-- An options block holding the reported copy's dynamic options, in received
+-- order and under their Packet Options numbers (not numbers local to the
+-- command), with repeats as delta 0. It is the last field, so it has no end
+-- marker.
+--
+-- describe_echoed_option is pure: it reads only the option number and value
+-- and returns a summary line, plus child lines located by their offset into
+-- the value. The packet-header walk in umsh.lua is deliberately not reused:
+-- it records the header's routing state for the rest of the dissection,
+-- which an echo of somebody else's copy must not overwrite.
+-- ──────────────────────────────────────────────────────────────────────────
+
+local function echoed_route_path(hints, arrow)
+  if #hints == 0 then return "—" end
+  local out = {}
+  for i, hint in ipairs(hints) do
+    out[i] = base58.repeater_hint(hint) or base58.hex_bytes(hint)
+  end
+  return table.concat(out, arrow)
+end
+
+-- A hop record's two signal bytes: unsigned negative dBm, then signed
+-- quarter-dB SNR. Zero for both marks a hop that was not measured: a copy
+-- taken off a shared medium or a point-to-point link.
+local function hop_signal_text(rssi, snr)
+  if rssi == 0 and snr == 0 then return nil end
+  return string.format("-%d dBm, %.2f dB SNR", rssi, snr / 4)
+end
+
+local function plural(n, word)
+  return string.format("%d %s%s", n, word, n == 1 and "" or "s")
+end
+
+-- Returns the summary line, a list of {offset, len, text} children within
+-- the value, and for a Route Retry its count.
+local function describe_echoed_option(opts_module, num, val)
+  local n = #val
+  local children = {}
+
+  if num == opts_module.OPT_TRACE then
+    local trace = opts_module.parse_trace(val)
+    if not trace then
+      return string.format("Trace: malformed (%s)", plural(n, "byte")), children
+    end
+    local hints = {}
+    for i, entry in ipairs(trace.entries) do
+      hints[i] = entry.hint
+      local text = string.format("Repeater %d: %s", i, base58.repeater_hint_full(entry.hint))
+      local len = 2
+      if entry.rssi then
+        local signal = hop_signal_text(entry.rssi, entry.snr)
+        text = text .. (signal and (", heard " .. signal) or ", hop not measured")
+        len = 4
+      end
+      children[#children + 1] = {offset = entry.offset, len = len, text = text}
+    end
+    local label, noun = "Trace", "repeater"
+    if trace.form == opts_module.TRACE_HINTS_ONLY then
+      label = "Trace (hints only)"
+    elseif trace.form == opts_module.TRACE_TRUNCATED then
+      label, noun = "Trace (truncated)", "most recent repeater"
+    end
+    local note = #hints > 0 and (" (" .. plural(#hints, noun) .. ")") or ""
+    return label .. ": " .. echoed_route_path(hints, " ← ") .. note, children
+
+  elseif num == opts_module.OPT_SOURCE_ROUTE then
+    local hints = {}
+    for i = 1, n // 2 do
+      local hint = val:sub(i * 2 - 1, i * 2)
+      hints[i] = hint
+      children[i] = {offset = (i - 1) * 2, len = 2, text = string.format(
+        "Repeater %d: %s", i, base58.repeater_hint_full(hint))}
+    end
+    local notes = {}
+    if #hints > 0 then notes[#notes + 1] = plural(#hints, "repeater") end
+    if n % 2 == 1 then notes[#notes + 1] = "1 trailing byte" end
+    return "Source Route: " .. echoed_route_path(hints, " → ") ..
+           (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or ""), children
+
+  elseif num == opts_module.OPT_ROUTE_RETRY then
+    local count, canonical = opts_module.route_retry_count(val)
+    local text = string.format("Route Retry: count %d", count)
+    if not canonical then
+      text = text .. string.format(" (value 0x%s read as %d)", base58.hex_bytes(val), count)
+    end
+    return text, children, count
+
+  elseif num == opts_module.OPT_REGION_CODE then
+    if n == 2 then
+      return "Region Code: " .. region_code_label(opts_module, val), children
+    end
+    return string.format("Region Code: malformed (%s)", plural(n, "byte")), children
+
+  elseif num == opts_module.OPT_STATION_CALLSIGN then
+    return "Station Callsign: " .. opts_module.decode_arnce(val), children
+  end
+
+  local name = opts_module.KNOWN_OPTION_NAMES[num]
+  if name and name ~= "Unassigned" then
+    return string.format("%s (%s)", name, plural(n, "byte")), children
+  end
+  return string.format("Option %d (%s)", num, plural(n, "byte")), children
+end
+
+-- Walks the echo from `start` (1-indexed in payload) to the end, adding one
+-- item per option. Returns {count, retry, malformed}.
+local function dissect_echoed_options(opts_module, payload, start, subtree, tvb, ctx)
+  local result = {count = 0}
+  local echo_len = #payload - start + 1
+  if echo_len <= 0 then return result end
+
+  local echo_tree = subtree:add(f.rr_echo, tvb(start - 1, echo_len))
+  local non_dynamic = {}
+  local pos = start
+  local ok, err = pcall(function()
+    for num, val, consumed in opts_module.decode(payload, start) do
+      local opt_off = pos - 1
+      local val_off = opt_off + consumed - #val
+      local text, children, retry = describe_echoed_option(opts_module, num, val)
+      -- An echoed Route Retry carries its count as a value of its own, so
+      -- a filter can pick out reports on a given attempt.
+      local item
+      if retry then
+        item = echo_tree:add(f.rr_retry, tvb(opt_off, consumed), retry)
+        result.retry = result.retry or retry
+      else
+        item = echo_tree:add(f.rr_opt, tvb(opt_off, consumed))
+      end
+      item:set_text(text)
+      for _, child in ipairs(children) do
+        item:add(f.rr_hint, tvb(val_off + child.offset, child.len), ""):set_text(child.text)
+      end
+      if opts_module.is_static(num) then
+        non_dynamic[#non_dynamic + 1] = {num = num, tvbr = tvb(opt_off, consumed)}
+      end
+      result.count = result.count + 1
+      pos = pos + consumed
+    end
+  end)
+
+  local note = plural(result.count, "option")
+  if not ok then
+    result.malformed = true
+    note = note .. ", malformed"
+    if ctx and ctx.flag then
+      ctx.flag(echo_tree, tvb(pos - 1, #payload - pos + 1),
+        "Route Report echoed options are malformed: " .. tostring(err))
+    end
+  elseif pos <= #payload then
+    -- The iterator stops at an end marker, which an echo has no use for:
+    -- it is the last field.
+    result.malformed = true
+    note = note .. ", end marker"
+    if ctx and ctx.flag then
+      ctx.flag(echo_tree, tvb(pos - 1, #payload - pos + 1),
+        "Route Report echoed options must not carry an end marker")
+    end
+  end
+  echo_tree:set_text(string.format("Echoed Options (%s, %s)", plural(echo_len, "byte"), note))
+
+  -- Only dynamic options are echoed: the static ones are as the reporter's
+  -- peer sent them, and say nothing about the way the copy came.
+  if ctx and ctx.flag then
+    for _, opt in ipairs(non_dynamic) do
+      local name = opts_module.KNOWN_OPTION_NAMES[opt.num]
+      ctx.flag(echo_tree, opt.tvbr, string.format(
+        "Route Report echoes %s, which is not a dynamic option",
+        (name and name ~= "Unassigned") and name or ("option " .. opt.num)))
+    end
+  end
+  return result
+end
+
+-- ──────────────────────────────────────────────────────────────────────────
 -- MAC Command dissector
 -- ──────────────────────────────────────────────────────────────────────────
 local function dissect_mac_command(payload, subtree, tvb, ctx, pinfo)
@@ -751,6 +955,104 @@ local function dissect_mac_command(payload, subtree, tvb, ctx, pinfo)
       parts[#parts + 1] = (cmd == 10) and "resuming" or "more follow"
     end
     if #parts > 0 then detail = table.concat(parts, ", ") end
+
+  elseif cmd == 14 then
+    -- Route Report Request: no fields. Anything after the command byte is
+    -- filler, as for a No-op, and a receiver ignores it.
+    if rest > 0 then
+      subtree:add(f.rr_filler, tvb(1, rest))
+      detail = plural(rest, "filler byte")
+    end
+
+  elseif cmd == 15 then
+    -- Route Report: RSSI ‖ SNR ‖ FHOPS ‖ FLAGS ‖ echoed options. A report
+    -- carrying an Ack MIC option answers the Request that option names and
+    -- stands in for its MAC ack; one without is unsolicited and names no
+    -- packet.
+    local solicited = ctx ~= nil and ctx.ack_mic ~= nil
+    local parts = {solicited and "solicited" or "unsolicited"}
+
+    if rest < 4 then
+      if ctx and ctx.flag then
+        ctx.flag(subtree, tvb(0, len), string.format(
+          "Route Report needs RSSI, SNR, FHOPS, and FLAGS (4 bytes), got %s",
+          plural(rest, "byte")))
+      end
+    else
+      local rssi    = byte_at(payload, 2)
+      local snr_raw = byte_at(payload, 3)
+      local snr     = (snr_raw >= 128) and (snr_raw - 256) or snr_raw
+      local fhops   = byte_at(payload, 4)
+      local flags   = byte_at(payload, 5)
+      local has_h   = (flags & 0x01) ~= 0
+      local has_a   = (flags & 0x02) ~= 0
+      local has_p   = (flags & 0x04) ~= 0
+
+      local signal = hop_signal_text(rssi, snr)
+      if signal then
+        subtree:add(f.mac_rssi, tvb(1, 1)):set_text("RSSI: -" .. rssi .. " dBm")
+        subtree:add(f.mac_snr, tvb(2, 1), snr):set_text(
+          string.format("SNR: %.2f dB", snr / 4))
+      else
+        subtree:add(f.rr_signal, tvb(1, 2), "not measured"):set_text(
+          "Signal: not measured (shared medium or point-to-point link)")
+      end
+
+      local fh_item = subtree:add(f.rr_fhops, tvb(3, 1))
+      if has_h then
+        local rem, acc = (fhops >> 4) & 0x0F, fhops & 0x0F
+        fh_item:set_text(string.format("Copy FHOPS: %d of %d", acc, rem + acc))
+        fh_item:add(f.rr_fhops_rem, tvb(3, 1))
+        fh_item:add(f.rr_fhops_acc, tvb(3, 1))
+      else
+        fh_item:set_text(string.format("Copy FHOPS: none (0x%02X)", fhops))
+        if fhops ~= 0 and ctx and ctx.flag then
+          ctx.flag(subtree, tvb(3, 1), string.format(
+            "Route Report FHOPS must be 0x00 when H is clear (is 0x%02X)", fhops))
+        end
+      end
+
+      local tags = {}
+      if has_h then tags[#tags + 1] = "H" end
+      if has_a then tags[#tags + 1] = "A" end
+      if has_p then tags[#tags + 1] = "P" end
+      local fl_item = subtree:add(f.rr_flags, tvb(4, 1))
+      fl_item:set_text(string.format("Flags: 0x%02X%s", flags,
+        #tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or ""))
+      fl_item:add(f.rr_flag_h, tvb(4, 1))
+      fl_item:add(f.rr_flag_a, tvb(4, 1))
+      fl_item:add(f.rr_flag_p, tvb(4, 1))
+      if (flags & 0xF8) ~= 0 then
+        fl_item:add(f.rr_flag_rsvd, tvb(4, 1))
+        if ctx and ctx.flag then
+          ctx.flag(fl_item, tvb(4, 1), string.format(
+            "Route Report FLAGS bits 3–7 are reserved and must be zero (is 0x%02X)", flags))
+        end
+      end
+
+      local echo = {count = 0}
+      local opts_module
+      pcall(function() opts_module = require("options") end)
+      if opts_module then
+        echo = dissect_echoed_options(opts_module, payload, 6, subtree, tvb, ctx)
+      elseif rest > 4 then
+        subtree:add(f.rr_echo, tvb(5, rest - 4))
+      end
+
+      parts[#parts + 1] = has_a and "accepted copy" or "duplicate"
+      parts[#parts + 1] = signal or "hop not measured"
+      if echo.retry then parts[#parts + 1] = "retry " .. echo.retry end
+      if has_p then parts[#parts + 1] = "partial echo" end
+    end
+
+    -- A solicited report stands in for a MAC ack; a lost one is recovered as
+    -- a lost ack is. An unsolicited one may ask to be acknowledged.
+    if solicited and ctx and (ctx.pkt_type == UNAR or ctx.pkt_type == GUAR) then
+      subtree:add_proto_expert_info(ef_report_acked,
+        "A solicited Route Report should not request an acknowledgment")
+    end
+
+    detail = table.concat(parts, ", ")
   end
 
   -- Name the command on the summary line. Which command it is is the whole
