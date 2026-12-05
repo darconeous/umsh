@@ -1060,7 +1060,7 @@ fn build_unicast_with_options(
         .encrypted()
         .flood_hops(4)
         .trace()
-        .region_code([0x78, 0x53])
+        .regions(&umsh_core::RegionList::one([0x78, 0x53]))
         .payload(b"hey")
         .build()
         .unwrap();

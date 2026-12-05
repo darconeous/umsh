@@ -64,7 +64,19 @@ fn built_frames() -> Vec<Vec<u8>> {
     let frame = PacketBuilder::new(&mut buf)
         .broadcast()
         .source_hint(hint)
-        .region_code([0x12, 0x34])
+        .regions(&umsh_core::RegionList::one([0x12, 0x34]))
+        .payload(b"hello")
+        .build()
+        .unwrap();
+    frames.push(frame.to_vec());
+
+    // A Region intent, which no sender sends but a repeater carries.
+    let mut buf = [0u8; 255];
+    let frame = PacketBuilder::new(&mut buf)
+        .broadcast()
+        .source_hint(hint)
+        .flood_hops(4)
+        .option(umsh_core::OptionNumber::Region, &[0x0A])
         .payload(b"hello")
         .build()
         .unwrap();
@@ -75,7 +87,7 @@ fn built_frames() -> Vec<Vec<u8>> {
         .unicast(dst)
         .source_hint(hint)
         .frame_counter(9)
-        .region_code([0x12, 0x34])
+        .regions(&umsh_core::RegionList::from_slice(&[[0x12, 0x34], [0x78, 0x53]]).unwrap())
         .encrypted()
         .mic_size(MicSize::Mic8)
         .payload(b"hello")
@@ -107,7 +119,7 @@ fn built_frames() -> Vec<Vec<u8>> {
     let mut buf = [0u8; 255];
     let frame = PacketBuilder::new(&mut buf)
         .mac_ack([1, 2, 3, 4, 5, 6, 7, 8])
-        .region_code([0x12, 0x34])
+        .regions(&umsh_core::RegionList::one([0x12, 0x34]))
         .build()
         .unwrap();
     frames.push(frame.to_vec());

@@ -267,13 +267,23 @@
 
 # subgroup: body-parts
 1F4AA                                                  ; fully-qualified     # 💪 E0.6 flexed biceps
+1F9BE                                                  ; fully-qualified     # 🦾 E12.0 mechanical arm
+1F9BF                                                  ; fully-qualified     # 🦿 E12.0 mechanical leg
+1F9B5                                                  ; fully-qualified     # 🦵 E11.0 leg
+1F9B6                                                  ; fully-qualified     # 🦶 E11.0 foot
 1F442                                                  ; fully-qualified     # 👂 E0.6 ear
+1F9BB                                                  ; fully-qualified     # 🦻 E12.0 ear with hearing aid
 1F443                                                  ; fully-qualified     # 👃 E0.6 nose
 1F9E0                                                  ; fully-qualified     # 🧠 E5.0 brain
+1FAC0                                                  ; fully-qualified     # 🫀 E13.0 anatomical heart
+1FAC1                                                  ; fully-qualified     # 🫁 E13.0 lungs
+1F9B7                                                  ; fully-qualified     # 🦷 E11.0 tooth
+1F9B4                                                  ; fully-qualified     # 🦴 E11.0 bone
 1F440                                                  ; fully-qualified     # 👀 E0.6 eyes
 1F441 FE0F                                             ; fully-qualified     # 👁️ E0.7 eye
 1F445                                                  ; fully-qualified     # 👅 E0.6 tongue
 1F444                                                  ; fully-qualified     # 👄 E0.6 mouth
+1FAE6                                                  ; fully-qualified     # 🫦 E14.0 biting lip
 
 # subgroup: person
 1F476                                                  ; fully-qualified     # 👶 E0.6 baby
@@ -396,6 +406,7 @@
 1F9D8                                                  ; fully-qualified     # 🧘 E5.0 person in lotus position
 1F9D8 200D 2642 FE0F                                   ; fully-qualified     # 🧘‍♂️ E5.0 man in lotus position
 1F9D8 200D 2640 FE0F                                   ; fully-qualified     # 🧘‍♀️ E5.0 woman in lotus position
+1F6C0                                                  ; fully-qualified     # 🛀 E0.6 person taking bath
 1F6CC                                                  ; fully-qualified     # 🛌 E1.0 person in bed
 
 # subgroup: family
@@ -418,37 +429,69 @@
 1F435                                                  ; fully-qualified     # 🐵 E0.6 monkey face
 1F412                                                  ; fully-qualified     # 🐒 E0.6 monkey
 1F98D                                                  ; fully-qualified     # 🦍 E3.0 gorilla
+1F9A7                                                  ; fully-qualified     # 🦧 E12.0 orangutan
 1F436                                                  ; fully-qualified     # 🐶 E0.6 dog face
 1F415                                                  ; fully-qualified     # 🐕 E0.7 dog
+1F9AE                                                  ; fully-qualified     # 🦮 E12.0 guide dog
 1F429                                                  ; fully-qualified     # 🐩 E0.6 poodle
 1F43A                                                  ; fully-qualified     # 🐺 E0.6 wolf
 1F98A                                                  ; fully-qualified     # 🦊 E3.0 fox
+1F99D                                                  ; fully-qualified     # 🦝 E11.0 raccoon
 1F431                                                  ; fully-qualified     # 🐱 E0.6 cat face
 1F408                                                  ; fully-qualified     # 🐈 E0.7 cat
 1F981                                                  ; fully-qualified     # 🦁 E1.0 lion
 1F42F                                                  ; fully-qualified     # 🐯 E0.6 tiger face
 1F405                                                  ; fully-qualified     # 🐅 E1.0 tiger
+1F406                                                  ; fully-qualified     # 🐆 E1.0 leopard
 1F434                                                  ; fully-qualified     # 🐴 E0.6 horse face
+1FACE                                                  ; fully-qualified     # 🫎 E15.0 moose
+1FACF                                                  ; fully-qualified     # 🫏 E15.0 donkey
 1F40E                                                  ; fully-qualified     # 🐎 E0.6 horse
 1F984                                                  ; fully-qualified     # 🦄 E1.0 unicorn
+1F993                                                  ; fully-qualified     # 🦓 E5.0 zebra
+1F98C                                                  ; fully-qualified     # 🦌 E3.0 deer
+1F9AC                                                  ; fully-qualified     # 🦬 E13.0 bison
 1F42E                                                  ; fully-qualified     # 🐮 E0.6 cow face
 1F402                                                  ; fully-qualified     # 🐂 E1.0 ox
+1F403                                                  ; fully-qualified     # 🐃 E1.0 water buffalo
 1F404                                                  ; fully-qualified     # 🐄 E1.0 cow
 1F437                                                  ; fully-qualified     # 🐷 E0.6 pig face
 1F416                                                  ; fully-qualified     # 🐖 E1.0 pig
+1F417                                                  ; fully-qualified     # 🐗 E0.6 boar
 1F43D                                                  ; fully-qualified     # 🐽 E0.6 pig nose
+1F40F                                                  ; fully-qualified     # 🐏 E1.0 ram
 1F411                                                  ; fully-qualified     # 🐑 E0.6 ewe
 1F410                                                  ; fully-qualified     # 🐐 E1.0 goat
+1F42A                                                  ; fully-qualified     # 🐪 E1.0 camel
+1F42B                                                  ; fully-qualified     # 🐫 E0.6 two-hump camel
+1F999                                                  ; fully-qualified     # 🦙 E11.0 llama
+1F992                                                  ; fully-qualified     # 🦒 E5.0 giraffe
 1F418                                                  ; fully-qualified     # 🐘 E0.6 elephant
+1F9A3                                                  ; fully-qualified     # 🦣 E13.0 mammoth
+1F98F                                                  ; fully-qualified     # 🦏 E3.0 rhinoceros
+1F99B                                                  ; fully-qualified     # 🦛 E11.0 hippopotamus
 1F42D                                                  ; fully-qualified     # 🐭 E0.6 mouse face
+1F401                                                  ; fully-qualified     # 🐁 E1.0 mouse
 1F400                                                  ; fully-qualified     # 🐀 E1.0 rat
+1F439                                                  ; fully-qualified     # 🐹 E0.6 hamster
 1F430                                                  ; fully-qualified     # 🐰 E0.6 rabbit face
 1F407                                                  ; fully-qualified     # 🐇 E1.0 rabbit
+1F43F FE0F                                             ; fully-qualified     # 🐿️ E0.7 chipmunk
+1F9AB                                                  ; fully-qualified     # 🦫 E13.0 beaver
+1F994                                                  ; fully-qualified     # 🦔 E5.0 hedgehog
+1F987                                                  ; fully-qualified     # 🦇 E3.0 bat
 1F43B                                                  ; fully-qualified     # 🐻 E0.6 bear
+1F428                                                  ; fully-qualified     # 🐨 E0.6 koala
 1F43C                                                  ; fully-qualified     # 🐼 E0.6 panda
+1F9A5                                                  ; fully-qualified     # 🦥 E12.0 sloth
+1F9A6                                                  ; fully-qualified     # 🦦 E12.0 otter
+1F9A8                                                  ; fully-qualified     # 🦨 E12.0 skunk
+1F998                                                  ; fully-qualified     # 🦘 E11.0 kangaroo
+1F9A1                                                  ; fully-qualified     # 🦡 E11.0 badger
 1F43E                                                  ; fully-qualified     # 🐾 E0.6 paw prints
 
 # subgroup: animal-bird
+1F983                                                  ; fully-qualified     # 🦃 E1.0 turkey
 1F414                                                  ; fully-qualified     # 🐔 E0.6 chicken
 1F413                                                  ; fully-qualified     # 🐓 E1.0 rooster
 1F423                                                  ; fully-qualified     # 🐣 E0.6 hatching chick
@@ -459,7 +502,15 @@
 1F54A FE0F                                             ; fully-qualified     # 🕊️ E0.7 dove
 1F985                                                  ; fully-qualified     # 🦅 E3.0 eagle
 1F986                                                  ; fully-qualified     # 🦆 E3.0 duck
+1F9A2                                                  ; fully-qualified     # 🦢 E11.0 swan
 1F989                                                  ; fully-qualified     # 🦉 E3.0 owl
+1F9A4                                                  ; fully-qualified     # 🦤 E13.0 dodo
+1FAB6                                                  ; fully-qualified     # 🪶 E13.0 feather
+1F9A9                                                  ; fully-qualified     # 🦩 E12.0 flamingo
+1F99A                                                  ; fully-qualified     # 🦚 E11.0 peacock
+1F99C                                                  ; fully-qualified     # 🦜 E11.0 parrot
+1FABD                                                  ; fully-qualified     # 🪽 E15.0 wing
+1FABF                                                  ; fully-qualified     # 🪿 E15.0 goose
 
 # subgroup: animal-amphibian
 1F438                                                  ; fully-qualified     # 🐸 E0.6 frog
@@ -467,22 +518,32 @@
 # subgroup: animal-reptile
 1F40A                                                  ; fully-qualified     # 🐊 E1.0 crocodile
 1F422                                                  ; fully-qualified     # 🐢 E0.6 turtle
+1F98E                                                  ; fully-qualified     # 🦎 E3.0 lizard
 1F40D                                                  ; fully-qualified     # 🐍 E0.6 snake
+1F432                                                  ; fully-qualified     # 🐲 E0.6 dragon face
 1F409                                                  ; fully-qualified     # 🐉 E1.0 dragon
+1F995                                                  ; fully-qualified     # 🦕 E5.0 sauropod
 1F996                                                  ; fully-qualified     # 🦖 E5.0 T-Rex
 
 # subgroup: animal-marine
 1F433                                                  ; fully-qualified     # 🐳 E0.6 spouting whale
 1F40B                                                  ; fully-qualified     # 🐋 E1.0 whale
 1F42C                                                  ; fully-qualified     # 🐬 E0.6 dolphin
+1FACD                                                  ; fully-qualified     # 🫍 E17.0 orca
+1F9AD                                                  ; fully-qualified     # 🦭 E13.0 seal
 1F41F                                                  ; fully-qualified     # 🐟 E0.6 fish
 1F420                                                  ; fully-qualified     # 🐠 E0.6 tropical fish
+1F421                                                  ; fully-qualified     # 🐡 E0.6 blowfish
 1F988                                                  ; fully-qualified     # 🦈 E3.0 shark
 1F419                                                  ; fully-qualified     # 🐙 E0.6 octopus
 1F41A                                                  ; fully-qualified     # 🐚 E0.6 spiral shell
+1FAB8                                                  ; fully-qualified     # 🪸 E14.0 coral
+1FABC                                                  ; fully-qualified     # 🪼 E15.0 jellyfish
 1F980                                                  ; fully-qualified     # 🦀 E1.0 crab
+1F99E                                                  ; fully-qualified     # 🦞 E11.0 lobster
 1F990                                                  ; fully-qualified     # 🦐 E3.0 shrimp
 1F991                                                  ; fully-qualified     # 🦑 E3.0 squid
+1F9AA                                                  ; fully-qualified     # 🦪 E12.0 oyster
 
 # subgroup: animal-bug
 1F40C                                                  ; fully-qualified     # 🐌 E0.6 snail
@@ -490,13 +551,23 @@
 1F41B                                                  ; fully-qualified     # 🐛 E0.6 bug
 1F41C                                                  ; fully-qualified     # 🐜 E0.6 ant
 1F41D                                                  ; fully-qualified     # 🐝 E0.6 honeybee
+1FAB2                                                  ; fully-qualified     # 🪲 E13.0 beetle
 1F41E                                                  ; fully-qualified     # 🐞 E0.6 lady beetle
+1F997                                                  ; fully-qualified     # 🦗 E5.0 cricket
+1FAB3                                                  ; fully-qualified     # 🪳 E13.0 cockroach
 1F577 FE0F                                             ; fully-qualified     # 🕷️ E0.7 spider
+1F578 FE0F                                             ; fully-qualified     # 🕸️ E0.7 spider web
+1F982                                                  ; fully-qualified     # 🦂 E1.0 scorpion
+1F99F                                                  ; fully-qualified     # 🦟 E11.0 mosquito
+1FAB0                                                  ; fully-qualified     # 🪰 E13.0 fly
+1FAB1                                                  ; fully-qualified     # 🪱 E13.0 worm
+1F9A0                                                  ; fully-qualified     # 🦠 E11.0 microbe
 
 # subgroup: plant-flower
 1F490                                                  ; fully-qualified     # 💐 E0.6 bouquet
 1F338                                                  ; fully-qualified     # 🌸 E0.6 cherry blossom
 1F4AE                                                  ; fully-qualified     # 💮 E0.6 white flower
+1FAB7                                                  ; fully-qualified     # 🪷 E14.0 lotus
 1F3F5 FE0F                                             ; fully-qualified     # 🏵️ E0.7 rosette
 1F339                                                  ; fully-qualified     # 🌹 E0.6 rose
 1F940                                                  ; fully-qualified     # 🥀 E3.0 wilted flower
@@ -504,9 +575,11 @@
 1F33B                                                  ; fully-qualified     # 🌻 E0.6 sunflower
 1F33C                                                  ; fully-qualified     # 🌼 E0.6 blossom
 1F337                                                  ; fully-qualified     # 🌷 E0.6 tulip
+1FABB                                                  ; fully-qualified     # 🪻 E15.0 hyacinth
 
 # subgroup: plant-other
 1F331                                                  ; fully-qualified     # 🌱 E0.6 seedling
+1FAB4                                                  ; fully-qualified     # 🪴 E13.0 potted plant
 1F332                                                  ; fully-qualified     # 🌲 E1.0 evergreen tree
 1F333                                                  ; fully-qualified     # 🌳 E1.0 deciduous tree
 1F334                                                  ; fully-qualified     # 🌴 E0.6 palm tree
@@ -518,7 +591,10 @@
 1F341                                                  ; fully-qualified     # 🍁 E0.6 maple leaf
 1F342                                                  ; fully-qualified     # 🍂 E0.6 fallen leaf
 1F343                                                  ; fully-qualified     # 🍃 E0.6 leaf fluttering in wind
+1FAB9                                                  ; fully-qualified     # 🪹 E14.0 empty nest
+1FABA                                                  ; fully-qualified     # 🪺 E14.0 nest with eggs
 1F344                                                  ; fully-qualified     # 🍄 E0.6 mushroom
+1FABE                                                  ; fully-qualified     # 🪾 E16.0 leafless tree
 
 # group: Food & Drink
 
@@ -530,14 +606,18 @@
 1F34B                                                  ; fully-qualified     # 🍋 E1.0 lemon
 1F34C                                                  ; fully-qualified     # 🍌 E0.6 banana
 1F34D                                                  ; fully-qualified     # 🍍 E0.6 pineapple
+1F96D                                                  ; fully-qualified     # 🥭 E11.0 mango
 1F34E                                                  ; fully-qualified     # 🍎 E0.6 red apple
 1F34F                                                  ; fully-qualified     # 🍏 E0.6 green apple
 1F350                                                  ; fully-qualified     # 🍐 E1.0 pear
 1F351                                                  ; fully-qualified     # 🍑 E0.6 peach
 1F352                                                  ; fully-qualified     # 🍒 E0.6 cherries
 1F353                                                  ; fully-qualified     # 🍓 E0.6 strawberry
+1FAD0                                                  ; fully-qualified     # 🫐 E13.0 blueberries
 1F95D                                                  ; fully-qualified     # 🥝 E3.0 kiwi fruit
 1F345                                                  ; fully-qualified     # 🍅 E0.6 tomato
+1FAD2                                                  ; fully-qualified     # 🫒 E13.0 olive
+1F965                                                  ; fully-qualified     # 🥥 E5.0 coconut
 
 # subgroup: food-vegetable
 1F951                                                  ; fully-qualified     # 🥑 E3.0 avocado
@@ -546,14 +626,28 @@
 1F955                                                  ; fully-qualified     # 🥕 E3.0 carrot
 1F33D                                                  ; fully-qualified     # 🌽 E0.6 ear of corn
 1F336 FE0F                                             ; fully-qualified     # 🌶️ E0.7 hot pepper
+1FAD1                                                  ; fully-qualified     # 🫑 E13.0 bell pepper
 1F952                                                  ; fully-qualified     # 🥒 E3.0 cucumber
+1F96C                                                  ; fully-qualified     # 🥬 E11.0 leafy green
 1F966                                                  ; fully-qualified     # 🥦 E5.0 broccoli
+1F9C4                                                  ; fully-qualified     # 🧄 E12.0 garlic
+1F9C5                                                  ; fully-qualified     # 🧅 E12.0 onion
+1F95C                                                  ; fully-qualified     # 🥜 E3.0 peanuts
+1FAD8                                                  ; fully-qualified     # 🫘 E14.0 beans
 1F330                                                  ; fully-qualified     # 🌰 E0.6 chestnut
+1FADA                                                  ; fully-qualified     # 🫚 E15.0 ginger root
+1FADB                                                  ; fully-qualified     # 🫛 E15.0 pea pod
+1FADC                                                  ; fully-qualified     # 🫜 E16.0 root vegetable
 
 # subgroup: food-prepared
 1F35E                                                  ; fully-qualified     # 🍞 E0.6 bread
 1F950                                                  ; fully-qualified     # 🥐 E3.0 croissant
+1F956                                                  ; fully-qualified     # 🥖 E3.0 baguette bread
+1FAD3                                                  ; fully-qualified     # 🫓 E13.0 flatbread
+1F968                                                  ; fully-qualified     # 🥨 E5.0 pretzel
+1F96F                                                  ; fully-qualified     # 🥯 E11.0 bagel
 1F95E                                                  ; fully-qualified     # 🥞 E3.0 pancakes
+1F9C7                                                  ; fully-qualified     # 🧇 E12.0 waffle
 1F9C0                                                  ; fully-qualified     # 🧀 E1.0 cheese wedge
 1F356                                                  ; fully-qualified     # 🍖 E0.6 meat on bone
 1F357                                                  ; fully-qualified     # 🍗 E0.6 poultry leg
@@ -562,23 +656,43 @@
 1F354                                                  ; fully-qualified     # 🍔 E0.6 hamburger
 1F35F                                                  ; fully-qualified     # 🍟 E0.6 french fries
 1F355                                                  ; fully-qualified     # 🍕 E0.6 pizza
+1F32D                                                  ; fully-qualified     # 🌭 E1.0 hot dog
+1F96A                                                  ; fully-qualified     # 🥪 E5.0 sandwich
 1F32E                                                  ; fully-qualified     # 🌮 E1.0 taco
+1F32F                                                  ; fully-qualified     # 🌯 E1.0 burrito
+1FAD4                                                  ; fully-qualified     # 🫔 E13.0 tamale
+1F959                                                  ; fully-qualified     # 🥙 E3.0 stuffed flatbread
+1F9C6                                                  ; fully-qualified     # 🧆 E12.0 falafel
 1F95A                                                  ; fully-qualified     # 🥚 E3.0 egg
 1F373                                                  ; fully-qualified     # 🍳 E0.6 cooking
+1F958                                                  ; fully-qualified     # 🥘 E3.0 shallow pan of food
+1F372                                                  ; fully-qualified     # 🍲 E0.6 pot of food
+1FAD5                                                  ; fully-qualified     # 🫕 E13.0 fondue
+1F963                                                  ; fully-qualified     # 🥣 E5.0 bowl with spoon
 1F957                                                  ; fully-qualified     # 🥗 E3.0 green salad
 1F37F                                                  ; fully-qualified     # 🍿 E1.0 popcorn
+1F9C8                                                  ; fully-qualified     # 🧈 E12.0 butter
+1F9C2                                                  ; fully-qualified     # 🧂 E11.0 salt
+1F96B                                                  ; fully-qualified     # 🥫 E5.0 canned food
 
 # subgroup: food-asian
 1F371                                                  ; fully-qualified     # 🍱 E0.6 bento box
+1F358                                                  ; fully-qualified     # 🍘 E0.6 rice cracker
+1F359                                                  ; fully-qualified     # 🍙 E0.6 rice ball
 1F35A                                                  ; fully-qualified     # 🍚 E0.6 cooked rice
 1F35B                                                  ; fully-qualified     # 🍛 E0.6 curry rice
 1F35C                                                  ; fully-qualified     # 🍜 E0.6 steaming bowl
 1F35D                                                  ; fully-qualified     # 🍝 E0.6 spaghetti
 1F360                                                  ; fully-qualified     # 🍠 E0.6 roasted sweet potato
+1F362                                                  ; fully-qualified     # 🍢 E0.6 oden
 1F363                                                  ; fully-qualified     # 🍣 E0.6 sushi
 1F364                                                  ; fully-qualified     # 🍤 E0.6 fried shrimp
 1F365                                                  ; fully-qualified     # 🍥 E0.6 fish cake with swirl
+1F96E                                                  ; fully-qualified     # 🥮 E11.0 moon cake
 1F361                                                  ; fully-qualified     # 🍡 E0.6 dango
+1F95F                                                  ; fully-qualified     # 🥟 E5.0 dumpling
+1F960                                                  ; fully-qualified     # 🥠 E5.0 fortune cookie
+1F961                                                  ; fully-qualified     # 🥡 E5.0 takeout box
 
 # subgroup: food-sweet
 1F366                                                  ; fully-qualified     # 🍦 E0.6 soft ice cream
@@ -588,6 +702,8 @@
 1F36A                                                  ; fully-qualified     # 🍪 E0.6 cookie
 1F382                                                  ; fully-qualified     # 🎂 E0.6 birthday cake
 1F370                                                  ; fully-qualified     # 🍰 E0.6 shortcake
+1F9C1                                                  ; fully-qualified     # 🧁 E11.0 cupcake
+1F967                                                  ; fully-qualified     # 🥧 E5.0 pie
 1F36B                                                  ; fully-qualified     # 🍫 E0.6 chocolate bar
 1F36C                                                  ; fully-qualified     # 🍬 E0.6 candy
 1F36D                                                  ; fully-qualified     # 🍭 E0.6 lollipop
@@ -622,6 +738,9 @@
 1F30E                                                  ; fully-qualified     # 🌎 E0.7 globe showing Americas
 1F30F                                                  ; fully-qualified     # 🌏 E0.6 globe showing Asia-Australia
 1F310                                                  ; fully-qualified     # 🌐 E1.0 globe with meridians
+1F5FA FE0F                                             ; fully-qualified     # 🗺️ E0.7 world map
+1F5FE                                                  ; fully-qualified     # 🗾 E0.6 map of Japan
+1F9ED                                                  ; fully-qualified     # 🧭 E11.0 compass
 
 # subgroup: place-geographic
 1F30B                                                  ; fully-qualified     # 🌋 E0.6 volcano
@@ -683,14 +802,22 @@
 
 # subgroup: sky & weather
 1F311                                                  ; fully-qualified     # 🌑 E0.6 new moon
+1F312                                                  ; fully-qualified     # 🌒 E1.0 waxing crescent moon
+1F313                                                  ; fully-qualified     # 🌓 E0.6 first quarter moon
+1F314                                                  ; fully-qualified     # 🌔 E0.6 waxing gibbous moon
 1F315                                                  ; fully-qualified     # 🌕 E0.6 full moon
+1F316                                                  ; fully-qualified     # 🌖 E1.0 waning gibbous moon
+1F317                                                  ; fully-qualified     # 🌗 E1.0 last quarter moon
+1F318                                                  ; fully-qualified     # 🌘 E1.0 waning crescent moon
 1F319                                                  ; fully-qualified     # 🌙 E0.6 crescent moon
 1F31A                                                  ; fully-qualified     # 🌚 E1.0 new moon face
 1F31B                                                  ; fully-qualified     # 🌛 E0.6 first quarter moon face
 1F31C                                                  ; fully-qualified     # 🌜 E0.7 last quarter moon face
+1F321 FE0F                                             ; fully-qualified     # 🌡️ E0.7 thermometer
 2600 FE0F                                              ; fully-qualified     # ☀️ E0.6 sun
 1F31D                                                  ; fully-qualified     # 🌝 E1.0 full moon face
 1F31E                                                  ; fully-qualified     # 🌞 E1.0 sun with face
+1FA90                                                  ; fully-qualified     # 🪐 E12.0 ringed planet
 2B50                                                   ; fully-qualified     # ⭐ E0.6 star
 1F31F                                                  ; fully-qualified     # 🌟 E0.6 glowing star
 1F320                                                  ; fully-qualified     # 🌠 E0.6 shooting star
@@ -699,14 +826,20 @@
 26C5                                                   ; fully-qualified     # ⛅ E0.6 sun behind cloud
 26C8 FE0F                                              ; fully-qualified     # ⛈️ E0.7 cloud with lightning and rain
 1F324 FE0F                                             ; fully-qualified     # 🌤️ E0.7 sun behind small cloud
+1F325 FE0F                                             ; fully-qualified     # 🌥️ E0.7 sun behind large cloud
+1F326 FE0F                                             ; fully-qualified     # 🌦️ E0.7 sun behind rain cloud
 1F327 FE0F                                             ; fully-qualified     # 🌧️ E0.7 cloud with rain
 1F328 FE0F                                             ; fully-qualified     # 🌨️ E0.7 cloud with snow
+1F329 FE0F                                             ; fully-qualified     # 🌩️ E0.7 cloud with lightning
 1F32A FE0F                                             ; fully-qualified     # 🌪️ E0.7 tornado
+1F32B FE0F                                             ; fully-qualified     # 🌫️ E0.7 fog
 1F32C FE0F                                             ; fully-qualified     # 🌬️ E0.7 wind face
 1F300                                                  ; fully-qualified     # 🌀 E0.6 cyclone
 1F308                                                  ; fully-qualified     # 🌈 E0.6 rainbow
+1F302                                                  ; fully-qualified     # 🌂 E0.6 closed umbrella
 2602 FE0F                                              ; fully-qualified     # ☂️ E0.7 umbrella
 2614                                                   ; fully-qualified     # ☔ E0.6 umbrella with rain drops
+26F1 FE0F                                              ; fully-qualified     # ⛱️ E0.7 umbrella on ground
 26A1                                                   ; fully-qualified     # ⚡ E0.6 high voltage
 2744 FE0F                                              ; fully-qualified     # ❄️ E0.6 snowflake
 2603 FE0F                                              ; fully-qualified     # ☃️ E0.7 snowman
@@ -773,16 +906,48 @@
 # subgroup: clothing
 1F453                                                  ; fully-qualified     # 👓 E0.6 glasses
 1F576 FE0F                                             ; fully-qualified     # 🕶️ E0.7 sunglasses
+1F97D                                                  ; fully-qualified     # 🥽 E11.0 goggles
+1F97C                                                  ; fully-qualified     # 🥼 E11.0 lab coat
+1F9BA                                                  ; fully-qualified     # 🦺 E12.0 safety vest
 1F454                                                  ; fully-qualified     # 👔 E0.6 necktie
 1F455                                                  ; fully-qualified     # 👕 E0.6 t-shirt
+1F456                                                  ; fully-qualified     # 👖 E0.6 jeans
+1F9E3                                                  ; fully-qualified     # 🧣 E5.0 scarf
+1F9E4                                                  ; fully-qualified     # 🧤 E5.0 gloves
+1F9E5                                                  ; fully-qualified     # 🧥 E5.0 coat
+1F9E6                                                  ; fully-qualified     # 🧦 E5.0 socks
 1F457                                                  ; fully-qualified     # 👗 E0.6 dress
+1F458                                                  ; fully-qualified     # 👘 E0.6 kimono
+1F97B                                                  ; fully-qualified     # 🥻 E12.0 sari
+1FA71                                                  ; fully-qualified     # 🩱 E12.0 one-piece swimsuit
+1FA72                                                  ; fully-qualified     # 🩲 E12.0 briefs
+1FA73                                                  ; fully-qualified     # 🩳 E12.0 shorts
 1F459                                                  ; fully-qualified     # 👙 E0.6 bikini
+1F45A                                                  ; fully-qualified     # 👚 E0.6 woman’s clothes
+1FAAD                                                  ; fully-qualified     # 🪭 E15.0 folding hand fan
+1F45B                                                  ; fully-qualified     # 👛 E0.6 purse
+1F45C                                                  ; fully-qualified     # 👜 E0.6 handbag
+1F45D                                                  ; fully-qualified     # 👝 E0.6 clutch bag
+1F6CD FE0F                                             ; fully-qualified     # 🛍️ E0.7 shopping bags
+1F392                                                  ; fully-qualified     # 🎒 E0.6 backpack
+1FA74                                                  ; fully-qualified     # 🩴 E13.0 thong sandal
+1F45E                                                  ; fully-qualified     # 👞 E0.6 man’s shoe
 1F45F                                                  ; fully-qualified     # 👟 E0.6 running shoe
+1F97E                                                  ; fully-qualified     # 🥾 E11.0 hiking boot
+1F97F                                                  ; fully-qualified     # 🥿 E11.0 flat shoe
 1F460                                                  ; fully-qualified     # 👠 E0.6 high-heeled shoe
+1F461                                                  ; fully-qualified     # 👡 E0.6 woman’s sandal
+1FA70                                                  ; fully-qualified     # 🩰 E12.0 ballet shoes
+1F462                                                  ; fully-qualified     # 👢 E0.6 woman’s boot
+1FAAE                                                  ; fully-qualified     # 🪮 E15.0 hair pick
 1F451                                                  ; fully-qualified     # 👑 E0.6 crown
+1F452                                                  ; fully-qualified     # 👒 E0.6 woman’s hat
 1F3A9                                                  ; fully-qualified     # 🎩 E0.6 top hat
 1F393                                                  ; fully-qualified     # 🎓 E0.6 graduation cap
 1F9E2                                                  ; fully-qualified     # 🧢 E5.0 billed cap
+1FA96                                                  ; fully-qualified     # 🪖 E13.0 military helmet
+26D1 FE0F                                              ; fully-qualified     # ⛑️ E0.7 rescue worker’s helmet
+1F4FF                                                  ; fully-qualified     # 📿 E1.0 prayer beads
 1F484                                                  ; fully-qualified     # 💄 E0.6 lipstick
 1F48D                                                  ; fully-qualified     # 💍 E0.6 ring
 1F48E                                                  ; fully-qualified     # 💎 E0.6 gem stone
@@ -828,9 +993,11 @@
 1F4F7                                                  ; fully-qualified     # 📷 E0.6 camera
 1F4F8                                                  ; fully-qualified     # 📸 E1.0 camera with flash
 1F4F9                                                  ; fully-qualified     # 📹 E0.6 video camera
+1F50D                                                  ; fully-qualified     # 🔍 E0.6 magnifying glass tilted left
 1F50E                                                  ; fully-qualified     # 🔎 E0.6 magnifying glass tilted right
 1F56F FE0F                                             ; fully-qualified     # 🕯️ E0.7 candle
 1F4A1                                                  ; fully-qualified     # 💡 E0.6 light bulb
+1F526                                                  ; fully-qualified     # 🔦 E0.6 flashlight
 
 # subgroup: book-paper
 1F4D6                                                  ; fully-qualified     # 📖 E0.6 open book
@@ -857,6 +1024,7 @@
 1F4DD                                                  ; fully-qualified     # 📝 E0.6 memo
 
 # subgroup: office
+1F4C5                                                  ; fully-qualified     # 📅 E0.6 calendar
 1F4C6                                                  ; fully-qualified     # 📆 E0.6 tear-off calendar
 1F5D3 FE0F                                             ; fully-qualified     # 🗓️ E0.7 spiral calendar
 1F4C8                                                  ; fully-qualified     # 📈 E0.6 chart increasing
@@ -866,20 +1034,48 @@
 
 # subgroup: lock
 1F512                                                  ; fully-qualified     # 🔒 E0.6 locked
+1F513                                                  ; fully-qualified     # 🔓 E0.6 unlocked
+1F50F                                                  ; fully-qualified     # 🔏 E0.6 locked with pen
 1F510                                                  ; fully-qualified     # 🔐 E0.6 locked with key
 1F511                                                  ; fully-qualified     # 🔑 E0.6 key
 1F5DD FE0F                                             ; fully-qualified     # 🗝️ E0.7 old key
 
 # subgroup: tool
 1F528                                                  ; fully-qualified     # 🔨 E0.6 hammer
+1FA93                                                  ; fully-qualified     # 🪓 E12.0 axe
+26CF FE0F                                              ; fully-qualified     # ⛏️ E0.7 pick
+2692 FE0F                                              ; fully-qualified     # ⚒️ E1.0 hammer and pick
+1F6E0 FE0F                                             ; fully-qualified     # 🛠️ E0.7 hammer and wrench
 1F5E1 FE0F                                             ; fully-qualified     # 🗡️ E0.7 dagger
 2694 FE0F                                              ; fully-qualified     # ⚔️ E1.0 crossed swords
 1F4A3                                                  ; fully-qualified     # 💣 E0.6 bomb
+1FA83                                                  ; fully-qualified     # 🪃 E13.0 boomerang
 1F3F9                                                  ; fully-qualified     # 🏹 E1.0 bow and arrow
 1F6E1 FE0F                                             ; fully-qualified     # 🛡️ E0.7 shield
+1FA9A                                                  ; fully-qualified     # 🪚 E13.0 carpentry saw
+1F527                                                  ; fully-qualified     # 🔧 E0.6 wrench
+1FA9B                                                  ; fully-qualified     # 🪛 E13.0 screwdriver
+1F529                                                  ; fully-qualified     # 🔩 E0.6 nut and bolt
 2699 FE0F                                              ; fully-qualified     # ⚙️ E1.0 gear
+1F5DC FE0F                                             ; fully-qualified     # 🗜️ E0.7 clamp
 2696 FE0F                                              ; fully-qualified     # ⚖️ E1.0 balance scale
+1F9AF                                                  ; fully-qualified     # 🦯 E12.0 white cane
 1F517                                                  ; fully-qualified     # 🔗 E0.6 link
+26D3 FE0F                                              ; fully-qualified     # ⛓️ E0.7 chains
+1FA9D                                                  ; fully-qualified     # 🪝 E13.0 hook
+1F9F0                                                  ; fully-qualified     # 🧰 E11.0 toolbox
+1F9F2                                                  ; fully-qualified     # 🧲 E11.0 magnet
+1FA9C                                                  ; fully-qualified     # 🪜 E13.0 ladder
+1FA8F                                                  ; fully-qualified     # 🪏 E16.0 shovel
+
+# subgroup: science
+2697 FE0F                                              ; fully-qualified     # ⚗️ E1.0 alembic
+1F9EA                                                  ; fully-qualified     # 🧪 E11.0 test tube
+1F9EB                                                  ; fully-qualified     # 🧫 E11.0 petri dish
+1F9EC                                                  ; fully-qualified     # 🧬 E11.0 dna
+1F52C                                                  ; fully-qualified     # 🔬 E1.0 microscope
+1F52D                                                  ; fully-qualified     # 🔭 E1.0 telescope
+1F4E1                                                  ; fully-qualified     # 📡 E0.6 satellite antenna
 
 # subgroup: medical
 1F489                                                  ; fully-qualified     # 💉 E0.6 syringe
@@ -896,12 +1092,15 @@
 
 # subgroup: transport-sign
 1F6AE                                                  ; fully-qualified     # 🚮 E1.0 litter in bin sign
+1F6B0                                                  ; fully-qualified     # 🚰 E1.0 potable water
 
 # subgroup: warning
 26A0 FE0F                                              ; fully-qualified     # ⚠️ E0.6 warning
 26D4                                                   ; fully-qualified     # ⛔ E0.6 no entry
 1F6AB                                                  ; fully-qualified     # 🚫 E0.6 prohibited
 1F51E                                                  ; fully-qualified     # 🔞 E0.6 no one under eighteen
+2622 FE0F                                              ; fully-qualified     # ☢️ E1.0 radioactive
+2623 FE0F                                              ; fully-qualified     # ☣️ E1.0 biohazard
 
 # subgroup: arrow
 2B06 FE0F                                              ; fully-qualified     # ⬆️ E0.6 up arrow
@@ -929,6 +1128,13 @@
 23EC                                                   ; fully-qualified     # ⏬ E0.6 fast down button
 1F505                                                  ; fully-qualified     # 🔅 E1.0 dim button
 1F506                                                  ; fully-qualified     # 🔆 E1.0 bright button
+1F4F6                                                  ; fully-qualified     # 📶 E0.6 antenna bars
+1F6DC                                                  ; fully-qualified     # 🛜 E15.0 wireless
+
+# subgroup: gender
+2640 FE0F                                              ; fully-qualified     # ♀️ E4.0 female sign
+2642 FE0F                                              ; fully-qualified     # ♂️ E4.0 male sign
+26A7 FE0F                                              ; fully-qualified     # ⚧️ E13.0 transgender symbol
 
 # subgroup: math
 2716 FE0F                                              ; fully-qualified     # ✖️ E0.6 multiply
@@ -980,9 +1186,19 @@
 # subgroup: alphanum
 1F170 FE0F                                             ; fully-qualified     # 🅰️ E0.6 A button (blood type)
 1F171 FE0F                                             ; fully-qualified     # 🅱️ E0.6 B button (blood type)
+1F192                                                  ; fully-qualified     # 🆒 E0.6 COOL button
+1F193                                                  ; fully-qualified     # 🆓 E0.6 FREE button
+2139 FE0F                                              ; fully-qualified     # ℹ️ E0.6 information
+1F194                                                  ; fully-qualified     # 🆔 E0.6 ID button
+24C2 FE0F                                              ; fully-qualified     # Ⓜ️ E0.6 circled M
 1F195                                                  ; fully-qualified     # 🆕 E0.6 NEW button
+1F196                                                  ; fully-qualified     # 🆖 E0.6 NG button
+1F17E FE0F                                             ; fully-qualified     # 🅾️ E0.6 O button (blood type)
 1F197                                                  ; fully-qualified     # 🆗 E0.6 OK button
+1F17F FE0F                                             ; fully-qualified     # 🅿️ E0.6 P button
 1F198                                                  ; fully-qualified     # 🆘 E0.6 SOS button
+1F199                                                  ; fully-qualified     # 🆙 E0.6 UP! button
+1F19A                                                  ; fully-qualified     # 🆚 E0.6 VS button
 3297 FE0F                                              ; fully-qualified     # ㊗️ E0.6 Japanese “congratulations” button
 
 # subgroup: geometric
@@ -995,8 +1211,19 @@
 1F7E4                                                  ; fully-qualified     # 🟤 E12.0 brown circle
 26AB                                                   ; fully-qualified     # ⚫ E0.6 black circle
 26AA                                                   ; fully-qualified     # ⚪ E0.6 white circle
+1F7E5                                                  ; fully-qualified     # 🟥 E12.0 red square
+1F7E7                                                  ; fully-qualified     # 🟧 E12.0 orange square
+1F7E8                                                  ; fully-qualified     # 🟨 E12.0 yellow square
+1F7E9                                                  ; fully-qualified     # 🟩 E12.0 green square
+1F7E6                                                  ; fully-qualified     # 🟦 E12.0 blue square
+1F7EA                                                  ; fully-qualified     # 🟪 E12.0 purple square
+1F7EB                                                  ; fully-qualified     # 🟫 E12.0 brown square
 2B1B                                                   ; fully-qualified     # ⬛ E0.6 black large square
 2B1C                                                   ; fully-qualified     # ⬜ E0.6 white large square
+25FC FE0F                                              ; fully-qualified     # ◼️ E0.6 black medium square
+25FB FE0F                                              ; fully-qualified     # ◻️ E0.6 white medium square
+25FE                                                   ; fully-qualified     # ◾ E0.6 black medium-small square
+25FD                                                   ; fully-qualified     # ◽ E0.6 white medium-small square
 25AA FE0F                                              ; fully-qualified     # ▪️ E0.6 black small square
 25AB FE0F                                              ; fully-qualified     # ▫️ E0.6 white small square
 1F536                                                  ; fully-qualified     # 🔶 E0.6 large orange diamond
@@ -1007,6 +1234,8 @@
 1F53B                                                  ; fully-qualified     # 🔻 E0.6 red triangle pointed down
 1F4A0                                                  ; fully-qualified     # 💠 E0.6 diamond with a dot
 1F518                                                  ; fully-qualified     # 🔘 E0.6 radio button
+1F533                                                  ; fully-qualified     # 🔳 E0.6 white square button
+1F532                                                  ; fully-qualified     # 🔲 E0.6 black square button
 
 # group: Flags
 

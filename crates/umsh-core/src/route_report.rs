@@ -180,7 +180,7 @@ impl Echo {
                     option,
                     OptionNumber::Trace
                         | OptionNumber::SourceRoute
-                        | OptionNumber::RegionCode
+                        | OptionNumber::Region
                         | OptionNumber::RouteRetry
                 ),
             }
@@ -198,7 +198,7 @@ impl ReportedCopy<'_> {
     /// are left out (`P`); the trace is shortened, adding no hop of the
     /// reporter's own, to the hints-only form, then the truncated form with
     /// the most recent hints that fit, then a lone `0xFF`; then every option
-    /// but Trace, Source Route, Region Code, and Route Retry is left out
+    /// but Trace, Source Route, Region, and Route Retry is left out
     /// (`P`), and the trace takes the longest form that then fits. Leaving
     /// out the report's own Trace option, and answering with a MAC ack
     /// instead, are the caller's.
@@ -367,7 +367,10 @@ mod tests {
         let fhops = report.fhops().unwrap();
         assert_eq!((fhops.remaining(), fhops.accumulated()), (0, 3));
         assert!(report.accepted() && !report.partial());
-        assert_eq!(report.echoed().region_code, Some(SJC));
+        assert_eq!(
+            report.echoed().region,
+            Some(crate::RegionOption::List(crate::RegionList::one(SJC)))
+        );
         assert_eq!(report.echoed().route_retry_count, 0);
         // The forward route is the trace reversed, and each entry is the
         // forward reading of the hop into its writer.

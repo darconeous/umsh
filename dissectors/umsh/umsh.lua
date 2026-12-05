@@ -63,7 +63,8 @@ f.fhops_acc    = ProtoField.uint8 ("umsh.fhops.acc",   "Accumulated",         ba
 
 -- Options (variable)
 f.options          = ProtoField.bytes  ("umsh.options",           "Options")
-f.opt_region_code  = ProtoField.string ("umsh.opt.region_code",   "Region Code")
+f.opt_region       = ProtoField.string ("umsh.opt.region",        "Region")
+f.opt_region_code  = ProtoField.string ("umsh.opt.region.code",   "Region Code")
 -- Route options carry their rendered path, not their bytes: the byte range
 -- an option item covers starts at the delta-length header, so the hex form
 -- is off by a byte from the hints a reader is looking for.
@@ -153,7 +154,7 @@ f.ack_verified  = ProtoField.bool    ("umsh.ack.verified",      "Keyed ACK Tag V
 umsh.fields = {
   f.fcf, f.fcf_version, f.fcf_type, f.fcf_full_src, f.fcf_reserved, f.fcf_fhops,
   f.fhops, f.fhops_rem, f.fhops_acc,
-  f.options, f.opt_region_code, f.opt_trace, f.opt_srcroute, f.opt_repeater_hint,
+  f.options, f.opt_region, f.opt_region_code, f.opt_trace, f.opt_srcroute, f.opt_repeater_hint,
   f.opt_op_callsign, f.opt_sta_callsign, f.opt_min_rssi, f.opt_min_snr,
   f.opt_route_retry, f.opt_fence, f.opt_ack_mic, f.opt_ack_frame,
   f.opt_frame_sig, f.opt_frame_sig_ctr,
@@ -380,11 +381,8 @@ end
 -- bearing a digit is deliberately not read back—it is not vacated, so the
 -- code may equally have come from a hashed name.
 local function region_label(val)
-  if #val == 0 then return "(no value)" end
-  if #val == 2 then
-    local short = options.decode_arnce(val)
-    if short:match("^%u%u?%u?$") then return short end
-  end
+  local short = options.decode_arnce(val)
+  if short:match("^%u%u?%u?$") then return short end
   return "0x" .. bytes_to_hex(val)
 end
 
@@ -717,10 +715,42 @@ local function parse_options(buf, start_off, bound, tree, static_opts_out, pinfo
             options.FRAME_SIGNATURE_LEN, val_len))
         end
 
-      elseif num == options.OPT_REGION_CODE then
-        local cs   = region_label(val)
+      elseif num == options.OPT_REGION then
+        -- A region list of 2-byte codes, which confines the flood to them,
+        -- or a 1-byte intent, which leaves it unconfined. A receiver reads
+        -- the first Region option and ignores the rest.
         local tvbr = (val_len > 0) and buf(val_off, val_len) or buf(opt_off, consumed)
-        opts_tree:add(f.opt_region_code, tvbr, cs):set_text("Region Code: " .. cs)
+        if seen[num] > 1 then
+          opts_tree:add(f.opt_region, tvbr, "ignored")
+                   :set_text("Region: ignored (not the first)")
+        elseif val_len == 1 then
+          local text = string.format("intent 0x%02X", val:byte(1))
+          local item = opts_tree:add(f.opt_region, tvbr, text)
+          item:set_text("Region: " .. text .. " (unconfined)")
+          flag_violation(item, tvbr,
+            "Region intent: no intent values are assigned, and a sender MUST NOT send one")
+        elseif val_len == 0 or val_len % 2 == 1 then
+          local item = opts_tree:add(f.opt_region, tvbr, "malformed")
+          item:set_text(string.format("Region: malformed (%d byte%s), not forwarded",
+                                      val_len, val_len == 1 and "" or "s"))
+          item:add_proto_expert_info(ef.bad_opt_value,
+            "Region value must be an intent byte or one or more 2-byte region codes")
+        else
+          local labels = {}
+          for i = 1, val_len, 2 do labels[#labels + 1] = region_label(val:sub(i, i + 1)) end
+          local text = table.concat(labels, ", ")
+          local item = opts_tree:add(f.opt_region, tvbr, text)
+          item:set_text("Region: " .. text)
+          for i, label in ipairs(labels) do
+            item:add(f.opt_region_code, buf(val_off + (i - 1) * 2, 2), label)
+                :set_text(string.format("Region %d: %s", i, label))
+          end
+          if #labels > options.MAX_REGIONS then
+            flag_violation(item, tvbr, string.format(
+              "Region option lists %d regions; a sender MUST NOT list more than %d",
+              #labels, options.MAX_REGIONS))
+          end
+        end
 
       elseif num == options.OPT_SOURCE_ROUTE then
         -- The value is a run of 2-byte repeater hints, one per repeater. The
@@ -892,8 +922,7 @@ local function parse_options(buf, start_off, bound, tree, static_opts_out, pinfo
   end)
 
   -- Several options are defined as appearing at most once: a sender MUST
-  -- NOT include a second. Region Code is not among them: several may
-  -- legitimately be present.
+  -- NOT include a second.
   for num, count in pairs(seen) do
     if count > 1 and options.SINGLETON_OPTIONS[num] then
       flag_violation(opts_tree, buf(start_off, total_len), string.format(

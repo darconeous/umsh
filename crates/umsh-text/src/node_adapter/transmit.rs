@@ -1106,7 +1106,7 @@ pub fn group_send_options(
     // A region confines a flood; a frame that floods nowhere has none to
     // confine.
     if let Some(region) = region.filter(|_| reach > 0 && !emergency) {
-        options = options.with_region_code(region);
+        options = options.with_regions(umsh_core::RegionList::one(region));
     }
     if emergency {
         options.unencrypted()

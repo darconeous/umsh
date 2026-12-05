@@ -929,9 +929,6 @@ struct AckPlan {
     /// What the frame says about the way back's far end, which decides the
     /// slack past it.
     evidence: RouteEvidence,
-    /// Region codes the acknowledged frame flooded under, replayed on a
-    /// flooded ack so it stays in the same domain.
-    regions: HeaplessVec<[u8; 2], MAX_ACK_REGIONS>,
     /// What the ack carries besides its route, packed into one byte: the
     /// plan is moved whole through the receive path, and its size shows in
     /// the image.
@@ -944,9 +941,6 @@ struct AckPlan {
 /// Repeater hints an ack's source route can name: one per repeater, the
 /// same ceiling as a trace route.
 const MAX_ACK_ROUTE_HINTS: usize = 15;
-/// Region codes a flooded ack replays.
-const MAX_ACK_REGIONS: usize = 8;
-
 /// What a delegated ack carries besides its route.
 #[derive(Clone, Copy)]
 struct AckMarks(u8);
@@ -1065,7 +1059,6 @@ impl AckPlan {
                 distance,
                 floor,
                 evidence,
-                regions: HeaplessVec::new(),
                 marks: AckMarks::new(flooded, 0),
                 replay: None,
             };
@@ -1094,20 +1087,6 @@ impl AckPlan {
                 (None, false, Some(accumulated)) => flood_back(accumulated),
                 (None, false, None) => direct,
             };
-        let mut regions = HeaplessVec::new();
-        if !header.options_range.is_empty() {
-            for entry in umsh_core::iter_options(frame, header.options_range.clone()) {
-                let Ok((number, value)) = entry else {
-                    continue;
-                };
-                if OptionNumber::from(number) != OptionNumber::RegionCode || value.len() != 2 {
-                    continue;
-                }
-                if regions.push([value[0], value[1]]).is_err() {
-                    break;
-                }
-            }
-        }
         Self {
             v,
             keys,
@@ -1115,7 +1094,6 @@ impl AckPlan {
             distance,
             floor,
             evidence,
-            regions,
             marks: AckMarks::new(trace, options.route_retry_count),
             replay: None,
         }
@@ -1126,9 +1104,8 @@ impl AckPlan {
     ///
     /// A Route Retry says the sender waited out its whole acknowledgment
     /// timeout, so the earlier ack was lost on the way back, perhaps along
-    /// the route it followed. Its re-ack is a scoped flood with a trace,
-    /// within the retry's regions (UEP-0016 § Re-acknowledging a Route
-    /// Retry).
+    /// the route it followed. Its re-ack is a scoped flood with a trace
+    /// (UEP-0016 § Re-acknowledging a Route Retry).
     ///
     /// Its radius is the retry's path hop count, read off the way back the
     /// frame gave: a trace's hints plus one, or the flood count plus one, or
@@ -6418,7 +6395,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if !self.host.auto_ack || !self.session.pending.is_empty() {
             return None;
         }
-        // Includes a full trace/source route, flood allowance, and regions.
+        // Includes a full trace/source route and flood allowance. Like any
+        // ack, it carries no Region option.
         let mut buf = [0u8; 96];
         // Sealing fills the tag half.
         let mut placeholder = [0u8; 8];
@@ -6440,9 +6418,6 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         }
         if plan.traced() {
             builder = builder.trace();
-        }
-        for region in &plan.regions {
-            builder = builder.region_code(*region);
         }
         // The device has no operator callsign, so its ack carries no static
         // option and its tag's AAD is the ack's FCF and the terminator. A
@@ -11682,6 +11657,7 @@ fn validate_announce_interval(value: &[u8]) -> Result<u32, Status> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use umsh_core::OptionNumber;
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
     use umsh_ulcp::frame::FrameWriter;
 
@@ -20288,7 +20264,7 @@ mod tests {
     }
 
     #[test]
-    fn delegated_source_route_tail_preserves_request_regions() {
+    fn a_delegated_ack_carries_no_region_option() {
         let mut session = auto_ack_session();
         let mut buf = [0u8; 128];
         let mut packet = PacketBuilder::new(&mut buf)
@@ -20299,8 +20275,7 @@ mod tests {
             .mic_size(MicSize::Mic8)
             .option(OptionNumber::SourceRoute, &[])
             .option(OptionNumber::Trace, &[0xFE, 1, 2])
-            .region_code([3, 4])
-            .region_code([5, 6])
+            .regions(&umsh_core::RegionList::from_slice(&[[3, 4], [5, 6]]).unwrap())
             .payload(&[3, 1, 2])
             .build()
             .unwrap();
@@ -20317,10 +20292,10 @@ mod tests {
         let regions: Vec<Vec<u8>> = umsh_core::iter_options(ack, header.options_range)
             .filter_map(|entry| {
                 let (number, value) = entry.unwrap();
-                (OptionNumber::from(number) == OptionNumber::RegionCode).then(|| value.to_vec())
+                (OptionNumber::from(number) == OptionNumber::Region).then(|| value.to_vec())
             })
             .collect();
-        assert_eq!(regions, vec![vec![3, 4], vec![5, 6]]);
+        assert!(regions.is_empty());
     }
 
     /// A sealed multicast frame on `group_key` (group keys act as

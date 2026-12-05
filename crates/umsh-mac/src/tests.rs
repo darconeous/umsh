@@ -74,7 +74,8 @@ use rand::{Rng, TryCryptoRng, TryRng};
 use std::collections::BTreeMap;
 use umsh_core::{
     FloodHops, GroupHint, GroupKey, NodeHint, OptionNumber, PacketBuilder, PacketHeader,
-    PacketType, ParsedOptions, PayloadType, PublicKey, RepeaterHint, feed_aad, iter_options,
+    PacketType, ParsedOptions, PayloadType, PublicKey, RegionList, RegionOption, RepeaterHint,
+    feed_aad, iter_options,
     options::{HopSignal, TraceForm, TraceRecord},
 };
 use umsh_crypto::{
@@ -1647,7 +1648,7 @@ fn originated_frame_carries_both_a_region_code_and_an_operator_callsign() {
     mac.queue_broadcast(
         local_id,
         b"hello",
-        &SendOptions::default().with_region_code([0x78, 0x53]),
+        &SendOptions::default().with_regions(umsh_core::RegionList::one([0x78, 0x53])),
     )
     .unwrap();
 
@@ -1662,7 +1663,7 @@ fn originated_frame_carries_both_a_region_code_and_an_operator_callsign() {
         numbers.as_slice(),
         &[
             OptionNumber::OperatorCallsign.as_u16(),
-            OptionNumber::RegionCode.as_u16()
+            OptionNumber::Region.as_u16()
         ]
     );
 }
@@ -3229,8 +3230,11 @@ fn queue_mac_ack_for_peer_uses_cached_source_route_when_present() {
     assert_eq!(queued.frame[route].len(), 4);
 }
 
+/// An ack along a flood distance floods that far, but lists none of the
+/// regions the distance was learned with (UEP-0016 § Routing
+/// Acknowledgments).
 #[test]
-fn queue_mac_ack_for_peer_uses_cached_flood_route_regions_when_present() {
+fn queue_mac_ack_for_peer_floods_a_cached_distance_without_its_regions() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let peer_key = test_pubkey(0xAB);
@@ -3239,7 +3243,7 @@ fn queue_mac_ack_for_peer_uses_cached_flood_route_regions_when_present() {
         peer_id,
         CachedRoute::Flood {
             flood_hops: 2,
-            regions: heapless::Vec::from_slice(&[[0x31, 0xD9], [0x78, 0x53]]).unwrap(),
+            regions: umsh_core::RegionList::from_slice(&[[0x31, 0xD9], [0x78, 0x53]]).unwrap(),
         },
     );
 
@@ -3250,15 +3254,9 @@ fn queue_mac_ack_for_peer_uses_cached_flood_route_regions_when_present() {
     let header = PacketHeader::parse(queued.frame.as_slice()).unwrap();
     assert_eq!(header.fcf.packet_type(), PacketType::MacAck);
     assert_eq!(header.flood_hops, Some(FloodHops::new(3, 0).unwrap()));
-    let mut regions = std::vec::Vec::<[u8; 2]>::new();
-    for entry in iter_options(queued.frame.as_slice(), header.options_range.clone()) {
-        let (number, value) = entry.unwrap();
-        if OptionNumber::from(number) != OptionNumber::RegionCode {
-            continue;
-        }
-        regions.push([value[0], value[1]]);
-    }
-    assert_eq!(regions.as_slice(), &[[0x31, 0xD9], [0x78, 0x53]]);
+    let options =
+        ParsedOptions::extract(queued.frame.as_slice(), header.options_range.clone()).unwrap();
+    assert_eq!(options.region, None);
 }
 
 /// A routed ack is a repeat-confirmed send: silence where the repeat
@@ -3849,7 +3847,7 @@ fn a_send_with_an_ack_mic_carries_it_unless_it_would_not_fit() {
         b"reply",
         &SendOptions::default()
             .with_trace()
-            .with_region_code([0x78, 0x53])
+            .with_regions(umsh_core::RegionList::one([0x78, 0x53]))
             .with_ack_mic([9, 8, 7, 6]),
     )
     .unwrap();
@@ -7797,7 +7795,7 @@ fn unicast_to_a_flood_distance_peer_still_carries_a_trace_route() {
         peer_id,
         CachedRoute::Flood {
             flood_hops: 2,
-            regions: heapless::Vec::new(),
+            regions: umsh_core::RegionList::new(),
         },
     );
 
@@ -8617,7 +8615,7 @@ fn send_unicast_narrows_flood_hops_to_the_learned_flood_distance() {
         peer_id,
         CachedRoute::Flood {
             flood_hops: 2,
-            regions: heapless::Vec::new(),
+            regions: umsh_core::RegionList::new(),
         },
     );
 
@@ -8633,7 +8631,7 @@ fn send_unicast_treats_a_peer_heard_at_zero_hops_as_direct() {
         peer_id,
         CachedRoute::Flood {
             flood_hops: 0,
-            regions: heapless::Vec::new(),
+            regions: umsh_core::RegionList::new(),
         },
     );
 
@@ -8649,7 +8647,7 @@ fn send_unicast_never_raises_flood_hops_above_the_requested_budget() {
         peer_id,
         CachedRoute::Flood {
             flood_hops: 9,
-            regions: heapless::Vec::new(),
+            regions: umsh_core::RegionList::new(),
         },
     );
 
@@ -8670,7 +8668,7 @@ fn send_unicast_keeps_flooding_disabled_for_a_routed_peer() {
         peer_id,
         CachedRoute::Flood {
             flood_hops: 2,
-            regions: heapless::Vec::new(),
+            regions: umsh_core::RegionList::new(),
         },
     );
 
@@ -9025,7 +9023,7 @@ fn receive_one_repeater_forwards_source_routed_unicast_without_trace() {
         ParsedOptions::extract(forwarded.frame.as_slice(), header.options_range.clone()).unwrap();
     assert!(options.trace.is_none());
     assert_eq!(
-        options.region_code, None,
+        options.region, None,
         "a named hop forwards under the route, not under flood policy; the \
          first repeater to flood it tags the region"
     );
@@ -10013,7 +10011,7 @@ fn a_trace_whose_length_field_would_grow_degrades_instead() {
 
 /// What the repeater inserts itself counts against the room too: a traced
 /// frame one byte short of the limit, sent on to a link with the same
-/// limit, still fits once the repeater adds a Region Code.
+/// limit, still fits once the repeater adds a Region option.
 #[test]
 fn a_repeater_inserting_a_region_code_still_fits_the_frame() {
     let records = [0x41u8; 8];
@@ -10023,8 +10021,8 @@ fn a_repeater_inserting_a_region_code_still_fits_the_frame() {
     let frame = forward_traced_beacon(&mut mac, &records, 1).unwrap();
     let header = PacketHeader::parse(&frame).unwrap();
     let options = ParsedOptions::extract(&frame, header.options_range.clone()).unwrap();
-    assert_eq!(options.region_code, Some([0x78, 0x53]));
-    // The Region Code's 3 bytes cost the trace its signal and a hop.
+    assert_eq!(options.region, confined([0x78, 0x53]));
+    // The Region option's 3 bytes cost the trace its signal and a hop.
     assert_eq!(
         forwarded_trace(&frame),
         [&[0xFF][..], &own.0, &[0x41; 2]].concat()
@@ -10254,7 +10252,7 @@ fn receive_one_repeater_inserts_region_on_untagged_flood_forward() {
     let options =
         ParsedOptions::extract(forwarded.frame.as_slice(), header.options_range.clone()).unwrap();
 
-    assert_eq!(options.region_code, Some([0x78, 0x53]));
+    assert_eq!(options.region, confined([0x78, 0x53]));
     assert_eq!(header.flood_hops.unwrap(), FloodHops::new(3, 2).unwrap());
 }
 
@@ -10264,7 +10262,7 @@ fn receive_one_repeater_inserts_region_on_untagged_flood_forward() {
 fn forwarded_region_for_untagged_flood(
     regions: &[[u8; 2]],
     default_region: Option<[u8; 2]>,
-) -> Option<[u8; 2]> {
+) -> Option<RegionOption> {
     let mut mac = make_mac();
     mac.repeater_config_mut().mode = RepeaterMode::On;
     for region in regions {
@@ -10296,7 +10294,7 @@ fn forwarded_region_for_untagged_flood(
     let header = PacketHeader::parse(forwarded.frame.as_slice()).unwrap();
     ParsedOptions::extract(forwarded.frame.as_slice(), header.options_range.clone())
         .unwrap()
-        .region_code
+        .region
 }
 
 #[test]
@@ -10312,12 +10310,12 @@ fn receive_one_repeater_leaves_untagged_flood_untagged_without_a_default_region(
 fn receive_one_repeater_inserts_the_default_region_not_the_first_configured_one() {
     assert_eq!(
         forwarded_region_for_untagged_flood(&[[0x31, 0xD9], [0x78, 0x53]], Some([0x78, 0x53])),
-        Some([0x78, 0x53])
+        confined([0x78, 0x53])
     );
     // The default region need not appear in the filter list at all.
     assert_eq!(
         forwarded_region_for_untagged_flood(&[[0x31, 0xD9]], Some([0xAB, 0xCD])),
-        Some([0xAB, 0xCD])
+        confined([0xAB, 0xCD])
     );
 }
 
@@ -10339,7 +10337,7 @@ fn receive_one_repeater_without_configured_regions_forwards_tagged_floods() {
         .frame_counter(7)
         .encrypted()
         .flood_hops(4)
-        .region_code([0x78, 0x53])
+        .regions(&umsh_core::RegionList::one([0x78, 0x53]))
         .payload(b"hello")
         .build()
         .unwrap();
@@ -10361,7 +10359,7 @@ fn receive_one_repeater_without_configured_regions_forwards_tagged_floods() {
     let header = PacketHeader::parse(forwarded.frame.as_slice()).unwrap();
     let options =
         ParsedOptions::extract(forwarded.frame.as_slice(), header.options_range.clone()).unwrap();
-    assert_eq!(options.region_code, Some([0x78, 0x53]));
+    assert_eq!(options.region, confined([0x78, 0x53]));
 }
 
 #[test]
@@ -10386,7 +10384,7 @@ fn receive_one_repeater_counts_configured_region_refusal_as_policy_drop() {
         .frame_counter(7)
         .encrypted()
         .flood_hops(4)
-        .region_code([0x78, 0x53])
+        .regions(&umsh_core::RegionList::one([0x78, 0x53]))
         .payload(b"hello")
         .build()
         .unwrap();
@@ -10594,10 +10592,13 @@ fn receive_one_destination_refuses_unknown_delivery_critical_options() {
 #[test]
 fn receive_one_repeater_does_not_forward_malformed_critical_options() {
     // Well-formed controls: the same frames forward.
-    assert!(repeater_forwards_flood_with_option(
-        OptionNumber::RegionCode,
-        &[0x78, 0x53]
-    ));
+    // A region list of one or several codes, and an intent.
+    for value in [&[0x78, 0x53][..], &[0x78, 0x53, 0x52, 0x42], &[0x0A]] {
+        assert!(repeater_forwards_flood_with_option(
+            OptionNumber::Region,
+            value
+        ));
+    }
     assert!(repeater_forwards_flood_with_option(
         OptionNumber::MinRssi,
         &[0xFF]
@@ -10608,9 +10609,8 @@ fn receive_one_repeater_does_not_forward_malformed_critical_options() {
     ));
 
     for (number, value) in [
-        (OptionNumber::RegionCode, &[][..]),
-        (OptionNumber::RegionCode, &[0x78][..]),
-        (OptionNumber::RegionCode, &[0x78, 0x53, 0x00][..]),
+        (OptionNumber::Region, &[][..]),
+        (OptionNumber::Region, &[0x78, 0x53, 0x00][..]),
         (OptionNumber::MinRssi, &[0x00, 0x82][..]),
         (OptionNumber::MinSnr, &[0x00, 0xFD][..]),
     ] {
@@ -10648,7 +10648,7 @@ fn receive_one_repeater_preserves_existing_region_without_inserting_another() {
         .frame_counter(7)
         .encrypted()
         .flood_hops(4)
-        .region_code([0x78, 0x53])
+        .regions(&umsh_core::RegionList::one([0x78, 0x53]))
         .payload(b"hello")
         .build()
         .unwrap();
@@ -10669,21 +10669,32 @@ fn receive_one_repeater_preserves_existing_region_without_inserting_another() {
         ParsedOptions::extract(forwarded.frame.as_slice(), header.options_range.clone()).unwrap();
     let region_occurrences = iter_options(forwarded.frame.as_slice(), header.options_range.clone())
         .filter_map(Result::ok)
-        .filter(|(number, _)| OptionNumber::from(*number) == OptionNumber::RegionCode)
+        .filter(|(number, _)| OptionNumber::from(*number) == OptionNumber::Region)
         .count();
 
-    assert_eq!(options.region_code, Some([0x78, 0x53]));
+    assert_eq!(options.region, confined([0x78, 0x53]));
     assert_eq!(region_occurrences, 1);
 }
 
-#[test]
-fn receive_one_repeater_accepts_any_matching_region_from_multiple_region_options() {
+fn confined(code: [u8; 2]) -> Option<RegionOption> {
+    Some(RegionOption::List(RegionList::one(code)))
+}
+
+/// Flood-forward a unicast carrying one Region option per entry of
+/// `values`, through a repeater with `regions` and `default_region`.
+/// Returns the forwarded frame's Region option values, or `None` if the
+/// repeater did not forward it.
+fn forwarded_region_values(
+    regions: &[[u8; 2]],
+    default_region: Option<[u8; 2]>,
+    values: &[&[u8]],
+) -> Option<std::vec::Vec<std::vec::Vec<u8>>> {
     let mut mac = make_mac();
     mac.repeater_config_mut().mode = RepeaterMode::On;
-    mac.repeater_config_mut()
-        .regions
-        .push([0x78, 0x53])
-        .unwrap();
+    for region in regions {
+        mac.repeater_config_mut().regions.push(*region).unwrap();
+    }
+    mac.repeater_config_mut().default_region = default_region;
     let _repeater_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
 
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -10692,36 +10703,111 @@ fn receive_one_repeater_accepts_any_matching_region_from_multiple_region_options
         k_mic: [2; 32],
     };
     let mut buf = [0u8; 256];
-    let mut packet = PacketBuilder::new(&mut buf)
+    let mut builder = PacketBuilder::new(&mut buf)
         .unicast(umsh_core::NodeHint([0x77, 0x66, 0x55]))
         .source_full(remote.public_key())
         .frame_counter(7)
         .encrypted()
-        .flood_hops(4)
-        .option(OptionNumber::RegionCode, &[0x31, 0xD9])
-        .option(OptionNumber::RegionCode, &[0x78, 0x53])
-        .payload(b"hello")
-        .build()
-        .unwrap();
-    {
-        packet.header().unwrap();
-        packet.as_bytes_mut()[1] = FloodHops::new(4, 0).unwrap().0;
+        .flood_hops(4);
+    for value in values {
+        builder = builder.option(OptionNumber::Region, value);
     }
+    let mut packet = builder.payload(b"hello").build().unwrap();
     CryptoEngine::new(DummyAes, DummySha)
         .seal_packet(&mut packet, &keys)
         .unwrap();
 
     mac.radio_mut().queue_received_frame(packet.as_bytes());
-    assert!(block_on(mac.receive_one(|_, _| {})).unwrap());
-
-    let forwarded = mac.tx_queue_mut().pop_next().unwrap();
+    let _ = block_on(mac.receive_one(|_, _| {})).unwrap();
+    let forwarded = mac.tx_queue_mut().pop_next()?;
     let header = PacketHeader::parse(forwarded.frame.as_slice()).unwrap();
-    let region_occurrences = iter_options(forwarded.frame.as_slice(), header.options_range.clone())
-        .filter_map(Result::ok)
-        .filter(|(number, _)| OptionNumber::from(*number) == OptionNumber::RegionCode)
-        .count();
+    Some(
+        iter_options(forwarded.frame.as_slice(), header.options_range.clone())
+            .filter_map(Result::ok)
+            .filter(|(number, _)| OptionNumber::from(*number) == OptionNumber::Region)
+            .map(|(_, value)| value.to_vec())
+            .collect(),
+    )
+}
 
-    assert_eq!(region_occurrences, 2);
+/// A repeater reads the first Region option and carries only that one on.
+#[test]
+fn receive_one_repeater_reads_and_carries_only_the_first_region_option() {
+    const SJC: [u8; 2] = [0x78, 0x53];
+    const OTHER: [u8; 2] = [0x31, 0xD9];
+    assert_eq!(
+        forwarded_region_values(&[SJC], None, &[&SJC, &OTHER]),
+        Some(vec![SJC.to_vec()])
+    );
+    // A later option that would match does not admit the packet.
+    assert_eq!(forwarded_region_values(&[SJC], None, &[&OTHER, &SJC]), None);
+}
+
+/// A list confines the packet to any of its regions, and is carried
+/// unchanged (UEP-0023 § A Region List).
+#[test]
+fn receive_one_repeater_forwards_a_region_list_matching_any_listed_region() {
+    const SJC: [u8; 2] = [0x78, 0x53];
+    const MFR: [u8; 2] = [0x52, 0x42];
+    const SFO: [u8; 2] = [0x77, 0xBF];
+    let list = [0x78, 0x53, 0x52, 0x42];
+    for regions in [&[MFR][..], &[SJC], &[]] {
+        assert_eq!(
+            forwarded_region_values(regions, Some(SFO), &[&list]),
+            Some(vec![list.to_vec()]),
+            "{regions:?}"
+        );
+    }
+    assert_eq!(forwarded_region_values(&[SFO], None, &[&list]), None);
+    // A longer list than a sender may send is matched on its first four
+    // regions, and carried whole.
+    let long = [1, 1, 2, 2, 3, 3, 4, 4, 0x52, 0x42];
+    assert_eq!(forwarded_region_values(&[MFR], None, &[&long]), None);
+    assert_eq!(
+        forwarded_region_values(&[[4, 4]], None, &[&long]),
+        Some(vec![long.to_vec()])
+    );
+}
+
+/// An intent leaves the packet unconfined: it is forwarded whatever the
+/// repeater's regions, and a default region replaces it (UEP-0023 §
+/// Replacing an Intent).
+#[test]
+fn receive_one_repeater_replaces_an_intent_with_its_default_region() {
+    const MFR: [u8; 2] = [0x52, 0x42];
+    const SFO: [u8; 2] = [0x77, 0xBF];
+    assert_eq!(
+        forwarded_region_values(&[SFO], Some(MFR), &[&[0x0A]]),
+        Some(vec![MFR.to_vec()])
+    );
+    // Without a default region the intent is carried unchanged.
+    assert_eq!(
+        forwarded_region_values(&[SFO], None, &[&[0x0A]]),
+        Some(vec![vec![0x0A]])
+    );
+}
+
+/// The UEP-0023 Appendix B frames: an intent replaced, byte for byte.
+#[test]
+fn receive_one_repeater_replacing_an_intent_matches_the_spec_vector() {
+    let sent = [
+        0xD1, 0x40, 0x6C, 0x28, 0xFD, 0xED, 0x54, 0xA5, 0xE0, 0x00, 0x00, 0x00, 0x0A, 0xB1, 0x0A,
+        0xFF, 0xB7, 0xC4, 0x59, 0xEC, 0x72, 0xBD, 0xEA, 0xE9, 0x59, 0xDB, 0x86, 0xBA, 0xAD, 0x14,
+        0x9C, 0x92, 0x5F, 0xB4, 0x0B,
+    ];
+    let replaced = [
+        0xD1, 0x31, 0x6C, 0x28, 0xFD, 0xED, 0x54, 0xA5, 0xE0, 0x00, 0x00, 0x00, 0x0A, 0xB2, 0x52,
+        0x42, 0xFF, 0xB7, 0xC4, 0x59, 0xEC, 0x72, 0xBD, 0xEA, 0xE9, 0x59, 0xDB, 0x86, 0xBA, 0xAD,
+        0x14, 0x9C, 0x92, 0x5F, 0xB4, 0x0B,
+    ];
+    let mut mac = make_mac();
+    mac.repeater_config_mut().mode = RepeaterMode::On;
+    mac.repeater_config_mut().default_region = Some([0x52, 0x42]);
+    let _repeater_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
+    mac.radio_mut().queue_received_frame(&sent);
+    let _ = block_on(mac.receive_one(|_, _| {})).unwrap();
+    let forwarded = mac.tx_queue_mut().pop_next().unwrap();
+    assert_eq!(forwarded.frame.as_slice(), replaced);
 }
 
 #[test]
@@ -14238,7 +14324,7 @@ fn an_unencodable_flood_ceiling_still_airs_hops_on_a_tracked_send() {
         peer_id,
         CachedRoute::Flood {
             flood_hops: MAX_FLOOD_HOPS,
-            regions: heapless::Vec::new(),
+            regions: umsh_core::RegionList::new(),
         },
     );
 

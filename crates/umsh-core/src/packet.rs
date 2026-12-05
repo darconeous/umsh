@@ -3,6 +3,7 @@ use core::ops::Range;
 use crate::{
     EncodeError, ParseError, SignatureInputError,
     options::{OptionDecoder, TraceRef},
+    region_option::RegionOption,
 };
 
 /// Current UMSH packet version encoded in the FCF high bits.
@@ -668,7 +669,7 @@ impl SecInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptionNumber {
     FrameSignature,
-    RegionCode,
+    Region,
     SourceRoute,
     OperatorCallsign,
     MinRssi,
@@ -687,7 +688,7 @@ impl OptionNumber {
     pub fn as_u16(self) -> u16 {
         match self {
             Self::FrameSignature => 0,
-            Self::RegionCode => 11,
+            Self::Region => 11,
             Self::SourceRoute => 3,
             Self::OperatorCallsign => 4,
             Self::MinRssi => 5,
@@ -724,7 +725,12 @@ impl OptionNumber {
     pub fn is_singleton(self) -> bool {
         matches!(
             self,
-            Self::Trace | Self::SourceRoute | Self::MinRssi | Self::RouteRetry | Self::MinSnr
+            Self::Trace
+                | Self::SourceRoute
+                | Self::MinRssi
+                | Self::RouteRetry
+                | Self::MinSnr
+                | Self::Region
         )
     }
 }
@@ -741,7 +747,7 @@ impl From<u16> for OptionNumber {
             8 => Self::AckMic,
             9 => Self::MinSnr,
             15 => Self::StationCallsign,
-            11 => Self::RegionCode,
+            11 => Self::Region,
             257 => Self::Fence,
             other => Self::Unknown(other),
         }
@@ -1203,7 +1209,10 @@ pub fn route_retry_value(count: u8) -> &'static [u8] {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ParsedOptions {
-    pub region_code: Option<[u8; 2]>,
+    /// The first Region option, when its value can be interpreted. A
+    /// packet whose first one cannot carries no Region, and refuses
+    /// forwarding.
+    pub region: Option<RegionOption>,
     pub source_route: Option<Range<usize>>,
     /// A well-formed Trace option's value; read it through
     /// [`Self::trace`].
@@ -1270,10 +1279,10 @@ impl ParsedOptions {
         }
         let options = &buf[range.clone()];
         let mut decoder = OptionDecoder::new(options);
-        // Singletons already seen, by option number. Trace and Route Retry
-        // are read from their first occurrence (and a forwarder carries only
-        // that one); any other repeated singleton is ambiguous and is
-        // malformed in its classes.
+        // Singletons already seen, by option number. Trace, Route Retry,
+        // and Region are read from their first occurrence (and a forwarder
+        // carries only that one); any other repeated singleton is ambiguous
+        // and is malformed in its classes.
         let mut seen = 0u16;
         // Driven by hand rather than `for`: the value's offset comes from
         // the decoder's own position, which a `for` loop would move.
@@ -1289,7 +1298,10 @@ impl ParsedOptions {
             if option.is_singleton() {
                 let bit = 1u16 << number;
                 if seen & bit != 0 {
-                    if !matches!(option, OptionNumber::Trace | OptionNumber::RouteRetry) {
+                    if !matches!(
+                        option,
+                        OptionNumber::Trace | OptionNumber::RouteRetry | OptionNumber::Region
+                    ) {
                         parsed.mark_malformed(option);
                     }
                     continue;
@@ -1297,10 +1309,10 @@ impl ParsedOptions {
                 seen |= bit;
             }
             match option {
-                OptionNumber::RegionCode if value.len() == 2 => {
-                    parsed.region_code = Some([value[0], value[1]]);
-                }
-                OptionNumber::RegionCode => parsed.mark_malformed(option),
+                OptionNumber::Region => match RegionOption::parse(value) {
+                    Some(region) => parsed.region = Some(region),
+                    None => parsed.mark_malformed(option),
+                },
                 OptionNumber::Trace if TraceRef::parse(value).is_some() => {
                     parsed.trace = Some(value_range)
                 }
@@ -1354,6 +1366,7 @@ impl ParsedOptions {
 mod parsed_options_tests {
     use super::*;
     use crate::options::OptionEncoder;
+    use crate::region_option::RegionList;
 
     #[test]
     fn route_retry_carries_a_count() {
@@ -1427,10 +1440,24 @@ mod parsed_options_tests {
         let parsed = ParsedOptions::extract(&buf, 0..buf.len()).unwrap();
         assert_eq!(parsed.source_route, Some(1..3));
         assert!(parsed.has_malformed_forwarding_critical);
-        // Region Code (11) is not a singleton: two are a list.
+    }
+
+    #[test]
+    fn a_repeated_region_is_read_from_its_first_occurrence() {
+        // Region (11) `SJC`, then Region `MFR`.
         let buf = [0xB2u8, 0x78, 0x53, 0x02, 0x52, 0x42];
         let parsed = ParsedOptions::extract(&buf, 0..buf.len()).unwrap();
-        assert!(!parsed.has_malformed_forwarding_critical);
+        assert_eq!(
+            parsed.region,
+            Some(RegionOption::List(RegionList::one([0x78, 0x53])))
+        );
+        assert!(!parsed.refuses_forwarding());
+        // An uninterpretable first one refuses forwarding, whatever follows.
+        let buf = [0xB3u8, 1, 2, 3, 0x02, 0x52, 0x42];
+        let parsed = ParsedOptions::extract(&buf, 0..buf.len()).unwrap();
+        assert_eq!(parsed.region, None);
+        assert!(parsed.has_malformed_forwarding_critical);
+        assert!(!parsed.refuses_delivery());
     }
 
     #[test]
@@ -1530,18 +1557,26 @@ mod parsed_options_tests {
     }
 
     #[test]
-    fn region_code_wrong_length_is_malformed() {
-        for len in [0usize, 1, 3] {
+    fn region_values_of_no_bytes_or_an_odd_length_above_one_are_malformed() {
+        for len in [0usize, 3, 5] {
             let mut buf = [0u8; 16];
             let mut encoder = OptionEncoder::new(&mut buf);
             encoder
-                .put(OptionNumber::RegionCode.as_u16(), &[0xAB; 3][..len])
+                .put(OptionNumber::Region.as_u16(), &[0xAB; 5][..len])
                 .unwrap();
             let used = encoder.finish();
             let parsed = ParsedOptions::extract(&buf, 0..used).unwrap();
-            assert_eq!(parsed.region_code, None, "len {len}");
+            assert_eq!(parsed.region, None, "len {len}");
             assert!(parsed.has_malformed_forwarding_critical, "len {len}");
         }
+    }
+
+    #[test]
+    fn a_one_byte_region_is_an_intent() {
+        let buf = [0xB1u8, 0x0A];
+        let parsed = ParsedOptions::extract(&buf, 0..buf.len()).unwrap();
+        assert_eq!(parsed.region, Some(RegionOption::Intent(0x0A)));
+        assert!(!parsed.refuses_forwarding());
     }
 
     #[test]
@@ -2278,7 +2313,7 @@ mod signature_tests {
             .broadcast()
             .source_hint(SRC_HINT)
             .signed(0x0102_0304)
-            .region_code([0x78, 0x53])
+            .regions(&crate::RegionList::one([0x78, 0x53]))
             .payload(payload)
             .build()
             .unwrap()
@@ -2477,7 +2512,7 @@ mod signature_tests {
         expected.extend_from_slice(&[0x00, 0x00, 0x00, 68]);
         expected.extend_from_slice(&[0x01, 0x02, 0x03, 0x04]);
         expected.extend_from_slice(&[0u8; 64]);
-        // Region Code is dynamic, so it stays out.
+        // Region is dynamic, so it stays out.
         expected.extend_from_slice(&[0xFF, 0xFF]);
         expected.extend_from_slice(b"advert");
         assert_eq!(input(&header, &frame, None), expected);

@@ -169,7 +169,7 @@ impl PingArgs {
             None => options,
         };
         if let Some(region) = self.region {
-            options = options.with_region_code(region.0.to_bytes());
+            options = options.with_regions(umsh::core::RegionList::one(region.0.to_bytes()));
         }
         if self.full_source {
             options = options.with_full_source();

@@ -12,7 +12,7 @@
 //! [`Mac::payload_capacity`] reports the most any of them can take.
 
 use super::*;
-use umsh_core::MicSize;
+use umsh_core::{MicSize, RegionList};
 
 /// Where a send goes, as far as building its frame is concerned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +88,7 @@ pub(super) struct SendShape {
     pub operator_callsign: Option<HamAddr>,
     pub trace: bool,
     pub ack_mic: Option<[u8; 4]>,
-    pub region_code: Option<[u8; 2]>,
+    pub regions: RegionList,
     /// The MAC would Route-Retry this frame if its ack timed out, so its
     /// retry form has to fit too.
     pub route_retry: bool,
@@ -130,13 +130,13 @@ impl ShapedFrame<'_> {
     }
 }
 
-/// Apply the shape's options, and the further region codes `regions`,
-/// which every builder type spells the same way but no trait unites. They go
-/// in ascending number order: Source Route (3), Operator Callsign (4), Trace
-/// (7), Ack MIC (8), Region Code (11). A broadcast's Frame Signature (0)
-/// goes ahead of them all, added by [`build_shaped`].
+/// Apply the shape's options, which every builder type spells the same way
+/// but no trait unites. They go in ascending number order: Source Route (3),
+/// Operator Callsign (4), Trace (7), Ack MIC (8), Region (11). A
+/// broadcast's Frame Signature (0) goes ahead of them all, added by
+/// [`build_shaped`].
 macro_rules! apply_shape {
-    ($builder:expr, $shape:expr, $regions:expr) => {{
+    ($builder:expr, $shape:expr) => {{
         let shape: &SendShape = $shape;
         let mut builder = $builder;
         if let Some(hops) = shape.flood_hops {
@@ -154,23 +154,12 @@ macro_rules! apply_shape {
         if let Some(ack_mic) = shape.ack_mic.as_ref() {
             builder = builder.option(OptionNumber::AckMic, ack_mic);
         }
-        if let Some(region_code) = shape.region_code {
-            builder = builder.region_code(region_code);
-        }
-        for region_code in $regions {
-            builder = builder.region_code(*region_code);
-        }
+        builder = builder.regions(&shape.regions);
         builder
     }};
 }
 
-/// Build `payload` into `buf` in `shape`, from `source`, carrying the
-/// region codes `regions` after any the shape names: an acknowledgment
-/// carries every region its request did.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "a frame's every part apart from its shape"
-)]
+/// Build `payload` into `buf` in `shape`, from `source`.
 pub(super) fn build_shaped<'b>(
     target: SendTarget,
     source: &PublicKey,
@@ -178,7 +167,6 @@ pub(super) fn build_shaped<'b>(
     frame_counter: u32,
     salt: Option<u16>,
     payload: &[u8],
-    regions: &[[u8; 2]],
     buf: &'b mut [u8],
 ) -> Result<ShapedFrame<'b>, BuildError> {
     macro_rules! with_source {
@@ -199,9 +187,7 @@ pub(super) fn build_shaped<'b>(
             if shape.signed {
                 builder = builder.signed();
             }
-            apply_shape!(builder, shape, regions)
-                .payload(payload)
-                .build()
+            apply_shape!(builder, shape).payload(payload).build()
         }};
     }
     let builder = PacketBuilder::new(buf);
@@ -211,11 +197,7 @@ pub(super) fn build_shaped<'b>(
             if shape.signed {
                 builder = builder.signed(frame_counter);
             }
-            ShapedFrame::Plain(
-                apply_shape!(builder, shape, regions)
-                    .payload(payload)
-                    .build()?,
-            )
+            ShapedFrame::Plain(apply_shape!(builder, shape).payload(payload).build()?)
         }
         SendTarget::Multicast(group) => {
             let mut builder = with_source!(builder.multicast(group)).frame_counter(frame_counter);
@@ -417,7 +399,7 @@ impl<
             operator_callsign: self.operating_policy.operator_callsign,
             trace: false,
             ack_mic: options.ack_mic,
-            region_code: options.region_code,
+            regions: options.regions,
             route_retry: false,
             signed: options.signed,
             provisional: false,
@@ -572,7 +554,6 @@ impl<
             0,
             salt,
             payload,
-            &[],
             &mut buf,
         )?;
         let len = frame.len();

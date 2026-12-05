@@ -370,7 +370,8 @@ The options in the spec's Defined Options table are decoded. Source Route
 and Trace break out their repeater hints per hop. A Trace with signal also
 shows the RSSI and SNR each hop heard, and labels a zero entry as a bridged
 hop; its hints-only and truncated forms show the hops alone, and a malformed
-Trace value is flagged. Region Code and the two callsign options are
+Trace value is flagged. The Region option shows each listed region code, or
+its intent, and a malformed value is flagged; the two callsign options are
 ARNCE-decoded.
 
 An unknown option is labeled with the classes its number carries,

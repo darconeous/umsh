@@ -7,8 +7,9 @@ published.
 
 **Requires** lists each UEP's normative dependencies. They come before it,
 except where a UEP introduces the ones that follow, as UEP-0013 does for
-forwarding. **Source** names the chapters of the legacy specification
-(`docs/protocol-legacy/`) its content comes from.
+forwarding, and UEP-0023, which UEP-0019 requires. **Source** names the
+chapters of the legacy specification (`docs/protocol-legacy/`) its content
+comes from.
 
 | UEP | Title | Type | Status | Requires | Scope | Source |
 |---|---|---|---|---|---|---|
@@ -24,16 +25,17 @@ forwarding. **Source** names the chapters of the legacy specification
 | [0010](uep-0010.md) | Location Codes | Standards | Experimental | 0003 | Location code format, encoding, decoding, precision, diluted locations | `node-identity` |
 | [0011](uep-0011.md) | Node Identity | Standards | Experimental | 0003 0004 0005 0006 0007 0008 0010 | Identity payload, roles, capability bitmap, identity options, signatures, advertisements and announcing them on a schedule, Identity Request (1) | `node-identity`, `beacons`, `mac-commands` |
 | [0012](uep-0012.md) | UMSH over LoRa | Standards | Experimental | 0005 0007 | Channel parameters, sync word, modulation, framing and MTU, `T_frame`, demodulation floor, duty cycle, channel sensing, backoff, immediate acknowledgment, acknowledgment protection interval, acknowledgment deadline | `channel-access`, `ulcp-radio` |
-| [0013](uep-0013.md) | Forwarding | Standards | Experimental | 0003 0004 0005 0007 0009 0011 0012 0014 0015 0016 | Flood and source-routed forwarding, and which a hop is. The forwarding procedure: the stages later UEPs add to (eligibility, routed or flood hop, flood-only checks, edits to the packet, scheduling), stage outcomes (forward, decline, decline and record) and when the duplicate is recorded, edit order and the outgoing-link fit check, and how a packet arrived (measured on a radio, on a shared medium without measurement, or over a point-to-point link). The pending forward and the events that defer, cut short, abandon, confirm, and retry it. Routing invariants, duplicate suppression, `D_ack` hold-back, forwarding confirmation, overheard acknowledgments, Route Retry (option 6) and its retry count as a forwarding identity, acknowledgment pacing. A repeater implements UEP-0014, 0015, and 0016 with it | `repeater-operation`, `routing-overview`, `channel-access`, `security`, `packet-options`, `mac-commands` |
-| [0014](uep-0014.md) | Flood Forwarding | Standards | Experimental | 0003 0005 0011 0012 0013 | Flood hops, the flood hop count and its accounting, the flood radius limit, the flood contention window and the `SNR_low` a later UEP may raise, Region Code (option 11), region code encoding (short codes, named regions, literal codes), a repeater's regions and default region, Supported Regions (identity option 4) | `repeater-operation`, `routing-overview`, `channel-access`, `packet-options`, `packet-structure`, `node-identity` |
+| [0013](uep-0013.md) | Forwarding | Standards | Experimental | 0003 0004 0005 0007 0009 0011 0012 0014 0015 0016 | Flood and source-routed forwarding, and which a hop is. The forwarding procedure: the stages later UEPs add to (eligibility, routed or flood hop, flood-only checks, edits to the packet, scheduling), stage outcomes (forward, decline, decline and record) and when the duplicate is recorded, edit order and the outgoing-link fit check, and how a packet arrived (measured on a radio, on a shared medium without measurement, or over a point-to-point link). The pending forward and the events that defer, cut short, abandon, confirm, and retry it. Routing invariants, duplicate suppression, `D_ack` hold-back, forwarding confirmation, overheard acknowledgments, Route Retry (option 6) and its retry count as a forwarding identity, acknowledgment pacing. A repeater implements UEP-0014, 0015, 0016, and 0023 with it | `repeater-operation`, `routing-overview`, `channel-access`, `security`, `packet-options`, `mac-commands` |
+| [0014](uep-0014.md) | Flood Forwarding | Standards | Experimental | 0005 0012 0013 | Flood hops, the flood hop count and its accounting, the flood radius limit, the flood contention window and the `SNR_low` a later UEP may raise | `repeater-operation`, `routing-overview`, `channel-access`, `packet-structure` |
 | [0015](uep-0015.md) | Source Routing | Standards | Experimental | 0004 0005 0007 0011 0012 0013 0014 | Source Route (option 3), routed hops, the switch from a source route to flooding, `D_ack` with source-route hops still pending, building a source route, budgeting the flood beyond a route | `packet-options`, `routing-overview`, `repeater-operation`, `channel-access` |
 | [0016](uep-0016.md) | Path Discovery | Standards | Experimental | 0003 0004 0005 0006 0007 0010 0011 0012 0013 0014 0015 | Trace (option 7) and its forwarding edit, beacons, the startup beacon, announcing beacons on a schedule, the trace a flooded beacon carries, when to include a trace and what a receiver learns from one, choosing a source route, route learning and the one-hop rule for an identity heard directly, scoping flood hops to a known route, routing acknowledgments by `FHOPS_ACC`, route failure recovery, further Route Retries, lost acknowledgments, Route Report Request and Route Report (14/15), candidate routes, Peer Repeaters (10/11) | `beacons`, `packet-options`, `packet-structure`, `routing-overview`, `repeater-operation`, `node-identity`, `mac-commands` |
 | [0017](uep-0017.md) | Amateur Radio Operation | Standards | Experimental | 0003 0005 0007 0012 0013 | Operating modes, Licensed-Only discard of received encrypted packets, forwarding authority and the Station Callsign edit, Operator Callsign and Station Callsign (options 4/15) | `amateur-radio`, `packet-options` |
 | [0018](uep-0018.md) | Adaptive Forwarding | Standards | Experimental | 0011 0012 0013 0014 0015 | Forwarding where no other forwarder is heard: routed and flood hops, the beside and group rules, the contention offset and confirmation timeout, which overheard copies count against a pending forward, the engaged hold, the battery rule, states, identity | `repeater-operation`, `channel-access` |
-| [0019](uep-0019.md) | URI Formats | Standards | Experimental | 0003 0004 0008 0011 0014 | Node, group, and `coap-umsh` URIs: syntax and percent-encoding, the node URI and its identity bundle, public-group and group-key URIs and their parameters, the CoAP URI | `uri-formats`, `groups` |
+| [0019](uep-0019.md) | URI Formats | Standards | Experimental | 0003 0004 0008 0011 0014 0023 | Node, group, and `coap-umsh` URIs: syntax and percent-encoding, the node URI and its identity bundle, public-group and group-key URIs and their parameters, the CoAP URI | `uri-formats`, `groups` |
 | [0020](uep-0020.md) | Text Messages | Standards | Experimental | 0003 0005 0007 0008 0011 0019 | Payload and conversations, the options and the display rules that keep a message readable, message types, replies and reactions, sender handle, Message Sequence (message ID and fragments), sequence reset, regarding, editing, colors, padding, message body, group invitations, test messages, message repair (ordering and gaps, the resend request, Group Resend, responding, Message Unavailable, automatic repair and its limits, group repair) | `app-text-messages` |
 | [0021](uep-0021.md) | Default Groups | Standards | Experimental | 0005 0007 0008 0011 0020 | The Public and `EMERGENCY` groups: recognition by key, default membership, the 10-hop flood limit, group unicast only for repair, identity lookups on the Public group, `EMERGENCY`'s encryption, source, and signature rules, forwarding priority, emergency use, test messages, security considerations | `groups` |
 | [0022](uep-0022.md) | Contact Exchange | Standards | Experimental | 0003 0004 0005 0007 0011 0012 | Session keys, Meet payloads and their carriage, model identifiers, code and session color, exchange, crossed requests, timeouts, malformed frames, nearby, alike colors, transmit power, security considerations (code strength, relays, key erasure, correlation, linking a name to a key) | `app-meet`, `security-considerations` |
+| [0023](uep-0023.md) | Regions | Standards | Experimental | 0003 0005 0011 0013 0014 | Region (option 11): a region list, or an intent a repeater replaces with its default region, region policy, a repeater's regions and default region, region insertion, region code encoding (short codes, named regions, literal codes), Supported Regions (identity option 4) | `repeater-operation`, `routing-overview`, `packet-options`, `node-identity` |
 
 ## Proposals {#proposals}
 
@@ -49,7 +51,7 @@ number when written. Until then, a requirement on one is shown by its title.
 | ULCP: Saved State | Standards | ULCP: Core | Saved snapshot, changes made at the device, `CMD_SAVE`, `CMD_CLEAR`, `CMD_RESTORE`, `CMD_FACTORY_RESET`, `PROP_SAVED` | `ulcp-saved-state` |
 | ULCP: Device Node | Standards | 0007 0008 0011, ULCP: Core, ULCP: Saved State | The device identity; `PROP_DEV_KEY`, `PROP_DEV_PRIVATE_KEY`, `PROP_DEV_NAME`, `PROP_DEV_PEERS`, `PROP_DEV_GROUP_KEYS`; the identity it advertises: `PROP_IDENT`, `PROP_IDENT_ROLE`, `PROP_IDENT_MOBILE`, `PROP_IDENT_LOCATION`, `PROP_IDENT_ALTITUDE`, `PROP_IDENT_CONTACT` | `ulcp-device` |
 | ULCP: Radio Control | Standards | 0012, ULCP: Core | Radio properties (32–44, 4820–4822), `CAP_PHY_LORA`, `CAP_PHY_DUTY_LIMIT`, `CAP_STATS`, radio statistics (4832–4837, 4850, 4851) | `ulcp-radio` |
-| ULCP: Repeater Control | Standards | 0013 0014 0016 0018, ULCP: Device Node | `CAP_REPEATER`, `PROP_MAC_REPEATER_MODE` and `PROP_MAC_REPEATER_STATE` including the adaptive mode and states, `PROP_MAC_REPEATER_REGIONS`, `PROP_MAC_REPEATER_DEFAULT_REGION`, forwarding statistics (4838–4840), `PROP_MAC_REPEATERS_HEARD` | `ulcp-device`, `ulcp-radio` |
+| ULCP: Repeater Control | Standards | 0013 0014 0016 0018 0023, ULCP: Device Node | `CAP_REPEATER`, `PROP_MAC_REPEATER_MODE` and `PROP_MAC_REPEATER_STATE` including the adaptive mode and states, `PROP_MAC_REPEATER_REGIONS`, `PROP_MAC_REPEATER_DEFAULT_REGION`, forwarding statistics (4838–4840), `PROP_MAC_REPEATERS_HEARD` | `ulcp-device`, `ulcp-radio` |
 | ULCP: Announcing | Standards | 0011 0016, ULCP: Device Node | `CAP_ADVERT`, `PROP_ADVERT_INTERVAL`, `PROP_BEACON_INTERVAL`, `PROP_STARTUP_BEACON`, `CMD_ANNOUNCE` | `ulcp-device` |
 | Signal-Quality Filtering | Standards | 0014, ULCP: Repeater Control | Minimum RSSI and Minimum SNR (options 5/9), raising the contention window's `SNR_low`. ULCP: `PROP_MAC_REPEATER_MIN_RSSI`, `PROP_MAC_REPEATER_MIN_SNR` | `packet-options`, `routing-overview`, `repeater-operation`, `channel-access`, `ulcp-device` |
 | MeshCore Forwarding | Standards | 0012 0013 | Forwarding MeshCore traffic. ULCP: `PROP_MESHCORE_FORWARDING_ENABLED`, `PROP_MESHCORE_REGION_POLICY`, `PROP_MESHCORE_REGIONS`, MeshCore statistics (4841–4844) | `ulcp-device`, `ulcp-radio` |
@@ -62,7 +64,7 @@ number when written. Until then, a requirement on one is shown by its title.
 | ULCP: Tethered Host Services | Standards | 0008 0009 0011 0020, ULCP: Device Node, ULCP: Frame Transport | The tethered host identity, host keys (96–98), receive filtering, acknowledgment delegation, inbound queueing and `CMD_QUEUE_DRAIN`, receipt cues, muting, standing down, host replacement, host identity heard elsewhere, host drop statistics (4852/4853) | `ulcp-host`, `ulcp-core`, `ulcp-radio` |
 | Node Management | Standards | 0005, ULCP: Core, ULCP: Device Node, ULCP: Tethered Host Services | Payload types 8/9, exchanges, multi-property requests, resets, DFU entry, at-most-once processing, cursors, authorization. ULCP: `PROP_DEV_ADMINS`, `CAP_ADMIN`, cursor and authorization status codes | `app-node-management`, `payload-format`, `ulcp-core` |
 | ULCP: Node Messaging | Standards | ULCP: Device Node, ULCP: Frame Transport, Node Management | `PROP_NODE_MSG_LISTEN`, `PROP_NODE_MSG_TYPES`, `PROP_NODE_MSG_MTU`, `STR_NODE_MSG`, receiving, sending text | `ulcp-node-messaging` |
-| Internet Bridging | Standards | 0013 0014, ULCP: IP Connectivity, UMSH over IP Multicast, ULCP: Frame Transport, ULCP: Tethered Host Services | Bridge model, tunnel transport, radio attachment, integrated clients, host and LAN interfaces, relay procedure, traffic limits, acknowledgments across a bridge. ULCP: bridge client properties, `PROP_MAC_BACKHAUL` | `internet-bridging`, `ulcp-bridge`, `ulcp-host` |
+| Internet Bridging | Standards | 0013 0014 0023, ULCP: IP Connectivity, UMSH over IP Multicast, ULCP: Frame Transport, ULCP: Tethered Host Services | Bridge model, tunnel transport, radio attachment, integrated clients, host and LAN interfaces, relay procedure, traffic limits, acknowledgments across a bridge. ULCP: bridge client properties, `PROP_MAC_BACKHAUL` | `internet-bridging`, `ulcp-bridge`, `ulcp-host` |
 | ULCP: I2C Bus Access | Standards | Node Management | `PROP_I2C_BUSES`, `PROP_I2C_DEVICES`, transfers, scans, sharing the bus, the Node Management binding | `ulcp-i2c` |
 | ULCP: Battery Reporting | Standards | ULCP: Core | `PROP_BATTERY`, battery diagnostics (4944–4958) | `ulcp-device` |
 | ULCP: Time and Time Zone | Standards | ULCP: Core | `PROP_TIME`, `PROP_TZ_RULE`, `PROP_TIME_24H` | `ulcp-device` |
@@ -201,7 +203,7 @@ These moves resolve them:
     the answer carries a Trace option of its own.
 19. `node-identity`'s rule that only an identity heard directly from its
     node places it one hop away moves into UEP-0016.
-20. Supported Regions, identity option 4, moves into UEP-0014.
+20. Supported Regions, identity option 4, moves into UEP-0023.
 21. The demodulation floor moves from `channel-access`'s contention window
     into UEP-0012, since UEP-0014's contention window uses it.
 22. `channel-access`'s rule that a forwarder holds back by `D_ack` moves into
@@ -216,10 +218,11 @@ These moves resolve them:
     encodes it so.
 25. `repeater-operation`'s forwarding procedure becomes UEP-0013's, in
     stages that later UEPs add to without reordering it. UEP-0013 decides
-    whether a hop is routed or a flood, and introduces UEP-0014, 0015, and
-    0016, which every repeater implements with it. Flood hop accounting and
-    the region policy step move into UEP-0014, Source Route forwarding into
-    UEP-0015, and Trace's value format and forwarding edit into UEP-0016.
+    whether a hop is routed or a flood, and introduces UEP-0014, 0015, 0016,
+    and 0023, which every repeater implements with it. Flood hop accounting
+    moves into UEP-0014, Source Route forwarding into UEP-0015, Trace's value
+    format and forwarding edit into UEP-0016, and the region policy step and
+    region insertion into UEP-0023.
     The signal-quality thresholds move into Signal-Quality Filtering, and
     the adaptive contention offset, battery check, and overheard-copy rules
     into UEP-0018, each as an addition to a named stage. Route failure

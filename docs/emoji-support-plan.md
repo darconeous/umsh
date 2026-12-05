@@ -5,9 +5,9 @@ message bubbles, chat previews, reaction chips, device, peer, and group
 names, avatars, lock-screen cards, and the status strip. They also send
 emoji, which the user inserts from the character picker. The art is
 Twemoji, pre-rendered at build time, palette-quantized, and compressed. The
-set is a curated subset of about 800 emoji, chosen by actual usage and
-listed in a committed manifest, so supporting more emoji means adding lines
-to that manifest, not changing code.
+set is a curated subset of about 1,000 emoji, chosen mostly by actual usage
+and listed in a committed manifest, so supporting more emoji means adding
+lines to that manifest, not changing code.
 
 All five steps of the [work order](#work-order) are implemented: the
 store and rendering, the picker, its name filter, recents, reaction
@@ -105,7 +105,7 @@ Two more licensing points:
 
 ### The default set
 
-Both communicators ship one set, about 800 base emoji:
+Both communicators ship one set, about 1,000 base emoji:
 
 1. **Every face, heart, and hand**, whatever its rank: all of Smileys &
    Emotion, and the `hand-*`, `hands`, and `hand-prop` subgroups of People &
@@ -120,37 +120,47 @@ Both communicators ship one set, about 800 base emoji:
 3. **Completeness rules**, so families are never half present: all keycaps
    (the ranking keeps 4️⃣ but not 8️⃣ or 🔟), the colored circles and
    squares, and the eight non-country flags (🏁 🚩 🎌 🏳️ 🏴 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️).
-4. **No skin tones.** Everything is default yellow; 👍🏽 draws as 👍.
-5. **No country or subdivision flags.** They draw as lettered badges (see
+4. **Whole subjects past the ranking:** all of Animals & Nature; the
+   `body-parts`, `person-resting`, `food-fruit`, `food-vegetable`,
+   `food-prepared`, `food-asian`, `food-sweet`, `place-map`,
+   `sky & weather`, `clothing`, `lock`, `tool`, `science`, `gender`, and
+   `geometric` subgroups; and 🆒 🆓 ℹ️ 🆔 Ⓜ️ 🆖 🅾️ 🅿️ 🆙 🆚 📶 🛜 ☢️ ☣️ 🚰
+   🔍 🔦 📅. Their ZWJ forms stay out unless the ranking brings them: their
+   parts are all in the set and draw side by side (🐻‍❄️ as 🐻❄️, 🍋‍🟩 as
+   🍋🟩).
+5. **No skin tones.** Everything is default yellow; 👍🏽 draws as 👍.
+6. **No country or subdivision flags.** They draw as lettered badges (see
    [Fallback](#fallback-for-what-the-set-lacks)).
 
-Rules 1, 2, 4, and 5, measured on Twemoji 15, give 792 emoji. Rule 3 and
-the Emoji 15.1–17 additions to rule 1 add a few dozen more. The set draws
-**98.0% of emoji use** exactly. Country flags (0.7%) draw as badges, and the
-remaining 1.2% falls back as described below. 🫃 is not in the ranking at
-all and is out; 💅 ranks in the top 250 and 💇 in the last band, so both
-are in.
+Rules 1, 2, 5, and 6, measured on Twemoji 15, give 792 emoji. Rule 3 and
+the Emoji 15.1–17 additions to rule 1 bring that to 815, and rule 4 to
+1,040. The set draws **98.4% of emoji use** exactly. Country flags (0.7%)
+draw as badges, and the remaining 0.8% falls back as described below. 🫃
+is not in the ranking at all and is out; 💅 ranks in the top 250 and 💇 in
+the last band, so both are in.
 
 ### Why there
 
 The ranking puts each emoji in a band by how often it is used, so it gives
-a usage-weighted coverage for any candidate set. Measured on the Pager:
+a usage-weighted coverage for any candidate set. Estimated for the Pager
+(the build's [measured cost](#measured-cost) is higher):
 
 | Set | Emoji | Use drawn exactly | Pager flash |
 |---|---|---|---|
 | Faces, hearts, hands only | 209 | 71.8% | 77 KB |
 | + top 242 by use | 332 | 91.4% | 114 KB |
 | + top 504 by use | 571 | 96.3% | 182 KB |
-| **+ top 719 by use (default)** | **792** | **98.0%** | **248 KB** |
+| **+ top 719 by use (rule 2)** | **792** | **98.0%** | **248 KB** |
 | + top 953 by use | 1,017 | 98.8% | 311 KB |
 | Everything except country flags | 1,609 | 99.3% | 478 KB |
 | Everything | 1,870 | 100% | 523 KB |
 
-Coverage climbs steeply to the default, then flattens: the last two
-percentage points cost twice the flash. The T-Deck needs about 20% less than
-the Pager for every row, because its smaller text gets smaller emoji (see
-[Sizes](#sizes)). Skin tones would change no row's coverage, since the
-ranking counts 👍🏽 as 👍.
+Coverage climbs steeply to the top 719, then flattens: the last two
+percentage points cost twice the flash. Rule 4 goes past that point by
+subject rather than by use: its 225 emoji add 0.4 points. The T-Deck needs
+about 20% less than the Pager for every row, because its smaller text gets
+smaller emoji (see [Sizes](#sizes)). Skin tones would change no row's
+coverage, since the ranking counts 👍🏽 as 👍.
 
 ### The manifest
 
@@ -249,7 +259,7 @@ device removes FE0F from a cluster before looking it up, so minimally
 qualified and unqualified forms from other senders (`❤` as well as `❤️`)
 find the same glyph. The keys are sorted, as UTF-8, in one string, with
 each key's start and glyph beside it, and a cluster is found by binary
-search: about 8 KB for the default set.
+search: about 10 KB for the default set.
 
 A single code point that defaults to text presentation (™, ©, ↔), with no
 FE0F after it, is drawn from the text font when the font has it. Otherwise
@@ -257,26 +267,28 @@ it is an emoji.
 
 ### Measured cost
 
-Measured from the build, for the 815 emoji of the default set:
+Measured from the build, for the 1,040 emoji of the default set, and for
+the 815 of rules 1–3 alone:
 
-| Part | Bytes |
-|---|---|
-| Palettes | 65 KB |
-| Indices at 16 px | 76 KB |
-| Indices at 20 px | 102 KB |
-| Indices at 24 px | 128 KB |
-| **Store** | **371 KB** |
+| Part | Default set | Rules 1–3 |
+|---|---|---|
+| Palettes | 84 KB | 65 KB |
+| Indices at 16 px | 96 KB | 76 KB |
+| Indices at 20 px | 130 KB | 102 KB |
+| Indices at 24 px | 163 KB | 128 KB |
+| **Store** | **474 KB** | **371 KB** |
 
-The planning estimate was 248 KB a board. It stored each palette as zero
-bytes and quantized with an octree, which leaves fewer colors in use, so it
-undercounted; with a palette a size, the store was 555 KB.
+The planning estimate for the 792 emoji of rules 1 and 2 was 248 KB a
+board. It stored each palette as zero bytes and quantized with an octree,
+which leaves fewer colors in use, so it undercounted; with a palette a
+size, the store was 555 KB.
 
 The store goes in the app image, like the fonts and art (the partition
 table's comment says that's where they belong). With it, the Pager image's
-text is 7.03 MB, leaving about 1.29 MB in `factory`. If a later, larger set
-outgrows that, the store moves to its own partition in the unused
-0x800000–0xDF0000 without a format change, since lookups already go through
-an offset table. Building the store takes about a minute.
+text is about 7.14 MB, leaving about 1.18 MB in `factory`. If a later,
+larger set outgrows that, the store moves to its own partition in the
+unused 0x800000–0xDF0000 without a format change, since lookups already go
+through an offset table. Building the store takes about a minute.
 
 ## Text: clusters, not characters
 
@@ -331,7 +343,7 @@ never one per code point:
 5. **Anything else pictographic:** the placeholder (below). ZWJ, variation
    selectors, and tag characters on their own draw nothing.
 
-With the default set, 1.2% of emoji use reaches rule 5.
+With the default set, 0.8% of emoji use reaches rule 5.
 
 **The placeholder** is a gray disc with a question mark:
 

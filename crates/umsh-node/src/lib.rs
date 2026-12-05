@@ -555,14 +555,14 @@ mod tests {
             .with_mic_size(MicSize::Mic4)
             .with_trace()
             .with_flood_hops(3)
-            .with_region_code([0x78, 0x53]);
+            .with_regions(umsh_core::RegionList::one([0x78, 0x53]));
         block_on_ready(peer_connection.ping(6, &options)).unwrap();
 
         let sent = mac.take_unicasts().pop().expect("ping send");
         assert_eq!(sent.options.mic_size, MicSize::Mic4);
         assert!(sent.options.trace);
         assert_eq!(sent.options.flood_hops, Some(3));
-        assert_eq!(sent.options.region_code, Some([0x78, 0x53]));
+        assert_eq!(sent.options.regions.as_slice(), [[0x78, 0x53]]);
         assert!(sent.options.ack_requested, "the ack is the answer");
         assert!(sent.options.reachability_test);
         let mut no_op = vec![umsh_core::PayloadType::MacCommand as u8, 9];

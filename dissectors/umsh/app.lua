@@ -622,11 +622,23 @@ local function describe_echoed_option(opts_module, num, val)
     end
     return text, children, count
 
-  elseif num == opts_module.OPT_REGION_CODE then
-    if n == 2 then
-      return "Region Code: " .. region_code_label(opts_module, val), children
+  elseif num == opts_module.OPT_REGION then
+    -- A region list or an intent, shown as the copy carried it: a receiver
+    -- of the copy read only its first Region option, but the echo keeps
+    -- every one.
+    if n == 1 then
+      return string.format("Region: intent 0x%02X (unconfined)", val:byte(1)), children
     end
-    return string.format("Region Code: malformed (%s)", plural(n, "byte")), children
+    if n == 0 or n % 2 == 1 then
+      return string.format("Region: malformed (%s)", plural(n, "byte")), children
+    end
+    local labels = {}
+    for i = 1, n // 2 do
+      labels[i] = region_code_label(opts_module, val:sub(i * 2 - 1, i * 2))
+      children[i] = {offset = (i - 1) * 2, len = 2,
+                     text = string.format("Region %d: %s", i, labels[i])}
+    end
+    return "Region: " .. table.concat(labels, ", "), children
 
   elseif num == opts_module.OPT_STATION_CALLSIGN then
     return "Station Callsign: " .. opts_module.decode_arnce(val), children

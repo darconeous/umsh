@@ -51,7 +51,7 @@ pub(crate) fn is_route_report(payload: &[u8]) -> bool {
 mod reading {
     use heapless::Vec;
     use umsh_core::{
-        FloodHops, ParsedOptions, RepeaterHint,
+        FloodHops, ParsedOptions, RegionList, RegionOption, RepeaterHint,
         options::{HopSignal, TraceRef},
         route_report::RouteReport,
     };
@@ -127,7 +127,9 @@ mod reading {
         /// The copy flooded this far, with no path named.
         Flood {
             flood_hops: u8,
-            regions: Vec<[u8; 2], { CachedRoute::MAX_REGIONS }>,
+            /// The echoed Region option's list: none for an intent or no
+            /// option, as for a flood distance learned off the air.
+            regions: RegionList,
         },
     }
 
@@ -164,10 +166,12 @@ mod reading {
         if accumulated == 0 {
             return Some(ReportedReach::Direct { signal });
         }
-        let echo = report.echo();
         Some(ReportedReach::Flood {
             flood_hops: accumulated,
-            regions: crate::coordinator::region_codes_from_options(echo, 0..echo.len()),
+            regions: match echoed.region {
+                Some(RegionOption::List(list)) => list,
+                Some(RegionOption::Intent(_)) | None => RegionList::new(),
+            },
         })
     }
 }
@@ -181,9 +185,7 @@ mod tests {
         route_score::{Hop, path_score},
     };
     #[cfg(feature = "route-report-requester")]
-    use heapless::Vec;
-    #[cfg(feature = "route-report-requester")]
-    use umsh_core::{RepeaterHint, options::HopSignal};
+    use umsh_core::{RegionList, RepeaterHint, options::HopSignal};
 
     #[cfg(feature = "route-report-requester")]
     fn path_of(report: &RouteReport<'_>) -> Option<ReportedPath> {
@@ -294,7 +296,7 @@ mod tests {
             reach_of(&report, None),
             Some(ReportedReach::Flood {
                 flood_hops: 2,
-                regions: Vec::from_slice(&[[0x78, 0x53]]).unwrap(),
+                regions: RegionList::one([0x78, 0x53]),
             })
         );
     }
