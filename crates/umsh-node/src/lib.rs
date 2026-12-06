@@ -3076,6 +3076,34 @@ mod tests {
         assert_eq!(changes.get(), 2);
     }
 
+    /// A retired session holds its peer's key for its life without making
+    /// the peer a contact: closing it sends to the peer, and the key goes
+    /// with the retired session.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_retired_session_holds_its_peer_without_making_it_a_contact() {
+        let mac = FakeMac::new(vec![]);
+        let record = retired_record(3_600, None);
+        let (node, _) = rebooted_node(&mac, record);
+        let registered = |mac: &FakeMac| {
+            mac.state
+                .borrow()
+                .peers
+                .iter()
+                .any(|(k, _)| *k == record.peer)
+        };
+        assert!(registered(&mac));
+
+        let options = SendOptions::default();
+        block_on_ready(node.close_retired_pfs(&record.local_ephemeral, &options));
+        assert_eq!(mac.take_unicasts().len(), 1);
+        assert!(!block_on_ready(mac.is_application_peer(&record.peer)));
+
+        node.settle_pfs_close(SendToken::new(LocalIdentityId(1), SendReceipt(42)), true);
+        assert_eq!(block_on_ready(node.settle_retired_pfs()), [record.peer]);
+        assert!(!registered(&mac));
+    }
+
     /// A response, the End a late response earns, and a retired session's
     /// close name this node by hint, whatever the options say: only a
     /// contact opens a session, and it holds this node's key.
