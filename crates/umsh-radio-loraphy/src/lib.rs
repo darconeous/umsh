@@ -54,8 +54,8 @@ use lora_phy::{
     },
     mod_traits::{IrqState, RadioKind},
 };
+use umsh_hal::{ACK_TIMING_PREAMBLE_SYMBOLS, AckTiming, Clock, RxInfo, RxOrigin, Snr, TxOptions};
 pub use umsh_hal::{CadPolicy, TxError};
-use umsh_hal::{Clock, RxInfo, RxOrigin, Snr, TxOptions};
 /// The vetted PHY profiles, re-exported so a board crate that depends
 /// only on this one can name a profile without a manifest entry.
 pub use umsh_ulcp::profiles;
@@ -216,6 +216,53 @@ pub struct TxRequest {
 
 // ─── Channels ────────────────────────────────────────────────────────────────
 
+/// A latest-wins hand-off: what embassy-sync's `Signal` does, in a form a
+/// `static` can hold in `.bss`.
+///
+/// A `Signal` whose payload has a niche starts in a non-zero state, since
+/// its empty state borrows that niche, so a `static` holding one lands in
+/// `.data` and costs its whole size in flash. A `Channel` initializes to
+/// all zeros.
+pub struct LatestSlot<M: RawMutex, T>(Channel<M, T, 1>);
+
+impl<M: RawMutex, T> LatestSlot<M, T> {
+    pub const fn new() -> Self {
+        Self(Channel::new())
+    }
+
+    /// Store `value`, replacing any that has not been taken, and wake the
+    /// waiter.
+    ///
+    /// The clear and the send take the lock separately, so a value
+    /// signaled from an interrupt between them would win over this one.
+    pub fn signal(&self, value: T) {
+        self.0.clear();
+        let _ = self.0.try_send(value);
+    }
+
+    /// Wait for a value and take it.
+    // Returns the future rather than being `async fn`, to save a state machine.
+    pub fn wait(&self) -> impl Future<Output = T> + '_ {
+        self.0.receive()
+    }
+
+    /// Take the value, if there is one.
+    pub fn try_take(&self) -> Option<T> {
+        self.0.try_receive().ok()
+    }
+
+    /// Discard any value that has not been taken.
+    pub fn reset(&self) {
+        self.0.clear();
+    }
+}
+
+impl<M: RawMutex, T> Default for LatestSlot<M, T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Shared state between [`LoraphyRadio`] and [`runner`]. Place in a `static`.
 ///
 /// - `M`: raw mutex type (e.g. `ThreadModeRawMutex` for single-core Embassy).
@@ -226,7 +273,7 @@ pub struct Channels<M: RawMutex, const RX: usize, const TX: usize> {
     pub tx: Channel<M, TxRequest, TX>,
     /// The result of a transmit, under its request's [`TxRequest::id`].
     /// Wait for one with [`completion`](Self::completion).
-    pub tx_done: Signal<M, (u32, Result<(), TxError<RadioError>>)>,
+    pub tx_done: LatestSlot<M, (u32, Result<(), TxError<RadioError>>)>,
     pub rx_waker: AtomicWaker,
     /// The spreading factor [`device_runner`] last configured the chip
     /// with, or zero before it has configured one.
@@ -245,7 +292,7 @@ impl<M: RawMutex, const RX: usize, const TX: usize> Channels<M, RX, TX> {
         Self {
             rx: Channel::new(),
             tx: Channel::new(),
-            tx_done: Signal::new(),
+            tx_done: LatestSlot::new(),
             rx_waker: AtomicWaker::new(),
             spreading_factor: AtomicU8::new(0),
             bandwidth_hz: AtomicU32::new(0),
@@ -417,6 +464,25 @@ impl<M: RawMutex + 'static, const RX: usize, const TX: usize> umsh_hal::Radio
             sf => Some(sf),
         }
     }
+
+    fn ack_timing(&self) -> AckTiming {
+        match self.ch.spreading_factor.load(Ordering::Relaxed) {
+            0 => AckTiming::from_t_frame_ms(self.t_frame_ms),
+            sf => {
+                let (d_ack_ms, deadline_ms) = umsh_ulcp::airtime::lora_ack_timing_ms(
+                    sf,
+                    self.ch.bandwidth_hz.load(Ordering::Relaxed),
+                    self.ch.coding_rate_denom.load(Ordering::Relaxed),
+                );
+                AckTiming {
+                    d_ack_ms,
+                    deadline_ms,
+                    long_preamble: self.ch.preamble_symbols.load(Ordering::Relaxed)
+                        >= ACK_TIMING_PREAMBLE_SYMBOLS,
+                }
+            }
+        }
+    }
 }
 
 /// Copy a received frame into a caller-provided buffer, truncating if the
@@ -427,8 +493,9 @@ fn copy_frame(frame: RxFrame, buf: &mut [u8]) -> RxInfo {
     frame.info
 }
 
-/// Package a frame the radio received over the air with its packet status.
-fn air_rx_frame(payload: &[u8], status: PacketStatus) -> RxFrame {
+/// Package a frame the radio received over the air with its packet status
+/// and the time, on the runner's clock, its reception ended.
+fn air_rx_frame(payload: &[u8], status: PacketStatus, rx_end_ms: u64) -> RxFrame {
     let mut data: Vec<u8, MAX_PAYLOAD> = Vec::new();
     let _ = data.extend_from_slice(payload);
     let info = RxInfo {
@@ -438,6 +505,7 @@ fn air_rx_frame(payload: &[u8], status: PacketStatus) -> RxFrame {
         lqi: None,
         origin: RxOrigin::Air,
         buffered: None,
+        rx_end_ms,
     };
     RxFrame { data, info }
 }
@@ -525,6 +593,13 @@ impl RxBusyGate {
 /// the TCXO's start-up.
 const TX_DEADLINE_SLACK_MS: u64 = 250;
 
+/// How far ahead of the check an immediate acknowledgment is judged
+/// against its deadline ([`CadPolicy::SkipUntil`]): the preamble starts only
+/// after `prepare_for_tx` has put the chip in standby, set its parameters,
+/// and written the frame over SPI, and the reception the deadline counts
+/// from was stamped only once its RX-done interrupt was served.
+const IMMEDIATE_TX_SETUP_MS: u64 = 2;
+
 /// Execute one transmit request: CAD gate (listen-before-talk) per the
 /// request's [`CadPolicy`], then transmit.
 ///
@@ -569,7 +644,12 @@ where
         .now_ms()
         .saturating_add(2 * u64::from(airtime_ms) + TX_DEADLINE_SLACK_MS);
     let attempt = async {
-        if !matches!(tx_req.cad, CadPolicy::Skip) {
+        // An immediate acknowledgment that could not begin by its
+        // deadline senses the channel like any other frame.
+        if !tx_req
+            .cad
+            .skips_cad_at(clock.now_ms().saturating_add(IMMEDIATE_TX_SETUP_MS))
+        {
             let busy = async {
                 lora.prepare_for_cad(mdltn).await?;
                 lora.cad(mdltn).await
@@ -837,6 +917,9 @@ where
         loop {
             match select(lora.wait_for_irq(), ch.tx.receive()).await {
                 Either::First(Ok(())) => {
+                    // A frame ended when its IRQ fired, before the bus
+                    // traffic that reads it out.
+                    let irq_ms = clock.now_ms();
                     // process_irq_event is NOT cancel-safe—it runs to
                     // completion or to its limit, after which the chip is
                     // reset. The public method passes clear_interrupts=false
@@ -859,7 +942,7 @@ where
                                 op_limit_ms,
                                 lora.get_rx_result(&rx_pkt, &mut rx_buf)
                             ) {
-                                let frame = air_rx_frame(&rx_buf[..len as usize], status);
+                                let frame = air_rx_frame(&rx_buf[..len as usize], status, irq_ms);
                                 if ch.rx.try_send(frame).is_ok() {
                                     ch.rx_waker.wake();
                                 }
@@ -1483,6 +1566,7 @@ where
                 .await
                 {
                     Either4::First(Ok(())) => {
+                        let irq_ms = clock.now_ms();
                         // Same discipline as `runner`: process_irq_event
                         // runs to completion or to its limit, then clear
                         // interrupts.
@@ -1503,7 +1587,8 @@ where
                                     op_limit_ms,
                                     lora.get_rx_result(&rx_pkt, &mut rx_buf)
                                 ) {
-                                    let frame = air_rx_frame(&rx_buf[..len as usize], status);
+                                    let frame =
+                                        air_rx_frame(&rx_buf[..len as usize], status, irq_ms);
                                     if ch.rx.try_send(frame).is_ok() {
                                         ch.rx_waker.wake();
                                     }
@@ -1782,6 +1867,34 @@ mod tests {
 
         channels.note_modulation(7, 250_000, 5, 16);
         assert!(radio.t_frame_ms() * 8 < slow);
+    }
+
+    /// `D_ack` and the deadline come from the modulation at a 32-symbol
+    /// preamble, whatever preamble the radio sends; only whether a long
+    /// immediate reply may go depends on that.
+    #[test]
+    fn ack_timing_follows_the_modulation_at_a_32_symbol_preamble() {
+        use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+        use umsh_hal::Radio;
+
+        static CHANNELS: Channels<CriticalSectionRawMutex, 1, 1> = Channels::new();
+        let channels = &CHANNELS;
+        let radio = LoraphyRadio::new(channels, 400);
+        assert_eq!(radio.ack_timing(), AckTiming::from_t_frame_ms(400));
+
+        // SF7/125 kHz, CR 4/5: 106.048 ms and 89.664 ms (UEP-0012).
+        channels.note_modulation(7, 125_000, 5, 16);
+        assert_eq!(
+            radio.ack_timing(),
+            AckTiming {
+                d_ack_ms: 107,
+                deadline_ms: 89,
+                long_preamble: false,
+            }
+        );
+        channels.note_modulation(7, 125_000, 5, 32);
+        assert!(radio.ack_timing().long_preamble);
+        assert_eq!(radio.ack_timing().deadline_ms, 89);
     }
 
     /// The shipping SX1262 configuration: 8-symbol acquisition against

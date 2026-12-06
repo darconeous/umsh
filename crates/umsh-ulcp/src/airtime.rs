@@ -28,6 +28,20 @@ pub fn lora_airtime_ms_with_preamble(
     payload_bytes: usize,
     preamble_symbols: u16,
 ) -> u32 {
+    let (symbol_us, bw, quarter_symbols) =
+        frame_quarter_symbols(sf, bw_hz, cr_denom, payload_bytes, preamble_symbols);
+    (quarter_symbols * symbol_us).div_ceil(4 * bw) as u32
+}
+
+/// A frame's length in quarter symbols, with what turns it into time: a
+/// symbol lasts `symbol_us / bw` milliseconds.
+fn frame_quarter_symbols(
+    sf: u8,
+    bw_hz: u32,
+    cr_denom: u8,
+    payload_bytes: usize,
+    preamble_symbols: u16,
+) -> (u64, u64, u64) {
     let sf = u64::from(sf.clamp(5, 12));
     let bw = u64::from(bw_hz.max(1));
     let ldro = u64::from((1u64 << sf) * 1_000 > 16 * bw);
@@ -37,7 +51,30 @@ pub fn lora_airtime_ms_with_preamble(
     let payload_symbols =
         8 + numerator.div_ceil(4 * (sf - 2 * ldro)) * u64::from(cr_denom.clamp(5, 8));
     let quarter_symbols = 4 * (u64::from(preamble_symbols) + payload_symbols) + sync_quarters;
-    (quarter_symbols * (1u64 << sf) * 1_000).div_ceil(4 * bw) as u32
+    ((1u64 << sf) * 1_000, bw, quarter_symbols)
+}
+
+/// `D_ack` and the acknowledgment deadline (UEP-0012 § Acknowledgment
+/// Protection), in milliseconds after the end of the packet acknowledged.
+///
+/// `D_ack` is a quarter of `T_frame`, the airtime of a 255-byte frame with
+/// a 32-symbol preamble whatever preamble the node transmits, and the
+/// deadline is 16 symbols earlier. Both are computed from the unrounded
+/// `T_frame`; `D_ack` is then rounded up, which only lengthens a hold-back,
+/// and the deadline down, which only shortens the time an acknowledgment
+/// may go unsensed.
+pub fn lora_ack_timing_ms(sf: u8, bw_hz: u32, cr_denom: u8) -> (u32, u32) {
+    /// The preamble the spec fixes for both, UEP-0012's 32 symbols.
+    const PREAMBLE_SYMBOLS: u16 = 32;
+    /// The deadline's margin before `D_ack`, in sixteenths of a symbol.
+    const MARGIN_SIXTEENTHS: u64 = 16 * 16;
+    let (symbol_us, bw, quarter_symbols) =
+        frame_quarter_symbols(sf, bw_hz, cr_denom, 255, PREAMBLE_SYMBOLS);
+    // A quarter of the frame is as many sixteenths of a symbol as the
+    // frame has quarters.
+    let d_ack = (quarter_symbols * symbol_us).div_ceil(16 * bw);
+    let deadline = quarter_symbols.saturating_sub(MARGIN_SIXTEENTHS) * symbol_us / (16 * bw);
+    (d_ack as u32, deadline as u32)
 }
 
 #[cfg(test)]
@@ -74,6 +111,29 @@ mod tests {
             lora_airtime_ms_with_preamble(7, 125_000, 8, 100, 32)
                 > lora_airtime_ms_with_preamble(7, 125_000, 5, 100, 32)
         );
+    }
+
+    /// UEP-0012 Appendix A: `D_ack` rounded up and the deadline rounded
+    /// down from their unrounded values.
+    #[test]
+    fn ack_timing_matches_the_spec_table() {
+        // (BW, SF, CR, D_ack 155.776, deadline 123.008) and so on.
+        let rows = [
+            (500_000, 10, 5, 156, 123),
+            (250_000, 10, 5, 312, 246),
+            (125_000, 7, 5, 107, 89),
+            (62_500, 7, 5, 213, 179),
+            (62_500, 8, 8, 578, 512),
+            (125_000, 11, 5, 1_349, 1_086),
+            (125_000, 12, 5, 2_452, 1_927),
+        ];
+        for (bw, sf, cr, d_ack, deadline) in rows {
+            assert_eq!(
+                lora_ack_timing_ms(sf, bw, cr),
+                (d_ack, deadline),
+                "SF{sf} BW{bw} CR4/{cr}"
+            );
+        }
     }
 
     #[test]

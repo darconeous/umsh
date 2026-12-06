@@ -2,7 +2,7 @@ use core::num::NonZeroU8;
 use heapless::Vec;
 use umsh_core::{
     FloodHops, GroupHint, GroupKey, MicSize, NodeHint, PacketHeader, PacketType, ParsedOptions,
-    PayloadType, PublicKey, RepeaterHint, SecInfo, options::TraceRef,
+    PayloadType, PublicKey, RegionList, RegionOption, RepeaterHint, SecInfo, options::TraceRef,
 };
 use umsh_hal::Snr;
 
@@ -106,8 +106,9 @@ pub struct SendOptions {
     pub source_route: Option<Vec<RepeaterHint, MAX_SOURCE_ROUTE_HINTS>>,
     /// Flood budget past the end of the route, overriding the MAC's own.
     pub route_slack: Option<u8>,
-    /// Optional region-code option.
-    pub region_code: Option<[u8; 2]>,
+    /// The regions a flood of the frame is confined to. Empty sends no
+    /// Region option.
+    pub regions: RegionList,
     /// Whether to include a random salt in SECINFO.
     pub salt: bool,
     /// Optional delay before the first transmit attempt, in milliseconds.
@@ -154,7 +155,7 @@ impl Default for SendOptions {
             trace: false,
             source_route: None,
             route_slack: None,
-            region_code: None,
+            regions: RegionList::new(),
             salt: false,
             tx_delay_ms: None,
             ack_mic: None,
@@ -254,9 +255,9 @@ impl SendOptions {
         self
     }
 
-    /// Set the region-code option.
-    pub fn with_region_code(mut self, code: [u8; 2]) -> Self {
-        self.region_code = Some(code);
+    /// Confine a flood of the frame to `regions`.
+    pub fn with_regions(mut self, regions: RegionList) -> Self {
+        self.regions = regions;
         self
     }
 
@@ -467,7 +468,9 @@ pub struct PendingAck<const FRAME: usize = MAX_RESEND_FRAME_LEN> {
     pub peer: PublicKey,
     /// Retransmission data.
     pub resend: ResendRecord<FRAME>,
-    /// Initial send timestamp in milliseconds.
+    /// When the send first went on the air, in milliseconds. Neither a
+    /// retransmission nor a Route Retry moves it, so it bounds how long
+    /// further Route Retries may follow.
     pub sent_ms: u64,
     /// Absolute deadline for the final ACK—or, for a
     /// [`CompletionSignal::RepeatOnly`] entry, the terminal deadline after
@@ -492,12 +495,25 @@ pub struct PendingAck<const FRAME: usize = MAX_RESEND_FRAME_LEN> {
     /// ([`PeerRegistry::provisional_route`](crate::PeerRegistry::provisional_route)).
     /// Consumed when the attempt enters route recovery.
     pub(crate) provisional_route: bool,
+    /// The attempt followed a candidate route, as a Route Retry
+    /// ([`PeerRegistry::offer_candidate_route`](crate::PeerRegistry)).
+    /// Consumed when the attempt enters route recovery.
+    pub(crate) candidate_route: bool,
     /// The attempt rode a held route and missed, so whatever acknowledges
     /// this send now came back through the flood fallback.
     pub(crate) held_route_missed: bool,
-    /// This send has had its one Route Retry, even if the retry had to go
-    /// out as the original frame rather than its rewrite.
-    pub(crate) route_retry_spent: bool,
+    /// Route Retries this send has made, and so the count its latest one
+    /// carried, even if a retry had to go out as the frame before it rather
+    /// than its rewrite.
+    pub(crate) route_retries: u8,
+    /// The count this send's one flooded Route Retry carried; zero while it
+    /// is unspent.
+    pub(crate) flooded_retry: u8,
+    /// Some attempt of this send followed a provisional or candidate route.
+    /// Unlike the two flags above, it is never consumed: a Route Retry
+    /// count is anyone's to rewrite in flight, so no report on this send
+    /// can be told apart from one about a trial copy.
+    pub(crate) followed_trial: bool,
     /// The send was a [reachability test](SendOptions::reachability_test),
     /// which earns its Route Retry without the peer having been heard.
     pub(crate) reachability_test: bool,
@@ -546,8 +562,11 @@ impl<const FRAME: usize> PendingAck<FRAME> {
             confirm_key: None,
             cached_route_revision: 0,
             provisional_route: false,
+            candidate_route: false,
             held_route_missed: false,
-            route_retry_spent: false,
+            route_retries: 0,
+            flooded_retry: 0,
+            followed_trial: false,
             reachability_test: false,
             reply: false,
             adopt_on_ack: None,
@@ -572,8 +591,11 @@ impl<const FRAME: usize> PendingAck<FRAME> {
             confirm_key: None,
             cached_route_revision: 0,
             provisional_route: false,
+            candidate_route: false,
             held_route_missed: false,
-            route_retry_spent: false,
+            route_retries: 0,
+            flooded_retry: 0,
+            followed_trial: false,
             reachability_test: false,
             reply: false,
             adopt_on_ack: None,
@@ -599,8 +621,11 @@ impl<const FRAME: usize> PendingAck<FRAME> {
             confirm_key: None,
             cached_route_revision: 0,
             provisional_route: false,
+            candidate_route: false,
             held_route_missed: false,
-            route_retry_spent: false,
+            route_retries: 0,
+            flooded_retry: 0,
+            followed_trial: false,
             reachability_test: false,
             reply: false,
             adopt_on_ack: None,
@@ -644,9 +669,10 @@ pub enum PendingAckError {
 ///
 /// Priority levels from highest to lowest:
 ///
-/// - **`ImmediateAck`** (rank 0)—MAC ACK frames generated in response to a received
-///   unicast or group-unicast with ACK-requested. Must be sent as quickly as possible so
-///   the original sender's retransmit timer does not expire.
+/// - **`ImmediateAck`** (rank 0)—acknowledgments of a received unicast or group-unicast
+///   with ACK-requested. Must be sent as quickly as possible so the original sender's
+///   retransmit timer does not expire. The one that holds the immediate slot goes without
+///   sensing the channel until its deadline; the others sense it.
 /// - **`EmergencyForward`** (rank 1)—a forward of an `EMERGENCY` multicast: unencrypted,
 ///   with its full source address, and verified under the group's key. It goes ahead of
 ///   the other forwards (UEP-0021), and behind immediate ACKs, which are short and answer
@@ -1647,8 +1673,9 @@ impl<'a> ReceivedPacketRef<'a> {
         self.header.flood_hops
     }
 
-    pub fn region_code(&self) -> Option<[u8; 2]> {
-        self.options.region_code
+    /// The packet's first Region option.
+    pub fn region(&self) -> Option<RegionOption> {
+        self.options.region
     }
 
     pub fn min_rssi(&self) -> Option<i16> {
@@ -1771,9 +1798,17 @@ pub enum MacEventRef<'a> {
     AckReceived {
         peer: PublicKey,
         receipt: SendReceipt,
-        /// The acknowledged attempt was the route-retry flood that followed a
-        /// miss on the cached route, not the original send.
-        via_route_retry: bool,
+        /// The Route Retry count of the acknowledged attempt: zero for the
+        /// original send, otherwise which retry it was.
+        route_retry: u8,
+        /// The acknowledged attempt was the send's flooded Route Retry,
+        /// which followed a miss on the route the send went out on.
+        flooded: bool,
+        /// The [Route Report] that carried the acknowledgment, when the
+        /// destination answered with one: how it heard the packet.
+        ///
+        /// [Route Report]: umsh_core::route_report::RouteReport
+        report: Option<umsh_core::route_report::RouteReport<'a>>,
         /// How the frame was heard, and when.
         rx: RxMetadata,
         /// The hops the frame took to get here, counted as
@@ -1781,6 +1816,21 @@ pub enum MacEventRef<'a> {
         hop_count: Option<u8>,
         /// The frame's trace, most recent hop first.
         trace: Option<TraceRef<'a>>,
+    },
+    /// A [Route Report] that completed no send of this identity's arrived
+    /// from `peer`: an unsolicited one, which names no packet and carries
+    /// no Ack MIC option, or one whose send was already settled. It is
+    /// read only for what it says about the way to the peer, and offers
+    /// only candidate routes (UEP-0016 § Trust).
+    ///
+    /// Raised only with the `route-report-requester` feature.
+    ///
+    /// [Route Report]: umsh_core::route_report::RouteReport
+    RouteReportReceived {
+        peer: PublicKey,
+        report: umsh_core::route_report::RouteReport<'a>,
+        /// How the frame that carried it was heard, and when.
+        rx: RxMetadata,
     },
     /// Pending ACK timed out.
     AckTimeout {

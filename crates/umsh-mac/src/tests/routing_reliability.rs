@@ -55,7 +55,7 @@ fn direct_ack_requested_exchange_stops_at_exactly_two_frames() {
                     assert_eq!(header.flood_hops, FloodHops::new(1, 0));
                     let options =
                         ParsedOptions::extract(wire_bytes, header.options_range.clone()).unwrap();
-                    assert!(!options.route_retry);
+                    assert!(!options.route_retry());
                     data_transmissions += 1;
                 }
                 MacEventRef::AckReceived {
@@ -182,7 +182,7 @@ fn asymmetric_shortcut_completes_first_exchange_and_subsequent_bidirectional_sen
                         let options =
                             ParsedOptions::extract(wire_bytes, header.options_range).unwrap();
                         assert!(
-                            !options.route_retry,
+                            !options.route_retry(),
                             "first exchange must not require route recovery"
                         );
                     }
@@ -418,7 +418,7 @@ fn route_failure_recovery_and_passive_learning_holdoff() {
     assert!(
         ParsedOptions::extract(&retry.frame, header.options_range)
             .unwrap()
-            .route_retry
+            .route_retry()
     );
     let now = mac.clock().now_ms();
     mac.peer_registry_mut()
@@ -608,8 +608,10 @@ fn older_ack_cannot_replace_a_newer_routed_path() {
     );
 }
 
+/// A destination does not include a Region option in an ack, whatever the
+/// packet it acknowledges carried (UEP-0016 § Routing Acknowledgments).
 #[test]
-fn host_source_route_ack_tail_preserves_received_regions() {
+fn an_ack_carries_no_region_option() {
     let (mut mac, local_id, _, _) = mac_with_keyed_peer();
     let dst = mac
         .identity(local_id)
@@ -625,8 +627,7 @@ fn host_source_route_ack_tail_preserves_received_regions() {
         .ack_requested()
         .option(OptionNumber::SourceRoute, &[])
         .option(OptionNumber::Trace, &[0xFE, 1, 2])
-        .region_code([3, 4])
-        .region_code([5, 6])
+        .regions(&umsh_core::RegionList::from_slice(&[[3, 4], [5, 6]]).unwrap())
         .payload(b"payload")
         .build()
         .unwrap();
@@ -647,10 +648,10 @@ fn host_source_route_ack_tail_preserves_received_regions() {
     let regions: Vec<Vec<u8>> = iter_options(&ack.frame, header.options_range)
         .filter_map(|entry| {
             let (number, value) = entry.unwrap();
-            (OptionNumber::from(number) == OptionNumber::RegionCode).then(|| value.to_vec())
+            (OptionNumber::from(number) == OptionNumber::Region).then(|| value.to_vec())
         })
         .collect();
-    assert_eq!(regions, vec![vec![3, 4], vec![5, 6]]);
+    assert!(regions.is_empty());
 }
 
 #[test]
@@ -1112,17 +1113,35 @@ fn send_awaiting_ack(
     (receipt, ack)
 }
 
-/// Receive an ack carrying `trace`, returning its `via_route_retry` flag.
-fn receive_ack(mac: &mut TestMac, ack: [u8; 8], trace: &[RepeaterHint]) -> Option<bool> {
-    mac.radio_mut()
-        .queue_received_mac_ack_with_trace(ack, trace);
+/// Receive an ack carrying `trace`, returning whether it answered a Route
+/// Retry.
+/// Hear the MAC ack `ack` of the attempt that carried Route Retry
+/// `route_retry`, which it echoes, after crossing `trace`; returns whether
+/// the completion reported a Route Retry.
+fn receive_ack(
+    mac: &mut TestMac,
+    ack: [u8; 8],
+    trace: &[RepeaterHint],
+    route_retry: u8,
+) -> Option<bool> {
+    let (encoded, used) = encode_trace(trace);
+    let mut buf = [0u8; 256];
+    let mut builder = PacketBuilder::new(&mut buf).mac_ack(ack);
+    if route_retry != 0 {
+        builder = builder.option(
+            OptionNumber::RouteRetry,
+            umsh_core::route_retry_value(route_retry),
+        );
+    }
+    let frame = builder
+        .option(OptionNumber::Trace, &encoded[..used])
+        .build()
+        .unwrap();
+    mac.radio_mut().queue_received_frame(frame);
     let mut via = None;
     block_on(mac.receive_one(|_, event| {
-        if let MacEventRef::AckReceived {
-            via_route_retry, ..
-        } = event
-        {
-            via = Some(via_route_retry);
+        if let MacEventRef::AckReceived { route_retry, .. } = event {
+            via = Some(route_retry != 0);
         }
     }))
     .unwrap();
@@ -1188,11 +1207,11 @@ fn a_missed_held_route_floods_but_stays_and_counts_the_fallback() {
     assert!(
         ParsedOptions::extract(&retry.frame, header.options_range)
             .unwrap()
-            .route_retry
+            .route_retry()
     );
 
     let learned = [RepeaterHint([7, 8])];
-    assert_eq!(receive_ack(&mut mac, ack, &learned), Some(true));
+    assert_eq!(receive_ack(&mut mac, ack, &learned, 1), Some(true));
     let now = mac.clock().now_ms();
     let info = mac.peer_registry().get(peer_id).unwrap();
     assert_eq!(info.route, Some(route.clone()));
@@ -1207,7 +1226,7 @@ fn a_missed_held_route_floods_but_stays_and_counts_the_fallback() {
     // resets the count.
     let (_, ack) = send_awaiting_ack(&mut mac, local_id, &key);
     assert_eq!(
-        receive_ack(&mut mac, ack, &[RepeaterHint([1, 2])]),
+        receive_ack(&mut mac, ack, &[RepeaterHint([1, 2])], 0),
         Some(false)
     );
     let info = mac.peer_registry().get(peer_id).unwrap();
@@ -1580,7 +1599,7 @@ fn a_full_budget_flood_retries_once_when_the_peer_was_heard_recently() {
     // The same budget, never a wider one.
     assert_eq!(header.flood_hops.unwrap().remaining(), 6);
     let options = ParsedOptions::extract(&retry.frame, header.options_range).unwrap();
-    assert!(options.route_retry);
+    assert!(options.route_retry());
     assert!(options.trace(&retry.frame).unwrap().has_signal());
     assert!(options.source_route.is_none());
     // The retry's deadline is armed from when it may air, not left expired.
@@ -1647,7 +1666,7 @@ fn a_reachability_test_retries_once_to_a_peer_never_heard() {
     // The same budget, never a wider one.
     assert_eq!(header.flood_hops.unwrap().remaining(), 6);
     let parsed = ParsedOptions::extract(&retry.frame, header.options_range).unwrap();
-    assert!(parsed.route_retry);
+    assert!(parsed.route_retry());
     assert!(parsed.trace(&retry.frame).unwrap().has_signal());
     // Exactly one per packet: the retry's own timeout ends the send.
     assert!(expire_and_report(&mut mac, local_id, receipt));
@@ -1665,7 +1684,8 @@ const LOST_REPLY_REGION: [u8; 2] = [0x12, 0x34];
 
 /// One copy of an ack-requested unicast from `remote` at counter 7, as it
 /// arrived: having flooded `accumulated` hops with `trace` recorded, still
-/// to cross `source_route`, and flagged Route Retry when `route_retry`.
+/// to cross `source_route`, and carrying Route Retry count `route_retry`
+/// unless it is zero.
 /// Every copy carries the same body and MIC; only dynamic fields differ.
 fn queue_request_copy(
     mac: &mut TestMac,
@@ -1673,7 +1693,7 @@ fn queue_request_copy(
     accumulated: u8,
     trace: Option<&[RepeaterHint]>,
     source_route: Option<&[RepeaterHint]>,
-    route_retry: bool,
+    route_retry: u8,
 ) {
     queue_request(
         mac,
@@ -1695,7 +1715,7 @@ fn queue_request(
     accumulated: u8,
     trace: Option<&[RepeaterHint]>,
     source_route: Option<&[RepeaterHint]>,
-    route_retry: bool,
+    route_retry: u8,
 ) {
     let dst = mac
         .identity(LocalIdentityId(0))
@@ -1714,15 +1734,18 @@ fn queue_request(
     if let Some(route) = source_route {
         builder = builder.source_route(route);
     }
-    if route_retry {
-        builder = builder.option(OptionNumber::RouteRetry, &[]);
+    if route_retry != 0 {
+        builder = builder.option(
+            OptionNumber::RouteRetry,
+            umsh_core::route_retry_value(route_retry),
+        );
     }
     if let Some(trace) = trace {
         let (hints, len) = encode_trace(trace);
         builder = builder.option(OptionNumber::Trace, &hints[..len]);
     }
     let mut packet = builder
-        .region_code(LOST_REPLY_REGION)
+        .regions(&umsh_core::RegionList::one(LOST_REPLY_REGION))
         .payload(b"payload")
         .build()
         .unwrap();
@@ -1758,7 +1781,8 @@ struct AckShape {
     flood_hops: Option<u8>,
     source_route: Option<Vec<RepeaterHint>>,
     traced: bool,
-    route_retry: bool,
+    /// The Route Retry count the ack echoes, zero for none.
+    route_retry: u8,
     regions: Vec<[u8; 2]>,
 }
 
@@ -1771,11 +1795,12 @@ fn queued_ack_shape(mac: &mut TestMac) -> AckShape {
     assert!(trace.is_none_or(|trace| trace.has_signal()));
     let regions = umsh_core::iter_options(&frame, header.options_range.clone())
         .map(Result::unwrap)
-        .filter(|(number, _)| *number == OptionNumber::RegionCode.as_u16())
+        .filter(|(number, _)| *number == OptionNumber::Region.as_u16())
         .map(|(_, value)| [value[0], value[1]])
         .collect();
     AckShape {
         flood_hops: header.flood_hops.map(|hops| hops.remaining()),
+        route_retry: options.route_retry_count,
         source_route: options.source_route.map(|route| {
             frame[route]
                 .as_chunks::<2>()
@@ -1785,7 +1810,6 @@ fn queued_ack_shape(mac: &mut TestMac) -> AckShape {
                 .collect()
         }),
         traced: trace.is_some(),
-        route_retry: options.route_retry,
         regions,
     }
 }
@@ -1811,28 +1835,30 @@ fn a_route_retry_of_an_acked_request_reacks_by_scoped_flood_and_keeps_the_route(
 
         // The original floods in untraced: a flood distance never displaces
         // the path held, so the ack goes down the dead route.
-        queue_request_copy(&mut mac, &remote, 2, None, None, false);
+        queue_request_copy(&mut mac, &remote, 2, None, None, 0);
         assert_eq!(receive_counting(&mut mac), 1);
         assert_eq!(queued_ack_shape(&mut mac).source_route, Some(dead.to_vec()));
 
         mac.clock().advance_ms(LATE_MS);
-        queue_request_copy(&mut mac, &remote, 3, Some(&retry_trace), None, true);
+        queue_request_copy(&mut mac, &remote, 3, Some(&retry_trace), None, 1);
         assert_eq!(
             receive_counting(&mut mac),
             0,
             "a duplicate is not delivered"
         );
-        // The re-ack reaches as far as the retry came, plus a hop, within
-        // its regions, and traces so the sender learns a way back. It carries
-        // Route Retry, so repeaters that carried the first ack carry it too.
+        // The re-ack reaches as far as the retry came, plus a hop, and
+        // traces so the sender learns a way back. Like any ack, it lists no
+        // regions, though the request did. It carries Route Retry with the
+        // retry's count, so repeaters that carried the first ack carry it
+        // too.
         assert_eq!(
             queued_ack_shape(&mut mac),
             AckShape {
                 flood_hops: Some(4),
                 source_route: None,
                 traced: true,
-                route_retry: true,
-                regions: vec![LOST_REPLY_REGION],
+                route_retry: 1,
+                regions: vec![],
             }
         );
         assert!(mac.tx_queue().is_empty());
@@ -1860,7 +1886,7 @@ fn the_peers_next_frame_replaces_a_route_a_lost_reply_put_in_doubt() {
 
     // A request by the live path scores no better, so the route stays and
     // the ack goes down it.
-    queue_request(&mut mac, &remote, 7, 1, Some(&live), None, false);
+    queue_request(&mut mac, &remote, 7, 1, Some(&live), None, 0);
     assert_eq!(receive_counting(&mut mac), 1);
     assert_eq!(queued_ack_shape(&mut mac).source_route, Some(dead.to_vec()));
     let info = mac.peer_registry().get(peer_id).unwrap();
@@ -1869,7 +1895,7 @@ fn the_peers_next_frame_replaces_a_route_a_lost_reply_put_in_doubt() {
 
     // Its Route Retry is re-acked by flood and leaves the route in doubt.
     mac.clock().advance_ms(LATE_MS);
-    queue_request(&mut mac, &remote, 7, 1, Some(&live), None, true);
+    queue_request(&mut mac, &remote, 7, 1, Some(&live), None, 1);
     assert_eq!(receive_counting(&mut mac), 0);
     assert_eq!(queued_ack_shape(&mut mac).source_route, None);
     let info = mac.peer_registry().get(peer_id).unwrap();
@@ -1878,7 +1904,7 @@ fn the_peers_next_frame_replaces_a_route_a_lost_reply_put_in_doubt() {
 
     // The next request settles it, and its own ack goes back the way it
     // came.
-    queue_request(&mut mac, &remote, 8, 1, Some(&live), None, false);
+    queue_request(&mut mac, &remote, 8, 1, Some(&live), None, 0);
     assert_eq!(receive_counting(&mut mac), 1);
     assert_eq!(queued_ack_shape(&mut mac).source_route, Some(live.to_vec()));
     let info = mac.peer_registry().get(peer_id).unwrap();
@@ -1938,7 +1964,7 @@ fn a_route_retry_on_a_new_frame_replaces_the_route() {
     let remote = DummyIdentity::new([0xAB; 32]);
     mac.peer_registry_mut()
         .update_route(peer_id, CachedRoute::source(&held).unwrap());
-    queue_request_copy(&mut mac, &remote, 3, Some(&fresh), None, true);
+    queue_request_copy(&mut mac, &remote, 3, Some(&fresh), None, 1);
     assert_eq!(receive_counting(&mut mac), 1);
     assert_eq!(
         mac.peer_registry().get(peer_id).unwrap().route,
@@ -1953,14 +1979,14 @@ fn a_late_plain_retransmission_of_an_acked_request_reacks_along_the_route() {
     let route = [RepeaterHint([4, 5])];
     mac.peer_registry_mut()
         .update_route(peer_id, CachedRoute::source(&route).unwrap());
-    queue_request_copy(&mut mac, &remote, 2, None, None, false);
+    queue_request_copy(&mut mac, &remote, 2, None, None, 0);
     receive_counting(&mut mac);
     mac.tx_queue_mut().pop_next().unwrap();
 
     // Without Route Retry the copy may have crossed our ack on its way, so
     // it proves nothing about the route.
     mac.clock().advance_ms(LATE_MS);
-    queue_request_copy(&mut mac, &remote, 2, None, None, false);
+    queue_request_copy(&mut mac, &remote, 2, None, None, 0);
     receive_counting(&mut mac);
     assert_eq!(
         queued_ack_shape(&mut mac).source_route,
@@ -1979,7 +2005,7 @@ fn a_route_retry_of_a_request_never_acked_gets_its_first_ack() {
     let route = [RepeaterHint([6, 7])];
     // Overheard before the last repeater consumed its hint: accepted, and
     // teaching the route, but not ours to acknowledge yet.
-    queue_request_copy(&mut mac, &remote, 0, Some(&[]), Some(&route), false);
+    queue_request_copy(&mut mac, &remote, 0, Some(&[]), Some(&route), 0);
     assert_eq!(receive_counting(&mut mac), 1);
     assert!(mac.tx_queue().is_empty());
     assert_eq!(
@@ -1988,7 +2014,7 @@ fn a_route_retry_of_a_request_never_acked_gets_its_first_ack() {
     );
 
     mac.clock().advance_ms(LATE_MS);
-    queue_request_copy(&mut mac, &remote, 0, Some(&route), Some(&[]), true);
+    queue_request_copy(&mut mac, &remote, 0, Some(&route), Some(&[]), 1);
     assert_eq!(receive_counting(&mut mac), 0);
     // Nothing was lost: the route stands and the ack follows it.
     assert_eq!(
@@ -2005,7 +2031,7 @@ fn a_route_retry_of_a_request_never_acked_gets_its_first_ack() {
 fn a_lost_reply_floods_the_reack_but_leaves_a_held_route_held() {
     let (mut mac, _, _, peer_id, held) = held_route_mac(600_000);
     let remote = DummyIdentity::new([0xAB; 32]);
-    queue_request_copy(&mut mac, &remote, 2, None, None, false);
+    queue_request_copy(&mut mac, &remote, 2, None, None, 0);
     receive_counting(&mut mac);
     assert_eq!(
         queued_ack_shape(&mut mac).source_route,
@@ -2014,7 +2040,7 @@ fn a_lost_reply_floods_the_reack_but_leaves_a_held_route_held() {
 
     mac.clock().advance_ms(LATE_MS);
     let fresh = [RepeaterHint([6, 7])];
-    queue_request_copy(&mut mac, &remote, 3, Some(&fresh), None, true);
+    queue_request_copy(&mut mac, &remote, 3, Some(&fresh), None, 1);
     receive_counting(&mut mac);
     let shape = queued_ack_shape(&mut mac);
     assert_eq!(shape.source_route, None);
@@ -2030,7 +2056,7 @@ fn a_lost_reply_floods_the_reack_but_leaves_a_held_route_held() {
     );
 
     // Doubt does not undo a hold: the peer's next request only proposes.
-    queue_request(&mut mac, &remote, 8, 3, Some(&fresh), None, false);
+    queue_request(&mut mac, &remote, 8, 3, Some(&fresh), None, 0);
     receive_counting(&mut mac);
     let now = mac.clock().now_ms();
     assert_eq!(
@@ -2042,4 +2068,212 @@ fn a_lost_reply_floods_the_reack_but_leaves_a_held_route_held() {
             .route_hold(peer_id, now)
             .is_some_and(|hold| hold.candidate.is_some())
     );
+}
+
+/// Acknowledge request 7 from `remote`, arriving by flood, and clear the ack
+/// from the queue, so that a later Route Retry of it is a lost reply.
+fn ack_request_then_wait(mac: &mut TestMac, remote: &DummyIdentity) {
+    queue_request_copy(mac, remote, 2, None, None, 0);
+    assert_eq!(receive_counting(mac), 1);
+    mac.tx_queue_mut().pop_next().unwrap();
+    mac.clock().advance_ms(LATE_MS);
+}
+
+/// The MAC ack of every Route Retry echoes its count, so each retry's ack is
+/// a forwarding identity of its own: repeaters that carried the ack of an
+/// earlier attempt carry this one too.
+#[test]
+fn each_route_retry_is_reacked_with_its_count() {
+    let (mut mac, _, _, _) = mac_with_keyed_peer();
+    let remote = DummyIdentity::new([0xAB; 32]);
+    ack_request_then_wait(&mut mac, &remote);
+    let mut identities = std::vec::Vec::new();
+    for count in 1..=3 {
+        queue_request_copy(&mut mac, &remote, 2, None, None, count);
+        assert_eq!(receive_counting(&mut mac), 0);
+        let reack = mac.tx_queue_mut().pop_next().unwrap().frame;
+        let header = PacketHeader::parse(&reack).unwrap();
+        assert_eq!(header.packet_type(), PacketType::MacAck);
+        let options = ParsedOptions::extract(&reack, header.options_range.clone()).unwrap();
+        assert_eq!(options.route_retry_count, count);
+        identities.push(crate::forward_id::forwarding_dup_key(&reack).unwrap());
+        mac.clock().advance_ms(LATE_MS);
+    }
+    assert!(identities[0] != identities[1] && identities[1] != identities[2]);
+    assert!(identities[0] != identities[2]);
+}
+
+/// A Route Retry that is the first copy acknowledged gets an ordinary ack,
+/// which still echoes the retry's count.
+#[test]
+fn the_first_ack_of_a_route_retry_echoes_its_count() {
+    let (mut mac, _, _, _) = mac_with_keyed_peer();
+    let remote = DummyIdentity::new([0xAB; 32]);
+    queue_request_copy(&mut mac, &remote, 2, None, None, 2);
+    assert_eq!(receive_counting(&mut mac), 1);
+    assert_eq!(queued_ack_shape(&mut mac).route_retry, 2);
+    // A copy without the option is acknowledged without it.
+    queue_request(&mut mac, &remote, 8, 2, None, None, 0);
+    assert_eq!(receive_counting(&mut mac), 1);
+    assert_eq!(queued_ack_shape(&mut mac).route_retry, 0);
+}
+
+/// The re-ack of a Route Retry reaches as far as the retry's path hop
+/// count. A complete trace gives that count even where `FHOPS_ACC` saw
+/// only the flood past a route's end; a retry that arrived by source route
+/// without one is at an unknown distance and gets the unknown-distance
+/// budget, but never less than its `FHOPS_ACC` plus one.
+#[test]
+fn a_reack_reaches_the_retrys_path_hop_count() {
+    let three = [
+        RepeaterHint([1, 1]),
+        RepeaterHint([2, 2]),
+        RepeaterHint([3, 3]),
+    ];
+    let fifteen = [RepeaterHint([9, 9]); 15];
+    let consumed: &[RepeaterHint] = &[];
+    type Hints<'a> = Option<&'a [RepeaterHint]>;
+    // `FHOPS_ACC`, trace, source route, and the re-ack's `FHOPS_REM`.
+    let cases: [(u8, Hints, Hints, u8); 6] = [
+        // Flooded: `FHOPS_ACC` plus one.
+        (3, None, None, 4),
+        // Traced past a consumed source route: the trace counts the hops.
+        (1, Some(&three), Some(consumed), 4),
+        // Traced further than any repeater may: at most 15.
+        (2, Some(&fifteen), None, 15),
+        // Routed without a trace: unknown, so the budget.
+        (1, None, Some(consumed), 5),
+        (0, None, Some(consumed), 5),
+        // ...but never short of how far it flooded.
+        (6, None, Some(consumed), 7),
+    ];
+    for (accumulated, trace, source_route, expected) in cases {
+        let (mut mac, _, _, _) = mac_with_keyed_peer();
+        let remote = DummyIdentity::new([0xAB; 32]);
+        ack_request_then_wait(&mut mac, &remote);
+        queue_request_copy(&mut mac, &remote, accumulated, trace, source_route, 1);
+        assert_eq!(receive_counting(&mut mac), 0);
+        let shape = queued_ack_shape(&mut mac);
+        assert_eq!(
+            (shape.flood_hops, shape.source_route, shape.route_retry),
+            (Some(expected), None, 1),
+            "{accumulated} {trace:?} {source_route:?}"
+        );
+    }
+}
+
+/// The further-retries ladder (UEP-0016 § Further Retries): a qualifying
+/// candidate route first, once per send, otherwise one flood per send, at most
+/// [`umsh_core::ROUTE_RETRY_CAP`] retries, none past five minutes from the
+/// first transmission, and none at all for a send that did not earn its
+/// first.
+#[test]
+fn the_route_retry_ladder() {
+    use crate::coordinator::{FURTHER_ROUTE_RETRY_WINDOW_MS, RetryRoute, next_route_retry};
+    let late = FURTHER_ROUTE_RETRY_WINDOW_MS;
+    let candidate = |flood_fallback| Some(RetryRoute::Candidate { flood_fallback });
+
+    // The first retry is judged by whether the send earned it, whenever it
+    // comes.
+    assert_eq!(
+        next_route_retry(0, false, true, 0, false),
+        Some(RetryRoute::Flood)
+    );
+    assert_eq!(
+        next_route_retry(0, false, true, late, false),
+        Some(RetryRoute::Flood)
+    );
+    assert_eq!(next_route_retry(0, false, true, 0, true), candidate(true));
+    assert_eq!(next_route_retry(0, false, false, 0, true), None);
+    assert_eq!(next_route_retry(0, false, false, 0, false), None);
+
+    // A later one is not judged again: it follows while a route remains.
+    assert_eq!(
+        next_route_retry(1, false, false, 1_000, false),
+        Some(RetryRoute::Flood)
+    );
+    assert_eq!(
+        next_route_retry(1, true, false, 1_000, true),
+        candidate(false)
+    );
+    // One candidate per send: a second floods, so the flood carries no
+    // count past the one send-time planning measured.
+    assert_eq!(
+        next_route_retry(1, false, false, 1_000, true),
+        Some(RetryRoute::Flood)
+    );
+    assert_eq!(next_route_retry(2, true, false, 1_000, true), None);
+    // One flood per send.
+    assert_eq!(next_route_retry(1, true, false, 1_000, false), None);
+    // Within five minutes of the first transmission.
+    assert_eq!(
+        next_route_retry(1, false, false, late - 1, false),
+        Some(RetryRoute::Flood)
+    );
+    assert_eq!(next_route_retry(1, false, false, late, false), None);
+    assert_eq!(next_route_retry(1, false, false, late, true), None);
+    // Never past the cap.
+    let cap = umsh_core::ROUTE_RETRY_CAP;
+    assert_eq!(
+        next_route_retry(cap - 1, false, false, 1_000, false),
+        Some(RetryRoute::Flood)
+    );
+    assert_eq!(next_route_retry(cap, false, false, 1_000, true), None);
+    assert_eq!(next_route_retry(cap, false, false, 1_000, false), None);
+}
+
+/// The first Route Retry carries count 1 and spends the send's flood; its
+/// own timeout then ends the send, since no candidate route qualifies. The
+/// send's first transmission stays its time of first transmission through
+/// the retry.
+#[test]
+fn the_first_route_retry_carries_count_one_and_spends_the_flood() {
+    let (mut mac, local_id, key, peer_id) = mac_with_keyed_peer();
+    mac.clock().advance_ms(1_000);
+    let now = mac.clock().now_ms();
+    mac.peer_registry_mut().touch(peer_id, now);
+    let receipt = mac
+        .queue_unicast(
+            local_id,
+            &key,
+            b"payload",
+            &SendOptions::default()
+                .with_ack_requested(true)
+                .with_flood_hops(6),
+        )
+        .unwrap()
+        .unwrap();
+    block_on(mac.transmit_next(&mut |_, _| {})).unwrap();
+    let first_sent_ms = now;
+    let pending = |mac: &TestMac| {
+        mac.identity(local_id)
+            .unwrap()
+            .pending_ack(&receipt)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(pending(&mac).sent_ms, first_sent_ms);
+
+    let mut ended = false;
+    let deadline = pending(&mac).ack_deadline_ms;
+    mac.clock()
+        .advance_ms(deadline.saturating_sub(mac.clock().now_ms()));
+    mac.service_pending_ack_timeouts(|_, event| {
+        ended |= matches!(event, MacEventRef::AckTimeout { .. });
+    });
+    assert!(!ended);
+    let state = pending(&mac);
+    assert_eq!((state.route_retries, state.flooded_retry), (1, 1));
+    let retry = mac.tx_queue().iter().next().unwrap().frame.clone();
+    let header = PacketHeader::parse(&retry).unwrap();
+    let options = ParsedOptions::extract(&retry, header.options_range).unwrap();
+    assert_eq!(options.route_retry_count, 1);
+
+    // The retry airs; the send still dates from its first transmission.
+    mac.clock().advance_ms(10_000);
+    block_on(mac.transmit_next(&mut |_, _| {})).unwrap();
+    assert_eq!(pending(&mac).sent_ms, first_sent_ms);
+
+    // Its own timeout ends the send.
+    assert!(expire_and_report(&mut mac, local_id, receipt));
 }

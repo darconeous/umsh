@@ -1064,12 +1064,13 @@ pub struct PacketSummary {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PacketOptionsSummary {
-    pub region_code: Option<String>,
+    pub region: Option<String>,
     pub source_route_len: Option<usize>,
     pub trace_route_len: Option<usize>,
     pub min_rssi_dbm: Option<i16>,
     pub min_snr_db: Option<i8>,
-    pub route_retry: bool,
+    /// The Route Retry count: zero for a packet without the option.
+    pub route_retry: u8,
     /// An unrecognized option a repeater must not forward the frame over.
     pub unknown_forwarding_critical: bool,
     /// An unrecognized option an endpoint must not deliver the frame over.
@@ -2152,6 +2153,19 @@ fn parse_u16(value: &str) -> Result<u16, String> {
     }
 }
 
+/// A Region option as UEP-0023 § Display shows it: each listed code, or the
+/// intent's value.
+fn describe_region(region: umsh_core::RegionOption) -> String {
+    match region {
+        umsh_core::RegionOption::List(list) => list
+            .iter()
+            .map(|code| umsh_core::RegionCode::from_bytes(code).to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
+        umsh_core::RegionOption::Intent(intent) => format!("intent {intent}"),
+    }
+}
+
 fn display_list(values: Vec<String>) -> String {
     if values.is_empty() {
         "none".into()
@@ -2193,14 +2207,12 @@ fn summarize_packet(bytes: &[u8], header: &PacketHeader) -> PacketSummary {
     {
         Ok(options) => (
             Some(PacketOptionsSummary {
-                region_code: options
-                    .region_code
-                    .map(|region| String::from_utf8_lossy(&region).into_owned()),
+                region: options.region.map(describe_region),
                 source_route_len: options.source_route.map(|route| route.len()),
                 trace_route_len: options.trace.map(|route| route.len()),
                 min_rssi_dbm: options.min_rssi,
                 min_snr_db: options.min_snr,
-                route_retry: options.route_retry,
+                route_retry: options.route_retry_count,
                 unknown_forwarding_critical: options.has_unknown_forwarding_critical,
                 unknown_delivery_critical: options.has_unknown_delivery_critical,
             }),

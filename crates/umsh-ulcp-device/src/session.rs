@@ -15,7 +15,7 @@ use umsh_crypto::{AesProvider, CryptoEngine, PairwiseKeys, Sha256Provider};
 use umsh_hal::tz::Rule;
 use umsh_text::{GroupFrame, WellKnownGroups};
 use umsh_ulcp::Status;
-use umsh_ulcp::airtime::lora_airtime_ms_with_preamble;
+use umsh_ulcp::airtime::{lora_ack_timing_ms, lora_airtime_ms_with_preamble};
 use umsh_ulcp::alert::AlertState;
 use umsh_ulcp::announce::{Announcement, AnnouncementKind};
 use umsh_ulcp::battery::{self, BatteryStatus};
@@ -888,9 +888,23 @@ struct PendingTx {
     /// `RX_FLAG_ACKED`—the host MUST NOT re-ack a flagged frame, so
     /// the flag must never assert an ack that was not actually sent.
     ack_for: Option<u16>,
-    /// `TX_FLAG_NOCCA`: transmit without the pre-transmit
-    /// channel-activity check.
-    nocca: bool,
+    /// Until when, on the radio's clock, the transmission may begin
+    /// without the pre-transmit channel-activity check: the deadline of
+    /// the reception it acknowledges, for a delegated ack or a host frame
+    /// that asked for `TX_FLAG_NOCCA`. `None` senses the channel.
+    nocca_until: Option<u64>,
+}
+
+/// The frame last heard off the air, which an immediate acknowledgment
+/// answers (UEP-0012 § Immediate Acknowledgment).
+#[derive(Clone, Copy)]
+struct LastReception {
+    /// The first four bytes of its MIC, which an acknowledgment of it
+    /// names.
+    mic: [u8; 4],
+    /// The latest, on the radio's clock, an immediate acknowledgment of it
+    /// may begin.
+    deadline_ms: u64,
 }
 
 /// A delegated MAC acknowledgment ready to transmit.
@@ -915,15 +929,10 @@ struct AckPlan {
     /// What the frame says about the way back's far end, which decides the
     /// slack past it.
     evidence: RouteEvidence,
-    /// Whether the ack carries a trace route: the acknowledged frame had to
-    /// flood here, so its sender holds no working path to us, or it carried
-    /// a trace of its own, which the ack mirrors. It goes on an ack a
-    /// repeater may carry, so the sender learns the path from the only
-    /// frame an ack-only exchange gives it.
-    trace: bool,
-    /// Region codes the acknowledged frame flooded under, replayed on a
-    /// flooded ack so it stays in the same domain.
-    regions: HeaplessVec<[u8; 2], MAX_ACK_REGIONS>,
+    /// What the ack carries besides its route, packed into one byte: the
+    /// plan is moved whole through the receive path, and its size shows in
+    /// the image.
+    marks: AckMarks,
     /// Valid only during the synchronous evaluate/stage path; peer-table
     /// mutations cannot interleave. Used after staging succeeds, never before.
     replay: Option<(usize, RxIdentity)>,
@@ -932,8 +941,41 @@ struct AckPlan {
 /// Repeater hints an ack's source route can name: one per repeater, the
 /// same ceiling as a trace route.
 const MAX_ACK_ROUTE_HINTS: usize = 15;
-/// Region codes a flooded ack replays.
-const MAX_ACK_REGIONS: usize = 8;
+/// What a delegated ack carries besides its route.
+#[derive(Clone, Copy)]
+struct AckMarks(u8);
+
+impl AckMarks {
+    /// The ack carries a trace route: the acknowledged frame had to flood
+    /// here, so its sender holds no working path to us, or it carried a
+    /// trace of its own, which the ack mirrors. It goes on an ack a
+    /// repeater may carry, so the sender learns the path from the only
+    /// frame an ack-only exchange gives it.
+    const TRACE: u8 = 0x80;
+    /// The ack is the re-ack of a Route Retry, which floods exactly
+    /// [`AckPlan::distance`] with no slack.
+    const REACK: u8 = 0x40;
+    /// The acknowledged copy's Route Retry count, zero for none. The ack
+    /// carries it, so that repeaters that carried an earlier ack of the
+    /// packet carry this one too (UEP-0013 § Route Retry).
+    const RETRY: u8 = 0x03;
+
+    fn new(trace: bool, retry: u8) -> Self {
+        Self((u8::from(trace) * Self::TRACE) | (retry & Self::RETRY))
+    }
+
+    fn trace(self) -> bool {
+        self.0 & Self::TRACE != 0
+    }
+
+    fn reack(self) -> bool {
+        self.0 & Self::REACK != 0
+    }
+
+    fn retry(self) -> u8 {
+        self.0 & Self::RETRY
+    }
+}
 /// Flood budget for an ack whose frame arrived by source route without a
 /// trace: the frame's `FHOPS_ACC` counts only the flood tail past the
 /// route's end, so nothing on it says how far the sender is. The MAC's
@@ -1017,8 +1059,7 @@ impl AckPlan {
                 distance,
                 floor,
                 evidence,
-                trace: flooded,
-                regions: HeaplessVec::new(),
+                marks: AckMarks::new(flooded, 0),
                 replay: None,
             };
         };
@@ -1046,20 +1087,6 @@ impl AckPlan {
                 (None, false, Some(accumulated)) => flood_back(accumulated),
                 (None, false, None) => direct,
             };
-        let mut regions = HeaplessVec::new();
-        if !header.options_range.is_empty() {
-            for entry in umsh_core::iter_options(frame, header.options_range.clone()) {
-                let Ok((number, value)) = entry else {
-                    continue;
-                };
-                if OptionNumber::from(number) != OptionNumber::RegionCode || value.len() != 2 {
-                    continue;
-                }
-                if regions.push([value[0], value[1]]).is_err() {
-                    break;
-                }
-            }
-        }
         Self {
             v,
             keys,
@@ -1067,23 +1094,45 @@ impl AckPlan {
             distance,
             floor,
             evidence,
-            trace,
-            regions,
+            marks: AckMarks::new(trace, options.route_retry_count),
             replay: None,
         }
     }
 
     /// The same ack for a retransmission of a frame already acknowledged:
     /// the earlier ack did not arrive, so this one keeps the slack.
+    ///
+    /// A Route Retry says the sender waited out its whole acknowledgment
+    /// timeout, so the earlier ack was lost on the way back, perhaps along
+    /// the route it followed. Its re-ack is a scoped flood with a trace
+    /// (UEP-0016 § Re-acknowledging a Route Retry).
+    ///
+    /// Its radius is the retry's path hop count, read off the way back the
+    /// frame gave: a trace's hints plus one, or the flood count plus one, or
+    /// for a routed frame with no trace, whose distance is unknown, at least
+    /// the unknown-distance budget.
     fn for_retransmission(mut self) -> Self {
         self.evidence.peer_retransmitted = true;
+        if self.marks.retry() != 0 {
+            self.distance = match &self.route {
+                AckReturn::Direct => 1,
+                AckReturn::Source(hints) => hints.len() as u8 + 1,
+                AckReturn::Flood => self.distance.saturating_add(1).max(self.floor),
+            }
+            .min(15);
+            self.route = AckReturn::Flood;
+            self.marks.0 |= AckMarks::TRACE | AckMarks::REACK;
+        }
         self
     }
 
     /// The ack's `FHOPS_REM`: the way back's flood distance plus any slack
-    /// past it. Zero is an ack no repeater may carry, which goes out with
-    /// no flood-hop field at all.
+    /// past it, or a re-ack's own radius. Zero is an ack no repeater may
+    /// carry, which goes out with no flood-hop field at all.
     fn flood_hops(&self) -> u8 {
+        if self.marks.reack() {
+            return self.distance;
+        }
         self.distance
             .saturating_add(established_route_slack(self.evidence))
             .max(self.floor)
@@ -1093,7 +1142,7 @@ impl AckPlan {
     /// Whether the ack carries its trace route. A trace on an ack no
     /// repeater may carry could only arrive empty.
     fn traced(&self) -> bool {
-        self.trace && (self.flood_hops() > 0 || matches!(self.route, AckReturn::Source(_)))
+        self.marks.trace() && (self.flood_hops() > 0 || matches!(self.route, AckReturn::Source(_)))
     }
 
     /// The trace's hints as a source route, or `None` for a trace no
@@ -1670,6 +1719,9 @@ pub struct RadioRxInfo {
     pub lqi: Option<core::num::NonZeroU8>,
     /// The device transmitted this frame and is delivering its own copy.
     pub self_tx: bool,
+    /// When the frame finished arriving, on the radio's clock; `None` takes
+    /// the time [`Session::on_radio_rx`] is told of it.
+    pub rx_end_ms: Option<u64>,
 }
 
 impl RadioRxInfo {
@@ -1680,6 +1732,16 @@ impl RadioRxInfo {
             snr_cb: Some(snr_cb),
             lqi,
             self_tx: false,
+            rx_end_ms: None,
+        }
+    }
+
+    /// This reception, which finished arriving at `rx_end_ms` on the
+    /// radio's clock.
+    pub fn ended_at(self, rx_end_ms: u64) -> Self {
+        Self {
+            rx_end_ms: Some(rx_end_ms),
+            ..self
         }
     }
 
@@ -4064,6 +4126,9 @@ pub struct Session<A: AesProvider, S: Sha256Provider, const TX: usize = 1> {
     /// after one never shares an id with a frame still at the radio from
     /// before it.
     next_tx_radio_id: u32,
+    /// The frame last heard off the air, for the deadline of an immediate
+    /// acknowledgment of it.
+    last_reception: Option<LastReception>,
     /// Whether a host is currently attached: accepted frames are
     /// delivered live when true and queued when false. Starts detached;
     /// the transport binding reports attach/detach edges.
@@ -4431,6 +4496,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             host: HostDomain::default(),
             session: SessionState::default(),
             next_tx_radio_id: 0,
+            last_reception: None,
             attached: false,
             device_interface: false,
             link_secure: false,
@@ -4512,14 +4578,17 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.config.max_tx_power_dbm
     }
 
-    /// Whether the pending transmit requested `TX_FLAG_NOCCA`—skip the
-    /// pre-transmit channel-activity check.
-    pub fn tx_nocca(&self) -> bool {
+    /// Until when, on the radio's clock, the pending transmit may skip the
+    /// pre-transmit channel-activity check, or `None` to sense the channel.
+    ///
+    /// `TX_FLAG_NOCCA` is honored only for an immediate acknowledgment:
+    /// a frame that acknowledges the one last heard, until that frame's
+    /// deadline (UEP-0012 § Immediate Acknowledgment).
+    pub fn tx_nocca_until(&self) -> Option<u64> {
         self.session
             .pending
             .front()
-            .map(|pending| pending.nocca)
-            .unwrap_or(false)
+            .and_then(|pending| pending.nocca_until)
     }
 
     /// Whether a transmit is awaiting [`Session::on_tx_result`].
@@ -4776,6 +4845,49 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.reconcile_station_unannounced();
         self.announce_status(reason, emit);
         self.apply_radio()
+    }
+
+    /// Remember `frame`, which finished arriving off the air at
+    /// `rx_end_ms`, as the one an immediate acknowledgment may answer. A
+    /// frame not heard off the air (`None`), or with no MIC, can be
+    /// acknowledged that way by nothing, and ends the previous one's turn
+    /// too.
+    fn note_reception(&mut self, frame: &[u8], rx_end_ms: Option<u64>) {
+        let settings = &self.device.settings;
+        let (_, deadline_ms) = lora_ack_timing_ms(settings.sf, settings.bw_hz, settings.cr_denom);
+        self.last_reception = rx_end_ms
+            .zip(PacketHeader::parse(frame).ok())
+            .and_then(|(rx_end_ms, header)| {
+                let mic = frame.get(header.mic_range.start..)?.first_chunk::<4>()?;
+                Some((rx_end_ms, *mic))
+            })
+            .map(|(rx_end_ms, mic)| LastReception {
+                mic,
+                deadline_ms: rx_end_ms.saturating_add(u64::from(deadline_ms)),
+            });
+    }
+
+    /// The deadline of the reception `frame` acknowledges, when that is
+    /// the frame last heard: by a MAC ack's `ack_mic`, or by an Ack MIC
+    /// option. `None` for anything else.
+    fn ack_deadline(&self, frame: &[u8]) -> Option<u64> {
+        let last = self.last_reception?;
+        let header = PacketHeader::parse(frame).ok()?;
+        let acknowledged = if header.fcf.packet_type() == PacketType::MacAck {
+            frame
+                .get(header.mic_range.clone())?
+                .first_chunk::<4>()
+                .copied()
+        } else {
+            umsh_core::iter_options(frame, header.options_range.clone())
+                .filter_map(Result::ok)
+                .find_map(|(number, value)| {
+                    (OptionNumber::from(number) == OptionNumber::AckMic)
+                        .then(|| <[u8; 4]>::try_from(value).ok())
+                        .flatten()
+                })
+        };
+        (acknowledged == Some(last.mic)).then_some(last.deadline_ms)
     }
 
     /// The airtime of a `frame_len`-octet frame at the live modulation
@@ -5806,6 +5918,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if !self.device.settings.enabled || data.len() > usize::from(self.config.mtu) {
             return None;
         }
+        if !info.self_tx {
+            // Only a frame heard off the air, its signal measured, earns
+            // an immediate acknowledgment; one from a bearer does not.
+            let rx_end_ms = info.rssi_dbm.map(|_| info.rx_end_ms.unwrap_or(now_ms));
+            self.note_reception(data, rx_end_ms);
+        }
         if !self.attached {
             // An echo of our own transmission is never queued. The
             // loopback exists so an attached host's MAC can watch its own
@@ -6277,7 +6395,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if !self.host.auto_ack || !self.session.pending.is_empty() {
             return None;
         }
-        // Includes a full trace/source route, flood allowance, and regions.
+        // Includes a full trace/source route and flood allowance. Like any
+        // ack, it carries no Region option.
         let mut buf = [0u8; 96];
         // Sealing fills the tag half.
         let mut placeholder = [0u8; 8];
@@ -6290,11 +6409,15 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if let AckReturn::Source(hints) = &plan.route {
             builder = builder.source_route(hints);
         }
+        // Dynamic, so outside the ack tag.
+        if plan.marks.retry() != 0 {
+            builder = builder.option(
+                OptionNumber::RouteRetry,
+                umsh_core::route_retry_value(plan.marks.retry()),
+            );
+        }
         if plan.traced() {
             builder = builder.trace();
-        }
-        for region in &plan.regions {
-            builder = builder.region_code(*region);
         }
         // The device has no operator callsign, so its ack carries no static
         // option and its tag's AAD is the ack's FCF and the terminator. A
@@ -6325,10 +6448,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 autonomous: true,
                 ack_for,
                 // Delegated acks are immediate MAC acks: the channel was
-                // clear when the acknowledged frame ended, and the ACK
-                // protection interval reserves this window for them
-                // (channel-access.md § Immediate ACK Transmission).
-                nocca: true,
+                // clear when the acknowledged frame ended, and the
+                // acknowledgment protection interval reserves the window
+                // up to its deadline for them (UEP-0012 § Immediate
+                // Acknowledgment).
+                nocca_until: self.ack_deadline(&buf[..frame_len]),
             })
             .ok()?;
         if let Some((peer_index, identity)) = plan.replay
@@ -10104,7 +10228,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             },
             autonomous: false,
             ack_for: None,
-            nocca: tx_meta.flags & meta::TX_FLAG_NOCCA != 0,
+            nocca_until: if tx_meta.flags & meta::TX_FLAG_NOCCA != 0 {
+                self.ack_deadline(payload.data)
+            } else {
+                None
+            },
         });
         debug_assert!(queued.is_ok(), "queue fullness checked above");
         // Remember this frame's MIC prefix so its echoes—the returning
@@ -11529,6 +11657,7 @@ fn validate_announce_interval(value: &[u8]) -> Result<u32, Status> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use umsh_core::OptionNumber;
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
     use umsh_ulcp::frame::FrameWriter;
 
@@ -16625,22 +16754,96 @@ mod tests {
         assert_eq!(effect, Some(Effect::StartTransmit));
     }
 
+    /// The deadline of an immediate acknowledgment of a frame that
+    /// finished arriving at `rx_end_ms`, at the session's modulation.
+    fn ack_deadline_after(session: &TestSession, rx_end_ms: u64) -> u64 {
+        let settings = session.device.settings;
+        let (_, deadline_ms) = lora_ack_timing_ms(settings.sf, settings.bw_hz, settings.cr_denom);
+        rx_end_ms + u64::from(deadline_ms)
+    }
+
+    /// The first four bytes of `frame`'s MIC, which an acknowledgment of
+    /// it names.
+    fn mic_prefix(frame: &[u8]) -> [u8; 4] {
+        let header = PacketHeader::parse(frame).unwrap();
+        *frame[header.mic_range.start..].first_chunk::<4>().unwrap()
+    }
+
+    /// Hear `frame` off the air, its reception ending at `rx_end_ms`.
+    fn hear(session: &mut TestSession, frame: &[u8], rx_end_ms: u64) {
+        session.on_radio_rx(
+            frame,
+            &RadioRxInfo::measured(-80, 40, None).ended_at(rx_end_ms),
+            rx_end_ms + 4,
+            &mut |_: &[u8]| {},
+        );
+    }
+
+    /// Send `frame` from the host with `TX_FLAG_NOCCA`, and the deadline
+    /// the session gives it.
+    fn send_nocca(session: &mut TestSession, tid: u8, frame: &[u8]) -> Option<u64> {
+        let meta = [meta::TX_POWER_DEFAULT as u8, meta::TX_FLAG_NOCCA];
+        let (_, effect) = send_packet(session, tid, frame, &meta, 0);
+        assert_eq!(effect, Some(Effect::StartTransmit));
+        let until = session.tx_nocca_until();
+        session.on_tx_result(TxOutcome::Sent, 0, &mut |_: &[u8]| {});
+        until
+    }
+
+    /// `TX_FLAG_NOCCA` is honored only for an immediate acknowledgment of
+    /// the frame last heard, and only until its deadline (UEP-0012
+    /// § Immediate Acknowledgment); anything else senses the channel.
     #[test]
-    fn nocca_flag_controls_channel_sensing() {
+    fn nocca_is_honored_only_until_the_acknowledged_frames_deadline() {
         let mut session = test_session();
         enable(&mut session);
 
         // Default (no flags): the transmit must be channel-sensed.
         let (_, effect) = send_packet(&mut session, 3, &[0u8; 8], &[], 0);
         assert_eq!(effect, Some(Effect::StartTransmit));
-        assert!(!session.tx_nocca());
+        assert_eq!(session.tx_nocca_until(), None);
         session.on_tx_result(TxOutcome::Sent, 0, &mut |_: &[u8]| {});
 
-        // TX_FLAG_NOCCA requests transmit without channel sensing.
-        let meta = [meta::TX_POWER_DEFAULT as u8, meta::TX_FLAG_NOCCA];
-        let (_, effect) = send_packet(&mut session, 4, &[0u8; 8], &meta, 0);
-        assert_eq!(effect, Some(Effect::StartTransmit));
-        assert!(session.tx_nocca());
+        let heard = sealed_unar(5, &test_pairwise(), false);
+        hear(&mut session, &heard, 1_000);
+        let deadline = ack_deadline_after(&session, 1_000);
+
+        // A frame that acknowledges nothing.
+        assert_eq!(send_nocca(&mut session, 4, &[0u8; 8]), None);
+
+        // The host's MAC ack of the frame.
+        let mut trailer = [0u8; 8];
+        trailer[..4].copy_from_slice(&mic_prefix(&heard));
+        let mut buf = [0u8; 32];
+        let ack = PacketBuilder::new(&mut buf)
+            .mac_ack(trailer)
+            .build()
+            .unwrap()
+            .to_vec();
+        assert_eq!(send_nocca(&mut session, 5, &ack), Some(deadline));
+
+        // A reply naming the frame in its Ack MIC option.
+        let mut buf = [0u8; 64];
+        let reply = PacketBuilder::new(&mut buf)
+            .unicast(NodeHint([0x0A, 0x0A, 0x0A]))
+            .source_hint(NodeHint([0xC4, 0xC4, 0xC4]))
+            .frame_counter(9)
+            .option(OptionNumber::AckMic, &mic_prefix(&heard))
+            .payload(&[3, 0xFF, b'o', b'k'])
+            .build()
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        assert_eq!(send_nocca(&mut session, 6, &reply), Some(deadline));
+
+        // Once another frame is heard, the first is no longer the one an
+        // immediate acknowledgment answers.
+        hear(
+            &mut session,
+            &sealed_unar(6, &test_pairwise(), false),
+            1_200,
+        );
+        assert_eq!(send_nocca(&mut session, 7, &ack), None);
     }
 
     #[test]
@@ -16670,11 +16873,18 @@ mod tests {
         // transmit without a channel-activity check.
         let mut session = auto_ack_session();
         let keys = test_pairwise();
-        let effect = rx_effect(&mut session, &sealed_unar(5, &keys, false), 0);
+        let frame = sealed_unar(5, &keys, false);
+        let effect = session.on_radio_rx(
+            &frame,
+            &RadioRxInfo::measured(-80, 40, None).ended_at(500),
+            520,
+            &mut |_: &[u8]| panic!("detached receive must not emit"),
+        );
         assert_eq!(effect, Some(Effect::StartTransmit));
-        assert!(
-            session.tx_nocca(),
-            "delegated ack must skip the channel-activity check"
+        // Until the deadline after the acknowledged frame ended.
+        assert_eq!(
+            session.tx_nocca_until(),
+            Some(ack_deadline_after(&session, 500))
         );
     }
 
@@ -19777,6 +19987,151 @@ mod tests {
         }
     }
 
+    /// A copy of a source-routed frame carrying `trace`'s hints (hints-only),
+    /// and a Route Retry option with `retry` as its value when there is one.
+    /// Route Retry is dynamic, so every copy has the same MIC.
+    fn routed_unar_copy(
+        counter: u32,
+        keys: &PairwiseKeys,
+        trace: Option<&[u8]>,
+        retry: Option<&[u8]>,
+        tail: u8,
+    ) -> Vec<u8> {
+        let mut buf = [0u8; 96];
+        let mut builder = PacketBuilder::new(&mut buf)
+            .unicast(NodeHint([0xC4, 0xC4, 0xC4]))
+            .source_hint(NodeHint([0x0A, 0x0A, 0x0A]))
+            .frame_counter(counter)
+            .ack_requested()
+            .mic_size(MicSize::Mic8)
+            .flood_hops(15)
+            .option(OptionNumber::SourceRoute, &[]);
+        if let Some(retry) = retry {
+            builder = builder.option(OptionNumber::RouteRetry, retry);
+        }
+        if let Some(hints) = trace {
+            let mut value = vec![0xFE];
+            value.extend_from_slice(hints);
+            builder = builder.option(OptionNumber::Trace, &value);
+        }
+        let mut packet = builder.payload(&[3, 1, 2]).build().unwrap();
+        test_engine().seal_packet(&mut packet, keys).unwrap();
+        let mut frame = packet.as_bytes().to_vec();
+        frame[1] = umsh_core::FloodHops::new(15 - tail, tail).unwrap().0;
+        frame
+    }
+
+    /// The staged ack's Route Retry count, zero without the option.
+    fn ack_route_retry(ack: &[u8]) -> u8 {
+        let header = PacketHeader::parse(ack).unwrap();
+        ParsedOptions::extract(ack, header.options_range)
+            .unwrap()
+            .route_retry_count
+    }
+
+    /// A Route Retry of a packet already acknowledged is re-acknowledged by
+    /// a scoped flood with a trace and no source route, as far as the
+    /// retry's path hop count, carrying the retry's count. The retry is the
+    /// same packet, whatever its count: it takes no new queue entry.
+    #[test]
+    fn a_route_retry_is_reacked_by_a_scoped_flood_carrying_its_count() {
+        let mut session = auto_ack_session();
+        let keys = test_pairwise();
+        let hints = [0xA1, 0xB2, 0xC3, 0xD4];
+        let original = routed_unar_copy(1, &keys, Some(&hints), None, 0);
+        assert_eq!(
+            rx_effect(&mut session, &original, 0),
+            Some(Effect::StartTransmit)
+        );
+        let ack = session.tx_data().to_vec();
+        assert_eq!(ack_route_options(&ack), (Some(hints.to_vec()), true));
+        assert_eq!(ack_route_retry(&ack), 0);
+        session.on_tx_result(TxOutcome::Sent, 0, &mut |_: &[u8]| {});
+
+        // Two hints and no flood tail: a path hop count of three.
+        for (now_ms, value, count) in [(10_000, &[][..], 1), (20_000, &[2][..], 2)] {
+            let retry = routed_unar_copy(1, &keys, Some(&hints), Some(value), 0);
+            assert_eq!(
+                rx_effect(&mut session, &retry, now_ms),
+                Some(Effect::StartTransmit),
+                "count {count}"
+            );
+            let ack = session.tx_data().to_vec();
+            // It names the same packet.
+            let header = PacketHeader::parse(&ack).unwrap();
+            assert_eq!(
+                ack[header.mic_range],
+                expected_ack_trailer(&original, &keys)
+            );
+            assert_eq!(
+                PacketHeader::parse(&ack)
+                    .unwrap()
+                    .flood_hops
+                    .map(|hops| hops.remaining()),
+                Some(3),
+                "count {count}"
+            );
+            assert_eq!(ack_route_options(&ack), (None, true), "count {count}");
+            assert_eq!(ack_route_retry(&ack), count);
+            session.on_tx_result(TxOutcome::Sent, now_ms, &mut |_: &[u8]| {});
+        }
+
+        // Routed with no trace: the distance is unknown, so the re-ack
+        // floods at the unknown-distance budget, or past the flood tail.
+        for (counter, tail, expected) in [(2, 1, UNROUTED_ACK_FLOOD_HOPS), (3, 7, 8)] {
+            let original = routed_unar_copy(counter, &keys, None, None, tail);
+            assert!(rx_effect(&mut session, &original, 30_000).is_some());
+            session.on_tx_result(TxOutcome::Sent, 30_000, &mut |_: &[u8]| {});
+            let retry = routed_unar_copy(counter, &keys, None, Some(&[3]), tail);
+            assert!(rx_effect(&mut session, &retry, 40_000).is_some());
+            let ack = session.tx_data().to_vec();
+            assert_eq!(
+                PacketHeader::parse(&ack)
+                    .unwrap()
+                    .flood_hops
+                    .map(|hops| hops.remaining()),
+                Some(expected),
+                "tail {tail}"
+            );
+            assert_eq!(ack_route_retry(&ack), 3);
+            session.on_tx_result(TxOutcome::Sent, 40_000, &mut |_: &[u8]| {});
+        }
+
+        session.attach(true);
+        assert_eq!(queue_count(&mut session), 3, "retries coalesce");
+    }
+
+    /// A Route Retry heard for the first time is acknowledged as any first
+    /// copy is, along the way its trace names, and carries its count.
+    #[test]
+    fn the_first_ack_of_a_route_retry_carries_its_count() {
+        let mut session = auto_ack_session();
+        let hints = [0xA1, 0xB2];
+        let retry = routed_unar_copy(1, &test_pairwise(), Some(&hints), Some(&[2]), 0);
+        assert_eq!(
+            rx_effect(&mut session, &retry, 0),
+            Some(Effect::StartTransmit)
+        );
+        let ack = session.tx_data();
+        assert_eq!(ack_route_options(ack), (Some(hints.to_vec()), true));
+        assert_eq!(ack_route_retry(ack), 2);
+    }
+
+    /// The device holds no counter for the host's identity, so a Route
+    /// Report Request gets the bare MAC ack any frame gets.
+    #[test]
+    fn a_delegated_ack_to_a_route_report_request_is_bare() {
+        let mut session = auto_ack_session();
+        let keys = test_pairwise();
+        let request = sealed_unar_carrying(1, &keys, false, &[2, 0x0E]);
+        let effect = rx_effect(&mut session, &request, 0);
+        expect_ack_transmit(
+            &mut session,
+            effect,
+            Some(expected_ack_trailer(&request, &keys)),
+        );
+    }
+
     /// A traced frame with signal: the earliest entry, how the first
     /// repeater heard the sender, decides the slack.
     #[test]
@@ -19909,7 +20264,7 @@ mod tests {
     }
 
     #[test]
-    fn delegated_source_route_tail_preserves_request_regions() {
+    fn a_delegated_ack_carries_no_region_option() {
         let mut session = auto_ack_session();
         let mut buf = [0u8; 128];
         let mut packet = PacketBuilder::new(&mut buf)
@@ -19920,8 +20275,7 @@ mod tests {
             .mic_size(MicSize::Mic8)
             .option(OptionNumber::SourceRoute, &[])
             .option(OptionNumber::Trace, &[0xFE, 1, 2])
-            .region_code([3, 4])
-            .region_code([5, 6])
+            .regions(&umsh_core::RegionList::from_slice(&[[3, 4], [5, 6]]).unwrap())
             .payload(&[3, 1, 2])
             .build()
             .unwrap();
@@ -19938,10 +20292,10 @@ mod tests {
         let regions: Vec<Vec<u8>> = umsh_core::iter_options(ack, header.options_range)
             .filter_map(|entry| {
                 let (number, value) = entry.unwrap();
-                (OptionNumber::from(number) == OptionNumber::RegionCode).then(|| value.to_vec())
+                (OptionNumber::from(number) == OptionNumber::Region).then(|| value.to_vec())
             })
             .collect();
-        assert_eq!(regions, vec![vec![3, 4], vec![5, 6]]);
+        assert!(regions.is_empty());
     }
 
     /// A sealed multicast frame on `group_key` (group keys act as

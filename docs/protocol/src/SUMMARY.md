@@ -29,6 +29,7 @@
 - [UEP-0020: Text Messages](uep-0020.md)
 - [UEP-0021: Default Groups](uep-0021.md)
 - [UEP-0022: Contact Exchange](uep-0022.md)
+- [UEP-0023: Regions](uep-0023.md)
 
 # Proposals
 
@@ -40,7 +41,6 @@
 - [ULCP: Radio Control]()
 - [ULCP: Repeater Control]()
 - [ULCP: Announcing]()
-- [Signal Reports]()
 - [Signal-Quality Filtering]()
 - [MeshCore Forwarding]()
 - [ULCP: Wi-Fi]()

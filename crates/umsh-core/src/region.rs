@@ -1,4 +1,4 @@
-//! Region-code encoding for the Region Code packet option.
+//! Region-code encoding for the Region option (UEP-0023).
 //!
 //! A region code is a 2-byte routing-domain tag. It is not an RF band plan:
 //! it scopes flood forwarding to a locally agreed area, and repeaters match
@@ -53,7 +53,7 @@ const SHORT_CODE_MAX_LEN: usize = 3;
 ///
 /// Names travel on the wire in identity payloads, one option per region, and
 /// this bound is what lets a list of them fit
-/// (packet-options.md § Region Code Encoding).
+/// (UEP-0023 § Parsing a String Form).
 pub const REGION_NAME_MAX_LEN: usize = 24;
 
 /// A 2-byte region identifier.
@@ -250,7 +250,7 @@ impl fmt::Write for LetterSink {
 /// else is a region name. The derivation is total over every string of one to
 /// [`REGION_NAME_MAX_LEN`] bytes: a string that merely looks like a literal
 /// code—`0x12`, `0xzz`—is not one, and is hashed as the name it is
-/// (packet-options.md § Region Code Encoding).
+/// (UEP-0023 § Parsing a String Form).
 impl FromStr for RegionCode {
     type Err = RegionCodeError;
 
@@ -460,7 +460,7 @@ mod tests {
     fn transforms_a_named_region_that_lands_on_two_letters() {
         // SHA-256("wasatch front") begins 0x5FA0, which decodes to `OL`—
         // vacated now that two letters are a short code of their own
-        // (packet-options.md § Region Code Encoding).
+        // (UEP-0023 § Parsing a String Form).
         assert_eq!(transform_letter_chunk(0x5FA0), 0xEEDF);
         assert_eq!(RegionCode::from_name("Wasatch Front").as_u16(), 0xEEDF);
         assert_eq!(RegionCode::from_u16(0xEEDF).to_string(), "0xEEDF");

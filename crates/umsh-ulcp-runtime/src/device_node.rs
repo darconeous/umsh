@@ -56,6 +56,7 @@ use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
+use umsh_radio_loraphy::LatestSlot;
 
 use umsh_core::{GroupKey, PublicKey};
 use umsh_crypto::CryptoEngine;
@@ -271,10 +272,10 @@ pub static NODE_CH: umsh_radio_loraphy::Channels<NodeMutex, 4, 2> =
     umsh_radio_loraphy::Channels::new();
 
 /// Latest-wins hand-off from the session driver to the sync loop. A
-/// `Signal` rather than a queue: intermediate table states are
+/// [`LatestSlot`] rather than a queue: intermediate table states are
 /// irrelevant, only convergence on the newest snapshot matters. A
 /// snapshot published before node startup waits for the sync loop.
-pub static DEV_SYNC: Signal<NodeMutex, DevDomainSnapshot> = Signal::new();
+pub static DEV_SYNC: LatestSlot<NodeMutex, DevDomainSnapshot> = LatestSlot::new();
 
 /// Hand a snapshot to the sync loop, publishing the mirrors a reader can
 /// see synchronously on the way past.
@@ -364,7 +365,7 @@ static NODE_KEY: BlockingMutex<CriticalSectionRawMutex, RefCell<Option<[u8; 32]>
 /// Reads the same state the session's `PROP_MAC_REPEATER_MODE` names,
 /// published here so a display can glance at it without borrowing the
 /// coordinator or racing `dev_sync_loop` for the mirror—which is a
-/// single-consumer `Signal` and already has one.
+/// single-consumer slot and already has one.
 pub fn repeater_mode() -> u8 {
     NODE_REPEATER_MODE.load(Ordering::Relaxed)
 }
@@ -1549,7 +1550,7 @@ pub async fn reboot_quiesce_loop<CS: CounterStore + 'static>(mac: DeviceNodeHand
 /// that arrives after its caller gave up cannot satisfy the next request.
 static IDENT_SEQ: AtomicU32 = AtomicU32::new(0);
 static IDENT_REQUEST: Signal<NodeMutex, (u32, IdentityForm)> = Signal::new();
-static IDENT_RESPONSE: Signal<NodeMutex, (u32, Option<IdentityBlob>)> = Signal::new();
+static IDENT_RESPONSE: LatestSlot<NodeMutex, (u32, Option<IdentityBlob>)> = LatestSlot::new();
 
 /// How long [`sign_identity_blob`] waits for the node's answer. Building
 /// and signing the blob is a few milliseconds of work; a node that has
@@ -1787,11 +1788,11 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     // capabilities start derived and are corrected by the first
     // device-domain sync; the name tracks the live device name via
     // `identity_profile_loop`. The default policy answers every request
-    // whose filters select us, including our full source key when the
-    // request wasn't authenticated to us. Replies are authenticated
-    // unicast—never signed, never a broadcast fallback: a request whose
-    // source can't be resolved to a key is dropped by the MAC before the
-    // responder runs.
+    // whose filters select us, naming us by hint only when the requester
+    // must already hold our key (an authenticated unicast or group
+    // unicast). Replies are authenticated unicast—never signed, never a
+    // broadcast fallback: a request whose source can't be resolved to a key
+    // is dropped by the node's receive path before the responder runs.
     {
         use umsh_crypto::NodeIdentity as _;
         let public_key = *SoftwareIdentity::from_secret_bytes(identity_secret).public_key();

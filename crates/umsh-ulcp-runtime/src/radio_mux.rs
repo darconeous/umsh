@@ -385,7 +385,9 @@ fn note_reception(stats: Option<&'static StatsLedger>, data: &[u8]) {
 }
 
 /// Metadata for a frame that reached a client without being received:
-/// there is nothing to report but the length and where it came from.
+/// there is nothing to report but the length and where it came from. Its
+/// end time is never read, since only a frame off the air earns an
+/// immediate reply.
 fn unmeasured(len: usize, origin: RxOrigin) -> RxInfo {
     RxInfo {
         len,
@@ -394,6 +396,7 @@ fn unmeasured(len: usize, origin: RxOrigin) -> RxInfo {
         lqi: None,
         origin,
         buffered: None,
+        rx_end_ms: 0,
     }
 }
 
@@ -768,6 +771,7 @@ mod tests {
                 lqi: None,
                 origin: RxOrigin::Air,
                 buffered: None,
+                rx_end_ms: 0,
             },
         }
     }

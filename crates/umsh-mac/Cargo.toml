@@ -7,7 +7,7 @@ repository.workspace = true
 documentation = "https://darconeous.github.io/umsh/docs/rust/umsh_mac/"
 
 [features]
-default = ["std"]
+default = ["std", "route-report-requester", "route-report-candidates", "route-reports-unsolicited"]
 std = ["umsh-core/std", "umsh-crypto/std", "umsh-hal/std"]
 alloc = []
 software-crypto = ["umsh-crypto/software-crypto"]
@@ -18,6 +18,19 @@ payload-admission = []
 # An endpoint that takes acknowledgment-requested frames only from senders
 # it accepts: `Mac::set_sender_admission` declines the rest.
 sender-admission = []
+# Ask for Route Reports (`Mac::send_route_report_request`), and read the
+# ones that come: they ride on the acknowledgment event, are counted, and
+# teach routes (UEP-0016 § Reading a Report). Without it a report is just
+# a MAC command payload, and the Ack MIC it carries completes its send.
+route-report-requester = []
+# Keep the candidate routes that Route Reports offer, for Route Retries to
+# try (UEP-0016 § Further Retries). Without it every further retry floods.
+route-report-candidates = ["route-report-requester"]
+# Send unsolicited Route Reports (UEP-0016 § Unsolicited Reports): about a
+# later copy of a peer's packet that came a better way than the one
+# described, and in answer to a Route Report Request that asked for no
+# acknowledgment. Without it such a request draws nothing.
+route-reports-unsolicited = []
 
 [dependencies]
 embedded-hal-async.workspace = true

@@ -12,7 +12,7 @@
 //! [`Mac::payload_capacity`] reports the most any of them can take.
 
 use super::*;
-use umsh_core::MicSize;
+use umsh_core::{MicSize, RegionList};
 
 /// Where a send goes, as far as building its frame is concerned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +88,7 @@ pub(super) struct SendShape {
     pub operator_callsign: Option<HamAddr>,
     pub trace: bool,
     pub ack_mic: Option<[u8; 4]>,
-    pub region_code: Option<[u8; 2]>,
+    pub regions: RegionList,
     /// The MAC would Route-Retry this frame if its ack timed out, so its
     /// retry form has to fit too.
     pub route_retry: bool,
@@ -132,7 +132,7 @@ impl ShapedFrame<'_> {
 
 /// Apply the shape's options, which every builder type spells the same way
 /// but no trait unites. They go in ascending number order: Source Route (3),
-/// Operator Callsign (4), Trace (7), Ack MIC (8), Region Code (11). A
+/// Operator Callsign (4), Trace (7), Ack MIC (8), Region (11). A
 /// broadcast's Frame Signature (0) goes ahead of them all, added by
 /// [`build_shaped`].
 macro_rules! apply_shape {
@@ -154,9 +154,7 @@ macro_rules! apply_shape {
         if let Some(ack_mic) = shape.ack_mic.as_ref() {
             builder = builder.option(OptionNumber::AckMic, ack_mic);
         }
-        if let Some(region_code) = shape.region_code {
-            builder = builder.region_code(region_code);
-        }
+        builder = builder.regions(&shape.regions);
         builder
     }};
 }
@@ -232,7 +230,9 @@ pub(super) fn build_shaped<'b>(
     })
 }
 
-/// Whether a send earns its one Route Retry when its ack times out.
+/// Whether a send earns its first Route Retry when its ack times out. Any
+/// further one follows only a send that earned the first
+/// ([`next_route_retry`]).
 ///
 /// Shared by the timeout path, which knows every input, and send-time
 /// planning, which asks whether a retry could ever happen and so takes the
@@ -246,13 +246,11 @@ pub(super) fn build_shaped<'b>(
 pub(super) fn route_retry_eligible(
     expects_ack: bool,
     requested_flood_hops: Option<u8>,
-    already_retried: bool,
     route_assumed: bool,
     peer_worth_a_second_flood: bool,
 ) -> bool {
     expects_ack
         && requested_flood_hops.is_some_and(|hops| hops > 0)
-        && !already_retried
         && (route_assumed || peer_worth_a_second_flood)
 }
 
@@ -401,7 +399,7 @@ impl<
             operator_callsign: self.operating_policy.operator_callsign,
             trace: false,
             ack_mic: options.ack_mic,
-            region_code: options.region_code,
+            regions: options.regions,
             route_retry: false,
             signed: options.signed,
             provisional: false,
@@ -468,7 +466,7 @@ impl<
         // Planning asks whether a retry could ever happen, so the inputs only
         // known at timeout are taken as true.
         let route_retry =
-            route_retry_eligible(options.ack_requested, options.flood_hops, false, true, true);
+            route_retry_eligible(options.ack_requested, options.flood_hops, true, true);
         let primary = SendShape {
             flood_hops,
             source_route: route.clone(),
@@ -567,7 +565,15 @@ impl<
                 )
                 .ok()
                 .map(|resend| resend.with_requested_flood_hops(requested_flood_hops))
-                .and_then(|resend| self.synthesize_route_retry_resend(peer, &resend))
+                // The flooded retry at the highest count it can carry.
+                .and_then(|resend| {
+                    self.synthesize_route_retry_resend(
+                        peer,
+                        &resend,
+                        super::LAST_FLOODED_ROUTE_RETRY,
+                        None,
+                    )
+                })
                 .map_or(usize::MAX, |retry| retry.frame.len()),
             ),
             _ => None,

@@ -182,6 +182,9 @@ struct QueuedFrame {
     rssi: i16,
     snr: Snr,
     origin: RxOrigin,
+    /// When the frame finished arriving, on the network's clock; 0 where
+    /// the network keeps no time.
+    rx_end_ms: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -291,6 +294,7 @@ impl SimulatedNetwork {
                 rssi,
                 snr,
                 origin: RxOrigin::Air,
+                rx_end_ms: 0,
             });
             state.receivers.take(to)
         };
@@ -314,6 +318,7 @@ impl SimulatedNetwork {
                 rssi,
                 snr,
                 origin: RxOrigin::Air,
+                rx_end_ms: 0,
             });
             wakers.extend(state.receivers.take(to));
         }
@@ -337,6 +342,7 @@ impl SimulatedNetwork {
                 lqi: None,
                 origin: RxOrigin::Air,
                 buffered: None,
+                rx_end_ms: 0,
             };
         };
         let len = frame.data.len().min(buf.len());
@@ -348,6 +354,7 @@ impl SimulatedNetwork {
             lqi: None,
             origin: frame.origin,
             buffered: None,
+            rx_end_ms: frame.rx_end_ms,
         }
     }
 }
@@ -636,6 +643,7 @@ impl ModeledNetwork {
                 rssi: 0,
                 snr: Snr::from_centibels(0),
                 origin: RxOrigin::Bearer(bearer),
+                rx_end_ms: self.clock.now_ms(),
             });
             state.receivers.take(to)
         };
@@ -667,6 +675,7 @@ impl ModeledNetwork {
                 rssi: delivery.rssi,
                 snr: delivery.snr,
                 origin: RxOrigin::Air,
+                rx_end_ms: delivery.end_ms,
             });
             wakers.extend(state.receivers.take(delivery.to));
         }
@@ -712,7 +721,7 @@ impl ModeledNetwork {
     ) -> Result<(), TxError<()>> {
         self.promote_due_frames();
         let now_ms = self.clock.now_ms();
-        if !matches!(options.cad, umsh_hal::CadPolicy::Skip) && self.channel_busy(from, now_ms) {
+        if !options.cad.skips_cad_at(now_ms) && self.channel_busy(from, now_ms) {
             return Err(TxError::CadTimeout);
         }
 
@@ -847,6 +856,7 @@ impl ModeledNetwork {
                 lqi: None,
                 origin: RxOrigin::Air,
                 buffered: None,
+                rx_end_ms: 0,
             };
         };
         let len = frame.data.len().min(buf.len());
@@ -858,6 +868,7 @@ impl ModeledNetwork {
             lqi: None,
             origin: frame.origin,
             buffered: None,
+            rx_end_ms: frame.rx_end_ms,
         }
     }
 }

@@ -98,7 +98,18 @@ device-node = [
     "umsh-hal/embassy",
     "dep:rand",
     "reseed",
+    "route-report-candidates",
+    "route-reports-unsolicited",
 ]
+# The device node's Route Reports (UEP-0016); see the `umsh-mac` features
+# of the same names. `device-node` turns all three on.
+route-report-requester = ["umsh-mac?/route-report-requester", "umsh-node?/route-report-requester"]
+route-report-candidates = [
+    "route-report-requester",
+    "umsh-mac?/route-report-candidates",
+    "umsh-node?/route-report-candidates",
+]
+route-reports-unsolicited = ["umsh-mac?/route-reports-unsolicited", "umsh-node?/route-reports-unsolicited"]
 # The LAN bearer's datagram handling and its port into the multiplexer;
 # with `device-node`, a MAC that queues frames for the bearer to carry.
 lan-bearer = ["radio", "dep:umsh-lan-bearer"]

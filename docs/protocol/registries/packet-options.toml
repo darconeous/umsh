@@ -51,9 +51,9 @@ anchor = "ack-mic-option"
 
 [[value]]
 value = 11
-name = "Region Code"
-uep = 14
-anchor = "region-code"
+name = "Region"
+uep = 23
+anchor = "region-option"
 
 [[value]]
 value = 15

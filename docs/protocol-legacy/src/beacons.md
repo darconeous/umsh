@@ -76,7 +76,7 @@ UMSH does not define a dedicated path-discovery packet type. Instead, path disco
 
 3. **Return path**: Node B can now send unicast packets to Node A using the learned source route. If the packet was ack-requested, Node B's MAC ack also traverses the mesh, allowing Node A to confirm reachability.
 
-4. **Bidirectional establishment**: The trace Node A sent taught Node B a path back, and nothing else. Node B's response—MAC ack, beacon, or application payload—teaches Node A a path only if it carries a trace of its own. Where the response is a MAC ack, that ack is the whole of what Node A receives.
+4. **Bidirectional establishment**: The trace Node A sent taught Node B a path back, and nothing else. Node B's response—MAC ack, beacon, or application payload—teaches Node A a path only if it carries a trace of its own. Where the response is a MAC ack, that ack is the whole of what Node A receives. A [Route Report](#route-reports) that answers Node A's packet in place of the ack returns the trace that packet arrived with: the path Node A's packets take to Node B, and how each hop on it heard the one before.
 
 ### When to Include a Trace
 
@@ -88,6 +88,7 @@ A trace gives the destination a path back to the sender, so a sender spends one 
 - the packet answers one from the destination that arrived with `FHOPS_ACC` greater than zero; a MAC ack is such an answer
 - no packet from the destination has arrived with `FHOPS_ACC` of zero in the last 5 minutes; a MAC ack correlated to the destination counts as a packet from it
 - it is a [Route Retry](repeater-operation.md#route-failure-recovery) resend
+- it carries a [Route Report Request](mac-commands.md#route-report-request-14)
 
 A packet that arrives with `FHOPS_ACC` of zero, off the sender's own transmitter or along a source route, shows that its sender holds a working path to the receiver. That is what a trace would otherwise give it. A packet that had to flood to arrive shows the opposite. The 5-minute window bounds how long the evidence is trusted, since a path that worked can stop working.
 
@@ -112,7 +113,7 @@ When a node accepts such a packet live, it can update its routing state for the 
 
 - **Neither**: a packet that arrives carrying no flood hop count and no source route was one that no repeater had permission to forward, so it reached the receiver off the sender's own transmitter. The node SHOULD cache the sender as a direct neighbor. This is the same conclusion an empty trace supports, drawn from the packet's structure rather than from an option, which is what lets an unforwardable packet leave the trace off.
 
-A MAC ack can also supply routing evidence. It names no source, but its [ack trailer](security.md#ack-tag-construction) correlates it to an outstanding request and so to the peer that sent it. Its trace can establish a route or replace a provisional direct observation with a repeater path. An ACK confirms that the exchange succeeded; its return path may differ from the outbound path, so it need not replace a working source route. Route selection and retention are local policy.
+A MAC ack can also supply routing evidence. It names no source, but its [ack trailer](security.md#ack-tag-construction) correlates it to an outstanding request and so to the peer that sent it. Its trace can establish a route or replace a provisional direct observation with a repeater path. An ACK confirms that the exchange succeeded; its return path may differ from the outbound path, so it need not replace a working source route. A [Route Report](#route-reports) describes the outbound path. Route selection and retention are local policy.
 
 A packet that arrives carrying a source-route option—including one whose hints are all consumed—spends flood hops only after the route runs out, so its `FHOPS_ACC` counts the tail of the path rather than its length. Such a packet SHOULD NOT be used to derive a flood-distance estimate.
 
@@ -123,15 +124,60 @@ An ACK timeout is evidence that the exchange failed, not proof that the outbound
 - discard or demote the cached source route
 - send the same logical packet again using flood hops instead of the stale source route
 - include a Trace option so that a fresh source route can be learned from the peer's reply
-- set the [Route Retry option](packet-options.md#route-retry-option-6) so intermediate repeaters treat the rerouted attempt as a new forwarding opportunity even though the packet's MIC and frame counter are unchanged
+- set the [Route Retry option](packet-options.md#route-retry-option-6), with its retry count, so intermediate repeaters treat the rerouted attempt as a new forwarding opportunity even though the packet's MIC and frame counter are unchanged
 
 Trading a source route for flood hops rewrites only fields the [associated data](security.md#associated-data) excludes. Adding `FHOPS` sets the FCF's `H` bit, which the AAD clears, so the MIC carries over unchanged.
 
-Recovery stays within the sender's original flood ceiling; disabled flooding does not authorize a flooded retry. Once a replacement route is learned, normal routed transmission can resume. An ACK following Route Retry confirms delivery of the logical packet but does not identify which attempt delivered it.
+Recovery stays within the sender's original flood ceiling; disabled flooding does not authorize a flooded retry. Once a replacement route is learned, normal routed transmission can resume. An ACK following Route Retry confirms delivery of the logical packet but does not identify which attempt delivered it, unless it is a Route Report with `A` set, whose echo carries the retry count of the copy the destination accepted.
 
-A sender that held no route and flooded at its whole budget has no route to discard, yet the timeout may still be the destination's fault: a route back to the sender that no longer works, on which the ACK died. When it has heard from the destination recently, or sent the packet to test whether the destination can be reached, the sender sends one Route Retry anyway, at the same budget and with a trace. A logical packet gets at most one Route Retry.
+A sender that held no route and flooded at its whole budget has no route to discard, yet the timeout may still be the destination's fault: a route back to the sender that no longer works, on which the ACK died. When it has heard from the destination recently, or sent the packet to test whether the destination can be reached, the sender sends a Route Retry anyway, at the same budget and with a trace. A logical packet gets at most three Route Retries, of which at most one floods; the others follow [candidate routes](#trusting-a-report) ([Route Failure Recovery](repeater-operation.md#route-failure-recovery)).
 
-A Route Retry duplicating a packet the destination already acknowledged suggests the ACK was lost, so the destination re-acknowledges by a flood scoped to the retry's `FHOPS_ACC` plus one hop, within the retry's regions, carrying a trace. Being a duplicate, the retry neither teaches a route nor retires one; it leaves the route in doubt for the sender's next packet to confirm or replace. See [Lost Acknowledgments](repeater-operation.md#lost-acknowledgments).
+A Route Retry duplicating a packet the destination already acknowledged suggests the ACK was lost, so the destination re-acknowledges by a flood scoped to the retry's path hop count (or, when that is unknown, its own flood budget and at least the retry's `FHOPS_ACC` plus one), at most 15, within the retry's regions, carrying a trace and the retry's count. Being a duplicate, the retry neither teaches a route nor retires one; it leaves the route in doubt for the sender's next packet to confirm or replace. See [Lost Acknowledgments](repeater-operation.md#lost-acknowledgments).
+
+## Route Reports
+
+A node learns its route to a peer from the trace on the peer's traffic, which records the way from the peer, not the way to it. The [Route Report Request (14)](mac-commands.md#route-report-request-14) and [Route Report (15)](mac-commands.md#route-report-15) commands close that gap: a node that receives a packet tells its sender how the packet arrived, with the trace it carried and the signal at each hop. Below, A is the node whose packet is reported, and B the node that received it and reports.
+
+### Unsolicited Reports
+
+An unsolicited report acknowledges nothing and MUST NOT carry an Ack MIC option. It is best effort: A does not await it, and reads it only for what it shows of how B hears A's packets. B sends one only about a unicast or group unicast addressed to it; under the keys, group, and PFS session that carried the packet (none once that session is gone); under normal channel access, never as an immediate acknowledgment; routed as any unicast B sends A. It MAY request an acknowledgment.
+
+- **A Request carried by UNIC or GUNI** asks for one unsolicited report about the copy B accepted, with `A` set.
+- **A better copy.** B MAY report, with `A` clear, an authenticated duplicate of a packet it accepted when the duplicate is eligible for acknowledgment by its counter, arrived within 5 minutes of the packet's acceptance, has an empty or absent source route and a complete trace of at most 15 hints, and has a path strictly better, by B's own judgment, than the copy B accepted and every copy it has since reported. A suggested judgment compares only complete traces: fewer path hops, or as many and a weakest measured hop with an SNR at least 3 dB higher.
+
+B MUST limit unsolicited reports: suggested, at most 2 about one packet, at most 2 to one peer per 10 minutes, and reports of a better copy only to a peer from which B has accepted, as new, a Route Report Request or Route Report within the last 24 hours. B may forget a packet at any time, and then reports nothing more about it.
+
+### Fitting the Frame
+
+B builds a report with its routing options (source route, `FHOPS`, region codes, and on a solicited report the Ack MIC option), its own trace where one is called for, with the headroom a trace needs, and the fixed fields; the echo takes what room is left. If the report does not fit, B takes these steps in order until it does:
+
+1. Leave out echoed options it does not recognize, and set `P`.
+2. Shorten the echoed trace through the forms of the [trace forwarding edit](packet-options.md#trace-option-7), adding no entry of its own: hints only, then truncated, then `0xFF` alone.
+3. Leave out every echoed option other than Trace, Source Route, Region Code, and Route Retry, set `P`, and give the echoed trace the longest of the forms in step 2 that now fits.
+4. Omit the report's own trace.
+5. Answer with a MAC ack instead, or send no unsolicited report.
+
+A report SHOULD NOT carry a frame signature.
+
+### Reading a Report
+
+A reads a report only on the copy its replay detection accepts. A solicited report is matched to its packet by its Ack MIC option and completes that send. Let the echoed trace be `[t_k … t_1]`, most recent first, where `t_i` records how repeater `R_i` heard `R_(i−1)` and `R_0` is A, and let `S_B` be the report's RSSI and SNR. The first case that applies gives the forward result:
+
+| The echo holds | Forward result |
+|---|---|
+| A complete trace | The trace's hints in reverse, `RH_1 … RH_k`, are a source route from A to B (none: B heard A directly; more than 15: no route). `sig_1` is how R_1 heard A, `sig_i` how `R_i` heard `R_(i−1)`, and `S_B` how B heard `R_k`; a hints-only trace gives only `S_B`. |
+| A truncated trace | No route. `S_B` measures the hop into B. |
+| An empty source route and no trace | The route A chose. With `FHOPS_ACC` zero, the report confirms it and `S_B` measures its last hop; otherwise it gives only the path hop count. |
+| `FHOPS` only | A flood distance from A to B, with the echoed region codes. |
+| Neither | B heard A directly, and `S_B` measures that hop. |
+
+An echoed Route Retry option names the attempt the copy belongs to.
+
+### Trusting a Report
+
+A report's echo was written by the carriers of the copy it describes. A **teaching report**—solicited, with `A` set, acknowledging a packet no attempt of which followed a provisional route or a candidate route—teaches A a route to B as a first copy's trace teaches. A teaching report that shows B heard A directly teaches B as a direct neighbor for A's sends to B only. A node SHOULD NOT replace a working route with a reported one only because the reported route's hops were measured in the direction it sends.
+
+Any other report whose echo holds a complete trace of at most 15 hints—a report about a duplicate, every unsolicited report, and a report about a packet an attempt of which followed a provisional or candidate route—offers a **candidate route**. A candidate route is not a learned route: it puts no route in doubt, refreshes nothing, bears on no margin, and is used only as the route of a Route Retry. It expires after a candidate lifetime (10 minutes is suggested), and a send along it that is acknowledged does not promote it. When a send along a candidate route times out, the node drops every candidate it holds for that peer and takes none for the suppression period.
 
 ## Scoping Flood Hops to a Known Route
 
@@ -147,9 +193,9 @@ The margin is one flood hop. It keeps delivery self-healing when the destination
 - the last hop was never measured; or
 - the last hop was measured weak.
 
-The sender MAY omit the margin when the destination was observed directly and strongly or across a point-to-point link, when the last hop was measured without being weak, or when the application chose the path rather than learned it. Stronger than −75 dBm is a reasonable bar for a strong direct observation, and −96 dBm or weaker a reasonable bar for a weak last hop. A later packet whose path ends at the same last hop refreshes its measurement, whether or not that path replaces the one in use. A route that has failed outright is repaired through the route-retry behavior above, which floods at the sender's full budget rather than the narrowed one.
+The sender MAY omit the margin when the destination was observed directly and strongly or across a point-to-point link, when the last hop was measured without being weak, or when the application chose the path rather than learned it. Stronger than −75 dBm is a reasonable bar for a strong direct observation, and −96 dBm or weaker a reasonable bar for a weak last hop. A later packet whose path ends at the same last hop refreshes its measurement, whether or not that path replaces the one in use. A [teaching report](#trusting-a-report) measures the last hop in the direction the sender's packets travel, and of route reports only a teaching report refreshes the measurement or bears on the margin. A route that has failed outright is repaired through the route-retry behavior above, which floods at the sender's full budget rather than the narrowed one.
 
-A weak direct observation keeps the margin partly because the reverse direction may need a repeater the observed packet did not. ACKs can use the same margin, judged from the path the request taught, retaining the request's region codes to scope any flooding even when the ACK also follows a source route. A strong link can still be one-way, so an ACK for a retransmission of a packet already acknowledged SHOULD carry the margin whatever its path: the retransmission shows the earlier ACK did not arrive. A consumed source route without a usable return trace supplies no total distance; a direct observation alone is insufficient to bound that ACK's return path. The request's flood ceiling governs the request, not the ACK's independently selected return path.
+A weak direct observation keeps the margin partly because the reverse direction may need a repeater the observed packet did not. ACKs, and the Route Reports that stand in for them, can use the same margin, judged from the path the request taught, retaining the request's region codes to scope any flooding even when the ACK also follows a source route. A strong link can still be one-way, so an ACK for a retransmission of a packet already acknowledged SHOULD carry the margin whatever its path: the retransmission shows the earlier ACK did not arrive. A consumed source route without a usable return trace supplies no total distance; a direct observation alone is insufficient to bound that ACK's return path. The request's flood ceiling governs the request, not the ACK's independently selected return path.
 
 An optional hop does not imply that a repeater is present. Not hearing a repeat is therefore insufficient reason to retransmit a directly addressed packet that requests no ACK, or an ACK sent directly with that allowance. A successful exchange with the margin does not show it was unnecessary.
 

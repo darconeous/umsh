@@ -6,7 +6,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use umsh_core::{GroupHint, MicSize, NodeHint, PacketBuilder, PacketHeader, PublicKey};
+use umsh_core::{
+    GroupHint, MicSize, NodeHint, PacketBuilder, PacketHeader, PayloadType, PublicKey,
+};
 use umsh_crypto::NodeIdentity;
 use umsh_crypto::software::SoftwareIdentity;
 use umsh_fuzz_harness::script::push_record;
@@ -62,7 +64,19 @@ fn built_frames() -> Vec<Vec<u8>> {
     let frame = PacketBuilder::new(&mut buf)
         .broadcast()
         .source_hint(hint)
-        .region_code([0x12, 0x34])
+        .regions(&umsh_core::RegionList::one([0x12, 0x34]))
+        .payload(b"hello")
+        .build()
+        .unwrap();
+    frames.push(frame.to_vec());
+
+    // A Region intent, which no sender sends but a repeater carries.
+    let mut buf = [0u8; 255];
+    let frame = PacketBuilder::new(&mut buf)
+        .broadcast()
+        .source_hint(hint)
+        .flood_hops(4)
+        .option(umsh_core::OptionNumber::Region, &[0x0A])
         .payload(b"hello")
         .build()
         .unwrap();
@@ -73,7 +87,7 @@ fn built_frames() -> Vec<Vec<u8>> {
         .unicast(dst)
         .source_hint(hint)
         .frame_counter(9)
-        .region_code([0x12, 0x34])
+        .regions(&umsh_core::RegionList::from_slice(&[[0x12, 0x34], [0x78, 0x53]]).unwrap())
         .encrypted()
         .mic_size(MicSize::Mic8)
         .payload(b"hello")
@@ -105,7 +119,7 @@ fn built_frames() -> Vec<Vec<u8>> {
     let mut buf = [0u8; 255];
     let frame = PacketBuilder::new(&mut buf)
         .mac_ack([1, 2, 3, 4, 5, 6, 7, 8])
-        .region_code([0x12, 0x34])
+        .regions(&umsh_core::RegionList::one([0x12, 0x34]))
         .build()
         .unwrap();
     frames.push(frame.to_vec());
@@ -298,6 +312,22 @@ fn payloads(seeds: &Seeds) {
         MacCommand::EchoResponse { data: b"pong" },
         MacCommand::PeerRepeatersRequest { options: &[] },
         MacCommand::PeerRepeatersResponse { body: &[] },
+        MacCommand::RouteReportRequest,
+        // The UEP-0016 vector: the accepted copy, with a signal trace and a
+        // region code echoed.
+        MacCommand::RouteReport {
+            body: &[
+                0x61, 0x19, 0x03, 0x03, 0x7C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12, 0x00, 0x00, 0xC0,
+                0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+            ],
+        },
+        // A duplicate of the second Route Retry.
+        MacCommand::RouteReport {
+            body: &[
+                0x61, 0x19, 0x03, 0x01, 0x61, 0x02, 0x1C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12, 0x00,
+                0x00, 0xC0, 0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+            ],
+        },
     ];
     for (index, command) in commands.iter().enumerate() {
         let len = mac_command::encode(command, &mut buf).expect("fits");
@@ -414,6 +444,34 @@ fn resync_seeds(seeds: &Seeds) {
         push_record(&mut script, mac::OP_ACK, &[0, mac::ACK_VOUCH, 0, 0, 0, 7]);
         seeds.write("umsh_mac", &format!("vouch-{name}"), &script);
     }
+
+    // A Route Report Request answered by a report: the UEP-0016 vector's
+    // fields, the accepted copy with a signal trace and a region code.
+    for (name, kind) in [("unicast", 0u8), ("group-unicast", 1)] {
+        let mut script = Vec::new();
+        push_record(&mut script, mac::OP_CONFIG, &[0]);
+        push_record(
+            &mut script,
+            mac::OP_SEND,
+            &[kind, 0, 0x01, 3, 0, PayloadType::MacCommand as u8, 14],
+        );
+        let mut ack = vec![0, mac::ACK_REPORT, 0, 0, 0, 7];
+        ack.extend_from_slice(&[
+            0x61, 0x19, 0x03, 0x03, 0x7C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12, 0x00, 0x00, 0xC0,
+            0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+        ]);
+        push_record(&mut script, mac::OP_ACK, &ack);
+        seeds.write("umsh_mac", &format!("route-report-{name}"), &script);
+    }
+
+    // A send acked after its third Route Retry.
+    let mut script = Vec::new();
+    push_record(&mut script, mac::OP_CONFIG, &[0]);
+    let mut send = vec![0, 0, 0x01, 3, 0];
+    send.extend_from_slice(&PAYLOAD);
+    push_record(&mut script, mac::OP_SEND, &send);
+    push_record(&mut script, mac::OP_ACK, &[0, 3 << mac::ACK_RETRY_SHIFT]);
+    seeds.write("umsh_mac", "ack-route-retry-3", &script);
 }
 
 /// Signed frames, which no real sender produces for a unicast.

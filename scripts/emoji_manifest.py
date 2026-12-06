@@ -5,7 +5,9 @@ Run once, and again only to regenerate the face, heart, and hand additions
 after a Twemoji upgrade: the manifest it writes is maintained by hand from
 then on, and the firmware build reads nothing else. Review the diff.
 
-The set (docs/emoji-support-plan.md, "The default set"):
+The set it writes (docs/emoji-support-plan.md, "The default set"; that
+plan's rule 4, whole subjects past the ranking, is kept in the manifest
+by hand and not generated):
 
 1. Every face, heart, and hand: all of Smileys & Emotion, and the hand
    subgroups of People & Body.
@@ -14,7 +16,7 @@ The set (docs/emoji-support-plan.md, "The default set"):
    its gendered forms, as the ranking folds them into one.
 3. Families kept whole: every keycap, the colored circles and squares, and
    the non-country flags.
-4. No skin tones and no country or subdivision flags.
+5-6. No skin tones and no country or subdivision flags.
 
 Only sequences Twemoji draws are written.
 
@@ -45,7 +47,7 @@ WHOLE_SUBGROUPS = {
 }
 EXCLUDED_SUBGROUPS = {"country-flag", "subdivision-flag"}
 COLORS = "red|orange|yellow|green|blue|purple|brown|black|white"
-COLORED_SHAPE = re.compile(rf"^({COLORS}) (circle|large square)$")
+COLORED_SHAPE = re.compile(rf"^({COLORS}) (circle|square|large square)$")
 
 
 def strip(cps):

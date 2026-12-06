@@ -52,6 +52,11 @@ pub const MAC_COMMAND_FRAME_VERIFIED_ID: u8 = 13;
 
 /// In an `OP_ACK` body: send a Verify Frame naming the send, not an ack.
 pub const ACK_VOUCH: u8 = 1;
+/// In an `OP_ACK` body: answer with a Route Report carrying the send's Ack
+/// MIC, its fields the rest of the body.
+pub const ACK_REPORT: u8 = 2;
+/// In an `OP_ACK` body: the Route Retry count a bare ack carries.
+pub const ACK_RETRY_SHIFT: u8 = 2;
 
 /// A radio that hands over queued frames and records what goes out.
 #[derive(Default)]
@@ -79,6 +84,7 @@ impl CaptureRadio {
             lqi: None,
             origin,
             buffered: None,
+            rx_end_ms: 0,
         };
         self.rx.push_back((frame, info));
     }
@@ -603,9 +609,10 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
         frames
     }
 
-    /// Act as the destination of a send still waiting: acknowledge it, or
-    /// with `ACK_VOUCH` ask its sender to vouch for it, naming it by the
-    /// Ack MIC only the send's keys produce. Mutation reaches neither.
+    /// Act as the destination of a send still waiting: acknowledge it, with
+    /// `ACK_VOUCH` ask its sender to vouch for it, or with `ACK_REPORT`
+    /// answer it with a Route Report, naming it by the Ack MIC only the
+    /// send's keys produce. Mutation reaches none of them.
     fn ack(&mut self, body: &[u8]) {
         if self.mode != Mode::Sealed {
             return;
@@ -638,11 +645,11 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
         // Frame Verified's ack is what moves a baseline on this side.
         self.log.forget(&party.key.0);
 
+        let mut ack_mic = [0; 4];
+        ack_mic.copy_from_slice(&ack_v[..4]);
         let frame = if flags & ACK_VOUCH != 0 {
             let mut payload = vec![PayloadType::MacCommand as u8, MAC_COMMAND_VERIFY_FRAME_ID];
             payload.extend_from_slice(&fields.u32().to_be_bytes());
-            let mut ack_mic = [0; 4];
-            ack_mic.copy_from_slice(&ack_v[..4]);
             let counter = self.counter(fields.u32());
             reply(
                 index,
@@ -652,10 +659,33 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
                 &payload,
                 Some(ack_mic),
             )
+        } else if flags & ACK_REPORT != 0 {
+            let counter = self.counter(fields.u32());
+            let mut payload = vec![
+                PayloadType::MacCommand as u8,
+                umsh_core::route_report::ROUTE_REPORT_ID,
+            ];
+            payload.extend_from_slice(fields.rest());
+            reply(
+                index,
+                group_unicast,
+                false,
+                counter,
+                &payload,
+                Some(ack_mic),
+            )
         } else {
+            let retry = (flags >> ACK_RETRY_SHIFT) & 3;
             let mut buf = [0u8; 64];
-            PacketBuilder::new(&mut buf)
-                .mac_ack([0; 8])
+            let mut builder = PacketBuilder::new(&mut buf).mac_ack([0; 8]);
+            // Dynamic, so outside the ack tag the seal computes.
+            if retry != 0 {
+                builder = builder.option(
+                    OptionNumber::RouteRetry,
+                    umsh_core::route_retry_value(retry),
+                );
+            }
+            builder
                 .build()
                 .ok()
                 .map(|frame| frame.to_vec())

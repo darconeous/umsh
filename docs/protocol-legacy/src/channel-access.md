@@ -112,14 +112,23 @@ With the suggested defaults an adaptive forward begins no later than `D_ack + 1.
 
 ## ACK Protection Interval
 
-The final destination of an ack-requested packet transmits its ACK as soon as the packet ends, without performing CAD (see [Immediate ACK Transmission](#immediate-ack-transmission)). CAD alone cannot protect that ACK from flood forwarders triggered by the end of the same reception: the contention delay `W + uniform_random(0, W_jitter)` may be arbitrarily small, CAD detects preamble energy and may miss an ACK already past its preamble, and a forwarder may not be able to hear the destination at all.
+The final destination of an ack-requested packet transmits its acknowledgment as soon as the packet ends, without performing CAD (see [Immediate ACK Transmission](#immediate-ack-transmission)). CAD alone cannot protect that acknowledgment from flood forwarders triggered by the end of the same reception: the contention delay `W + uniform_random(0, W_jitter)` may be arbitrarily small, CAD detects preamble energy and may miss an acknowledgment already past its preamble, and a forwarder may not be able to hear the destination at all.
 
-`D_ack` therefore provides deterministic separation. When the packet being flood-forwarded requests an ACK (UNAR or GUAR) and was received with no remaining source-route hops—the conditions under which its destination transmits an immediate ACK—the forwarder MUST delay by at least `D_ack` before transmitting, in addition to the computed contention delay. `D_ack` SHOULD cover the destination's receive-to-transmit turnaround plus the on-air duration of a MAC Ack packet at the configured channel settings. The suggested default is **0.25 × T_frame**; implementations that compute the actual MAC Ack airtime MAY use a tighter bound.
+`D_ack` therefore provides deterministic separation. When the packet being flood-forwarded requests an ACK (UNAR or GUAR) and was received with no remaining source-route hops—the conditions under which its destination transmits an immediate acknowledgment—the forwarder MUST delay by at least `D_ack` before transmitting, in addition to the computed contention delay. The **acknowledgment deadline** is the latest an immediate acknowledgment may begin. Both are measured from the end of the packet acknowledged:
+
+```text
+D_ack    = 0.25 × T_frame
+deadline = D_ack − 16 × T_sym
+```
+
+`T_sym` is the LoRa symbol duration, `2^SF / BW`. Both use `T_frame` with a 32-symbol preamble, whatever preamble the node transmits, and are not rounded. A forwarder MAY hold back longer than `D_ack`. An acknowledgment that begins by the deadline is still in its preamble when `D_ack` ends, so a forwarder that hears the acknowledging node finds the channel busy when its hold-back ends, however long the acknowledgment lasts. An acknowledgment that outlasts `D_ack` is not protected from forwarders that do not hear the acknowledging node.
 
 A packet received with source-route hops still pending does not elicit an immediate ACK from its destination, so `D_ack` does not apply when forwarding it.
 
 ## Immediate ACK Transmission
 
-When a node is the final destination of an ack-requested packet (UNAR or GUAR) and the packet has no remaining source route hops, the node SHOULD transmit the ACK immediately—without performing CAD—provided the radio is available for transmission. This is warranted because the channel is known to have been clear at the moment the received packet ended, and flood forwarders hold their transmissions back by the [ACK protection interval](#ack-protection-interval) so the ACK gets first use of the channel.
+When a node is the final destination of an ack-requested packet (UNAR or GUAR) and the packet has no remaining source route hops, the node SHOULD transmit its acknowledgment immediately—without performing CAD—provided the radio is available for transmission. The acknowledgment is a MAC ack, or a packet carrying an [Ack MIC option](packet-options.md#ack-mic-option-8) sent in answer to the packet, such as a [Route Report](mac-commands.md#route-report-15). This is warranted because the channel is known to have been clear at the moment the received packet ended, and flood forwarders hold their transmissions back by the [ACK protection interval](#ack-protection-interval) so the acknowledgment gets first use of the channel.
 
-If the radio is not immediately available for transmission, the node SHOULD perform normal CAD and backoff before transmitting the ACK.
+An immediate acknowledgment MUST begin before the [acknowledgment deadline](#ack-protection-interval). A node that cannot begin by then performs normal CAD and backoff before transmitting it, as it does when the radio is not immediately available.
+
+An immediate acknowledgment other than a MAC ack MUST be sent with a preamble of at least 32 symbols. A node sends at most one such acknowledgment per `10 × T_frame`, whatever packets it answers. Past that limit it performs CAD, or answers with a MAC ack.

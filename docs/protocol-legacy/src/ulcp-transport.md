@@ -138,7 +138,11 @@ The `Send` metadata is the following fields in order:
   [`PROP_PHY_TX_POWER`](ulcp-radio.md#prop-phy-tx-power).
 * `TX_FLAGS` (`u8`): Transmit flags
   * `TX_FLAG_NOCCA` Bit 0: If set, do not use CCA (or the equivalent LoRa
-    mechanism)
+    mechanism). For an [immediate acknowledgment](channel-access.md#immediate-ack-transmission),
+    the flag is honored only until the
+    [acknowledgment deadline](channel-access.md#ack-protection-interval) after
+    the end of the received frame the acknowledgment names by its `ack_mic`;
+    past it, the device senses the channel as usual
   * `TX_FLAG_NODUTY` Bit 1: If set, send the packet even if it would push us
     over the duty-cycle limit
   * All other bits: *RESERVED*

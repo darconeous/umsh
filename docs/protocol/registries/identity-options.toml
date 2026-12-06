@@ -37,7 +37,7 @@ anchor = "timestamp"
 [[value]]
 value = 4
 name = "Supported Regions"
-uep = 14
+uep = 23
 anchor = "supported-regions"
 
 [[value]]

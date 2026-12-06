@@ -142,10 +142,20 @@ VECTORS = [
         # delta-encoded in ascending order: 6, then +1 = 7.
         "Beacon carrying route retry and a trace with signal",
         h("C0", SRC_A,
-          "60"                  # option 6, zero-length flag
+          "60"                  # option 6, empty value: retry count 1
           "18"                  # option 7, two 4-byte records:
           "ED 54 5A 32"         #   ED54 heard -90 dBm / +5.0 dB
           "6C 28 78 E2"),       #   6C28 heard -120 dBm / -3.0 dB
+    ),
+    (
+        # Route Retry counts 2 and 3 are one byte.
+        "Beacon carrying route retry count 2",
+        h("C0", SRC_A, "61" "02"),
+    ),
+    (
+        # A one-byte count above 3 is read as 3, but no sender writes it.
+        "Beacon carrying route retry value above 3 (malformed, read as 3)",
+        h("C0", SRC_A, "61" "07"),
     ),
     (
         # A trace that shed its signal to fit: 0xFE, then repeater hints.
@@ -194,12 +204,25 @@ VECTORS = [
         h("C0", SRC_A, "C0" "10"),
     ),
     (
-        # Two region codes are explicitly allowed to appear together
-        # (packet-options.md); the rule about not adding a second one binds
-        # a repeater's action, which no single frame records. This must not
-        # be reported.
-        "Beacon with two region codes (valid)",
-        h("C0", SRC_A, "B2" "78 53" "02" "78 53"),
+        # Several regions ride one Region option as a list (UEP-0023). This
+        # must not be reported.
+        "Beacon with a list of two regions (valid)",
+        h("C0", SRC_A, "B4" "78 53" "52 42"),
+    ),
+    (
+        # A sender MUST NOT include more than one Region option.
+        "Beacon with two Region options",
+        h("C0", SRC_A, "B2" "78 53" "02" "52 42"),
+    ),
+    (
+        # No intent values are assigned, and a sender MUST NOT send one.
+        "Beacon with a Region intent",
+        h("C0", SRC_A, "B1" "0A"),
+    ),
+    (
+        # A sender MUST NOT list more than four regions.
+        "Beacon listing five regions",
+        h("C0", SRC_A, "BA" "06 40" "06 80" "06 C0" "07 00" "07 40"),
     ),
     (
         # Minimum RSSI is defined as appearing at most once, and the spec
@@ -227,6 +250,21 @@ VECTORS = [
           "FF",
           "02 09",
           "11 22 33 44"),
+    ),
+
+    # ─── Route Report (15) ──────────────────────────────────────────────
+    (
+        # A unicast reaches the application layer only once its MIC
+        # verifies, so a broadcast carries the report here. Two prohibitions:
+        # a report is unicast only, and it echoes only dynamic options (the
+        # Operator Callsign is static). The rest of the decode is the
+        # accepted-copy vector over UEP-0016's R1-R3 path.
+        "Broadcast route report echoing a static option",
+        h("C0", SRC_A, "FF",
+          "02 0F" "61 19 03 03"                     # RSSI, SNR, FHOPS, FLAGS (H, A)
+          "44 5B BB 08 2C"                          # echoed option 4, N0CALL
+          "3C F8 0C 65 EF 20 12 00 00 C0 50 5A 1E"  # echoed Trace (+3 = 7)
+          "42 78 53"),                              # echoed Region option
     ),
 ]
 

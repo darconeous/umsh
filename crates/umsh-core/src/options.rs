@@ -37,6 +37,13 @@ impl<'a> OptionEncoder<'a> {
 
     /// Encode one option value.
     pub fn put(&mut self, number: u16, value: &[u8]) -> Result<(), EncodeError> {
+        self.slot(number, value.len())?.copy_from_slice(value);
+        Ok(())
+    }
+
+    /// Encode the header of an option whose value is `len` bytes, and return
+    /// the space for the value, which the caller fills.
+    pub fn slot(&mut self, number: u16, len: usize) -> Result<&mut [u8], EncodeError> {
         if self.wrote_any && number < self.last_number {
             return Err(EncodeError::OptionOutOfOrder);
         }
@@ -46,10 +53,9 @@ impl<'a> OptionEncoder<'a> {
             number
         };
         let delta_len = encoded_len(delta);
-        let value_len_field =
-            u16::try_from(value.len()).map_err(|_| EncodeError::OptionValueTooLarge)?;
+        let value_len_field = u16::try_from(len).map_err(|_| EncodeError::OptionValueTooLarge)?;
         let value_len = encoded_len(value_len_field);
-        let required = 1 + delta_len + value_len + value.len();
+        let required = 1 + delta_len + value_len + len;
         if self.pos + required > self.buf.len() {
             return Err(EncodeError::BufferTooSmall);
         }
@@ -61,11 +67,11 @@ impl<'a> OptionEncoder<'a> {
         let len_nibble = write_extended(&mut self.buf[self.pos..], value_len_field)?;
         self.pos += value_len;
         self.buf[header_pos] = (delta_nibble << 4) | len_nibble;
-        self.buf[self.pos..self.pos + value.len()].copy_from_slice(value);
-        self.pos += value.len();
+        let value = self.pos..self.pos + len;
+        self.pos += len;
         self.last_number = number;
         self.wrote_any = true;
-        Ok(())
+        Ok(&mut self.buf[value])
     }
 
     /// Append the `0xFF` end marker for an option block.
@@ -270,7 +276,7 @@ impl<'a> TraceRef<'a> {
     }
 
     /// The hops, most recent first.
-    pub fn entries(self) -> impl Iterator<Item = TraceEntry> + 'a {
+    pub fn entries(self) -> impl DoubleEndedIterator<Item = TraceEntry> + 'a {
         let signal = self.has_signal();
         self.entries
             .chunks_exact(self.entry_len())
@@ -282,7 +288,7 @@ impl<'a> TraceRef<'a> {
 
     /// The repeater hints of a complete trace, most recent first; `None` for
     /// a truncated one, from which no route may be built.
-    pub fn complete_hints(self) -> Option<impl Iterator<Item = RepeaterHint> + 'a> {
+    pub fn complete_hints(self) -> Option<impl DoubleEndedIterator<Item = RepeaterHint> + 'a> {
         self.is_complete()
             .then(|| self.entries().map(|entry| entry.hint))
     }
@@ -334,6 +340,33 @@ impl<'a> TraceRef<'a> {
         })
     }
 
+    /// The longest form of this trace, adding no hop, whose option record
+    /// (header included) fits `budget` bytes: the trace as it is; for a trace
+    /// with signal, the hints-only form; then the truncated form, dropping
+    /// the oldest hints; then a lone `0xFF`. `None` when not even that fits.
+    pub fn shortened(&self, budget: usize) -> Option<ShortenedTrace<'a>> {
+        let fits = |len: usize| option_record_len(len) <= budget;
+        let hints = self.len();
+        let (form, kept) = if self.form != TraceForm::Truncated && fits(self.value_len()) {
+            (self.form, hints)
+        } else if self.form != TraceForm::Truncated && fits(1 + 2 * hints) {
+            (TraceForm::HintsOnly, hints)
+        } else {
+            let kept = (0..=hints).rev().find(|&kept| fits(1 + 2 * kept))?;
+            (TraceForm::Truncated, kept)
+        };
+        Some(ShortenedTrace {
+            trace: *self,
+            form,
+            kept,
+        })
+    }
+
+    /// The length of the option value this trace was parsed from.
+    fn value_len(&self) -> usize {
+        self.entries.len() + usize::from(!self.has_signal())
+    }
+
     /// Write `sentinel ‖ own ‖` the newest `kept` earlier hints.
     fn write_hints(&self, sentinel: u8, own: RepeaterHint, kept: usize, out: &mut [u8]) -> usize {
         out[0] = sentinel;
@@ -342,6 +375,54 @@ impl<'a> TraceRef<'a> {
             out[3 + 2 * index..5 + 2 * index].copy_from_slice(&entry.hint.0);
         }
         3 + 2 * kept
+    }
+}
+
+/// A trace in the form [`TraceRef::shortened`] chose, ready to write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShortenedTrace<'a> {
+    trace: TraceRef<'a>,
+    form: TraceForm,
+    /// The newest hops kept.
+    kept: usize,
+}
+
+impl ShortenedTrace<'_> {
+    pub fn form(&self) -> TraceForm {
+        self.form
+    }
+
+    /// The length of the option value.
+    pub fn len(&self) -> usize {
+        match self.form {
+            TraceForm::Signal => 4 * self.kept,
+            TraceForm::HintsOnly | TraceForm::Truncated => 1 + 2 * self.kept,
+        }
+    }
+
+    /// Whether the value is empty: a complete trace of no hops.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Write the value to the start of `out`, which holds at least
+    /// [`Self::len`] bytes.
+    pub fn write(&self, out: &mut [u8]) {
+        let (sentinel, rest) = match self.form {
+            TraceForm::Signal => {
+                out[..self.len()].copy_from_slice(self.trace.entries);
+                return;
+            }
+            TraceForm::HintsOnly => (TRACE_HINTS_ONLY, &mut out[1..]),
+            TraceForm::Truncated => (TRACE_TRUNCATED, &mut out[1..]),
+        };
+        for (slot, entry) in rest
+            .chunks_exact_mut(2)
+            .zip(self.trace.entries().take(self.kept))
+        {
+            slot.copy_from_slice(&entry.hint.0);
+        }
+        out[0] = sentinel;
     }
 }
 
@@ -354,6 +435,12 @@ pub fn option_record_len(len: usize) -> usize {
         _ => 2,
     };
     1 + extended + len
+}
+
+/// The wire size of an option record with option delta `delta` whose value
+/// is `len` bytes.
+pub(crate) fn record_len(delta: u16, len: usize) -> usize {
+    encoded_len(delta) + option_record_len(len)
 }
 
 /// Saturates at -1 dBm rather than 0, so no reading ever writes the
@@ -573,7 +660,7 @@ pub(crate) fn decode_record(
     })
 }
 
-fn encoded_len(value: u16) -> usize {
+pub(crate) fn encoded_len(value: u16) -> usize {
     match value {
         0..=12 => 0,
         13..=268 => 1,
@@ -741,6 +828,32 @@ mod tests {
         assert_eq!(trace.forwarded(record(0xC0), 18, &mut out), Some(16));
         assert_eq!(trace.forwarded(record(0xC0), 17, &mut out), Some(9));
         assert_eq!(out[0], 0xFE);
+    }
+
+    /// Shortening adds no hop, and a form never improves.
+    #[test]
+    fn a_shortened_trace_adds_no_hop() {
+        let shortened = |value: &[u8], budget: usize| {
+            let fit = TraceRef::parse(value).unwrap().shortened(budget)?;
+            let mut out = [0u8; 16];
+            fit.write(&mut out);
+            Some(out[..fit.len()].to_vec())
+        };
+        let mut two = [0u8; 8];
+        two[..4].copy_from_slice(&record(0xB0).to_bytes());
+        two[4..].copy_from_slice(&record(0xA0).to_bytes());
+        assert_eq!(shortened(&two, 9).unwrap(), two);
+        assert_eq!(shortened(&two, 8).unwrap(), [0xFE, 0xB0, 0xB0, 0xA0, 0xA0]);
+        assert_eq!(shortened(&two, 5).unwrap(), [0xFF, 0xB0, 0xB0]);
+        assert_eq!(shortened(&two, 2).unwrap(), [0xFF]);
+        assert_eq!(shortened(&two, 1), None);
+        assert_eq!(shortened(&[], 1).unwrap(), [] as [u8; 0]);
+        let hints_only = [0xFE, 0xB0, 0xB0];
+        assert_eq!(shortened(&hints_only, 4).unwrap(), hints_only);
+        assert_eq!(shortened(&hints_only, 3).unwrap(), [0xFF]);
+        let truncated = [0xFF, 0xB0, 0xB0, 0xA0, 0xA0];
+        assert_eq!(shortened(&truncated, 64).unwrap(), truncated);
+        assert_eq!(shortened(&truncated, 5).unwrap(), [0xFF, 0xB0, 0xB0]);
     }
 
     // ── HopSignal ──────────────────────────────────────────────────────

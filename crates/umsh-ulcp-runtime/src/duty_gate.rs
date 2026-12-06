@@ -17,7 +17,7 @@
 //! frame is effectively shed—exactly the spec's posture (transmits never
 //! wait for duty-cycle allowance).
 
-use umsh_hal::{Clock, Radio, RxInfo, TxError, TxOptions};
+use umsh_hal::{AckTiming, Clock, Radio, RxInfo, TxError, TxOptions};
 use umsh_ulcp_device::DutyLedger;
 
 /// A [`Radio`] decorator enforcing the shared duty budget.
@@ -94,6 +94,10 @@ impl<R: Radio, C: Clock> Radio for DutyGatedRadio<R, C> {
 
     fn spreading_factor(&self) -> Option<u8> {
         self.inner.spreading_factor()
+    }
+
+    fn ack_timing(&self) -> AckTiming {
+        self.inner.ack_timing()
     }
 }
 

@@ -290,9 +290,9 @@ pub enum Command {
 // variant, so a variant that outgrows these grows them all. Raise a bound
 // only on purpose; something large travels in parts or behind a pointer.
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<Arrival>() <= 208 && size_of::<Command>() <= 104);
+const _: () = assert!(size_of::<Arrival>() <= 208 && size_of::<Command>() <= 112);
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(size_of::<Arrival>() <= 264 && size_of::<Command>() <= 120);
+const _: () = assert!(size_of::<Arrival>() <= 264 && size_of::<Command>() <= 128);
 
 /// What an Identity Request asks of the nodes Discover nearby asks under
 /// `filter`. Bridges forward too, so repeaters are asked by what they do.
@@ -465,7 +465,7 @@ where
                 },
                 signal: pong.trace_signal.clone(),
                 truncated: pong.trace_truncated,
-                flooded: pong.via_route_retry,
+                flooded: pong.flooded,
             });
         }),
         node.on_ping_timeout(move |peer| inbox.push(Arrival::PingTimeout { peer })),

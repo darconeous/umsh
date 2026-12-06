@@ -185,6 +185,12 @@ pub struct RxInfo {
     pub origin: RxOrigin,
     /// Present when the frame was replayed from an inbound queue.
     pub buffered: Option<RxBuffered>,
+    /// When the frame finished arriving, in milliseconds on the radio's
+    /// own clock: the one it reads a [`CadPolicy::SkipUntil`] deadline
+    /// against, which need not be the MAC's. Read only for a frame heard
+    /// off the air ([`RxOrigin::Air`]); a radio with no clock to stamp it
+    /// with writes 0.
+    pub rx_end_ms: u64,
 }
 
 /// Channel-activity-detection (CAD) policy applied before a transmit.
@@ -193,11 +199,68 @@ pub enum CadPolicy {
     /// Skip CAD entirely and transmit immediately.
     #[default]
     Skip,
+    /// Skip CAD if the transmission begins before `deadline_ms`, on the
+    /// radio's own clock (see [`RxInfo::rx_end_ms`]); otherwise behave as
+    /// [`Gate`](Self::Gate). This is how an immediate acknowledgment is
+    /// sent: unsensed only before its deadline.
+    SkipUntil { deadline_ms: u64 },
     /// Perform CAD once and transmit only if the channel is currently clear.
     /// Equivalent to a retry budget of zero.
     Gate,
     /// Retry CAD until the channel is clear or `timeout_ms` elapses.
     RetryFor { timeout_ms: u32 },
+}
+
+impl CadPolicy {
+    /// Whether a transmission that begins at `now_ms`, on the radio's own
+    /// clock, goes without sensing the channel. A whole-millisecond reading
+    /// equal to a deadline may already be past it, so it no longer skips.
+    pub const fn skips_cad_at(self, now_ms: u64) -> bool {
+        match self {
+            Self::Skip => true,
+            Self::SkipUntil { deadline_ms } => now_ms < deadline_ms,
+            Self::Gate | Self::RetryFor { .. } => false,
+        }
+    }
+}
+
+/// The preamble, in symbols, at which [`AckTiming`] is computed, and the
+/// least an immediate acknowledgment other than a MAC ack may be sent with
+/// (UEP-0012).
+pub const ACK_TIMING_PREAMBLE_SYMBOLS: u16 = 32;
+
+/// When a node may acknowledge a packet it has just received without
+/// sensing the channel (UEP-0012 § Acknowledgment Protection). Both times
+/// are measured from the end of the packet acknowledged.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AckTiming {
+    /// `D_ack`: how long a forwarder holds back a frame that could collide
+    /// with an immediate acknowledgment of the same packet. A quarter of
+    /// `T_frame` at a [32-symbol](ACK_TIMING_PREAMBLE_SYMBOLS) preamble,
+    /// rounded up.
+    pub d_ack_ms: u32,
+    /// The latest an immediate acknowledgment may begin: `D_ack` less 16
+    /// symbols, rounded down.
+    pub deadline_ms: u32,
+    /// Whether this radio's frames carry at least a
+    /// [32-symbol](ACK_TIMING_PREAMBLE_SYMBOLS) preamble, which an
+    /// immediate acknowledgment other than a MAC ack needs.
+    pub long_preamble: bool,
+}
+
+impl AckTiming {
+    /// An estimate for a radio that knows only its `T_frame`: `D_ack` is a
+    /// quarter of it, and the deadline a quarter of `D_ack` earlier, which
+    /// is at least 16 symbols at any LoRa modulation. The preamble is not
+    /// known to be long enough.
+    pub const fn from_t_frame_ms(t_frame_ms: u32) -> Self {
+        let d_ack_ms = t_frame_ms.div_ceil(4);
+        Self {
+            d_ack_ms,
+            deadline_ms: d_ack_ms - d_ack_ms.div_ceil(4),
+            long_preamble: false,
+        }
+    }
 }
 
 /// Options controlling how a frame is transmitted.
@@ -262,6 +325,16 @@ pub trait Radio {
         let max = self.max_frame_size().max(1) as u64;
         let len = (len as u64).min(max);
         (u64::from(self.t_frame_ms()) * len).div_ceil(max) as u32
+    }
+
+    /// When an immediate acknowledgment may go, and how long a forwarder
+    /// holds back for one.
+    ///
+    /// A radio that knows its modulation should answer from it, at a
+    /// 32-symbol preamble whatever it transmits. The default estimates
+    /// from [`t_frame_ms`](Self::t_frame_ms).
+    fn ack_timing(&self) -> AckTiming {
+        AckTiming::from_t_frame_ms(self.t_frame_ms())
     }
 
     /// The LoRa spreading factor this radio is currently receiving with,
@@ -382,7 +455,34 @@ impl KeyValueStore for NoKeyValueStore {
 
 #[cfg(test)]
 mod tests {
-    use super::Snr;
+    use super::{AckTiming, CadPolicy, Snr};
+
+    /// An immediate acknowledgment goes unsensed only until its deadline;
+    /// past it, the channel is sensed as for any other frame.
+    #[test]
+    fn skip_until_senses_past_its_deadline() {
+        let policy = CadPolicy::SkipUntil { deadline_ms: 1_089 };
+        assert!(policy.skips_cad_at(1_000));
+        assert!(policy.skips_cad_at(1_088));
+        assert!(!policy.skips_cad_at(1_089));
+        assert!(CadPolicy::Skip.skips_cad_at(u64::MAX));
+        assert!(!CadPolicy::Gate.skips_cad_at(0));
+        assert!(!CadPolicy::RetryFor { timeout_ms: 10 }.skips_cad_at(0));
+    }
+
+    #[test]
+    fn ack_timing_from_t_frame_holds_a_quarter_back() {
+        assert_eq!(
+            AckTiming::from_t_frame_ms(425),
+            AckTiming {
+                d_ack_ms: 107,
+                deadline_ms: 80,
+                long_preamble: false,
+            }
+        );
+        assert_eq!(AckTiming::from_t_frame_ms(0).deadline_ms, 0);
+        assert_eq!(AckTiming::from_t_frame_ms(1).deadline_ms, 0);
+    }
 
     /// The wire form of an SNR in a peer-repeater entry is quarter-dB
     /// steps, so a value that arrived as one has to leave as the same one

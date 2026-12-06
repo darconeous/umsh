@@ -368,9 +368,12 @@ mod neighbors;
 mod observations;
 mod occupancy;
 mod peers;
+mod route_reports;
 mod route_score;
 pub mod rx_windows;
 mod send;
+#[cfg(feature = "route-reports-unsolicited")]
+mod unsolicited_reports;
 mod uplinks;
 
 pub use admission::{
@@ -393,11 +396,13 @@ pub use handle::MacHandle;
 pub use observations::{
     MAX_TRANSMITTER_OBSERVATIONS, TransmitterObservation, TransmitterObservations,
 };
+#[cfg(feature = "route-report-candidates")]
+pub use peers::CANDIDATE_ROUTES;
 pub use peers::{
-    CachedRoute, GroupState, GroupTable, HoldRelease, PROVISIONAL_ROUTE_LIFETIME_MS,
-    PROVISIONAL_ROUTE_SUPPRESSION_MS, PROVISIONAL_ROUTES, PeerCryptoMap, PeerCryptoState,
-    PeerHolder, PeerHolds, PeerId, PeerInfo, PeerRegistry, PeerRemoval, PeerRouteStatus,
-    RouteCandidate, RouteHold, Vacancy,
+    CANDIDATE_ROUTE_LIFETIME_MS, CANDIDATE_ROUTE_SUPPRESSION_MS, CachedRoute, GroupState,
+    GroupTable, HoldRelease, PROVISIONAL_ROUTE_LIFETIME_MS, PROVISIONAL_ROUTE_SUPPRESSION_MS,
+    PROVISIONAL_ROUTES, PeerCryptoMap, PeerCryptoState, PeerHolder, PeerHolds, PeerId, PeerInfo,
+    PeerRegistry, PeerRemoval, PeerRouteStatus, RouteCandidate, RouteHold, Vacancy,
 };
 pub use rx_windows::{NeedsRestore, RX_COUNTER_PERSIST_INTERVAL, RxWindow, RxWindows};
 pub use send::{
@@ -405,6 +410,7 @@ pub use send::{
     PendingAckError, QueuedTx, ReceivedPacketRef, RepeaterHints, ResendRecord, RxMetadata,
     SendOptions, SendReceipt, SignatureStatus, TxAbandonReason, TxPriority, TxQueue,
 };
+pub use umsh_core::route_report::RouteReport;
 pub use umsh_hal::{BearerId, Snr};
 
 #[cfg(feature = "std")]

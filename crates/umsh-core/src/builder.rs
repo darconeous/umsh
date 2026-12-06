@@ -477,9 +477,12 @@ macro_rules! impl_configuring_common {
                 self
             }
 
-            /// Add the region-code option.
-            pub fn region_code(mut self, code: [u8; 2]) -> Self {
-                self.push_option(OptionNumber::RegionCode.as_u16(), &code);
+            /// Confine the packet to `regions` with a Region option. An empty
+            /// list adds no option.
+            pub fn regions(mut self, regions: &crate::RegionList) -> Self {
+                if !regions.is_empty() {
+                    self.push_option(OptionNumber::Region.as_u16(), regions.as_bytes());
+                }
                 self
             }
 
@@ -894,7 +897,7 @@ mod tests {
                 .broadcast()
                 .source_full(&SRC_FULL)
                 .flood_hops(5)
-                .region_code([0x78, 0x53])
+                .regions(&crate::RegionList::one([0x78, 0x53]))
                 .option(LARGE_OPTION, &LARGE_VALUE)
                 .payload(payload)
                 .build()
@@ -1051,7 +1054,7 @@ mod tests {
             PacketBuilder::new(buf)
                 .mac_ack([0x11; 8])
                 .flood_hops(5)
-                .region_code([0x78, 0x53])
+                .regions(&crate::RegionList::one([0x78, 0x53]))
                 .option(LARGE_OPTION, value)
                 .build()
                 .map(<[u8]>::to_vec)

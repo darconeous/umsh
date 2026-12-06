@@ -106,15 +106,17 @@ delivery.
 
 Eligibility is not obligation: re-acknowledgment SHOULD be paced. Flood
 routing delivers one transmission as several copies, and a copy of a
-transmission whose acknowledgment was already sent proves nothing was lost. A
-receiver SHOULD NOT acknowledge the same packet more than once per
+transmission whose acknowledgment was already sent proves nothing was lost. An
+acknowledgment is a MAC ack, or a packet carrying an
+[Ack MIC option](packet-options.md#ack-mic-option-8) sent in answer to a copy
+that requested one. A receiver SHOULD NOT acknowledge the same packet more than once per
 [forwarding-confirmation
 window](repeater-operation.md#forwarding-confirmation), measured from its most
 recent acknowledgment of that packet: copies arriving inside the window share
 the acknowledgment already sent, while a sender that lost its acknowledgment
 cannot retransmit before its own confirmation window has lapsed.
 
-A duplicate that carries the [Route Retry option](packet-options.md#route-retry-option-6), of a packet already acknowledged and arriving after this window, shows that the acknowledgment was lost on its way back. Its re-acknowledgment SHOULD NOT follow the route the lost one took ([Lost Acknowledgments](repeater-operation.md#lost-acknowledgments)). Any other late duplicate may have crossed an acknowledgment still in transit and says nothing about the route.
+A duplicate that carries the [Route Retry option](packet-options.md#route-retry-option-6), of a packet already acknowledged and arriving after this window, shows that the acknowledgment was lost on its way back. Its re-acknowledgment SHOULD NOT follow the route the lost one took, and carries the retry's count ([Lost Acknowledgments](repeater-operation.md#lost-acknowledgments)). Any other late duplicate may have crossed an acknowledgment still in transit and says nothing about the route.
 
 Payload acceptance does not begin the acknowledgment pacing window. A destination may accept an overheard source-routed copy while hints remain, withholding its ACK until the route is consumed. The first eligible copy may then be acknowledged immediately. A duplicate remains the same accepted packet: acknowledging it does not renew its replay-retention interval or deliver the payload again.
 

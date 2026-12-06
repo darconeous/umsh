@@ -6,8 +6,8 @@ use rand::{Rng, RngExt as _};
 use umsh_core::{
     AddressBlock, BuildError, FloodHops, GroupHint, GroupId, GroupKey, NodeHint, OptionNumber,
     PacketBuilder, PacketHeader, PacketType, ParseError, ParsedOptions, PayloadType, PublicKey,
-    RepeaterHint, RouteEvidence, SIGNATURE_INPUT_MAX, SourceAddrRef, UnsealedPacket,
-    established_route_slack,
+    RegionList, RegionOption, RepeaterHint, RouteEvidence, SIGNATURE_INPUT_MAX, SourceAddrRef,
+    UnsealedPacket, established_route_slack,
     options::{HopSignal, OptionEncoder, TraceRecord, TraceRef},
 };
 use umsh_crypto::{
@@ -18,7 +18,7 @@ use umsh_hal::{Clock, CounterStore, Radio, RxInfo, RxOrigin, Snr, TxError, TxOpt
 
 mod shape;
 pub use shape::SendDestination;
-use shape::{PreparedSend, SendTarget, ShapedFrame, build_shaped, route_retry_eligible};
+use shape::{PreparedSend, SendShape, SendTarget, ShapedFrame, build_shaped, route_retry_eligible};
 
 use crate::{
     ACK_HINTED_CAD_ATTEMPTS, AddPeerError, CapacityError, DEFAULT_ACKS, DEFAULT_DUP,
@@ -140,6 +140,78 @@ const VERIFY_NONCE_LABEL: &[u8] = b"UMSH-VERIFY-FRAME-NONCE";
 /// flood. A first contact, or a peer not heard for longer, is no likelier
 /// to answer a second full flood than the first.
 const LOST_REPLY_RETRY_WINDOW_MS: u64 = crate::route_score::CONFIRMATION_TTL_MS;
+
+/// How long after a send first went on the air a further Route Retry may
+/// follow ([`next_route_retry`]): the span within which its destination
+/// still acknowledges a duplicate.
+pub(crate) const FURTHER_ROUTE_RETRY_WINDOW_MS: u64 = 5 * 60 * 1000;
+
+/// The highest count a send's flooded Route Retry carries: the second when
+/// a candidate-route retry may go before it ([`next_route_retry`]), the
+/// first otherwise. Send-time planning measures the flood at this count.
+pub(crate) const LAST_FLOODED_ROUTE_RETRY: u8 = if cfg!(feature = "route-report-candidates") {
+    2
+} else {
+    1
+};
+
+/// The most Route Retries one send makes ([`next_route_retry`]): a
+/// candidate-route retry and the flood when candidates are kept, the flood
+/// alone otherwise. A wait that must outlast a peer's whole ladder counts
+/// this many.
+pub(crate) const ROUTE_RETRIES_PER_SEND: u8 = LAST_FLOODED_ROUTE_RETRY;
+
+/// The flood budget of an acknowledgment whose way back nothing measured:
+/// the retry, or the packet that consumed a source route without a usable
+/// trace, says nothing about how far its sender is.
+const UNKNOWN_DISTANCE_ACK_FLOOD_HOPS: u8 = 5;
+
+/// What a timed-out send's next Route Retry follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RetryRoute {
+    /// A candidate route. `flood_fallback`: the send's flooded retry is
+    /// still unspent, so a routed form that does not fit floods instead.
+    Candidate { flood_fallback: bool },
+    /// A flood at the send's flood budget.
+    Flood,
+}
+
+/// Whether a send whose acknowledgment timed out gets another Route Retry,
+/// and along what (UEP-0016 § Further Retries).
+///
+/// - `retries_sent`: the Route Retries the send has made. The next one
+///   carries that count plus one, and none goes past
+///   [`ROUTE_RETRY_CAP`](umsh_core::ROUTE_RETRY_CAP).
+/// - `first_retry_earned`: whether the send earned its first retry
+///   ([`route_retry_eligible`]). Only the first is judged on it; a later one
+///   follows only a send that earned the first.
+/// - `since_first_ms`: time since the send first went on the air. No retry
+///   after the first follows past [`FURTHER_ROUTE_RETRY_WINDOW_MS`].
+/// - `candidate`: a candidate route qualifies. It goes first; otherwise the
+///   retry floods, at most once per send. A send follows one candidate at
+///   most, so its flood carries no count past [`LAST_FLOODED_ROUTE_RETRY`].
+pub(crate) fn next_route_retry(
+    retries_sent: u8,
+    flooded_spent: bool,
+    first_retry_earned: bool,
+    since_first_ms: u64,
+    candidate: bool,
+) -> Option<RetryRoute> {
+    let allowed = if retries_sent == 0 {
+        first_retry_earned
+    } else {
+        retries_sent < umsh_core::ROUTE_RETRY_CAP && since_first_ms < FURTHER_ROUTE_RETRY_WINDOW_MS
+    };
+    if !allowed {
+        None
+    } else if candidate && retries_sent == u8::from(flooded_spent) {
+        Some(RetryRoute::Candidate {
+            flood_fallback: !flooded_spent,
+        })
+    } else {
+        (!flooded_spent).then_some(RetryRoute::Flood)
+    }
+}
 
 /// The carriage a request arrived on, and so the carriage its response owes
 /// it back.
@@ -273,6 +345,68 @@ enum AckTrailer<'a> {
     /// Carried as given.
     Verbatim([u8; 8]),
 }
+
+/// How an acknowledgment of a reception travels: what its MAC ack carries,
+/// and a Route Report standing in for the ack carries too (UEP-0016
+/// § Routing a Report).
+struct AckRoute<'a> {
+    source_route: Option<&'a [RepeaterHint]>,
+    /// Zero is no `FHOPS` field at all.
+    flood_hops: u8,
+    trace: bool,
+    /// Repeaters carry it, so it is listened for.
+    requires_forwarding: bool,
+}
+
+impl AckRoute<'_> {
+    /// Straight to a neighbor, nothing for a repeater to carry.
+    const DIRECT: AckRoute<'static> = AckRoute {
+        source_route: None,
+        flood_hops: 0,
+        trace: false,
+        requires_forwarding: false,
+    };
+}
+
+/// A reception a Route Report may answer in place of its MAC ack
+/// (UEP-0016 § Answering a Request).
+#[derive(Clone, Copy)]
+struct ReportContext<'a> {
+    /// The reception's payload: a report is owed only to a Route Report
+    /// Request.
+    payload: &'a [u8],
+    /// The group a group unicast was sealed under; `None` for a unicast.
+    group: Option<&'a DerivedGroupKeys>,
+    /// This copy is the one replay detection accepted.
+    accepted: bool,
+}
+
+/// A send an acknowledgment completed, for the event it raises and the
+/// Route Report that may have carried it.
+#[derive(Clone, Copy)]
+struct AckedSend {
+    identity_id: LocalIdentityId,
+    receipt: SendReceipt,
+    /// The acknowledged attempt's Route Retry count: the one the
+    /// acknowledgment echoed, or the latest attempt's when it echoed none
+    /// this send made.
+    route_retry: u8,
+    /// The acknowledged attempt was the send's flooded Route Retry.
+    flooded: bool,
+    /// Some attempt of the send followed a provisional or candidate route:
+    /// a trial, which a report teaches nothing from (UEP-0016 § Trust).
+    #[cfg_attr(not(feature = "route-report-requester"), allow(dead_code))]
+    trial: bool,
+    /// Where the acknowledged attempt's source route ended, when it had
+    /// one and is the send's latest attempt, the only one whose route is
+    /// still known.
+    #[cfg_attr(not(feature = "route-report-requester"), allow(dead_code))]
+    followed: Option<FarHop>,
+}
+
+/// How many `T_frame` must pass between two Route Reports about duplicates
+/// (UEP-0016 § Answering a Request); past that, a duplicate gets a MAC ack.
+const DUPLICATE_REPORT_INTERVAL_T_FRAMES: u64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ResolvedMulticastSource {
@@ -835,6 +969,25 @@ fn ack_path<'a>(frame: &'a [u8], header: &PacketHeader) -> (Option<u8>, Option<T
     }
 }
 
+/// The `FHOPS_REM` of the re-ack of a Route Retry (UEP-0016 § Re-acknowledging
+/// a Route Retry): the retry's path hop count, at most 15.
+///
+/// A retry whose path hop count is unknown, one that arrived by source route
+/// without a complete trace, gets the unknown-distance budget instead, and
+/// at least its `FHOPS_ACC` plus one: a routed retry's `FHOPS_ACC` counts
+/// only the flood past its route's end.
+fn reack_flood_hops(frame: &[u8], header: &PacketHeader, options: &ParsedOptions) -> u8 {
+    crate::send::hop_count(frame, header, options)
+        .unwrap_or_else(|| {
+            header
+                .flood_hops
+                .map_or(0, FloodHops::accumulated)
+                .saturating_add(1)
+                .max(UNKNOWN_DISTANCE_ACK_FLOOD_HOPS)
+        })
+        .clamp(1, MAX_FLOOD_HOPS)
+}
+
 fn hop_signal(rx: &RxInfo) -> HopSignal {
     if rx.origin.is_measured() {
         HopSignal::new(rx.rssi, rx.snr.as_centibels())
@@ -900,15 +1053,15 @@ impl Default for OperatingPolicy {
 ///
 /// - **`enabled`**—master on/off switch. When `false`, all inbound forwarding logic is
 ///   skipped even if the other fields are populated.
-/// - **`regions`**—a local list of 2-byte ARNCE region codes used as the flood-forwarding
-///   eligibility filter. When non-empty, packets carrying region codes are flood-forwarded only
-///   if at least one of those codes appears here; when empty, forwarding imposes no region check
-///   and a tagged packet is forwarded whatever its region.
-/// - **`default_region`**—the region code inserted into a flood-forwarded packet that carries
-///   none. `None`—the default—means the repeater never tags: untagged packets are forwarded
-///   untagged. Tagging is deliberately opt-in and independent of `regions`, because inserting a
-///   code asserts where the packet *is*, not merely which regions the repeater will carry. An
-///   already-tagged packet is always forwarded with its codes unchanged.
+/// - **`regions`**—a local list of 2-byte region codes used as the flood-forwarding
+///   eligibility filter. When non-empty, a packet confined to regions is flood-forwarded only
+///   if one of them appears here; when empty, forwarding imposes no region check. An
+///   unconfined packet (an intent, or no Region option) is forwarded whatever this list holds.
+/// - **`default_region`**—the region code a flood-forwarded unconfined packet is confined to,
+///   replacing any intent. `None`—the default—forwards unconfined packets unconfined.
+///   Insertion is deliberately opt-in and independent of `regions`, because inserting a
+///   code asserts where the packet *is*, not merely which regions the repeater will carry. A
+///   confined packet is always forwarded with its region list unchanged.
 /// - **`min_rssi` / `min_snr`**—signal-quality thresholds for flood forwarding. Packets
 ///   received below these values are not flood-forwarded; this prevents marginal receptions
 ///   from being re-injected into the network at full power, which would degrade SNR for
@@ -931,8 +1084,8 @@ pub struct RepeaterConfig {
     pub mode: RepeaterMode,
     /// Allowed repeater region codes. Empty imposes no region check.
     pub regions: Vec<[u8; 2], 8>,
-    /// Region code inserted into an untagged flood-forwarded packet.
-    /// `None` forwards untagged packets untagged.
+    /// Region code an unconfined flood-forwarded packet is confined to.
+    /// `None` forwards unconfined packets unconfined.
     pub default_region: Option<[u8; 2]>,
     /// Minimum RSSI threshold for flood forwarding.
     pub min_rssi: Option<i16>,
@@ -956,11 +1109,6 @@ pub struct RepeaterConfig {
     /// Random tie-breaker added to the deterministic contention window, as a
     /// percentage of `T_frame`.
     pub flood_contention_jitter_percent: u8,
-    /// ACK protection interval as a percentage of `T_frame`, added to the
-    /// contention delay when flood-forwarding an ack-requested packet that was
-    /// received with no remaining source-route hops (see channel-access.md
-    /// § ACK Protection Interval).
-    pub flood_contention_ack_guard_percent: u8,
     /// Overheard copies of a packet at which a pending forward of it is
     /// abandoned. Each copy before that defers the forward; the copy that
     /// reaches this count drops it.
@@ -1004,7 +1152,6 @@ impl Default for RepeaterConfig {
             flood_contention_min_window_percent: 0,
             flood_contention_max_window_percent: 50,
             flood_contention_jitter_percent: 10,
-            flood_contention_ack_guard_percent: 25,
             flood_contention_abandon_copies: 3,
             adaptive_engaged_hold_ms: 5 * 60 * 1000,
             adaptive_beside_rssi_dbm: -65,
@@ -1418,6 +1565,26 @@ pub struct MacCounters {
     /// they requested: a payload other than Meet, or a Meet that named
     /// its source by hint or rode a group unicast (UEP-0022).
     pub rx_session_refused: u32,
+    /// Route Report Requests answered with a Route Report, which stood in
+    /// for the MAC ack.
+    pub route_reports_sent: u32,
+    /// Route Report Requests answered with a bare MAC ack instead: no
+    /// counter reserved, a report too large, the duplicate-report limit
+    /// reached, or a queue with no room.
+    pub route_report_fallbacks: u32,
+    /// Route Reports received that carried the acknowledgment of a send of
+    /// ours.
+    pub route_reports_received: u32,
+    /// Route Reports received that acknowledged no send of ours: sent
+    /// unsolicited, or about a send already complete. They offer only
+    /// candidate routes.
+    pub route_reports_unsolicited: u32,
+    /// Unsolicited Route Reports queued: about a later copy of a peer's
+    /// packet that came a better way, or answering a Route Report Request
+    /// that asked for no acknowledgment. Kept only with the
+    /// `route-reports-unsolicited` feature, which sends them.
+    #[cfg(feature = "route-reports-unsolicited")]
+    pub unsolicited_route_reports_sent: u32,
 }
 
 impl MacCounters {
@@ -1459,6 +1626,18 @@ pub struct Mac<
     multicast_dup_cache: DuplicateCache<DUP>,
     tx_queue: TxQueue<TX, FRAME>,
     post_tx_listen: Option<PostTxListen>,
+    /// The one queued reply that may go without sensing the channel; see
+    /// [`Self::enqueue_immediate_reply`].
+    immediate_slot: Option<ImmediateSlot>,
+    /// When an immediate reply other than a MAC ack last went out, on the
+    /// MAC's clock: there is at most one per `10 × T_frame`.
+    last_long_immediate_ms: Option<u64>,
+    /// When a Route Report about a duplicate was last queued, on the MAC's
+    /// clock: there is at most one per `10 × T_frame`.
+    last_duplicate_report_ms: Option<u64>,
+    /// The packets and peers unsolicited Route Reports are paced by.
+    #[cfg(feature = "route-reports-unsolicited")]
+    unsolicited_reports: crate::unsolicited_reports::UnsolicitedReports,
     /// The moment a wake cycle has been asked to complete by; see
     /// [`Self::wake_by`].
     requested_wake_ms: Option<u64>,
@@ -1502,6 +1681,24 @@ pub struct Mac<
     /// recognizes; see [`Self::watch_retired_address`].
     retired_addresses: Vec<RetiredAddress, RETIRED>,
 }
+
+/// The queued reply allowed to go as an immediate acknowledgment
+/// (UEP-0012): without sensing the channel, if it begins by its deadline.
+#[derive(Clone, Copy, Debug)]
+struct ImmediateSlot {
+    /// The queue entry's sequence number. An entry put back after a busy
+    /// channel gets a new one, and so is sensed from then on.
+    sequence: u32,
+    /// The latest it may begin, on the radio's clock.
+    deadline_ms: u64,
+    /// Whether it is something other than a MAC ack, which the per-node
+    /// limit on long immediate replies counts.
+    long: bool,
+}
+
+/// How many `T_frame` must pass between two immediate replies other than
+/// MAC acks (UEP-0012 § Immediate Acknowledgment).
+const LONG_IMMEDIATE_INTERVAL_T_FRAMES: u64 = 10;
 
 /// An address a MAC holds no key for but still recognizes: the ephemeral
 /// address of a forward-secrecy session lost to a reboot, and the peer
@@ -1562,6 +1759,11 @@ impl<
             multicast_dup_cache: DuplicateCache::with_ttl_ms(crate::cache::FIRST_COPY_CACHE_TTL_MS),
             tx_queue: TxQueue::new(),
             post_tx_listen: None,
+            immediate_slot: None,
+            last_long_immediate_ms: None,
+            last_duplicate_report_ms: None,
+            #[cfg(feature = "route-reports-unsolicited")]
+            unsolicited_reports: crate::unsolicited_reports::UnsolicitedReports::new(),
             requested_wake_ms: None,
             repeater,
             adaptive_engaged_until_ms: 0,
@@ -2845,33 +3047,26 @@ impl<
         ack_trailer: [u8; 8],
         trace_route: bool,
     ) -> Result<(), SendError> {
-        self.queue_routed_mac_ack(
-            from,
-            peer_id,
-            AckTrailer::Verbatim(ack_trailer),
-            trace_route,
-            &[],
-            None,
-            false,
-        )
+        let route = self.ack_route(peer_id, trace_route, None, false);
+        let requires_forwarding = route.requires_forwarding;
+        let mut buf = [0u8; FRAME];
+        let frame = self.build_mac_ack(&mut buf, AckTrailer::Verbatim(ack_trailer), &route, 0)?;
+        self.enqueue_reply(from, peer_id, frame, requires_forwarding, None)
     }
 
-    /// `retransmission`: the frame acknowledged is a copy of one already
-    /// acknowledged, so the earlier ack did not arrive.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "each comes from a different part of the frame being acknowledged"
-    )]
-    fn queue_routed_mac_ack(
-        &mut self,
-        from: LocalIdentityId,
+    /// The route of an acknowledgment of a frame from `peer_id`: along the
+    /// cached route plus whatever flood slack the route's far end earns,
+    /// or `unknown_route_budget` when the frame consumed a source route
+    /// without a usable trace and the cached route cannot bound the way
+    /// back. `retransmission`: the frame acknowledged is a copy of one
+    /// already acknowledged, so the earlier ack did not arrive.
+    fn ack_route<'a>(
+        &'a self,
         peer_id: PeerId,
-        ack_trailer: AckTrailer<'_>,
         trace_route: bool,
-        request_regions: &[[u8; 2]],
         unknown_route_budget: Option<u8>,
         retransmission: bool,
-    ) -> Result<(), SendError> {
+    ) -> AckRoute<'a> {
         let slack = self.route_slack(
             Some(peer_id),
             if retransmission {
@@ -2909,68 +3104,74 @@ impl<
         // Zero is no field at all, as on any send: an ack no repeater may
         // carry, and one whose trace would only arrive empty.
         let flood_hops = flood_hops.min(MAX_FLOOD_HOPS);
-        let trace_route = trace_route
+        let trace = trace_route
             && Self::frame_is_repeatable((flood_hops > 0).then_some(flood_hops), source_route);
-        let regions = if !request_regions.is_empty() {
-            request_regions
-        } else if let Some(CachedRoute::Flood { regions, .. }) = cached {
-            regions.as_slice()
-        } else {
-            &[]
-        };
-        let mut buf = [0u8; FRAME];
-        let frame = self.build_mac_ack(
-            &mut buf,
-            ack_trailer,
-            flood_hops,
-            trace_route,
-            false,
+        AckRoute {
             source_route,
-            regions,
-        )?;
-        self.enqueue_mac_ack(from, peer_id, frame, requires_forwarding)
-    }
-
-    /// Enqueue the re-ack of a request whose earlier ack was lost
-    /// ([`AckOccasion::LostReply`]) as a scoped flood with a trace.
-    ///
-    /// The route the lost ack followed may be what failed, so no cached
-    /// route is consulted, held or not. The flood reaches as
-    /// far as the request traveled (`request_accumulated`, its `FHOPS_ACC`)
-    /// plus the slack a retransmission earns, within the request's regions,
-    /// and its trace gives the sender a path back here.
-    fn queue_lost_reply_mac_ack(
-        &mut self,
-        from: LocalIdentityId,
-        peer_id: PeerId,
-        ack_trailer: AckTrailer<'_>,
-        request_accumulated: u8,
-        request_regions: &[[u8; 2]],
-    ) -> Result<(), SendError> {
-        let slack = established_route_slack(RouteEvidence {
-            peer_retransmitted: true,
-            ..RouteEvidence::default()
-        });
-        let flood_hops = request_accumulated
-            .saturating_add(slack)
-            .clamp(1, MAX_FLOOD_HOPS);
-        let mut buf = [0u8; FRAME];
-        // The re-ack answers a Route Retry, and carries the option itself:
-        // repeaters that carried the first ack hold its identity, and the
-        // option makes this one a different one.
-        let frame = self.build_mac_ack(
-            &mut buf,
-            ack_trailer,
             flood_hops,
-            true,
-            true,
-            None,
-            request_regions,
-        )?;
-        self.enqueue_mac_ack(from, peer_id, frame, true)
+            trace,
+            requires_forwarding,
+        }
     }
 
-    /// A MAC ack frame. Zero `flood_hops` is no `FHOPS` field at all.
+    /// The route of the acknowledgment of a received frame, which `options`
+    /// were read from.
+    ///
+    /// The re-ack of a Route Retry whose earlier ack was lost
+    /// ([`AckOccasion::LostReply`]) is a scoped flood with a trace
+    /// (UEP-0016 § Re-acknowledging a Route Retry). The route the lost ack
+    /// followed may be what failed, so no cached route is consulted, held
+    /// or not. The flood reaches as far as the retry came
+    /// ([`reack_flood_hops`]), and its trace gives the sender a path back
+    /// here.
+    ///
+    /// Any other ack goes along the cached route, tracing when the frame
+    /// had to flood here or carried a trace of its own.
+    fn received_ack_route<'a>(
+        &'a self,
+        peer_id: PeerId,
+        frame: &[u8],
+        header: &PacketHeader,
+        options: &ParsedOptions,
+        occasion: AckOccasion,
+    ) -> AckRoute<'a> {
+        if occasion == AckOccasion::LostReply {
+            return AckRoute {
+                source_route: None,
+                flood_hops: reack_flood_hops(frame, header, options),
+                trace: true,
+                requires_forwarding: true,
+            };
+        }
+        // An ack is a response like any other: it traces when the packet it
+        // answers had to flood to get here, and may mirror a trace that
+        // packet carried.
+        let flooded = header.flood_hops.is_some_and(|hops| hops.accumulated() > 0);
+        let usable_trace = options
+            .trace(frame)
+            .and_then(|trace| self.source_route_from_trace(&trace))
+            .is_some();
+        // Nothing measured the way back, so it earns the slack an unmeasured
+        // route does.
+        let unknown_budget = (options.source_route.is_some() && !usable_trace).then(|| {
+            header
+                .flood_hops
+                .map_or(0, |hops| hops.accumulated())
+                .saturating_add(established_route_slack(RouteEvidence::default()))
+                .max(UNKNOWN_DISTANCE_ACK_FLOOD_HOPS)
+        });
+        self.ack_route(
+            peer_id,
+            options.trace.is_some() || flooded,
+            unknown_budget,
+            occasion == AckOccasion::Repeat,
+        )
+    }
+
+    /// A MAC ack frame along `route`. A zero `route_retry` is no Route
+    /// Retry option: an ack of a Route Retry carries the retry's count, so
+    /// that repeaters that carried an earlier ack of the packet carry this
+    /// one too.
     ///
     /// Every ack is this node's own, so it carries the operator callsign
     /// when one is configured ([`Self::ack_callsign`]). That is its only
@@ -2978,17 +3179,17 @@ impl<
     /// computed over it here, and a verbatim trailer's must already cover
     /// it.
     ///
+    /// An ack carries no Region option (UEP-0016 § Routing
+    /// Acknowledgments): the first repeater to flood it inserts its own
+    /// default region.
+    ///
     /// [ack tag]: https://darconeous.github.io/umsh/docs/protocol/security.html#ack-tag-construction
-    #[allow(clippy::too_many_arguments)]
     fn build_mac_ack<'a>(
         &self,
         buf: &'a mut [u8; FRAME],
         ack_trailer: AckTrailer<'_>,
-        flood_hops: u8,
-        trace_route: bool,
-        route_retry: bool,
-        source_route: Option<&[RepeaterHint]>,
-        regions: &[[u8; 2]],
+        route: &AckRoute<'_>,
+        route_retry: u8,
     ) -> Result<&'a [u8], SendError> {
         let (placeholder, seal) = match ack_trailer {
             AckTrailer::Sealed { v, keys } => {
@@ -3000,23 +3201,23 @@ impl<
         };
         let callsign = self.ack_callsign()?;
         let mut builder = PacketBuilder::new(buf).mac_ack(placeholder);
-        if flood_hops > 0 {
-            builder = builder.flood_hops(flood_hops);
+        if route.flood_hops > 0 {
+            builder = builder.flood_hops(route.flood_hops);
         }
-        if let Some(route) = source_route {
-            builder = builder.source_route(route);
+        if let Some(hints) = route.source_route {
+            builder = builder.source_route(hints);
         }
         if let Some(callsign) = callsign {
             builder = builder.option(OptionNumber::OperatorCallsign, callsign.as_trimmed_slice());
         }
-        if route_retry {
-            builder = builder.option(OptionNumber::RouteRetry, &[]);
+        if route_retry != 0 {
+            builder = builder.option(
+                OptionNumber::RouteRetry,
+                umsh_core::route_retry_value(route_retry),
+            );
         }
-        if trace_route {
+        if route.trace {
             builder = builder.trace();
-        }
-        for region in regions {
-            builder = builder.region_code(*region);
         }
         let len = builder.build()?.len();
         if let Some((v, keys)) = seal {
@@ -3025,22 +3226,43 @@ impl<
         Ok(&buf[..len])
     }
 
-    /// Queue a built MAC ack at its identity's power, tracking it for
-    /// repeat confirmation when `requires_forwarding`.
-    fn enqueue_mac_ack(
+    /// Queue a built reply to a reception—a MAC ack, or a Route Report
+    /// standing in for one—at its identity's power, tracking it for repeat
+    /// confirmation when `requires_forwarding`. `answering` is the
+    /// deadline of the reception it acknowledges, when that earned an
+    /// immediate reply ([`Self::reply_deadline`]).
+    ///
+    /// A MAC ack is retransmitted up to [`MAX_ACK_FORWARD_RETRIES`] times
+    /// while no repeater is heard carrying it; a report only once (UEP-0016
+    /// § Answering a Request). A report is sealed with one of its
+    /// identity's counters, so it is queued under its identity, which holds
+    /// it back until a reservation covers that counter.
+    fn enqueue_reply(
         &mut self,
         from: LocalIdentityId,
         peer_id: PeerId,
         frame: &[u8],
         requires_forwarding: bool,
+        answering: Option<u64>,
     ) -> Result<(), SendError> {
         if frame.len() > self.radio.max_frame_size() {
             return Err(SendError::Build(BuildError::BufferTooSmall));
         }
+        let mac_ack = Self::frame_is_mac_ack(frame);
         let tracked_receipt = if requires_forwarding {
-            self.prepare_repeat_confirmed_ack(from, peer_id, frame)
+            self.prepare_repeat_confirmed_ack(
+                from,
+                peer_id,
+                frame,
+                if mac_ack { MAX_ACK_FORWARD_RETRIES } else { 1 },
+            )
         } else {
             None
+        };
+        let identity_id = if mac_ack {
+            tracked_receipt.map(|_| from)
+        } else {
+            Some(from)
         };
         // An ack goes out at the power its identity sends at.
         let power_dbm = self.identity(from).and_then(IdentitySlot::tx_power_dbm);
@@ -3048,10 +3270,10 @@ impl<
             TxPriority::ImmediateAck,
             frame,
             tracked_receipt,
-            tracked_receipt.map(|_| from),
+            identity_id,
             0,
         )
-        .and_then(|entry| self.tx_queue.enqueue_entry(entry.with_power_dbm(power_dbm)))
+        .and_then(|entry| self.enqueue_immediate_reply(entry.with_power_dbm(power_dbm), answering))
         .is_err()
         {
             MacCounters::bump(&mut self.counters.ack_enqueue_failed);
@@ -3065,9 +3287,69 @@ impl<
         Ok(())
     }
 
-    /// Track a routed MAC ack so silence—no repeat overheard—retries it.
+    /// Queue `entry`, which replies to a reception, at the priority it
+    /// carries ([`TxPriority::ImmediateAck`] for an acknowledgment).
     ///
-    /// Returns `None`, leaving the ack fire-and-forget, whenever tracking
+    /// `answering` is the deadline of the reception it answers, from
+    /// [`Self::reply_deadline`]. With one, the reply takes the immediate
+    /// slot: it goes without sensing the channel if it begins by then
+    /// (UEP-0012 § Immediate Acknowledgment). A reply other than a MAC ack
+    /// takes it only within [`Self::long_immediate_allowed`]. Anything
+    /// else, and the reply a later one displaces from the slot, senses the
+    /// channel like any frame.
+    pub(crate) fn enqueue_immediate_reply(
+        &mut self,
+        entry: crate::QueuedTx<FRAME>,
+        answering: Option<u64>,
+    ) -> Result<u32, crate::CapacityError> {
+        let long = !Self::frame_is_mac_ack(entry.frame.as_slice());
+        let sequence = self.tx_queue.enqueue_entry(entry)?;
+        if let Some(deadline_ms) = answering
+            && (!long || self.long_immediate_allowed())
+        {
+            self.immediate_slot = Some(ImmediateSlot {
+                sequence,
+                deadline_ms,
+                long,
+            });
+        }
+        Ok(sequence)
+    }
+
+    /// The latest an immediate reply to the reception `rx` may begin, on
+    /// the radio's clock, or `None` when it earns none: only a frame heard
+    /// off the air just now does, since the channel was clear as it ended.
+    /// A frame from a bearer, or one replayed from a device's queue, is
+    /// answered after sensing.
+    pub(crate) fn reply_deadline(&self, rx: &RxInfo) -> Option<u64> {
+        (rx.origin.is_measured() && rx.buffered.is_none()).then(|| {
+            rx.rx_end_ms
+                .saturating_add(u64::from(self.radio.ack_timing().deadline_ms))
+        })
+    }
+
+    /// Whether an immediate reply other than a MAC ack may go now: the
+    /// radio sends a long enough preamble, and none has gone in the last
+    /// `10 × T_frame`.
+    pub(crate) fn long_immediate_allowed(&self) -> bool {
+        let interval_ms =
+            LONG_IMMEDIATE_INTERVAL_T_FRAMES.saturating_mul(u64::from(self.radio.t_frame_ms()));
+        self.radio.ack_timing().long_preamble
+            && self
+                .last_long_immediate_ms
+                .is_none_or(|last| self.clock.now_ms() >= last.saturating_add(interval_ms))
+    }
+
+    fn frame_is_mac_ack(frame: &[u8]) -> bool {
+        frame
+            .first()
+            .is_some_and(|&fcf| umsh_core::Fcf(fcf).packet_type() == PacketType::MacAck)
+    }
+
+    /// Track a routed reply to a reception so silence—no repeat
+    /// overheard—retries it, up to `max_retries` times.
+    ///
+    /// Returns `None`, leaving the reply fire-and-forget, whenever tracking
     /// cannot help or cannot be afforded: an unknown peer, a full pending
     /// table (an ack is not worth displacing a send anyone is waiting on),
     /// or an identical ack already in flight—re-arming a second ladder
@@ -3077,6 +3359,7 @@ impl<
         from: LocalIdentityId,
         peer_id: PeerId,
         frame: &[u8],
+        max_retries: u8,
     ) -> Option<SendReceipt> {
         let peer = self.peer_registry.get(peer_id)?.public_key;
         let confirm_key = Self::confirmation_key(frame);
@@ -3090,8 +3373,7 @@ impl<
             return None;
         }
         let receipt = slot.next_receipt();
-        let pending =
-            PendingAck::repeat_only(peer, resend).with_max_retries(MAX_ACK_FORWARD_RETRIES);
+        let pending = PendingAck::repeat_only(peer, resend).with_max_retries(max_retries);
         slot.try_insert_pending_ack(receipt, pending).ok()?;
         Some(receipt)
     }
@@ -3104,11 +3386,8 @@ impl<
         let frame = self.build_mac_ack(
             &mut buf,
             AckTrailer::Verbatim(ack_trailer),
+            &AckRoute::DIRECT,
             0,
-            false,
-            false,
-            None,
-            &[],
         )?;
         if frame.len() > self.radio.max_frame_size() {
             return Err(SendError::Build(BuildError::BufferTooSmall));
@@ -3137,10 +3416,47 @@ impl<
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, SendError> {
+        self.queue_secured_unicast(from, peer, None, payload, options)
+    }
+
+    /// Enqueues a group-unicast frame and optional pending-ACK state.
+    pub fn queue_group_unicast(
+        &mut self,
+        from: LocalIdentityId,
+        peer: &PublicKey,
+        group: &GroupKey,
+        payload: &[u8],
+        options: &SendOptions,
+    ) -> Result<Option<SendReceipt>, SendError> {
+        self.queue_secured_unicast(from, peer, Some(group), payload, options)
+    }
+
+    /// The one body behind [`Self::queue_unicast`] and
+    /// [`Self::queue_group_unicast`]: a unicast to `peer`, or a group
+    /// unicast through `group`, and its optional pending-ACK state.
+    fn queue_secured_unicast(
+        &mut self,
+        from: LocalIdentityId,
+        peer: &PublicKey,
+        group: Option<&GroupKey>,
+        payload: &[u8],
+        options: &SendOptions,
+    ) -> Result<Option<SendReceipt>, SendError> {
         if options.signed {
             return Err(SendError::SigningUnsupported);
         }
-        self.enforce_send_policy(None, options, false)?;
+        self.enforce_send_policy(group, options, group.is_some())?;
+        let group = match group {
+            Some(group) => Some((
+                group,
+                self.groups
+                    .lookup_by_key(group)
+                    .ok_or(SendError::GroupMissing)?
+                    .derived
+                    .clone(),
+            )),
+            None => None,
+        };
         let (peer_id, _) = self
             .peer_registry
             .lookup_by_key(peer)
@@ -3153,7 +3469,14 @@ impl<
             .ok_or(SendError::PairwiseKeysMissing)?
             .pairwise_keys
             .clone();
-        let destination = SendDestination::Unicast(peer);
+        let (keys, destination) = match &group {
+            Some((group, group_keys)) => (
+                self.crypto
+                    .derive_group_unicast_keys(&pairwise_keys, group_keys),
+                SendDestination::GroupUnicast { peer, group },
+            ),
+            None => (pairwise_keys, SendDestination::Unicast(peer)),
+        };
         let source_key = *self
             .identity(from)
             .ok_or(SendError::IdentityMissing)?
@@ -3174,8 +3497,15 @@ impl<
         let (source_key, frame_counter) = self.identity_and_advance(from)?;
         let salt = self.take_salt(options);
         let mut buf = [0u8; FRAME];
+        let target = match &group {
+            Some((_, group_keys)) => SendTarget::GroupUnicast {
+                group: group_keys.group_hint,
+                dst: peer.hint(),
+            },
+            None => SendTarget::Unicast(peer.hint()),
+        };
         let ShapedFrame::Secured(mut packet) = build_shaped(
-            SendTarget::Unicast(peer.hint()),
+            target,
             &source_key,
             &shape,
             frame_counter,
@@ -3192,7 +3522,7 @@ impl<
                 from,
                 *peer,
                 &packet,
-                &pairwise_keys,
+                &keys,
                 options,
                 shape.provisional,
             )?)
@@ -3202,21 +3532,28 @@ impl<
 
         // From here the pending entry exists; every failure must take it
         // back out, or it would sit `Queued` with no frame behind it.
-        let sealed = self
-            .crypto
-            .seal_packet(&mut packet, &pairwise_keys)
-            .map(drop)
-            .map_err(SendError::from)
-            .and_then(|()| match receipt {
-                Some(receipt) => self.refresh_pending_resend(
-                    from,
-                    receipt,
-                    packet.as_bytes(),
-                    shape.source_route.as_ref().map(|route| route.as_slice()),
-                    options.flood_hops,
-                ),
-                None => Ok(()),
-            });
+        let sealed = match &group {
+            Some((_, group_keys)) => self
+                .crypto
+                .seal_group_unicast_packet(&mut packet, &keys, group_keys)
+                .map(drop)
+                .map_err(SendError::Crypto),
+            None => self
+                .crypto
+                .seal_packet(&mut packet, &keys)
+                .map(drop)
+                .map_err(SendError::from),
+        }
+        .and_then(|()| match receipt {
+            Some(receipt) => self.refresh_pending_resend(
+                from,
+                receipt,
+                packet.as_bytes(),
+                shape.source_route.as_ref().map(|route| route.as_slice()),
+                options.flood_hops,
+            ),
+            None => Ok(()),
+        });
         if let Err(err) = sealed {
             self.forget_pending_ack(from, receipt);
             return Err(err);
@@ -3271,182 +3608,40 @@ impl<
     }
 
     /// Enqueue a unicast frame for transmission, deriving secure peer state on first use.
-    pub async fn send_unicast(
+    ///
+    /// Hands back the shared path's future rather than awaiting it: an
+    /// `async fn` would add a state machine.
+    pub fn send_unicast(
         &mut self,
         from: LocalIdentityId,
         peer: &PublicKey,
         payload: &[u8],
         options: &SendOptions,
-    ) -> Result<Option<SendReceipt>, SendError> {
-        let (peer_id, _) = self
-            .peer_registry
-            .lookup_by_key(peer)
-            .ok_or(SendError::PeerMissing)?;
-        let _ = self.ensure_peer_crypto(from, peer_id).await?;
-        self.queue_unicast(from, peer, payload, options)
-    }
-
-    /// Enqueues a group-unicast frame and optional pending-ACK state.
-    pub fn queue_group_unicast(
-        &mut self,
-        from: LocalIdentityId,
-        peer: &PublicKey,
-        group: &GroupKey,
-        payload: &[u8],
-        options: &SendOptions,
-    ) -> Result<Option<SendReceipt>, SendError> {
-        if options.signed {
-            return Err(SendError::SigningUnsupported);
-        }
-        self.enforce_send_policy(Some(group), options, true)?;
-        let group_keys = &self
-            .groups
-            .lookup_by_key(group)
-            .ok_or(SendError::GroupMissing)?
-            .derived
-            .clone();
-        let group_hint = group_keys.group_hint;
-        let (peer_id, _) = self
-            .peer_registry
-            .lookup_by_key(peer)
-            .ok_or(SendError::PeerMissing)?;
-        let pairwise_keys = self
-            .identity(from)
-            .ok_or(SendError::IdentityMissing)?
-            .peer_crypto()
-            .get(&peer_id)
-            .ok_or(SendError::PairwiseKeysMissing)?
-            .pairwise_keys
-            .clone();
-        let group_unicast_keys = self
-            .crypto
-            .derive_group_unicast_keys(&pairwise_keys, group_keys);
-        let destination = SendDestination::GroupUnicast { peer, group };
-        let source_key = *self
-            .identity(from)
-            .ok_or(SendError::IdentityMissing)?
-            .identity()
-            .public_key();
-        let chain = self.resolve_send_shapes(destination, options)?;
-        let shape = self.choose_send_shape(
-            destination,
-            &source_key,
-            &chain,
-            payload,
-            options.flood_hops,
-        )?;
-
-        if options.ack_requested {
-            self.ensure_acked_room(from, peer)?;
-        }
-        let (source_key, frame_counter) = self.identity_and_advance(from)?;
-        let salt = self.take_salt(options);
-        let mut buf = [0u8; FRAME];
-        let ShapedFrame::Secured(mut packet) = build_shaped(
-            SendTarget::GroupUnicast {
-                group: group_hint,
-                dst: peer.hint(),
-            },
-            &source_key,
-            &shape,
-            frame_counter,
-            salt,
-            payload,
-            &mut buf,
-        )?
-        else {
-            unreachable!("a unicast is built for sealing");
-        };
-
-        let receipt = if options.ack_requested {
-            Some(self.prepare_pending_ack(
-                from,
-                *peer,
-                &packet,
-                &group_unicast_keys,
-                options,
-                shape.provisional,
-            )?)
-        } else {
-            None
-        };
-
-        // As for a unicast: a failure past this point takes the pending
-        // entry back out.
-        let sealed = self
-            .crypto
-            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, group_keys)
-            .map(drop)
-            .map_err(SendError::Crypto)
-            .and_then(|()| match receipt {
-                Some(receipt) => self.refresh_pending_resend(
-                    from,
-                    receipt,
-                    packet.as_bytes(),
-                    shape.source_route.as_ref().map(|route| route.as_slice()),
-                    options.flood_hops,
-                ),
-                None => Ok(()),
-            });
-        if let Err(err) = sealed {
-            self.forget_pending_ack(from, receipt);
-            return Err(err);
-        }
-        // A non-ACK send that rides through repeaters is tracked under an
-        // internal receipt so it can retry until a repeat is heard. The caller
-        // asked for no tracking and sees none.
-        let tracked_receipt = match receipt {
-            Some(receipt) => Some(receipt),
-            None if self.send_requires_forwarding(peer_id, packet.as_bytes()) => {
-                Some(self.prepare_repeat_confirmed_send(
-                    from,
-                    *peer,
-                    packet.as_bytes(),
-                    shape.source_route.as_ref(),
-                    options.flood_hops,
-                )?)
-            }
-            None if options.track_transmission => Some(
-                self.identity_mut(from)
-                    .ok_or(SendError::IdentityMissing)?
-                    .next_receipt(),
-            ),
-            None => None,
-        };
-        let not_before_ms = self.tx_not_before_ms(options);
-        if let Err(err) = self.enqueue_packet(
-            packet,
-            tracked_receipt,
-            Some(from),
-            not_before_ms,
-            options.power_dbm,
-        ) {
-            if let Some(tracked_receipt) = tracked_receipt {
-                let _ = self
-                    .identity_mut(from)
-                    .and_then(|slot| slot.remove_pending_ack(&tracked_receipt));
-            }
-            return Err(err);
-        }
-        if shape.trace {
-            self.peer_registry.note_trace_sent(peer_id);
-        }
-        if let Some(ack_mic) = shape.ack_mic {
-            self.retire_ack_carried_onward(from, peer, &ack_mic);
-        }
-        Ok(if options.track_transmission {
-            tracked_receipt
-        } else {
-            receipt
-        })
+    ) -> impl Future<Output = Result<Option<SendReceipt>, SendError>> {
+        self.send_secured_unicast(from, peer, None, payload, options)
     }
 
     /// Enqueue a group-unicast frame for transmission, deriving secure peer state on first use.
-    pub async fn send_group_unicast(
+    ///
+    /// Hands back the shared path's future, as [`Mac::send_unicast`] does.
+    pub fn send_group_unicast(
         &mut self,
         from: LocalIdentityId,
         peer: &PublicKey,
         group: &GroupKey,
+        payload: &[u8],
+        options: &SendOptions,
+    ) -> impl Future<Output = Result<Option<SendReceipt>, SendError>> {
+        self.send_secured_unicast(from, peer, Some(group), payload, options)
+    }
+
+    /// Send a unicast, or a group unicast through `group`, deriving secure
+    /// peer state on first use.
+    pub(crate) async fn send_secured_unicast(
+        &mut self,
+        from: LocalIdentityId,
+        peer: &PublicKey,
+        group: Option<&GroupKey>,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, SendError> {
@@ -3455,7 +3650,33 @@ impl<
             .lookup_by_key(peer)
             .ok_or(SendError::PeerMissing)?;
         let _ = self.ensure_peer_crypto(from, peer_id).await?;
-        self.queue_group_unicast(from, peer, group, payload, options)
+        self.queue_secured_unicast(from, peer, group, payload, options)
+    }
+
+    /// Ask `peer` for a Route Report (UEP-0016 § Requesting a Report): a
+    /// Route Report Request, sent as a unicast, or as a group unicast
+    /// through `group`, along whatever route `options` and the MAC choose.
+    ///
+    /// The request always asks for an acknowledgment and a trace, which
+    /// are what the report echoes. The report comes back in its place,
+    /// on the [`AckReceived`](crate::MacEventRef::AckReceived) event that
+    /// completes the send; a peer that does not report answers with a
+    /// bare acknowledgment, and the event carries no report.
+    #[cfg(feature = "route-report-requester")]
+    pub async fn send_route_report_request(
+        &mut self,
+        from: LocalIdentityId,
+        peer: &PublicKey,
+        group: Option<&GroupKey>,
+        options: &SendOptions,
+    ) -> Result<Option<SendReceipt>, SendError> {
+        let payload = [
+            PayloadType::MacCommand as u8,
+            umsh_core::route_report::ROUTE_REPORT_REQUEST_ID,
+        ];
+        let options = options.clone().with_ack_requested(true).with_trace();
+        self.send_secured_unicast(from, peer, group, &payload, &options)
+            .await
     }
 
     /// Send a response over the carriage its request arrived on.
@@ -3471,13 +3692,12 @@ impl<
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, SendError> {
-        match carriage {
-            ReplyCarriage::Unicast => self.send_unicast(from, peer, payload, options).await,
-            ReplyCarriage::GroupUnicast(group) => {
-                self.send_group_unicast(from, peer, group, payload, options)
-                    .await
-            }
-        }
+        let group = match carriage {
+            ReplyCarriage::Unicast => None,
+            ReplyCarriage::GroupUnicast(group) => Some(group),
+        };
+        self.send_secured_unicast(from, peer, group, payload, options)
+            .await
     }
 
     /// Transmit the next eligible queued frame, if any.
@@ -3498,7 +3718,7 @@ impl<
     /// receiver discards as a duplicate.
     pub async fn transmit_next(
         &mut self,
-        on_event: &mut impl FnMut(LocalIdentityId, crate::MacEventRef<'_>),
+        on_event: &mut dyn FnMut(LocalIdentityId, crate::MacEventRef<'_>),
     ) -> Result<Option<SendReceipt>, MacError<<P::Radio as Radio>::Error>> {
         self.expire_post_tx_listen_if_needed();
         let now_ms = self.clock.now_ms();
@@ -3508,13 +3728,14 @@ impl<
         // heard the first would refuse the second as a replay. So the
         // reservation a send scheduled is committed before its frame goes
         // out—only reservations already scheduled are written, and with
-        // none due this touches no storage. Only immediate acks, which carry
-        // no counter, may go during a listen window.
-        if self.post_tx_listen.is_none()
-            && self.tx_queue.contains_matching(|entry| {
-                entry.is_ready(now_ms) && !Self::counter_reserved_for(&self.identities, entry)
-            })
-        {
+        // none due this touches no storage. Only immediate replies may go
+        // during a listen window, so only theirs are looked at then.
+        let listening = self.post_tx_listen.is_some();
+        if self.tx_queue.contains_matching(|entry| {
+            entry.is_ready(now_ms)
+                && (!listening || entry.priority == TxPriority::ImmediateAck)
+                && !Self::counter_reserved_for(&self.identities, entry)
+        }) {
             let _ = self.service_counter_persistence().await;
             self.hold_unreserved(now_ms, on_event);
         }
@@ -3550,13 +3771,17 @@ impl<
             return Ok(None);
         }
 
+        let slot = self.immediate_slot.filter(|slot| slot.sequence == sequence);
         let tx_options = TxOptions {
-            // Immediate ACK: the channel was clear when the packet ended, so
-            // transmit without CAD (see channel-access.md § Immediate ACK).
-            cad: if queued.priority == TxPriority::ImmediateAck {
-                umsh_hal::CadPolicy::Skip
-            } else {
-                umsh_hal::CadPolicy::Gate
+            // The immediate reply: the channel was clear when the packet it
+            // answers ended, so it goes unsensed if it can begin by its
+            // deadline (UEP-0012 § Immediate Acknowledgment). Everything
+            // else senses the channel.
+            cad: match slot {
+                Some(slot) => umsh_hal::CadPolicy::SkipUntil {
+                    deadline_ms: slot.deadline_ms,
+                },
+                None => umsh_hal::CadPolicy::Gate,
             },
             power_dbm: queued.power_dbm.or_else(|| {
                 identity_id
@@ -3569,6 +3794,11 @@ impl<
             .radio
             .transmit(queued.frame.as_slice(), tx_options)
             .await;
+        // One attempt spends the slot: a reply put back after a busy channel
+        // is past the moment it was for.
+        if slot.is_some() {
+            self.immediate_slot = None;
+        }
         // Nothing else reaches the queue while `self` is borrowed for the
         // transmit, so the entry is still there.
         let Some(queued) = self.tx_queue.take(sequence) else {
@@ -3628,6 +3858,9 @@ impl<
                 );
                 return Ok(None);
             }
+        }
+        if slot.is_some_and(|slot| slot.long) {
+            self.last_long_immediate_ms = Some(began_ms);
         }
         // Counted before the event, which only locally-originated frames
         // get: a repeater's whole output would otherwise be invisible.
@@ -3827,7 +4060,7 @@ impl<
     fn hold_unreserved(
         &mut self,
         now_ms: u64,
-        on_event: &mut impl FnMut(LocalIdentityId, crate::MacEventRef<'_>),
+        on_event: &mut dyn FnMut(LocalIdentityId, crate::MacEventRef<'_>),
     ) {
         let identities = &self.identities;
         let mut expired = Vec::<u32, TX>::new();
@@ -3865,7 +4098,7 @@ impl<
         receipt: Option<SendReceipt>,
         priority: TxPriority,
         reason: crate::TxAbandonReason,
-        on_event: &mut impl FnMut(LocalIdentityId, crate::MacEventRef<'_>),
+        on_event: &mut dyn FnMut(LocalIdentityId, crate::MacEventRef<'_>),
     ) {
         MacCounters::bump(&mut self.counters.tx_abandoned);
         if let Some(identity_id) = identity_id
@@ -3896,7 +4129,7 @@ impl<
     /// normal traffic, or when the queue is otherwise unable to shrink further in the current cycle.
     pub async fn drain_tx_queue(
         &mut self,
-        on_event: &mut impl FnMut(LocalIdentityId, crate::MacEventRef<'_>),
+        on_event: &mut dyn FnMut(LocalIdentityId, crate::MacEventRef<'_>),
     ) -> Result<(), MacError<<P::Radio as Radio>::Error>> {
         // Each transmit commits the counter reservation its frame needs
         // first; see `transmit_next`.
@@ -4510,8 +4743,13 @@ impl<
         // match against.
         self.hint_forwards_for_ack_mic(&ack_trailer[..4], false);
         if let Some((index, receipt, target_peer)) = self.pending_answered_by(frame)
-            && let Some((identity_id, receipt, via_route_retry)) =
-                self.complete_pending_ack(index, receipt)
+            && let Some(acked) = self.complete_pending_ack(
+                index,
+                receipt,
+                ParsedOptions::extract(frame, header.options_range.clone())
+                    .ok()
+                    .map(|options| options.route_retry_count),
+            )
         {
             // The path the ack came back by is evidence like any other
             // frame's. Scoring is what keeps an asymmetric return path from
@@ -4522,14 +4760,16 @@ impl<
             }
             let (hop_count, trace) = ack_path(frame, header);
             on_event(
-                identity_id,
+                acked.identity_id,
                 crate::MacEventRef::AckReceived {
                     peer: target_peer,
-                    receipt,
-                    via_route_retry,
+                    receipt: acked.receipt,
+                    route_retry: acked.route_retry,
+                    flooded: acked.flooded,
                     rx: rx_metadata(rx, received_at_ms),
                     hop_count,
                     trace,
+                    report: None,
                 },
             );
             return true;
@@ -4595,6 +4835,11 @@ impl<
                     // another path or a Route Retry. It earns a re-ack only.
                     let occasion = self.duplicate_ack_occasion(peer_id, header, frame);
                     let ack_v = self.received_ack_v(frame, header, None, &keys);
+                    let report = Some(ReportContext {
+                        payload,
+                        group: None,
+                        accepted: false,
+                    });
                     self.queue_received_mac_ack(
                         local_id,
                         peer_id,
@@ -4604,7 +4849,21 @@ impl<
                         },
                         frame,
                         header,
+                        rx,
                         occasion,
+                        report,
+                    );
+                    // A duplicate Request drew a solicited report.
+                    #[cfg(feature = "route-reports-unsolicited")]
+                    self.consider_unsolicited_report(
+                        local_id,
+                        peer_id,
+                        &peer_key,
+                        None,
+                        original,
+                        header,
+                        rx,
+                        crate::route_reports::is_route_report_request(payload),
                     );
                     handled = true;
                     break;
@@ -4676,7 +4935,9 @@ impl<
                                     },
                                     frame,
                                     header,
+                                    rx,
                                     AckOccasion::First,
+                                    None,
                                 );
                             }
                             handled = true;
@@ -4753,8 +5014,23 @@ impl<
                         // A later copy of a frame already taken teaches no
                         // route: anyone who heard the frame can send it
                         // again with whatever path they like, since no MIC
-                        // covers the options a repeater rewrites.
-                        Some(ReplayVerdict::Replay) => continue,
+                        // covers the options a repeater rewrites. It may
+                        // still be described to its sender.
+                        Some(ReplayVerdict::Replay) => {
+                            #[cfg(feature = "route-reports-unsolicited")]
+                            self.consider_unsolicited_report(
+                                local_id,
+                                peer_id,
+                                &peer_key,
+                                None,
+                                original,
+                                header,
+                                rx,
+                                header.ack_requested()
+                                    && crate::route_reports::is_route_report_request(payload),
+                            );
+                            continue;
+                        }
                         None => continue,
                     }
                 }
@@ -4762,8 +5038,10 @@ impl<
                 // Ahead of delivery, so whoever handles a response finds
                 // the request it answers already confirmed.
                 self.complete_ack_from_option(
+                    local_id,
                     &peer_key,
                     original,
+                    &frame[body_range.clone()],
                     header,
                     rx,
                     received_at_ms,
@@ -4777,6 +5055,11 @@ impl<
                     && self.should_emit_destination_ack(frame, header, rx)
                 {
                     let ack_v = self.received_ack_v(frame, header, None, &keys);
+                    let report = Some(ReportContext {
+                        payload,
+                        group: None,
+                        accepted: true,
+                    });
                     self.queue_received_mac_ack(
                         local_id,
                         peer_id,
@@ -4786,9 +5069,15 @@ impl<
                         },
                         frame,
                         header,
+                        rx,
                         AckOccasion::First,
+                        report,
                     );
                 }
+                #[cfg(feature = "route-reports-unsolicited")]
+                self.note_accepted_for_reports(
+                    local_id, peer_id, &peer_key, None, original, header, rx, payload,
+                );
 
                 if meet_only && !Self::is_meet_carriage(header, payload) {
                     MacCounters::bump(&mut self.counters.rx_session_refused);
@@ -5082,6 +5371,11 @@ impl<
                                 Some(&address_block.addr),
                                 &group_unicast_keys,
                             );
+                            let report = Some(ReportContext {
+                                payload,
+                                group: Some(&group_keys),
+                                accepted: false,
+                            });
                             self.queue_received_mac_ack(
                                 local_id,
                                 peer_id,
@@ -5091,7 +5385,20 @@ impl<
                                 },
                                 frame,
                                 header,
+                                rx,
                                 occasion,
+                                report,
+                            );
+                            #[cfg(feature = "route-reports-unsolicited")]
+                            self.consider_unsolicited_report(
+                                local_id,
+                                peer_id,
+                                &peer_key,
+                                Some(&resolved_group_key),
+                                original,
+                                header,
+                                rx,
+                                crate::route_reports::is_route_report_request(payload),
                             );
                             handled = true;
                             break;
@@ -5163,7 +5470,9 @@ impl<
                                             },
                                             frame,
                                             header,
+                                            rx,
                                             AckOccasion::First,
+                                            None,
                                         );
                                     }
                                     handled = true;
@@ -5240,14 +5549,32 @@ impl<
                                     }
                                 }
                                 // As on the unicast path.
-                                Some(ReplayVerdict::Replay) => continue,
+                                Some(ReplayVerdict::Replay) => {
+                                    #[cfg(feature = "route-reports-unsolicited")]
+                                    self.consider_unsolicited_report(
+                                        local_id,
+                                        peer_id,
+                                        &peer_key,
+                                        Some(&resolved_group_key),
+                                        original,
+                                        header,
+                                        rx,
+                                        header.ack_requested()
+                                            && crate::route_reports::is_route_report_request(
+                                                payload,
+                                            ),
+                                    );
+                                    continue;
+                                }
                                 None => continue,
                             }
                         }
                         self.learn_route_for_peer(peer_id, frame, header, rx);
                         self.complete_ack_from_option(
+                            local_id,
                             &peer_key,
                             original,
+                            &frame[body_range.clone()],
                             header,
                             rx,
                             received_at_ms,
@@ -5264,6 +5591,11 @@ impl<
                                 Some(&address_block.addr),
                                 &group_unicast_keys,
                             );
+                            let report = Some(ReportContext {
+                                payload,
+                                group: Some(&group_keys),
+                                accepted: true,
+                            });
                             self.queue_received_mac_ack(
                                 local_id,
                                 peer_id,
@@ -5273,9 +5605,22 @@ impl<
                                 },
                                 frame,
                                 header,
+                                rx,
                                 AckOccasion::First,
+                                report,
                             );
                         }
+                        #[cfg(feature = "route-reports-unsolicited")]
+                        self.note_accepted_for_reports(
+                            local_id,
+                            peer_id,
+                            &peer_key,
+                            Some(&resolved_group_key),
+                            original,
+                            header,
+                            rx,
+                            payload,
+                        );
 
                         // A Meet never rides a group unicast, so a session
                         // key takes nothing from one.
@@ -5383,20 +5728,21 @@ impl<
         peer: &PublicKey,
         ack_v: &[u8; 16],
     ) -> Option<(LocalIdentityId, SendReceipt)> {
-        self.complete_ack_reporting_retry(peer, |pending| pending.ack_v == *ack_v)
-            .map(|(identity_id, receipt, _)| (identity_id, receipt))
+        self.complete_ack_reporting_retry(peer, None, |pending| pending.ack_v == *ack_v)
+            .map(|acked| (acked.identity_id, acked.receipt))
     }
 
-    /// [`Self::complete_ack`], also reporting whether the attempt the ack
-    /// answered was the route-retry flood rather than the original send.
+    /// [`Self::complete_ack`], also reporting which attempt the ack
+    /// answered: `attempt`, the Route Retry count it echoed, if any.
     ///
     /// `matches` is shown each outstanding send to `peer`. A piggy-backed
     /// ack, authenticated by its own packet, matches the `ack_mic` half.
     fn complete_ack_reporting_retry(
         &mut self,
         peer: &PublicKey,
+        attempt: Option<u8>,
         matches: impl Fn(&PendingAck<FRAME>) -> bool,
-    ) -> Option<(LocalIdentityId, SendReceipt, bool)> {
+    ) -> Option<AckedSend> {
         let (index, receipt) = self
             .identities
             .iter()
@@ -5410,7 +5756,7 @@ impl<
                             .then_some((index, *receipt))
                     })
             })?;
-        self.complete_pending_ack(index, receipt)
+        self.complete_pending_ack(index, receipt, attempt)
     }
 
     /// The trailer of a bare MAC ack answering `receipt`, sealed under the
@@ -5505,17 +5851,30 @@ impl<
 
     /// Complete identity `index`'s outstanding send `receipt`, crediting
     /// the route it went out on and withdrawing anything still queued for
-    /// it.
+    /// it. `attempt` is the Route Retry count the acknowledgment echoed,
+    /// when it echoed one: which attempt delivered the send.
     fn complete_pending_ack(
         &mut self,
         index: usize,
         receipt: SendReceipt,
-    ) -> Option<(LocalIdentityId, SendReceipt, bool)> {
+        attempt: Option<u8>,
+    ) -> Option<AckedSend> {
         let now_ms = self.clock.now_ms();
         let slot = self.identities.get_mut(index)?.as_mut()?;
         let pending = slot.pending_acks.remove(&receipt)?;
         let peer = &pending.peer;
-        let via_route_retry = Self::frame_is_route_retry(pending.resend.frame.as_slice());
+        // A count past any this send carried was rewritten on the way.
+        let latest = pending.route_retries;
+        let route_retry = attempt.map_or(latest, |count| count.min(latest));
+        // Only a report reads the route and the trial, so a build that reads
+        // none computes neither.
+        let reads_reports = cfg!(feature = "route-report-requester");
+        let followed = pending
+            .resend
+            .source_route
+            .as_ref()
+            .filter(|_| reads_reports && route_retry == latest)
+            .map(|hints| hints.last().copied().map_or(FarHop::Peer, FarHop::Repeater));
         // The acknowledgment of a Frame Verified: the requester
         // now holds our answer, so the counter its Verify Frame
         // carried is its baseline—unless something accepted from
@@ -5557,15 +5916,15 @@ impl<
         {
             self.post_tx_listen = None;
         }
-        Some((identity_id, receipt, via_route_retry))
-    }
-
-    /// Whether `frame` is a route-retry rebuild of an earlier send.
-    fn frame_is_route_retry(frame: &[u8]) -> bool {
-        PacketHeader::parse(frame)
-            .ok()
-            .and_then(|header| ParsedOptions::extract(frame, header.options_range.clone()).ok())
-            .is_some_and(|options| options.route_retry)
+        Some(AckedSend {
+            identity_id,
+            receipt,
+            route_retry,
+            flooded: route_retry != 0 && route_retry == pending.flooded_retry,
+            trial: reads_reports
+                && (pending.followed_trial || pending.provisional_route || pending.candidate_route),
+            followed,
+        })
     }
 
     /// Expire or retry pending ACK state based on `now_ms`.
@@ -5591,6 +5950,10 @@ impl<
                 peer: PublicKey,
                 resend: ResendRecord<FRAME>,
                 not_before_ms: u64,
+                /// The retry count this one carries.
+                count: u8,
+                route: RetryRoute,
+                unheard_first_hop: Option<RepeaterHint>,
             },
             Timeout {
                 receipt: SendReceipt,
@@ -5646,6 +6009,8 @@ impl<
                         // Fails once: what a Route Retry then misses is not
                         // the provisional route's doing.
                         let provisional = core::mem::take(&mut pending.provisional_route);
+                        let candidate_trial = core::mem::take(&mut pending.candidate_route);
+                        pending.followed_trial |= provisional | candidate_trial;
                         if pending.expects_ack() {
                             let revision = core::mem::take(&mut pending.cached_route_revision);
                             if self
@@ -5659,15 +6024,48 @@ impl<
                                 self.peer_registry
                                     .fail_provisional_route(&pending.peer, now_ms);
                             }
+                            if candidate_trial {
+                                self.peer_registry
+                                    .fail_candidate_route(&pending.peer, now_ms);
+                            }
                         }
                         if !pending.expects_ack() {
                             push_action(&mut actions, Action::Abandon { receipt: *receipt });
-                        } else if Self::can_attempt_route_retry(
-                            pending,
-                            provisional,
-                            self.peer_registry.lookup_by_key(&pending.peer).is_some_and(
-                                |(_, peer)| peer.heard_within(LOST_REPLY_RETRY_WINDOW_MS, now_ms),
-                            ),
+                            continue;
+                        }
+                        let first_retry_earned = pending.route_retries == 0
+                            && Self::can_attempt_route_retry(
+                                pending,
+                                provisional,
+                                self.peer_registry.lookup_by_key(&pending.peer).is_some_and(
+                                    |(_, peer)| {
+                                        peer.heard_within(LOST_REPLY_RETRY_WINDOW_MS, now_ms)
+                                    },
+                                ),
+                            );
+                        // A first hop never heard carrying the attempt
+                        // starts no candidate.
+                        let unheard_first_hop = matches!(
+                            pending.state,
+                            crate::AckState::AwaitingForward { .. } | crate::AckState::RetryQueued
+                        )
+                        .then(|| pending.resend.source_route.as_ref()?.first().copied())
+                        .flatten();
+                        let candidate = self
+                            .peer_registry
+                            .route_retry_candidate(
+                                &pending.peer,
+                                pending.resend.source_route.as_deref(),
+                                unheard_first_hop,
+                                now_ms,
+                            )
+                            .is_some();
+                        if let Some(route) = next_route_retry(
+                            pending.route_retries,
+                            pending.flooded_retry != 0,
+                            first_retry_earned,
+                            now_ms.saturating_sub(pending.sent_ms),
+                            candidate,
                         ) {
                             let backoff_cap_ms = t_frame_ms;
                             let backoff_ms = if backoff_cap_ms == 0 {
@@ -5682,6 +6080,9 @@ impl<
                                     peer: pending.peer,
                                     resend: pending.resend.clone(),
                                     not_before_ms: now_ms.saturating_add(backoff_ms),
+                                    count: pending.route_retries.saturating_add(1),
+                                    route,
+                                    unheard_first_hop,
                                 },
                             );
                         } else {
@@ -5756,29 +6157,63 @@ impl<
                         peer,
                         resend,
                         not_before_ms,
+                        count,
+                        route,
+                        unheard_first_hop,
                     } => {
                         self.tx_queue.remove_all_matching(|entry| {
                             entry.receipt == Some(receipt) && entry.identity_id == Some(identity_id)
                         });
-                        // Send-time planning keeps the rewrite within the
-                        // traced limit. Should it somehow not be, the
-                        // original goes out again: repeaters would have to
-                        // drop the rewrite.
                         let max_frame = self.max_frame();
-                        let rewritten =
-                            self.synthesize_route_retry_resend(&peer, &resend)
-                                .map(|rewritten| {
+                        // Looked up again rather than carried from the
+                        // decision, which saw the same table at the same
+                        // time.
+                        let (candidate, flood_fallback) = match route {
+                            RetryRoute::Candidate { flood_fallback } => (
+                                self.peer_registry.route_retry_candidate(
+                                    &peer,
+                                    resend.source_route.as_deref(),
+                                    unheard_first_hop,
+                                    now_ms,
+                                ),
+                                flood_fallback,
+                            ),
+                            RetryRoute::Flood => (None, true),
+                        };
+                        // A routed retry that does not fit floods instead
+                        // when the send's flooded retry is unspent, and is
+                        // not sent otherwise.
+                        let routed = candidate.and_then(|route| {
+                            self.synthesize_route_retry_resend(&peer, &resend, count, Some(route))
+                                .filter(|rewritten| rewritten.frame.len() < max_frame)
+                        });
+                        let flooded = routed.is_none();
+                        let rewritten = match routed {
+                            Some(routed) => Some(routed),
+                            None if flood_fallback => self
+                                .synthesize_route_retry_resend(&peer, &resend, count, None)
+                                .and_then(|rewritten| {
+                                    // Send-time planning keeps the rewrite
+                                    // within the traced limit. Should it
+                                    // somehow not be, the first retry sends
+                                    // the original again: repeaters would
+                                    // have to drop the rewrite. A later one
+                                    // is not sent, since the attempt before
+                                    // it followed a candidate, not the send's
+                                    // own route.
                                     if rewritten.frame.len() < max_frame {
-                                        rewritten
+                                        Some(rewritten)
                                     } else {
                                         MacCounters::bump(&mut self.counters.route_retry_oversize);
-                                        resend.clone()
+                                        (count == 1).then(|| resend.clone())
                                     }
-                                });
+                                }),
+                            None => None,
+                        };
                         if let Some(rewritten) = rewritten {
                             let rewritten_key = Self::confirmation_key(rewritten.frame.as_slice());
-                            // The rewritten attempt always floods, so it earns
-                            // the forwarded window. It is armed here, from the
+                            // The rewritten attempt crosses repeaters, so it
+                            // earns the forwarded window. It is armed here, from the
                             // moment the frame becomes eligible to air, rather
                             // than left at zero for the transmit path to fill
                             // in: an unarmed deadline reads as *already
@@ -5813,15 +6248,23 @@ impl<
                                 continue;
                             }
                             pending.resend = rewritten;
-                            pending.route_retry_spent = true;
+                            pending.route_retries = count;
+                            if flooded {
+                                pending.flooded_retry = count;
+                            }
+                            // A routed retry follows a candidate: a trial,
+                            // whose failure suppresses the peer's candidates.
+                            pending.candidate_route = !flooded;
                             pending.retries = 0;
-                            pending.sent_ms = 0;
                             pending.ack_deadline_ms = retry_deadline_ms;
                             pending.state = crate::AckState::RetryQueued;
                             // The rebuilt frame is a distinct forwarding
                             // identity; a repeat of the abandoned one no
                             // longer confirms this attempt.
                             pending.confirm_key = rewritten_key;
+                            if !flooded {
+                                self.peer_registry.spend_candidate_retry(&peer, now_ms);
+                            }
                         } else {
                             if let Some(slot) = self.identity_mut(identity_id) {
                                 slot.pending_acks.remove(&receipt);
@@ -6727,20 +7170,28 @@ impl<
             return AckOccasion::First;
         }
         let route_retry = ParsedOptions::extract(frame, header.options_range.clone())
-            .is_ok_and(|options| options.route_retry);
+            .is_ok_and(|options| options.route_retry());
         if !route_retry {
             return AckOccasion::Repeat;
         }
         AckOccasion::LostReply
     }
 
-    /// Record acknowledgment only after a frame was actually queued.
+    /// Acknowledge a received frame: with a Route Report when `report`
+    /// says the frame is a Route Report Request one may answer, and with a
+    /// MAC ack otherwise, or when the report cannot go (UEP-0016
+    /// § Answering a Request). Never both. Acknowledgment is recorded only
+    /// once something was actually queued.
     ///
     /// An [`AckOccasion::Repeat`] keeps the route's slack whatever its
     /// evidence says: no ack has reached the sender yet. An
     /// [`AckOccasion::LostReply`] ignores any cached route and floods
-    /// instead ([`Mac::queue_lost_reply_mac_ack`]), and leaves the route in
+    /// instead ([`Self::received_ack_route`]), and leaves the route in
     /// doubt for the peer's next frame to settle.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each comes from a different part of the reception being acknowledged"
+    )]
     fn queue_received_mac_ack(
         &mut self,
         local_id: LocalIdentityId,
@@ -6748,36 +7199,51 @@ impl<
         ack_trailer: AckTrailer<'_>,
         frame: &[u8],
         header: &PacketHeader,
+        rx: &RxInfo,
         occasion: AckOccasion,
+        report: Option<ReportContext<'_>>,
     ) {
         let Ok(options) = ParsedOptions::extract(frame, header.options_range.clone()) else {
             return;
         };
-        let regions = Self::region_codes_from_options(frame, header.options_range.clone());
-        let queued = if occasion == AckOccasion::LostReply {
+        let answering = self.reply_deadline(rx);
+        if occasion == AckOccasion::LostReply {
             self.peer_registry.doubt_route(peer_id);
-            self.queue_lost_reply_mac_ack(
-                local_id,
-                peer_id,
-                ack_trailer,
-                header.flood_hops.map_or(0, |hops| hops.accumulated()),
-                &regions,
-            )
-        } else {
-            self.queue_answering_mac_ack(
-                local_id,
-                peer_id,
-                ack_trailer,
-                frame,
-                header,
-                &options,
-                &regions,
-                occasion == AckOccasion::Repeat,
-            )
+        }
+        // A session key answers for nothing but Meet, and a Request is a
+        // MAC command: it gets the bare ack it always did.
+        let reported = match (report, ack_trailer) {
+            (Some(report), AckTrailer::Sealed { v, keys })
+                if crate::route_reports::is_route_report_request(report.payload)
+                    && !self.answers_meet_only(local_id) =>
+            {
+                let sent = self
+                    .queue_route_report(
+                        local_id, peer_id, &v, keys, report, frame, header, &options, rx, occasion,
+                        answering,
+                    )
+                    .is_some();
+                MacCounters::bump(if sent {
+                    &mut self.counters.route_reports_sent
+                } else {
+                    &mut self.counters.route_report_fallbacks
+                });
+                sent
+            }
+            _ => false,
         };
-        if queued.is_ok()
-            && let Some((counter, mic)) = Self::replay_metadata(header, frame)
-        {
+        let queued = reported || {
+            let route = self.received_ack_route(peer_id, frame, header, &options, occasion);
+            let requires_forwarding = route.requires_forwarding;
+            let mut buf = [0u8; FRAME];
+            match self.build_mac_ack(&mut buf, ack_trailer, &route, options.route_retry_count) {
+                Ok(ack) => self
+                    .enqueue_reply(local_id, peer_id, ack, requires_forwarding, answering)
+                    .is_ok(),
+                Err(_) => false,
+            }
+        };
+        if queued && let Some((counter, mic)) = Self::replay_metadata(header, frame) {
             let now_ms = self.clock.now_ms();
             if let Some(key) = self.peer_registry.get(peer_id).map(|info| info.public_key)
                 && let Some(entry) = self.rx_windows.get_mut(&key)
@@ -6787,46 +7253,371 @@ impl<
         }
     }
 
-    /// The routed ack of a received frame: along the cached route, tracing
-    /// when the frame had to flood here or carried a trace of its own.
-    #[allow(clippy::too_many_arguments)]
-    fn queue_answering_mac_ack(
+    /// Queue a Route Report about the received `frame`, a Route Report
+    /// Request, in place of its MAC ack (UEP-0016 § Answering a Request).
+    /// `None` when it cannot go, and the MAC ack goes instead.
+    ///
+    /// The report names the request by an Ack MIC option, is sealed under
+    /// the keys, group, and session that opened it, and travels exactly as
+    /// the ack would have ([`Self::received_ack_route`]), taking the
+    /// immediate slot the ack would have taken. It describes this copy
+    /// alone, so a duplicate gets a fresh one built from its own reception;
+    /// at most one goes about a duplicate per `10 × T_frame`.
+    ///
+    /// A report that does not fit drops its own trace, and then gives way
+    /// to the ack. So does one whose frame counter no committed reservation
+    /// covers: it would be held back until one did, long past the moment
+    /// it answers. That one schedules the reservation for the next.
+    ///
+    /// Kept out of line so that the frames it builds stay off the receive
+    /// path's stack.
+    #[inline(never)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each comes from a different part of the reception being answered"
+    )]
+    fn queue_route_report(
         &mut self,
         local_id: LocalIdentityId,
         peer_id: PeerId,
-        ack_trailer: AckTrailer<'_>,
+        ack_v: &[u8; 16],
+        keys: &PairwiseKeys,
+        report: ReportContext<'_>,
         frame: &[u8],
         header: &PacketHeader,
         options: &ParsedOptions,
-        regions: &[[u8; 2]],
-        retransmission: bool,
-    ) -> Result<(), SendError> {
-        // An ack is a response like any other: it traces when the packet it
-        // answers had to flood to get here, and may mirror a trace that
-        // packet carried.
-        let flooded = header.flood_hops.is_some_and(|hops| hops.accumulated() > 0);
-        let usable_trace = options
-            .trace(frame)
-            .and_then(|trace| self.source_route_from_trace(&trace))
-            .is_some();
-        // Nothing measured the way back, so it earns the slack an unmeasured
-        // route does.
-        let unknown_budget = (options.source_route.is_some() && !usable_trace).then(|| {
-            header
-                .flood_hops
-                .map_or(0, |hops| hops.accumulated())
-                .saturating_add(established_route_slack(RouteEvidence::default()))
-                .max(5)
-        });
-        self.queue_routed_mac_ack(
+        rx: &RxInfo,
+        occasion: AckOccasion,
+        answering: Option<u64>,
+    ) -> Option<()> {
+        let now_ms = self.clock.now_ms();
+        let duplicate_interval_ms =
+            DUPLICATE_REPORT_INTERVAL_T_FRAMES.saturating_mul(u64::from(self.radio.t_frame_ms()));
+        if !report.accepted
+            && self
+                .last_duplicate_report_ms
+                .is_some_and(|last| now_ms < last.saturating_add(duplicate_interval_ms))
+        {
+            return None;
+        }
+        let slot = self.identity_mut(local_id)?;
+        if !slot.counter_reserved(slot.frame_counter()) {
+            // A node that sends nothing else would never hold one: ask for
+            // the reservation, so the next request finds it.
+            slot.schedule_counter_persist_if_needed();
+            return None;
+        }
+        let source = *slot.identity().public_key();
+        let peer_hint = self.peer_registry.get(peer_id)?.public_key.hint();
+        let target = match report.group {
+            Some(group) => SendTarget::GroupUnicast {
+                group: group.group_hint,
+                dst: peer_hint,
+            },
+            None => SendTarget::Unicast(peer_hint),
+        };
+        let route = self.received_ack_route(peer_id, frame, header, options, occasion);
+        let requires_forwarding = route.requires_forwarding;
+        let mut ack_mic = [0u8; 4];
+        ack_mic.copy_from_slice(&ack_v[..4]);
+        let mut shape = SendShape {
+            full_source: false,
+            ack_requested: false,
+            encrypted: self.response_options().encrypted,
+            // The request's MIC size, as for an Echo Response: a session's
+            // frames carry its short MIC.
+            mic_size: header
+                .sec_info
+                .and_then(|info| info.scf.mic_size().ok())
+                .unwrap_or(umsh_core::MicSize::Mic16),
+            salted: false,
+            flood_hops: (route.flood_hops > 0).then_some(route.flood_hops),
+            source_route: match route.source_route {
+                Some(hints) => Some(Vec::from_slice(hints).ok()?),
+                None => None,
+            },
+            operator_callsign: self.ack_callsign().ok()?,
+            trace: route.trace,
+            ack_mic: Some(ack_mic),
+            // A report, like the ack it stands in for, carries no Region
+            // option (UEP-0016 § Routing Acknowledgments).
+            regions: RegionList::new(),
+            route_retry: false,
+            signed: false,
+            provisional: false,
+        };
+        let copy = umsh_core::route_report::ReportedCopy {
+            signal: hop_signal(rx),
+            fhops: header.flood_hops,
+            accepted: report.accepted,
+            options: frame.get(header.options_range.clone())?,
+        };
+        let mut payload = [0u8; FRAME];
+        payload[0] = PayloadType::MacCommand as u8;
+        let mut buf = [0u8; FRAME];
+        // The room the report has is what the frame leaves around it; a
+        // report that does not fit drops its own trace before giving up.
+        let len = loop {
+            let base = build_shaped(target, &source, &shape, 0, None, &payload[..1], &mut buf)
+                .ok()?
+                .len();
+            let room = self.shape_limit(&shape).saturating_sub(base);
+            let out = &mut payload[1..];
+            let room = room.min(out.len());
+            if let Some(len) = copy.encode(&mut out[..room]) {
+                break 1 + len;
+            }
+            if !shape.trace {
+                return None;
+            }
+            shape.trace = false;
+        };
+        let (_, frame_counter) = self.identity_and_advance(local_id).ok()?;
+        let ShapedFrame::Secured(mut packet) = build_shaped(
+            target,
+            &source,
+            &shape,
+            frame_counter,
+            None,
+            &payload[..len],
+            &mut buf,
+        )
+        .ok()?
+        else {
+            return None;
+        };
+        match report.group {
+            Some(group) => self
+                .crypto
+                .seal_group_unicast_packet(&mut packet, keys, group)
+                .map(drop)
+                .ok()?,
+            None => self.crypto.seal_packet(&mut packet, keys).map(drop).ok()?,
+        }
+        self.enqueue_reply(
             local_id,
             peer_id,
-            ack_trailer,
-            options.trace.is_some() || flooded,
-            regions,
-            unknown_budget,
-            retransmission,
+            packet.as_bytes(),
+            requires_forwarding,
+            answering,
         )
+        .ok()?;
+        if !report.accepted {
+            self.last_duplicate_report_ms = Some(now_ms);
+        }
+        Some(())
+    }
+
+    /// Take note of a packet just accepted from `peer_id` for unsolicited
+    /// Route Reports (UEP-0016 § Unsolicited Reports).
+    ///
+    /// A Route Report Request or a Route Report is the peer's sign that it
+    /// reads reports. A Request that asked for no acknowledgment is
+    /// answered with an unsolicited report about this copy: the request
+    /// is itself that sign, so only the peer's pacing holds it back, and
+    /// that one report is all it draws. Any other packet from a peer that
+    /// reads reports is remembered along the path
+    /// this copy took, when that path can be compared at all, so that a
+    /// later copy that came a better way can be described
+    /// ([`Self::consider_unsolicited_report`]).
+    ///
+    /// Kept out of line, as [`Self::queue_route_report`] is.
+    #[cfg(feature = "route-reports-unsolicited")]
+    #[inline(never)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each comes from a different part of the reception noted"
+    )]
+    fn note_accepted_for_reports(
+        &mut self,
+        local_id: LocalIdentityId,
+        peer_id: PeerId,
+        peer_key: &PublicKey,
+        group: Option<&GroupKey>,
+        frame: &[u8],
+        header: &PacketHeader,
+        rx: &RxInfo,
+        payload: &[u8],
+    ) {
+        let now_ms = self.clock.now_ms();
+        let request = crate::route_reports::is_route_report_request(payload);
+        if request || crate::route_reports::is_route_report(payload) {
+            self.unsolicited_reports.note_implementer(peer_id, now_ms);
+        }
+        // A copy replayed from a store is no reception worth describing,
+        // and a session key answers nothing but Meet.
+        if rx.buffered.is_some() || self.answers_meet_only(local_id) {
+            return;
+        }
+        let Some(mic) = Self::report_mic(header, frame) else {
+            return;
+        };
+        let Ok(options) = ParsedOptions::extract(frame, header.options_range.clone()) else {
+            return;
+        };
+        if request && !header.ack_requested() {
+            // A Request that asked for no ack draws at most one report, this
+            // one, so it is not remembered for a later copy to draw another.
+            if options
+                .source_route
+                .as_ref()
+                .is_none_or(|route| route.is_empty())
+                && self.unsolicited_reports.may_send_to(peer_id, now_ms)
+                && self.queue_unsolicited_report(local_id, peer_key, group, frame, header, rx, true)
+            {
+                self.unsolicited_reports.note_sent(peer_id, now_ms);
+            }
+            return;
+        }
+        if let Some(path) =
+            crate::unsolicited_reports::CopyPath::of(frame, header, &options, hop_signal(rx))
+            && self.unsolicited_reports.reads_reports(peer_id, now_ms)
+        {
+            self.unsolicited_reports
+                .note_packet(peer_id, mic, path, now_ms);
+        }
+    }
+
+    /// Describe a later copy of a packet already accepted from `peer_id` in
+    /// an unsolicited Route Report, when it came a strictly better way than
+    /// the best copy described so far (UEP-0016 § Unsolicited Reports).
+    ///
+    /// The copy is an authenticated duplicate no more than eight counters
+    /// behind, which every caller has established, accepted within the
+    /// last five minutes, with no Source Route hints left and a complete
+    /// trace. At most two reports go about one packet, and two to one peer
+    /// in ten minutes, and only to a peer that reads them. `solicited` says
+    /// a solicited report about this copy already went: nothing more is
+    /// sent, but the copy now counts as described.
+    ///
+    /// Kept out of line, as [`Self::queue_route_report`] is.
+    #[cfg(feature = "route-reports-unsolicited")]
+    #[inline(never)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each comes from a different part of the reception described"
+    )]
+    fn consider_unsolicited_report(
+        &mut self,
+        local_id: LocalIdentityId,
+        peer_id: PeerId,
+        peer_key: &PublicKey,
+        group: Option<&GroupKey>,
+        frame: &[u8],
+        header: &PacketHeader,
+        rx: &RxInfo,
+        solicited: bool,
+    ) {
+        if rx.buffered.is_some() || self.answers_meet_only(local_id) {
+            return;
+        }
+        let now_ms = self.clock.now_ms();
+        let (Some((counter, mic)), Some(mic4)) = (
+            Self::replay_metadata(header, frame),
+            Self::report_mic(header, frame),
+        ) else {
+            return;
+        };
+        let fresh = self
+            .rx_window(peer_id)
+            .and_then(|entry| entry.replay_window.duplicate_age_ms(counter, mic, now_ms))
+            .is_some_and(|age| age <= umsh_crypto::replay::REPLAY_STALE_MS);
+        if !fresh {
+            return;
+        }
+        let Ok(options) = ParsedOptions::extract(frame, header.options_range.clone()) else {
+            return;
+        };
+        let Some(path) =
+            crate::unsolicited_reports::CopyPath::of(frame, header, &options, hop_signal(rx))
+        else {
+            return;
+        };
+        let reports = &mut self.unsolicited_reports;
+        if solicited {
+            reports.note_described(peer_id, mic4, path, false, now_ms);
+            return;
+        }
+        if !reports.improves(peer_id, mic4, path) || !reports.may_send_to(peer_id, now_ms) {
+            return;
+        }
+        if self.queue_unsolicited_report(local_id, peer_key, group, frame, header, rx, false) {
+            self.unsolicited_reports
+                .note_described(peer_id, mic4, path, true, now_ms);
+        }
+    }
+
+    /// The first four bytes of a packet's MIC, by which every copy of it is
+    /// told apart from other packets.
+    #[cfg(feature = "route-reports-unsolicited")]
+    fn report_mic(header: &PacketHeader, frame: &[u8]) -> Option<[u8; 4]> {
+        let (_, mic) = Self::replay_metadata(header, frame)?;
+        mic.get(..4)?.try_into().ok()
+    }
+
+    /// Queue an unsolicited Route Report to `peer` about the received copy
+    /// `frame` (UEP-0016 § Unsolicited Reports). Returns whether it was
+    /// queued.
+    ///
+    /// It names no packet: it carries no Ack MIC option, and asks for no
+    /// acknowledgment. It is sealed as the copy was, from the identity it
+    /// reached and through `group` when it was a group unicast, and goes as
+    /// any unicast of this node's to the peer does, routed by what this
+    /// node knows of the way there and sensing the channel first. A report
+    /// that does not fit the room that leaves is not sent.
+    ///
+    /// Kept out of line, as [`Self::queue_route_report`] is.
+    #[cfg(feature = "route-reports-unsolicited")]
+    #[inline(never)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each comes from a different part of the reception described"
+    )]
+    fn queue_unsolicited_report(
+        &mut self,
+        local_id: LocalIdentityId,
+        peer: &PublicKey,
+        group: Option<&GroupKey>,
+        frame: &[u8],
+        header: &PacketHeader,
+        rx: &RxInfo,
+        accepted: bool,
+    ) -> bool {
+        let mut options = self.response_options();
+        // The packet's MIC size, as for a solicited report.
+        if let Some(mic_size) = header.sec_info.and_then(|info| info.scf.mic_size().ok()) {
+            options = options.with_mic_size(mic_size);
+        }
+        let destination = match group {
+            Some(group) => SendDestination::GroupUnicast { peer, group },
+            None => SendDestination::Unicast(peer),
+        };
+        let Ok(capacity) = self.payload_capacity(local_id, destination, &options) else {
+            return false;
+        };
+        let Some(echo) = frame.get(header.options_range.clone()) else {
+            return false;
+        };
+        let copy = umsh_core::route_report::ReportedCopy {
+            signal: hop_signal(rx),
+            fhops: header.flood_hops,
+            accepted,
+            options: echo,
+        };
+        let mut payload = [0u8; FRAME];
+        payload[0] = PayloadType::MacCommand as u8;
+        let room = capacity.clamp(1, FRAME);
+        let Some(len) = copy.encode(&mut payload[1..room]) else {
+            return false;
+        };
+        let payload = &payload[..1 + len];
+        let queued = self
+            .queue_secured_unicast(local_id, peer, group, payload, &options)
+            .is_ok();
+        if queued {
+            MacCounters::bump(&mut self.counters.unsolicited_route_reports_sent);
+        }
+        queued
     }
 
     /// Clear our counter-resync probe if `payload` is the Echo Response
@@ -7001,10 +7792,11 @@ impl<
 
     /// How long a frame stays held waiting for its Frame Verified: the
     /// longest ladder this MAC would run that answer through, a forwarded
-    /// wait at the full flood budget and the same again for its route retry.
+    /// wait at the full flood budget and the same again for each of its
+    /// Route Retries.
     fn verify_hold_ms(&self) -> u64 {
         self.forwarded_ack_timeout_ms(MAX_FLOOD_HOPS)
-            .saturating_mul(2)
+            .saturating_mul(1 + u64::from(ROUTE_RETRIES_PER_SEND))
     }
 
     fn expire_held_frames(&mut self, now_ms: u64) {
@@ -7323,6 +8115,8 @@ impl<
             let _ = slot.pending_counter_resync_mut().remove(&peer_id);
         }
         self.held_frames.retain(|held| held.peer_id != peer_id);
+        #[cfg(feature = "route-reports-unsolicited")]
+        self.unsolicited_reports.forget_peer(peer_id);
     }
 
     /// Move every piece of `PeerId`-keyed state from `old_id` to `new_id`
@@ -7343,6 +8137,8 @@ impl<
                 held.peer_id = new_id;
             }
         }
+        #[cfg(feature = "route-reports-unsolicited")]
+        self.unsolicited_reports.renumber_peer(old_id, new_id);
     }
 
     /// Ensure `key` is registered at least transiently, returning its slot.
@@ -7789,7 +8585,7 @@ impl<
     /// alone: accepted unless a frame with the same MIC was accepted while
     /// the duplicate cache still holds it.
     ///
-    /// The key leaves out the Route Retry flag the forwarding cache keys
+    /// The key leaves out the Route Retry count the forwarding cache keys
     /// on: it is not covered by the MIC, so anyone could add it to a copy.
     fn accept_unsigned_multicast(&mut self, header: &PacketHeader, frame: &[u8]) -> bool {
         frame
@@ -7809,7 +8605,7 @@ impl<
         let cache_key = DupCacheKey::Mic {
             bytes,
             len: tag.len() as u8,
-            route_retry: false,
+            route_retry: 0,
         };
         let now_ms = self.clock.now_ms();
         if self.multicast_dup_cache.contains(&cache_key, now_ms) {
@@ -8042,7 +8838,7 @@ impl<
         rx: &RxInfo,
         now_ms: u64,
     ) -> Option<RouteOffer> {
-        let supersedes = options.route_retry;
+        let supersedes = options.route_retry();
         let acknowledgment = header.packet_type() == PacketType::MacAck;
         // Hints the frame has yet to cross, the next one first. Only a copy
         // overheard before its source route ran out still holds any.
@@ -8082,10 +8878,12 @@ impl<
                 Some(flood_hops) => RouteOffer {
                     route: CachedRoute::Flood {
                         flood_hops: flood_hops.accumulated(),
-                        regions: Self::region_codes_from_options(
-                            frame,
-                            header.options_range.clone(),
-                        ),
+                        // Kept to its first four regions; an intent confines
+                        // nothing, and is not carried on.
+                        regions: match options.region {
+                            Some(RegionOption::List(list)) => list,
+                            Some(RegionOption::Intent(_)) | None => RegionList::new(),
+                        },
                     },
                     score: None,
                     supersedes,
@@ -8205,28 +9003,6 @@ impl<
             Some(peer) => self.first_hop(peer.public_key.repeater_hint(), inbound, now_ms),
             None => inbound,
         }
-    }
-
-    fn region_codes_from_options(
-        frame: &[u8],
-        options_range: core::ops::Range<usize>,
-    ) -> Vec<[u8; 2], 8> {
-        let mut regions = Vec::new();
-        if options_range.is_empty() {
-            return regions;
-        }
-        for entry in umsh_core::iter_options(frame, options_range) {
-            let Ok((number, value)) = entry else {
-                continue;
-            };
-            if OptionNumber::from(number) != OptionNumber::RegionCode || value.len() != 2 {
-                continue;
-            }
-            if regions.push([value[0], value[1]]).is_err() {
-                break;
-            }
-        }
-        regions
     }
 
     fn resolve_broadcast_source(
@@ -8976,29 +9752,25 @@ impl<
                     return None;
                 }
             }
-            let mut saw_region_code = false;
-            let mut matched_region_code = false;
-            if !header.options_range.is_empty() {
-                for entry in umsh_core::iter_options(frame, header.options_range.clone()) {
-                    let (number, value) = entry.ok()?;
-                    if OptionNumber::from(number) != OptionNumber::RegionCode || value.len() != 2 {
-                        continue;
-                    }
-                    saw_region_code = true;
-                    let region_code = [value[0], value[1]];
-                    if self.repeater.regions.contains(&region_code) {
-                        matched_region_code = true;
+            // Region policy and insertion (UEP-0023). A packet that lists
+            // regions is confined to them; one with an intent, or no Region
+            // option, is unconfined, and takes this repeater's default
+            // region, which replaces any intent.
+            match options.region {
+                Some(RegionOption::List(confined)) => {
+                    // An empty configured list imposes no regional restriction.
+                    if !self.repeater.regions.is_empty()
+                        && !confined
+                            .iter()
+                            .any(|code| self.repeater.regions.contains(&code))
+                    {
+                        MacCounters::bump(&mut self.counters.forward_dropped_policy);
+                        return None;
                     }
                 }
-            }
-            if saw_region_code {
-                // An empty configured list imposes no regional restriction.
-                if !self.repeater.regions.is_empty() && !matched_region_code {
-                    MacCounters::bump(&mut self.counters.forward_dropped_policy);
-                    return None;
+                Some(RegionOption::Intent(_)) | None => {
+                    insert_region_code = self.repeater.default_region;
                 }
-            } else {
-                insert_region_code = self.repeater.default_region;
             }
             delay_ms = self.sample_flood_contention_delay_ms(rx, options);
             if adaptive_flood {
@@ -9056,7 +9828,7 @@ impl<
     ///
     /// A Trace option's value is the only part of the rewrite that depends
     /// on the room left: the frame is first rewritten with an empty Trace,
-    /// which measures everything else it carries (inserted Region Code and
+    /// which measures everything else it carries (inserted Region and
     /// Station Callsign included), and then again with the trace given
     /// whatever that leaves.
     fn rewrite_forwarded_frame(
@@ -9207,10 +9979,10 @@ impl<
                 }
                 if !inserted_region
                     && let Some(region_code) = plan.insert_region_code
-                    && number > OptionNumber::RegionCode.as_u16()
+                    && number > OptionNumber::Region.as_u16()
                 {
                     encoder
-                        .put(OptionNumber::RegionCode.as_u16(), &region_code)
+                        .put(OptionNumber::Region.as_u16(), &region_code)
                         .map_err(|_| CapacityError)?;
                     inserted_region = true;
                 }
@@ -9223,9 +9995,16 @@ impl<
                 }
 
                 match OptionNumber::from(number) {
-                    OptionNumber::RegionCode => {
+                    // The first Region option, the only one carried on. An
+                    // insertion planned for a packet that carries one
+                    // replaces its intent; a list is carried unchanged.
+                    OptionNumber::Region => {
                         inserted_region = true;
-                        encoder.put(number, value).map_err(|_| CapacityError)?;
+                        let carried = match plan.insert_region_code {
+                            Some(ref code) if value.len() == 1 => code.as_slice(),
+                            _ => value,
+                        };
+                        encoder.put(number, carried).map_err(|_| CapacityError)?;
                     }
                     // `plan_forwarding` refused a malformed trace, so this
                     // one parses.
@@ -9272,7 +10051,7 @@ impl<
             && !inserted_region
         {
             encoder
-                .put(OptionNumber::RegionCode.as_u16(), &region_code)
+                .put(OptionNumber::Region.as_u16(), &region_code)
                 .map_err(|_| CapacityError)?;
         }
         if let Some(value) = station {
@@ -9283,17 +10062,20 @@ impl<
         Ok(encoder.finish())
     }
 
+    /// Route Retry `count` of the attempt `resend` (UEP-0016 § The Retry):
+    /// along `route`, a candidate route, with the margin past its end, or
+    /// when there is none, a flood at the send's flood budget.
     fn synthesize_route_retry_resend(
         &self,
         peer: &PublicKey,
         resend: &ResendRecord<FRAME>,
+        count: u8,
+        route: Option<&[RepeaterHint]>,
     ) -> Option<ResendRecord<FRAME>> {
-        let header = PacketHeader::parse(resend.frame.as_slice()).ok()?;
-        let options =
-            ParsedOptions::extract(resend.frame.as_slice(), header.options_range.clone()).ok()?;
-        if options.route_retry {
+        if !(1..=umsh_core::ROUTE_RETRY_CAP).contains(&count) {
             return None;
         }
+        let header = PacketHeader::parse(resend.frame.as_slice()).ok()?;
         let source_route = resend
             .source_route
             .as_ref()
@@ -9303,8 +10085,20 @@ impl<
             return None;
         }
 
-        let flood_hops =
-            self.route_retry_flood_hops(peer, &header, source_route, resend.requested_flood_hops)?;
+        let flood_hops = match route {
+            // The margin, never past the flood budget.
+            Some(_) => crate::ESTABLISHED_ROUTE_EXTRA_FLOOD_HOPS
+                .min(resend.requested_flood_hops.unwrap_or(0)),
+            None => self.route_retry_flood_hops(
+                peer,
+                &header,
+                source_route,
+                resend.requested_flood_hops,
+            )?,
+        };
+        // A route to a direct neighbor names no hop, and is sent without
+        // the option.
+        let hints = route.filter(|route| !route.is_empty());
         let has_flood_hops = flood_hops > 0;
         let mut rewritten = [0u8; FRAME];
 
@@ -9335,14 +10129,14 @@ impl<
         cursor = core_end;
 
         // Re-encoded options
-        let options_len = self
-            .encode_route_retry_options(
-                resend.frame.as_slice(),
-                header.options_range.clone(),
-                &options,
-                &mut rewritten[cursor..],
-            )
-            .ok()?;
+        let options_len = Self::encode_route_retry_options(
+            resend.frame.as_slice(),
+            header.options_range.clone(),
+            count,
+            hints,
+            &mut rewritten[cursor..],
+        )
+        .ok()?;
         cursor += options_len;
 
         // 0xFF marker when body follows
@@ -9360,45 +10154,72 @@ impl<
         let end = cursor + tail.len();
         rewritten.get_mut(cursor..end)?.copy_from_slice(tail);
 
-        ResendRecord::try_new(&rewritten[..end], None)
+        ResendRecord::try_new(&rewritten[..end], hints)
             .ok()
             .map(|record| record.with_requested_flood_hops(resend.requested_flood_hops))
     }
 
+    /// The option block of Route Retry `count` of the attempt whose options
+    /// are `src[options_range]`, following `route` when there is one.
+    ///
+    /// The retry carries its count, the route it follows, if any, in place
+    /// of the attempt's, and a trace, so that the destination learns a way
+    /// back. Each is inserted in number order, and a trace the attempt
+    /// already carried is kept.
     fn encode_route_retry_options(
-        &self,
         src: &[u8],
         options_range: core::ops::Range<usize>,
-        _options: &ParsedOptions,
+        count: u8,
+        route: Option<&[RepeaterHint]>,
         dst: &mut [u8],
     ) -> Result<usize, CapacityError> {
-        // The retry floods to rediscover a route, so it carries a trace.
-        // Each is inserted in number order unless the original already
-        // carried it.
-        const ADDED: [OptionNumber; 2] = [OptionNumber::RouteRetry, OptionNumber::Trace];
+        let mut hints = [0u8; 2 * MAX_SOURCE_ROUTE_HINTS];
+        let route = route.map(|route| {
+            let mut len = 0;
+            for (slot, hint) in hints.chunks_exact_mut(2).zip(route) {
+                slot.copy_from_slice(&hint.0);
+                len += 2;
+            }
+            &hints[..len]
+        });
+        // Each value is taken once it is written; `None` writes nothing.
+        let mut added: [(OptionNumber, Option<&[u8]>); 3] = [
+            (OptionNumber::SourceRoute, route),
+            (
+                OptionNumber::RouteRetry,
+                Some(umsh_core::route_retry_value(count)),
+            ),
+            (OptionNumber::Trace, Some(&[])),
+        ];
+        fn put_once(
+            encoder: &mut OptionEncoder<'_>,
+            (option, value): &mut (OptionNumber, Option<&[u8]>),
+        ) -> Result<(), CapacityError> {
+            match value.take() {
+                Some(value) => encoder
+                    .put(option.as_u16(), value)
+                    .map_err(|_| CapacityError),
+                None => Ok(()),
+            }
+        }
         let mut encoder = OptionEncoder::new(dst);
-        let mut present = [false; ADDED.len()];
 
         if !options_range.is_empty() {
             for entry in umsh_core::iter_options(src, options_range) {
                 let (number, value) = entry.map_err(|_| CapacityError)?;
-                for (added, present) in ADDED.iter().zip(present.iter_mut()) {
-                    if !*present && number > added.as_u16() {
-                        encoder
-                            .put(added.as_u16(), &[])
-                            .map_err(|_| CapacityError)?;
-                        *present = true;
+                for entry in added.iter_mut() {
+                    if number > entry.0.as_u16() {
+                        put_once(&mut encoder, entry)?;
                     }
                 }
                 match OptionNumber::from(number) {
-                    OptionNumber::SourceRoute => {}
-                    OptionNumber::RouteRetry => {
-                        encoder.put(number, &[]).map_err(|_| CapacityError)?;
-                        present[0] = true;
-                    }
+                    // Replaced: the first in its place, and any repeat
+                    // dropped.
+                    OptionNumber::SourceRoute => put_once(&mut encoder, &mut added[0])?,
+                    OptionNumber::RouteRetry => put_once(&mut encoder, &mut added[1])?,
                     other => {
-                        if let Some(at) = ADDED.iter().position(|added| *added == other) {
-                            present[at] = true;
+                        if other == OptionNumber::Trace {
+                            added[2].1 = None;
                         }
                         encoder.put(number, value).map_err(|_| CapacityError)?;
                     }
@@ -9406,12 +10227,8 @@ impl<
             }
         }
 
-        for (added, present) in ADDED.iter().zip(present) {
-            if !present {
-                encoder
-                    .put(added.as_u16(), &[])
-                    .map_err(|_| CapacityError)?;
-            }
+        for entry in added.iter_mut() {
+            put_once(&mut encoder, entry)?;
         }
 
         Ok(encoder.finish())
@@ -9571,12 +10388,11 @@ impl<
         min_window_ms.saturating_add(self.rng.random_range(..span_ms.saturating_add(1)))
     }
 
-    /// ACK protection interval: minimum head start granted to a destination's
-    /// immediate ACK before any flood forward of the same packet may transmit.
+    /// `D_ack`, the acknowledgment protection interval (UEP-0012): the head
+    /// start a destination's immediate acknowledgment gets before any
+    /// forward of the same packet may transmit.
     fn ack_guard_delay_ms(&self) -> u64 {
-        u64::from(self.radio.t_frame_ms())
-            .saturating_mul(u64::from(self.repeater.flood_contention_ack_guard_percent))
-            / 100
+        u64::from(self.radio.ack_timing().d_ack_ms)
     }
 
     /// Routing identity used for duplicate suppression at repeaters.
@@ -9804,7 +10620,7 @@ impl<
     }
 
     /// Complete the send a received packet acknowledges through its
-    /// [Ack MIC option].
+    /// [Ack MIC option], and read the Route Report `payload` may be.
     ///
     /// The packet was accepted from `peer`, so its own MIC already proves
     /// the acknowledgment genuine; the option only names which outstanding
@@ -9812,37 +10628,187 @@ impl<
     /// before or after changes nothing: whichever lands first completes it,
     /// and the other matches nothing.
     ///
+    /// A report that completes no send, an unsolicited one above all, is
+    /// raised to `local_id`, the identity it reached, as an event of its
+    /// own.
+    ///
     /// [Ack MIC option]: https://darconeous.github.io/umsh/docs/protocol/packet-options.html#ack-mic-option-8
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the frame, its opened payload, and how it was heard"
+    )]
     fn complete_ack_from_option(
         &mut self,
+        local_id: LocalIdentityId,
         peer: &PublicKey,
         frame: &[u8],
+        payload: &[u8],
         header: &PacketHeader,
         rx: &RxInfo,
         received_at_ms: u64,
         on_event: &mut impl FnMut(LocalIdentityId, crate::MacEventRef<'_>),
     ) {
-        let Some(ack_mic) = Self::ack_mic_option(frame, header) else {
-            return;
-        };
-        // No standalone ack's trailer is known here, so nothing is
-        // remembered for later copies: a piggy-backed ack has none.
-        let Some((identity_id, receipt, via_route_retry)) =
-            self.complete_ack_reporting_retry(peer, |pending| pending.ack_v[..4] == ack_mic)
-        else {
+        let (acked, report) = self.acked_by_option(peer, frame, payload, header, rx);
+        let Some(acked) = acked else {
+            if let Some(report) = report {
+                on_event(
+                    local_id,
+                    crate::MacEventRef::RouteReportReceived {
+                        peer: *peer,
+                        report,
+                        rx: rx_metadata(rx, received_at_ms),
+                    },
+                );
+            }
             return;
         };
         let (hop_count, trace) = ack_path(frame, header);
         on_event(
-            identity_id,
+            acked.identity_id,
             crate::MacEventRef::AckReceived {
                 peer: *peer,
-                receipt,
-                via_route_retry,
+                receipt: acked.receipt,
+                route_retry: acked.route_retry,
+                flooded: acked.flooded,
                 rx: rx_metadata(rx, received_at_ms),
                 hop_count,
                 trace,
+                report,
             },
+        );
+    }
+
+    /// The send a received packet's [Ack MIC option] completes, if any, and
+    /// the Route Report `payload` may be, after learning what it says
+    /// (`read_route_report`). Without the `route-report-requester`
+    /// feature a report is not read at all.
+    ///
+    /// With the requester, kept out of line, apart from the event, so that
+    /// the receive path, built once for each event handler, holds one call
+    /// to what reading a report takes.
+    ///
+    /// [Ack MIC option]: https://darconeous.github.io/umsh/docs/protocol/packet-options.html#ack-mic-option-8
+    #[cfg_attr(feature = "route-report-requester", inline(never))]
+    fn acked_by_option<'f>(
+        &mut self,
+        peer: &PublicKey,
+        frame: &[u8],
+        payload: &'f [u8],
+        header: &PacketHeader,
+        rx: &RxInfo,
+    ) -> (Option<AckedSend>, Option<crate::RouteReport<'f>>) {
+        // No standalone ack's trailer is known here, so nothing is
+        // remembered for later copies: a piggy-backed ack has none.
+        #[cfg(feature = "route-report-requester")]
+        let report = crate::route_reports::route_report_in(payload);
+        // A report echoes the count of the copy it describes; any other
+        // packet's own count says nothing about the send it acknowledges.
+        #[cfg(feature = "route-report-requester")]
+        let echoed = report.as_ref().map(crate::RouteReport::echoed);
+        #[cfg(feature = "route-report-requester")]
+        let attempt = echoed.as_ref().map(|echoed| echoed.route_retry_count);
+        #[cfg(not(feature = "route-report-requester"))]
+        let attempt = None;
+        let acked = Self::ack_mic_option(frame, header).and_then(|ack_mic| {
+            self.complete_ack_reporting_retry(peer, attempt, |pending| {
+                pending.ack_v[..4] == ack_mic
+            })
+        });
+        #[cfg(feature = "route-report-requester")]
+        if let (Some(report), Some(echoed)) = (&report, &echoed) {
+            MacCounters::bump(if acked.is_some() {
+                &mut self.counters.route_reports_received
+            } else {
+                &mut self.counters.route_reports_unsolicited
+            });
+            self.read_route_report(peer, report, echoed, acked.as_ref(), rx);
+        }
+        #[cfg(not(feature = "route-report-requester"))]
+        let (report, _) = (None, (payload, rx));
+        (acked, report)
+    }
+
+    /// Learn what a Route Report from `peer` says about the way to it
+    /// (UEP-0016 § Reading a Report, § Trust). `acked` is the send its Ack
+    /// MIC completed, if any; `echoed`, the report's echoed options.
+    ///
+    /// A report teaches only when it acknowledged a send that followed no
+    /// trial route and describes the copy its sender accepted: the path
+    /// its trace names is then offered as any learned route is, scored on
+    /// the same terms. Any other report's path is kept only as a candidate
+    /// route for a Route Retry to try.
+    #[cfg(feature = "route-report-requester")]
+    fn read_route_report(
+        &mut self,
+        peer: &PublicKey,
+        report: &crate::RouteReport<'_>,
+        echoed: &ParsedOptions,
+        acked: Option<&AckedSend>,
+        rx: &RxInfo,
+    ) {
+        // A replayed report describes a path minutes stale.
+        if rx.buffered.is_some() {
+            return;
+        }
+        let Some((peer_id, _)) = self.peer_registry.lookup_by_key(peer) else {
+            return;
+        };
+        let now_ms = self.clock.now_ms();
+        let trace = echoed.trace(report.echo());
+        let path = crate::route_reports::reported_path(report, trace);
+        let teaching = report.accepted() && acked.is_some_and(|acked| !acked.trial);
+        if !teaching {
+            if let Some(path) = path {
+                self.peer_registry
+                    .offer_candidate_route(peer_id, path.hints, path.forward, now_ms);
+            }
+            return;
+        }
+        let (route, score, last_hop) = if let Some(path) = path {
+            if let Some(trace) = trace {
+                self.note_uplinks_from(trace, echoed.source_route.is_some());
+            }
+            let route = if path.hints.is_empty() {
+                CachedRoute::Direct
+            } else {
+                CachedRoute::Source(path.hints)
+            };
+            (route, Some(path.comparable), Some(report.signal()))
+        } else {
+            let followed = acked.and_then(|acked| acked.followed);
+            match crate::route_reports::reported_reach(report, echoed, trace, followed) {
+                Some(crate::route_reports::ReportedReach::Direct { signal }) => {
+                    let score = path_score([Hop::from_reported_entry(signal)]);
+                    (CachedRoute::Direct, Some(score), Some(signal))
+                }
+                Some(crate::route_reports::ReportedReach::LastHop { far, signal }) => {
+                    self.peer_registry.refresh_last_hop(peer_id, far, signal);
+                    return;
+                }
+                Some(crate::route_reports::ReportedReach::Flood {
+                    flood_hops,
+                    regions,
+                }) => (
+                    CachedRoute::Flood {
+                        flood_hops,
+                        regions,
+                    },
+                    None,
+                    None,
+                ),
+                None => return,
+            }
+        };
+        self.peer_registry.offer_route(
+            peer_id,
+            RouteOffer {
+                route,
+                score,
+                supersedes: false,
+                acknowledgment: false,
+                last_hop,
+            },
+            now_ms,
         );
     }
 
@@ -9892,12 +10858,15 @@ impl<
             let needs_forward_confirmation = match pending.state {
                 crate::AckState::Queued {
                     needs_forward_confirmation,
-                } => needs_forward_confirmation,
+                } => {
+                    // Only a send's first transmission leaves `Queued`.
+                    pending.sent_ms = sent_ms;
+                    needs_forward_confirmation
+                }
                 crate::AckState::RetryQueued => true,
                 _ => return,
             };
 
-            pending.sent_ms = sent_ms;
             pending.confirm_key = confirm_key.clone();
             // Zero means the send has never aired and its window is still to
             // be set. A route retry arrives here already armed—it has to be,
@@ -9971,8 +10940,8 @@ impl<
     /// A MAC ack's entry lives for a confirmation timeout and one frame
     /// time: long enough to absorb a routed ack's single retry and the late
     /// flood copies of one exchange. A re-acknowledgment answering a Route
-    /// Retry carries the option, so it is a different identity and is
-    /// carried however soon it follows.
+    /// Retry carries the retry's count, so it is an identity of its own, one
+    /// per retry, and is carried however soon it follows.
     fn insert_forwarding_identity(&mut self, key: DupCacheKey, now_ms: u64) {
         let ack_ttl_ms = self
             .forward_confirm_timeout_ms()
@@ -10015,7 +10984,8 @@ impl<
         self.radio.t_frame_ms()
     }
 
-    /// Whether a timed-out send earns its one Route Retry.
+    /// Whether a timed-out send earns its first Route Retry. Whether any
+    /// further one follows is [`next_route_retry`]'s to say.
     ///
     /// A send that carried a route assumption always does. An attached source
     /// route is the obvious case: the named path did not deliver. The subtler
@@ -10049,12 +11019,6 @@ impl<
         let Ok(header) = PacketHeader::parse(pending.resend.frame.as_slice()) else {
             return false;
         };
-        let Ok(options) = ParsedOptions::extract(
-            pending.resend.frame.as_slice(),
-            header.options_range.clone(),
-        ) else {
-            return false;
-        };
         let has_source_route = pending
             .resend
             .source_route
@@ -10072,7 +11036,6 @@ impl<
         route_retry_eligible(
             pending.expects_ack(),
             pending.resend.requested_flood_hops,
-            options.route_retry || pending.route_retry_spent,
             provisional || has_source_route || narrowed,
             peer_heard_recently || pending.reachability_test,
         )
@@ -10113,7 +11076,7 @@ impl<
 
     /// What one repeater's forward of a frame costs: the frame time, the
     /// forwarder's contention window, and the ACK guard.
-    fn forward_crossing_ms(&self) -> u64 {
+    pub(crate) fn forward_crossing_ms(&self) -> u64 {
         let t_frame_ms = u64::from(self.radio.t_frame_ms());
         self.forward_confirm_timeout_ms()
             .saturating_sub(t_frame_ms)
@@ -10125,20 +11088,23 @@ impl<
     /// for an acknowledgment.
     ///
     /// Allows for the question arriving only on its last forwarding retry,
+    /// and then, for each Route Retry the answerer may make, an attempt at
     /// the answer being lost, the answerer waiting out its acknowledgment,
-    /// and its Route Retry crossing back after its backoff. An estimate, not
-    /// a bound: time the answer spends queued at the answerer is not
-    /// counted, and this node's radio and repeater settings stand in for the
-    /// answerer's.
+    /// and the retry crossing back after its backoff. An estimate, not a
+    /// bound: time the answer spends queued at the answerer is not counted,
+    /// and this node's radio, repeater, and Route Retry settings stand in for
+    /// the answerer's.
     pub fn acknowledged_answer_wait_ms(&self, forwards: u8) -> u64 {
         let crossing_ms = self
             .forward_crossing_ms()
             .saturating_mul(u64::from(forwards.max(1)));
         let question_ms = self.first_hop_ladder_ms().saturating_add(crossing_ms);
         let retry_ms = u64::from(self.forward_retry_backoff_cap_ms()).saturating_add(crossing_ms);
-        question_ms
-            .saturating_add(self.forwarded_ack_timeout_ms(forwards))
-            .saturating_add(retry_ms)
+        question_ms.saturating_add(
+            self.forwarded_ack_timeout_ms(forwards)
+                .saturating_add(retry_ms)
+                .saturating_mul(u64::from(ROUTE_RETRIES_PER_SEND)),
+        )
     }
 
     /// Repeater forwards the sender allowed this frame, and so the distance
@@ -10199,10 +11165,19 @@ impl<
         let Ok(options) = ParsedOptions::extract(frame, header.options_range.clone()) else {
             return;
         };
+        if let Some(trace) = options.trace(frame) {
+            self.note_uplinks_from(trace, options.source_route.is_some());
+        }
+    }
+
+    /// [`Self::note_uplinks`] from the trace a forward of this node's own
+    /// frame carried, or a Route Report echoed, and whether the frame
+    /// followed a source route.
+    fn note_uplinks_from(&mut self, trace: umsh_core::options::TraceRef<'_>, routed: bool) {
         // Only a complete trace says which repeater took the frame first.
-        let Some(trace) = options.trace(frame).filter(|trace| trace.is_complete()) else {
+        if !trace.is_complete() {
             return;
-        };
+        }
         let now_ms = self.clock.now_ms();
         // The trace is prepended to, so the repeater that took the frame
         // off our transmission is the last entry, and its signal is how well
@@ -10216,7 +11191,7 @@ impl<
         // repeater that forwarded someone else's copy did not take ours. A
         // hop named in a source route forwards when its turn comes whether
         // or not it heard us.
-        if options.source_route.is_none() {
+        if !routed {
             for entry in trace.entries().take(trace.len() - 1) {
                 self.uplinks.note_unheard(entry.hint, now_ms);
             }

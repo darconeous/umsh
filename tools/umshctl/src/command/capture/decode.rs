@@ -484,17 +484,31 @@ fn option_chip(number: u16, value: &[u8]) -> String {
         ),
         OptionNumber::Trace => format!("trace=[{}]", trace_text(value)),
         OptionNumber::SourceRoute => format!("route=[{}]", route_text(value)),
-        OptionNumber::RegionCode if value.len() == 2 => {
-            format!("region={}", RegionCode::from_bytes([value[0], value[1]]))
-        }
+        OptionNumber::Region if value.len() == 1 => format!("region=intent:0x{:02X}", value[0]),
+        OptionNumber::Region if !value.is_empty() && value.len().is_multiple_of(2) => format!(
+            "region={}",
+            value
+                .chunks_exact(2)
+                .map(|code| RegionCode::from_bytes([code[0], code[1]]).to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
         // A zero-length threshold selects the receiver's default, which the
         // frame itself does not name.
         OptionNumber::MinRssi if value.is_empty() => "min-rssi=default".to_owned(),
         OptionNumber::MinRssi if value.len() == 1 => format!("min-rssi={}", -i16::from(value[0])),
         OptionNumber::MinSnr if value.is_empty() => "min-snr=default".to_owned(),
         OptionNumber::MinSnr if value.len() == 1 => format!("min-snr={}", value[0] as i8),
-        OptionNumber::RouteRetry if value.is_empty() => "retry".to_owned(),
-        OptionNumber::RouteRetry => format!("retry={}", hex_text(value)),
+        // The count as a receiver reads it, with the raw value beside it when
+        // a sender would not have written it that way.
+        OptionNumber::RouteRetry => {
+            let count = umsh::core::route_retry_count(value);
+            if value == umsh::core::route_retry_value(count) {
+                format!("retry={count}")
+            } else {
+                format!("retry={count}({})", hex_text(value))
+            }
+        }
         OptionNumber::OperatorCallsign => format!("op={}", callsign_text(value)),
         OptionNumber::StationCallsign => format!("via={}", callsign_text(value)),
         OptionNumber::Fence => "fence".to_owned(),
@@ -763,10 +777,18 @@ mod tests {
     #[test]
     fn option_chips_decode_each_known_option() {
         assert_eq!(option_chip(11, &[0x78, 0x53]), "region=SJC");
+        assert_eq!(option_chip(11, &[0x78, 0x53, 0x52, 0x42]), "region=SJC,MFR");
+        assert_eq!(option_chip(11, &[0x0A]), "region=intent:0x0A");
         assert_eq!(option_chip(5, &[130]), "min-rssi=-130");
         assert_eq!(option_chip(5, &[]), "min-rssi=default");
         assert_eq!(option_chip(9, &[0xfd]), "min-snr=-3");
-        assert_eq!(option_chip(6, &[]), "retry");
+        assert_eq!(option_chip(6, &[]), "retry=1");
+        assert_eq!(option_chip(6, &[0x02]), "retry=2");
+        assert_eq!(option_chip(6, &[0x03]), "retry=3");
+        // Values no sender writes, read as a receiver reads them.
+        assert_eq!(option_chip(6, &[0x07]), "retry=3(07)");
+        assert_eq!(option_chip(6, &[0x00]), "retry=1(00)");
+        assert_eq!(option_chip(6, &[0x02, 0x02]), "retry=1(0202)");
         assert_eq!(
             option_chip(
                 4,

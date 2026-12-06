@@ -184,8 +184,8 @@ pub use mac_command::{CommandId, MacCommand};
 #[cfg(feature = "software-crypto")]
 pub use node::BoundGroup;
 pub use node::{
-    DISCOVERY_COOLDOWN_MS, IdentityFilter, LocalNode, NodeError, PfsEndReason, PfsFailure,
-    PongMetadata, Subscription,
+    DISCOVERY_COOLDOWN_MS, ForwardLeg, IdentityFilter, LocalNode, NodeError, PfsEndReason,
+    PfsFailure, PongMetadata, Subscription,
 };
 #[cfg(feature = "software-crypto")]
 pub use node::{PfsPhase, PfsStatus, PfsView, RetiredPfsView};
@@ -555,14 +555,14 @@ mod tests {
             .with_mic_size(MicSize::Mic4)
             .with_trace()
             .with_flood_hops(3)
-            .with_region_code([0x78, 0x53]);
+            .with_regions(umsh_core::RegionList::one([0x78, 0x53]));
         block_on_ready(peer_connection.ping(6, &options)).unwrap();
 
         let sent = mac.take_unicasts().pop().expect("ping send");
         assert_eq!(sent.options.mic_size, MicSize::Mic4);
         assert!(sent.options.trace);
         assert_eq!(sent.options.flood_hops, Some(3));
-        assert_eq!(sent.options.region_code, Some([0x78, 0x53]));
+        assert_eq!(sent.options.regions.as_slice(), [[0x78, 0x53]]);
         assert!(sent.options.ack_requested, "the ack is the answer");
         assert!(sent.options.reachability_test);
         let mut no_op = vec![umsh_core::PayloadType::MacCommand as u8, 9];
@@ -639,6 +639,15 @@ mod tests {
         )
     }
 
+    /// How a directly heard acknowledgment of a first send came back.
+    #[cfg(feature = "software-crypto")]
+    fn direct_answer() -> crate::node::PingAnswer<'static> {
+        crate::node::PingAnswer {
+            hop_count: Some(1),
+            ..Default::default()
+        }
+    }
+
     /// The acknowledgment of the send `receipt` names, heard directly at
     /// `received_at_ms`.
     #[cfg(feature = "software-crypto")]
@@ -646,10 +655,12 @@ mod tests {
         MacEventRef::AckReceived {
             peer,
             receipt: SendReceipt(receipt),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: heard_at(received_at_ms),
             hop_count: Some(1),
             trace: None,
+            report: None,
         }
     }
 
@@ -687,9 +698,7 @@ mod tests {
             ticket.token().unwrap(),
             1_250,
             &heard_at(1_250),
-            Some(1),
-            None,
-            false,
+            direct_answer(),
         );
         assert!(answered);
         assert_eq!(pongs.borrow().as_slice(), &[250]);
@@ -727,11 +736,11 @@ mod tests {
         );
 
         assert!(
-            !node.resolve_ping(old, 1_250, &heard_at(1_250), Some(1), None, false),
+            !node.resolve_ping(old, 1_250, &heard_at(1_250), direct_answer()),
             "the canceled ping's answer is ignored"
         );
         assert!(pongs.borrow().is_empty());
-        assert!(node.resolve_ping(new, 1_250, &heard_at(1_250), Some(1), None, false));
+        assert!(node.resolve_ping(new, 1_250, &heard_at(1_250), direct_answer()));
         assert_eq!(pongs.borrow().len(), 1, "the new ping is answered");
         assert!(!node.fail_ping(old) && !node.fail_ping(new));
         assert_eq!(*timeouts.borrow(), 0, "neither ping is left to time out");
@@ -766,9 +775,11 @@ mod tests {
                 ticket.token().unwrap(),
                 1_250,
                 &heard_at(1_250),
-                Some(3),
-                Some(TraceRef::parse(trace).expect("a well-formed trace")),
-                false,
+                crate::node::PingAnswer {
+                    hop_count: Some(3),
+                    trace: Some(TraceRef::parse(trace).expect("a well-formed trace")),
+                    ..Default::default()
+                },
             );
 
             let pong = seen.borrow_mut().take().expect("pong");
@@ -834,10 +845,12 @@ mod tests {
             MacEventRef::AckReceived {
                 peer,
                 receipt: SendReceipt(5),
-                via_route_retry: true,
+                route_retry: 1,
+                flooded: true,
                 rx: heard_at(1_250),
                 hop_count: Some(3),
                 trace: umsh_core::options::TraceRef::parse(trace),
+                report: None,
             },
         );
         block_on_ready(host.step()).unwrap();
@@ -858,7 +871,90 @@ mod tests {
         assert_eq!(pong.rssi_dbm, Some(-90));
         assert_eq!(pong.snr_centibels, Some(40));
         assert!(pong.via_route_retry);
+        assert!(pong.flooded);
+        #[cfg(feature = "route-report-requester")]
+        assert_eq!(
+            pong.forward, None,
+            "a bare acknowledgment reports no way out"
+        );
         assert_eq!(acks.borrow().len(), 1, "a ping's ack is its pong");
+    }
+
+    /// A ping asking for a Route Report sends the request, with a trace for
+    /// the report to echo. A report fills in the way out; a bare
+    /// acknowledgment answers the ping all the same.
+    #[cfg(all(feature = "software-crypto", feature = "route-report-requester"))]
+    #[test]
+    fn a_ping_with_a_report_reads_the_way_out() {
+        // The UEP-0016 vector: the copy B accepted, heard from R3 at
+        // -97 dBm.
+        const REPORT: &[u8] = &[
+            0x0F, 0x61, 0x19, 0x03, 0x03, 0x7C, 0xF8, 0x0C, 0x65, 0xEF, 0x20, 0x12, 0x00, 0x00,
+            0xC0, 0x50, 0x5A, 0x1E, 0x42, 0x78, 0x53,
+        ];
+        for reported in [true, false] {
+            let mac = FakeMac::new(vec![[7u8; 32]]);
+            mac.hand_out_receipts(&[5]);
+            let mut host = crate::Host::new(mac.clone());
+            let node = host.add_node(LocalIdentityId(1));
+            let peer = PublicKey([0x55; 32]);
+            let peer_connection = block_on_ready(node.peer(peer)).unwrap();
+            block_on_ready(peer_connection.ping_with_report(3, &SendOptions::default())).unwrap();
+            let sent = mac.take_unicasts().pop().expect("the request");
+            assert_eq!(sent.payload, [0x02, 0x0E, 0xA5, 0xA5, 0xA5]);
+            assert!(sent.options.ack_requested && sent.options.trace);
+
+            let pongs = Rc::new(RefCell::new(Vec::new()));
+            let log = pongs.clone();
+            let _subscription =
+                node.on_pong_with_metadata(move |_, pong| log.borrow_mut().push(pong.clone()));
+            mac.script(
+                LocalIdentityId(1),
+                MacEventRef::AckReceived {
+                    peer,
+                    receipt: SendReceipt(5),
+                    route_retry: 0,
+                    flooded: false,
+                    rx: heard_at(1_250),
+                    hop_count: Some(4),
+                    trace: None,
+                    report: reported
+                        .then(|| umsh_core::route_report::RouteReport::parse(REPORT).unwrap()),
+                },
+            );
+            block_on_ready(host.step()).unwrap();
+            let pongs = pongs.borrow();
+            assert_eq!(pongs.len(), 1, "reported={reported}");
+            if !reported {
+                assert_eq!(pongs[0].forward, None);
+                continue;
+            }
+            let forward = pongs[0].forward.clone().expect("the way out");
+            assert_eq!(forward.hop_count, Some(4));
+            assert_eq!(
+                forward.route_hints,
+                [
+                    umsh_core::RepeaterHint([0xC0, 0x50]),
+                    umsh_core::RepeaterHint([0x20, 0x12]),
+                    umsh_core::RepeaterHint([0xF8, 0x0C]),
+                ]
+            );
+            // A→R1, R1→R2 (unmeasured), R2→R3; then R3→B.
+            let readings: Vec<_> = forward
+                .trace_signal
+                .iter()
+                .map(|signal| (signal.rssi_dbm(), signal.snr_centibels()))
+                .collect();
+            assert_eq!(
+                readings,
+                [(Some(-90), Some(75)), (None, None), (Some(-101), Some(-43))]
+            );
+            assert_eq!(
+                (forward.rssi_dbm, forward.snr_centibels),
+                (Some(-97), Some(63))
+            );
+            assert!(forward.accepted && !forward.trace_truncated);
+        }
     }
 
     /// An Echo Response answers no ping: it is an ordinary MAC command to
@@ -886,6 +982,45 @@ mod tests {
         assert_eq!(
             commands.borrow().as_slice(),
             &[OwnedMacCommand::EchoResponse { data: vec![7, 7] }]
+        );
+    }
+
+    /// The MAC answers a Route Report Request and reads a Route Report
+    /// itself: the node sends nothing for either, and passes them to its
+    /// command handlers as it does any command.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn the_node_answers_no_route_report_command() {
+        let (mac, mut host, node, peer) = pinging_host();
+        let commands = Rc::new(RefCell::new(Vec::new()));
+        let log = commands.clone();
+        let _command_subscription =
+            node.on_mac_command(move |_, command| log.borrow_mut().push(command.clone()));
+        let request: &'static [u8] = &[umsh_core::PayloadType::MacCommand as u8, 0x0E];
+        let report: &'static [u8] = &[
+            umsh_core::PayloadType::MacCommand as u8,
+            0x0F,
+            0x4B,
+            0x28,
+            0x00,
+            0x02,
+        ];
+        for payload in [request, report] {
+            mac.script(
+                LocalIdentityId(1),
+                MacEventRef::Received(test_unicast_packet(peer, payload)),
+            );
+            block_on_ready(host.step()).unwrap();
+        }
+        assert!(mac.take_unicasts().is_empty());
+        assert_eq!(
+            commands.borrow().as_slice(),
+            &[
+                OwnedMacCommand::RouteReportRequest,
+                OwnedMacCommand::RouteReport {
+                    body: report[2..].to_vec()
+                },
+            ]
         );
     }
 
@@ -991,10 +1126,12 @@ mod tests {
             MacEventRef::AckReceived {
                 peer,
                 receipt: SendReceipt(5),
-                via_route_retry: true,
+                route_retry: 1,
+                flooded: true,
                 rx: heard_at(128_000),
                 hop_count: Some(4),
                 trace: None,
+                report: None,
             },
         );
         block_on_ready(host.step()).unwrap();
@@ -1061,7 +1198,7 @@ mod tests {
         assert_eq!(crate::PFS_MIC_SIZE.byte_len(), 4);
         assert!(
             sent.options.ack_requested,
-            "only the MIC size is overridden"
+            "only the MIC size and the source form are overridden"
         );
 
         // Sent outside the session, the same options keep their MIC.
@@ -1076,14 +1213,62 @@ mod tests {
             &MacEventRef::AckReceived {
                 peer: pairwise_from_pfs,
                 receipt: SendReceipt(42),
-                via_route_retry: false,
+                route_retry: 0,
+                flooded: false,
                 rx: Default::default(),
                 hop_count: None,
                 trace: None,
+                report: None,
             },
         );
         assert!(ticket.was_acked());
         assert!(ticket.is_finished());
+    }
+
+    /// A send under a session names its source by hint, whatever the
+    /// caller's options say: both ends already hold the session's keys. The
+    /// handshake and its End go under the long-term keys and keep the full
+    /// source asked for.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_session_send_names_its_source_by_hint() {
+        let mac = FakeMac::new(vec![[7u8; 32], [9u8; 32]]);
+        let node = test_node(mac.clone());
+        let peer = PublicKey([0x55; 32]);
+        let peer_connection = block_on_ready(node.peer(peer)).unwrap();
+        let options = SendOptions::default()
+            .with_ack_requested(true)
+            .with_full_source();
+
+        block_on_ready(node.request_pfs(&peer, 60, &options)).unwrap();
+        let request = mac.take_unicasts().pop().expect("request send");
+        assert!(request.options.full_source);
+        block_on_ready(node.handle_pfs_command(
+            &peer,
+            frame(),
+            &OwnedMacCommand::PfsSessionResponse {
+                ephemeral_key: PublicKey([0x44; 32]),
+                duration_minutes: 60,
+            },
+            &options,
+        ))
+        .unwrap();
+
+        let payload = encode_text_payload("hello over pfs");
+        block_on_ready(peer_connection.send(&payload, &options)).unwrap();
+        let sent = mac.take_unicasts().pop().expect("session send");
+        assert_eq!(sent.to, PublicKey([0x44; 32]));
+        assert!(!sent.options.full_source);
+
+        // Outside the session, the full source asked for stands.
+        block_on_ready(node.send_with_secrecy(&peer, &payload, &options, false)).unwrap();
+        let long_term = mac.take_unicasts().pop().expect("long-term send");
+        assert!(long_term.options.full_source);
+
+        block_on_ready(node.end_pfs(&peer, &options)).unwrap();
+        let end = mac.take_unicasts().pop().expect("end send");
+        assert_eq!(end.from, LocalIdentityId(1));
+        assert!(end.options.full_source);
     }
 
     /// A send in flight under a session that ends fails then and there: the
@@ -1150,10 +1335,12 @@ mod tests {
         let ack = |receipt| MacEventRef::AckReceived {
             peer: PublicKey([0x44; 32]),
             receipt: SendReceipt(receipt),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: Default::default(),
             hop_count: None,
             trace: None,
+            report: None,
         };
         dispatcher.dispatch_ticket_state(LocalIdentityId(10), &ack(1));
 
@@ -2228,10 +2415,12 @@ mod tests {
         let ack = |receipt| MacEventRef::AckReceived {
             peer,
             receipt: SendReceipt(receipt),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: Default::default(),
             hop_count: None,
             trace: None,
+            report: None,
         };
         mac.script(LocalIdentityId(1), ack(41));
         block_on_ready(host.step()).unwrap();
@@ -2289,10 +2478,12 @@ mod tests {
         let delivered = MacEventRef::AckReceived {
             peer: peer_ephemeral,
             receipt: SendReceipt(43),
-            via_route_retry: false,
+            route_retry: 0,
+            flooded: false,
             rx: Default::default(),
             hop_count: None,
             trace: None,
+            report: None,
         };
         mac.script(session, delivered);
         undelivered(2);
@@ -3304,6 +3495,7 @@ mod tests {
         now_ms: u64,
         unicasts: Vec<SentUnicast>,
         broadcasts: Vec<(Vec<u8>, SendOptions)>,
+        multicasts: Vec<(GroupKey, Vec<u8>, SendOptions)>,
         removed_ephemerals: Vec<LocalIdentityId>,
         peers: Vec<(PublicKey, PeerId)>,
         /// The peers the application holds, once each.
@@ -3364,6 +3556,10 @@ mod tests {
 
         fn take_broadcasts(&self) -> Vec<(Vec<u8>, SendOptions)> {
             core::mem::take(&mut self.state.borrow_mut().broadcasts)
+        }
+
+        fn take_multicasts(&self) -> Vec<(GroupKey, Vec<u8>, SendOptions)> {
+            core::mem::take(&mut self.state.borrow_mut().multicasts)
         }
 
         fn holds_group(&self, key: &umsh_core::GroupKey) -> bool {
@@ -3540,10 +3736,14 @@ mod tests {
         async fn send_multicast(
             &self,
             _from: LocalIdentityId,
-            _group: &GroupKey,
-            _payload: &[u8],
-            _options: &SendOptions,
+            group: &GroupKey,
+            payload: &[u8],
+            options: &SendOptions,
         ) -> Result<SendReceipt, MacBackendError<Self::SendError, Self::CapacityError>> {
+            self.state
+                .borrow_mut()
+                .multicasts
+                .push((*group, payload.to_vec(), options.clone()));
             Ok(SendReceipt(99))
         }
 
@@ -3770,10 +3970,12 @@ mod tests {
             MacEventRef::AckReceived {
                 peer,
                 receipt,
-                via_route_retry: false,
+                route_retry: 0,
+                flooded: false,
                 rx: Default::default(),
                 hop_count: None,
                 trace: None,
+                report: None,
             },
             MacEventRef::AckTimeout { peer, receipt },
             MacEventRef::TxAbandoned {
@@ -3803,7 +4005,7 @@ mod tests {
         let requester = PublicKey([0x41; 32]);
         node.enable_identity_responder_default(test_profile(our_key));
 
-        // Broadcast-style request that filters on our hint and carries a nonce.
+        // A request that filters on our hint and carries a nonce.
         let options = crate::mac_command::IdentityRequestBuilder::new()
             .nonce(0xCAFE_F00D)
             .unwrap()
@@ -3821,8 +4023,8 @@ mod tests {
         assert_eq!(unicasts.len(), 1, "exactly one unicast reply");
         let reply = &unicasts[0];
         assert_eq!(reply.to, requester, "reply is addressed to the requester");
-        // test_unicast_packet is source_authenticated → requester already has
-        // our key → hint source suffices.
+        // An authenticated unicast came from a requester that holds our
+        // key, so our hint suffices.
         assert!(!reply.options.full_source);
         // A targeted request gets an immediate reply; only broadcast and
         // multicast solicitations are jittered.
@@ -3910,6 +4112,37 @@ mod tests {
         let sent = mac.take_unicasts();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].group, None);
+        // A group MIC shows only that the requester holds the group key, not
+        // ours: the reply names us in full.
+        assert!(sent[0].options.full_source);
+    }
+
+    /// No respond policy can answer a broadcast by hint: the requester may
+    /// never have stored our key, and could not open the reply.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_hint_only_policy_still_answers_a_broadcast_in_full() {
+        let mac = FakeMac::new(vec![[0x12; 32]]);
+        let node = responder_node(&mac);
+        let our_key = PublicKey([0x11; 32]);
+        let requester = PublicKey([0x41; 32]);
+        node.enable_identity_responder(test_profile(our_key), |_| {
+            crate::RespondDecision::Respond { full_source: false }
+        });
+
+        let options = crate::mac_command::IdentityRequestBuilder::new()
+            .filter_hint(&our_key.hint())
+            .unwrap()
+            .build();
+        let packet = test_broadcast_packet(requester, None, None);
+        let plan = node
+            .evaluate_identity_request(&packet, requester, &options, 0)
+            .expect("a selected broadcast is answered");
+        block_on_ready(node.send_identity_response(plan));
+
+        let sent = mac.take_unicasts();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].options.full_source);
     }
 
     #[cfg(feature = "software-crypto")]
@@ -4118,6 +4351,56 @@ mod tests {
         assert_eq!(options.source_route.as_deref(), Some(&route[..]));
         assert!(options.trace);
         assert_eq!(options.flood_hops, None, "a route lends no flood budget");
+    }
+
+    /// A request aimed at one peer names us by our full key, whatever the
+    /// caller's options say: a peer that never stored it would drop a
+    /// request it cannot open.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_targeted_identity_request_names_us_in_full() {
+        let mac = FakeMac::new(vec![[0x12; 32]]);
+        let node = responder_node(&mac);
+        let peer = block_on_ready(node.peer(PublicKey([0x55; 32]))).unwrap();
+
+        block_on_ready(peer.request_identity(&SendOptions::default())).unwrap();
+        let sent = mac.take_unicasts();
+        let [request] = &sent[..] else {
+            panic!("one request");
+        };
+        let Ok(crate::MacCommand::IdentityRequest { options: body }) =
+            crate::mac_command::parse(&request.payload[1..])
+        else {
+            panic!("an identity request");
+        };
+        let filters = crate::mac_command::IdentityRequestFilters::new(body);
+        assert!(filters.nonce().unwrap().is_some());
+        assert!(request.options.full_source);
+    }
+
+    /// A group ask names us by our full key, whatever the caller's options
+    /// say: the member it finds may not know us, and could not seal its
+    /// answer to a hint.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_group_identity_request_names_us_in_full() {
+        let mac = FakeMac::new(vec![[0x12; 32]]);
+        let node = test_node(mac.clone());
+        let group = crate::Group::private(umsh_core::GroupKey([0x66; 32]), "trail");
+        let bound = block_on_ready(node.join(&group)).unwrap();
+
+        let hint = PublicKey([0x55; 32]).hint();
+        block_on_ready(bound.request_identity(&hint, &SendOptions::default())).unwrap();
+        let sent = mac.take_multicasts();
+        let [(key, payload, options)] = &sent[..] else {
+            panic!("one request");
+        };
+        assert_eq!(key, group.key());
+        assert!(matches!(
+            crate::mac_command::parse(&payload[1..]),
+            Ok(crate::MacCommand::IdentityRequest { .. })
+        ));
+        assert!(options.full_source);
     }
 
     /// One solicitation gets one reply, however many copies of it arrive.
@@ -4630,36 +4913,45 @@ mod tests {
         );
     }
 
+    /// The default policy names us by hint only to a requester that must
+    /// already hold our key: one whose unicast or group unicast opened under
+    /// the pairwise keys. A group MIC on a multicast, or a broadcast, proves
+    /// nothing of the kind.
     #[cfg(feature = "software-crypto")]
     #[test]
     fn default_policy_full_source_tracks_authentication() {
+        use crate::PacketFamily::{Broadcast, GroupUnicast, Multicast, Unicast};
         use crate::identity_responder::{IdentityRequestContext, default_respond_policy};
         use crate::mac_command::IdentityRequestFilters;
 
-        let base = |source_authenticated: bool| IdentityRequestContext {
-            from_key: PublicKey([0x41; 32]),
-            from_hint: None,
-            source_authenticated,
-            sender_authenticated: source_authenticated,
-            has_full_source: false,
-            group: None,
-            family: crate::PacketFamily::Unicast,
-            filters: IdentityRequestFilters::new(&[]),
-            rssi: None,
-            snr: None,
-            trace: None,
+        let full_source = |family: crate::PacketFamily, source_authenticated: bool| {
+            let ctx = IdentityRequestContext {
+                from_key: PublicKey([0x41; 32]),
+                from_hint: None,
+                source_authenticated,
+                sender_authenticated: source_authenticated,
+                has_full_source: false,
+                group: None,
+                family,
+                filters: IdentityRequestFilters::new(&[]),
+                rssi: None,
+                snr: None,
+                trace: None,
+            };
+            match default_respond_policy(&ctx) {
+                crate::RespondDecision::Respond { full_source } => full_source,
+                crate::RespondDecision::Ignore => panic!("the default policy answers"),
+            }
         };
 
-        // Authenticated request → sender already holds our key → hint reply.
-        assert_eq!(
-            default_respond_policy(&base(true)),
-            crate::RespondDecision::Respond { full_source: false }
-        );
-        // Unauthenticated request → sender may lack our key → include it.
-        assert_eq!(
-            default_respond_policy(&base(false)),
-            crate::RespondDecision::Respond { full_source: true }
-        );
+        assert!(!full_source(Unicast, true));
+        assert!(!full_source(GroupUnicast, true));
+        assert!(full_source(Unicast, false));
+        assert!(full_source(GroupUnicast, false));
+        assert!(full_source(Multicast, true));
+        assert!(full_source(Multicast, false));
+        assert!(full_source(Broadcast, true));
+        assert!(full_source(Broadcast, false));
     }
 
     // --- Peer Repeaters responder ---

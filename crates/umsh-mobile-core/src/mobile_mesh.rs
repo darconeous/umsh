@@ -1358,6 +1358,8 @@ enum ChatComposeRequest {
 
 struct InboundFrame {
     record: MobileMeshRxRecord,
+    /// When the platform handed the frame over.
+    received: tokio::time::Instant,
 }
 
 #[derive(Clone)]
@@ -1510,6 +1512,15 @@ struct BridgeRadio {
     /// The longest frame's airtime at the radio's settings, in ms, once
     /// the platform reports it; 0 until then.
     frame_ms: Arc<AtomicU32>,
+    /// Where this radio's clock starts: the one reception end times and
+    /// `CadPolicy::SkipUntil` deadlines are read on.
+    epoch: tokio::time::Instant,
+}
+
+impl BridgeRadio {
+    fn radio_ms(&self, at: tokio::time::Instant) -> u64 {
+        at.saturating_duration_since(self.epoch).as_millis() as u64
+    }
 }
 
 impl Radio for BridgeRadio {
@@ -1523,10 +1534,13 @@ impl Radio for BridgeRadio {
         if data.len() > MAX_FRAME_SIZE {
             return Err(TxError::Io(BridgeRadioError::FrameTooLarge));
         }
-        // The MAC skips CAD only for immediate acks (channel-access.md
-        // § Immediate ACK Transmission); every other policy asks the
-        // device to listen before talking.
-        let nocca = matches!(options.cad, umsh_hal::CadPolicy::Skip);
+        // The MAC skips CAD only for an immediate reply before its deadline
+        // (UEP-0012 § Immediate Acknowledgment); every other policy asks
+        // the device to listen before talking. The device checks the
+        // deadline again against its own reception of the frame.
+        let nocca = options
+            .cad
+            .skips_cad_at(self.radio_ms(tokio::time::Instant::now()));
         let (completion_tx, completion_rx) = oneshot::channel();
         let generation = self.completions.generation();
         let Some(id) = self
@@ -1613,6 +1627,7 @@ impl Radio for BridgeRadio {
                         age_s: frame.record.age_seconds,
                         acked: frame.record.was_acknowledged,
                     }),
+                    rx_end_ms: self.radio_ms(frame.received),
                 }))
             }
             Poll::Ready(None) => Poll::Ready(Err(BridgeRadioError::Closed)),
@@ -4409,6 +4424,7 @@ async fn run_worker(
         outbound,
         completions: transmit_completions,
         frame_ms: frame_ms.clone(),
+        epoch: tokio::time::Instant::now(),
     };
     let records_store = counter_store.0.clone();
     let mac = MobileMac::new(
@@ -5673,7 +5689,10 @@ async fn run_worker(
                             // A radio that cannot keep up loses frames, as
                             // it would over the air.
                             if let Err(mpsc::error::TrySendError::Full(_)) =
-                                inbound_tx.try_send(InboundFrame { record })
+                                inbound_tx.try_send(InboundFrame {
+                                    record,
+                                    received: tokio::time::Instant::now(),
+                                })
                             {
                                 dropped.count(Dropped::INBOUND);
                             }
@@ -5986,7 +6005,7 @@ fn group_identity_request_options(
     // has no flood left to confine.
     if reach == 0 {
         SendOptions {
-            region_code: None,
+            regions: umsh_core::RegionList::new(),
             ..options.no_flood()
         }
     } else {
@@ -6423,6 +6442,13 @@ mod tests {
         assert_eq!(bridged.snr_centibels, None);
     }
 
+    /// The measurements of an answer that carried nothing, for a test to
+    /// fill in: whatever fields the node's features give it are left as
+    /// they are.
+    fn unanswered_pong() -> PongMetadata {
+        PongMetadata::from_path(0, &Default::default(), None, None, false)
+    }
+
     /// A complete trace is reported hop for hop; one that lost hops in
     /// transit is withheld, keeping the hop count, so it is never drawn as
     /// the whole path.
@@ -6437,7 +6463,7 @@ mod tests {
             rssi_dbm: Some(-90),
             snr_centibels: Some(40),
             lqi: None,
-            via_route_retry: false,
+            ..unanswered_pong()
         };
         let whole = ping_reply_record(7, &metadata(false, Some(2)));
         assert_eq!(whole.route_hints, [vec![0xA1, 0x01]]);
@@ -6465,6 +6491,7 @@ mod tests {
             snr_centibels: None,
             lqi: None,
             via_route_retry,
+            ..unanswered_pong()
         };
         assert!(ping_reply_record(7, &metadata(true)).via_route_retry);
         assert!(!ping_reply_record(7, &metadata(false)).via_route_retry);
@@ -7113,7 +7140,7 @@ mod tests {
         let (well_known, public, emergency, private) = default_group_keys();
         for (key, confined) in [(public, true), (private, true), (emergency, false)] {
             let options = group_send_options(&well_known, &key, 5, Some([0x12, 0x34]));
-            assert_eq!(options.region_code.is_some(), confined);
+            assert_eq!(!options.regions.is_empty(), confined);
         }
     }
 
@@ -7879,6 +7906,128 @@ mod tests {
                     == umsh_node::mac_command::identity_filter::FILTER_NODE_CAPS),
             "a hint-filtered ask needs no vacuous capability filter"
         );
+    }
+
+    /// Shuttle frames between `asker` and `answerer` until an identity from
+    /// `answerer_address` reaches `asker`.
+    fn shuttle_until_identity(
+        asker: &MobileMeshSession,
+        answerer: &MobileMeshSession,
+        answerer_address: &str,
+    ) -> MobileMeshAdvertisementRecord {
+        let deliver = |to: &MobileMeshSession, data: Vec<u8>| {
+            to.receive(MobileMeshRxRecord {
+                data,
+                rssi_dbm: Some(-40),
+                lqi: None,
+                snr_cb: Some(100),
+                was_buffered: false,
+                was_acknowledged: false,
+                age_seconds: 0,
+            })
+            .unwrap();
+        };
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let asker_update = asker.poll_update();
+            for frame in asker_update.outbound_frames {
+                asker.complete_outbound_frame(frame.id, true).unwrap();
+                deliver(answerer, frame.data);
+            }
+            if let Some(event) = asker_update
+                .advertisement_events
+                .into_iter()
+                .find(|event| event.peer_address == answerer_address)
+            {
+                return event;
+            }
+            let answerer_update = answerer.poll_update();
+            for frame in answerer_update.outbound_frames {
+                answerer.complete_outbound_frame(frame.id, true).unwrap();
+                deliver(asker, frame.data);
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no identity reply reached the asker"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A targeted Request identity reaches a peer that has never stored the
+    /// asker's key: the request names the asker in full, so the peer can
+    /// open it and answer.
+    #[tokio::test]
+    async fn a_stranger_answers_a_targeted_identity_request_end_to_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let alice_identity = identity(25);
+        let bob_identity = identity(27);
+        let alice = MobileMeshSession::new_with_virtual_time(
+            alice_identity,
+            MobileCounterStore::new(directory.path().join("alice").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        let bob = MobileMeshSession::new_with_virtual_time(
+            bob_identity.clone(),
+            MobileCounterStore::new(directory.path().join("bob").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        bob.set_discoverable(true, Some("Bob's phone".into()))
+            .await
+            .unwrap();
+
+        let bob_address = address(&bob_identity);
+        alice.request_identity(bob_address.clone()).await.unwrap();
+        let event = shuttle_until_identity(&alice, &bob, &bob_address);
+        assert!(event.source_authenticated);
+        let payload = umsh_node::NodeIdentityPayload::from_bytes(&event.payload).unwrap();
+        assert_eq!(payload.name.as_deref(), Some("Bob's phone"));
+    }
+
+    /// A group member answers an ask by its hint from a member that has
+    /// never stored its key: the answer names the member in full, so the
+    /// asker can open it.
+    #[tokio::test]
+    async fn a_group_identity_request_reaches_an_unknown_asker_end_to_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let alice_identity = identity(29);
+        let bob_identity = identity(31);
+        let alice = MobileMeshSession::new_with_virtual_time(
+            alice_identity,
+            MobileCounterStore::new(directory.path().join("alice").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        let bob = MobileMeshSession::new_with_virtual_time(
+            bob_identity.clone(),
+            MobileCounterStore::new(directory.path().join("bob").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        bob.set_discoverable(true, Some("Bob's phone".into()))
+            .await
+            .unwrap();
+        let key = vec![0x5Du8; 32];
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
+        alice
+            .register_groups(group_registrations(vec![key.clone()]))
+            .await
+            .unwrap();
+        bob.register_groups(group_registrations(vec![key]))
+            .await
+            .unwrap();
+
+        alice
+            .request_identity_by_hint(conversation, hint_of(&bob_identity))
+            .await
+            .unwrap();
+        let bob_address = address(&bob_identity);
+        let event = shuttle_until_identity(&alice, &bob, &bob_address);
+        assert!(event.source_authenticated);
+        let payload = umsh_node::NodeIdentityPayload::from_bytes(&event.payload).unwrap();
+        assert_eq!(payload.name.as_deref(), Some("Bob's phone"));
     }
 
     /// The whole discover loop between two strangers: Alice's zero-hop
@@ -9413,7 +9562,7 @@ mod tests {
                             header.options_range.clone(),
                         )
                         .unwrap();
-                        return options.region_code;
+                        return options.region;
                     }
                     assert!(Instant::now() < deadline, "group message never queued");
                     tokio::time::sleep(Duration::from_millis(5)).await;
@@ -9423,7 +9572,9 @@ mod tests {
 
         assert_eq!(
             sent_region(Some(vec![0x78, 0x53]), "regroup at the ridge").await,
-            Some([0x78, 0x53])
+            Some(umsh_core::RegionOption::List(umsh_core::RegionList::one([
+                0x78, 0x53
+            ])))
         );
         assert_eq!(sent_region(None, "anywhere at all").await, None);
         assert_eq!(
