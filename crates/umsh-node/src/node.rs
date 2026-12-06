@@ -667,6 +667,11 @@ impl<M: MacBackend> From<umsh_crypto::CryptoError> for NodeError<M> {
     }
 }
 
+/// The shortest gap between two unnarrowed [Identity
+/// Requests](LocalNode::request_identities). Each one draws an answer from
+/// every node in range.
+pub const DISCOVERY_COOLDOWN_MS: u64 = 40_000;
+
 /// Per-identity application handle.
 ///
 /// `LocalNode` owns its group membership set via shared interior state.

@@ -754,6 +754,17 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
             stroke("M-6 0 H6 M0 -6 V6", 2.2),
         ],
     ),
+    // The Peers list's Discover nearby: a dot sending waves to the right.
+    (
+        "DISCOVER",
+        32,
+        1.0,
+        &[
+            fill("M-7.2 0 A3.2 3.2 0 1 0 -0.8 0 A3.2 3.2 0 1 0 -7.2 0 Z"),
+            stroke("M-0.4 -4.8 A6 6 0 0 1 -0.4 4.8", 2.2),
+            stroke("M2.6 -8.8 A11 11 0 0 1 2.6 8.8", 2.2),
+        ],
+    ),
     // The route editor's Add hop, on the rail where a hop's avatar sits.
     (
         "ADD_HOP",

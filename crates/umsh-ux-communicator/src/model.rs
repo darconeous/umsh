@@ -1130,7 +1130,7 @@ pub fn hops_text(hops: u8) -> String<12> {
     text
 }
 
-/// A saved peer, as the Peers list shows them.
+/// A kept peer, saved or heard, as the Peers list shows them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeerSummary {
     pub id: PeerId,
@@ -1144,6 +1144,43 @@ pub struct PeerSummary {
     pub heard: String<6>,
     /// They are among my peers, rather than a node only heard.
     pub saved: bool,
+    /// They were heard since Discover nearby last asked, while its wait
+    /// runs.
+    pub answered: bool,
+}
+
+/// Which nodes Discover nearby asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiscoverFilter {
+    All,
+    /// Those that forward others' frames, bridges included.
+    Repeaters,
+    ChatDevices,
+    Trackers,
+    Sensors,
+}
+
+impl DiscoverFilter {
+    /// Each, in the order the card offers them.
+    pub const EACH: [Self; 5] = [
+        Self::All,
+        Self::Repeaters,
+        Self::ChatDevices,
+        Self::Trackers,
+        Self::Sensors,
+    ];
+
+    /// What the card calls it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All nodes",
+            Self::Repeaters => "Repeaters",
+            Self::ChatDevices => "Chat devices",
+            Self::Trackers => "Trackers",
+            Self::Sensors => "Sensors",
+        }
+    }
 }
 
 /// Whom a chat is with.
@@ -2342,8 +2379,9 @@ pub trait Node {
     /// it holds.
     fn group_chats(&self, chats: &mut GroupChats);
 
-    /// Orders the saved peers, most recently heard first, for
-    /// [`Node::peer_at`].
+    /// Orders the saved peers, for [`Node::peer_at`], and the nodes heard
+    /// but not saved in the past day, for [`Node::heard_at`]: each most
+    /// recently heard first.
     fn sort_peers(&self);
 
     /// How many saved peers there are.
@@ -2351,6 +2389,20 @@ pub trait Node {
 
     /// The saved peer `index` places down the list.
     fn peer_at(&self, index: usize) -> Option<PeerId>;
+
+    /// How many nodes heard but not saved the Peers list shows.
+    fn heard_count(&self) -> usize;
+
+    /// The heard node `index` places down the Heard section.
+    fn heard_at(&self, index: usize) -> Option<PeerId>;
+
+    /// Asks the nodes in direct range that `filter` admits for their
+    /// identities, unless an ask is still waiting out its turn. Whether
+    /// it asked.
+    fn discover(&self, filter: DiscoverFilter) -> bool;
+
+    /// Seconds until Discover nearby may ask again; `None` once it may.
+    fn discovery_wait(&self) -> Option<u16>;
 
     /// The kept peer `peer`, saved or heard, as a list shows them. `None`
     /// once nothing is kept of them.
@@ -3478,8 +3530,12 @@ impl State {
                 self.refresh_peer();
                 self.refresh_details(None);
             }
-            // A heard peer's page reads the node again.
-            NodeEvent::HeardChanged => self.refresh_peer(),
+            // The Heard section is sorted again, and a heard peer's page
+            // reads the node again.
+            NodeEvent::HeardChanged => {
+                self.node.sort_peers();
+                self.refresh_peer();
+            }
             NodeEvent::PeerRemoved(peer) => {
                 self.remove_peer(peer);
                 // An offer over the chat with them goes with them.

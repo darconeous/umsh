@@ -9,9 +9,7 @@ use crate::mobile_mesh::{DEFAULT_BEACON_FLOOD_HOPS, DEFAULT_FLOOD_HOPS};
 /// cell code: what a device starts with too.
 pub(crate) const DEFAULT_LOCATION_PRECISION: u8 = 5;
 
-/// The shortest gap between two unnarrowed asks for identities. Each one
-/// draws an answer from every node in range.
-pub(super) const DISCOVERY_COOLDOWN_MS: u64 = 40_000;
+pub(super) use umsh_node::DISCOVERY_COOLDOWN_MS;
 
 const HOUR_S: u32 = 60 * 60;
 

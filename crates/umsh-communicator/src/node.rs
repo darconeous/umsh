@@ -21,13 +21,13 @@ use umsh_ux_communicator::heapless::{String, Vec};
 #[cfg(feature = "directional")]
 use umsh_ux_communicator::model::Directions;
 use umsh_ux_communicator::model::{
-    About, ChatId, ChatSummary, Chats, ClockSettings, ClockSource, ContactUri, Details, EventQueue,
-    Filters, Forwarding, GroupChats, GroupEntry, Heard, HintRead, Invite, KeyboardSettings,
-    KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_PATH,
-    MAX_PLACED, MeetState, Member, Message, MessageId, NearbyId, Neighbor, Node, NodeEvent,
-    PeerDetail, PeerEntry, PeerId, PeerRoute, PeerSummary, PingView, PlaceId, Placed,
-    RadioSettings, Reaction, Repeater, Revisable, SecrecyView, Setting, ShareUri, Shareable,
-    Statistics, WifiReading, WifiSecurity, meters_between,
+    About, ChatId, ChatSummary, Chats, ClockSettings, ClockSource, ContactUri, Details,
+    DiscoverFilter, EventQueue, Filters, Forwarding, GroupChats, GroupEntry, Heard, HintRead,
+    Invite, KeyboardSettings, KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD,
+    MAX_HINT_READS, MAX_KNOWN, MAX_PATH, MAX_PLACED, MeetState, Member, Message, MessageId,
+    NearbyId, Neighbor, Node, NodeEvent, PeerDetail, PeerEntry, PeerId, PeerRoute, PeerSummary,
+    PingView, PlaceId, Placed, RadioSettings, Reaction, Repeater, Revisable, SecrecyView, Setting,
+    ShareUri, Shareable, Statistics, WifiReading, WifiSecurity, meters_between,
 };
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::TextHeap;
@@ -73,6 +73,9 @@ pub struct CommunicatorNode<P, S = MemoryStore> {
     /// The saved peers in the order the list shows them, as of the last
     /// [`Node::sort_peers`].
     peer_order: RefCell<alloc::vec::Vec<PeerId>>,
+    /// The nodes heard but not saved in the order the list shows them, as
+    /// of the last [`Node::sort_peers`].
+    heard_order: RefCell<alloc::vec::Vec<PeerId>>,
     /// The known repeaters of the last [`Node::gather_known`].
     known: RefCell<Vec<KnownRepeater, MAX_KNOWN>>,
     /// The nodes placed, as of the last [`Node::sort_placed`].
@@ -110,6 +113,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
             settings: RefCell::new(Settings::new(port)),
             chats: RefCell::new(ChatHalf::new(store, crypto, heap)),
             peer_order: RefCell::new(alloc::vec::Vec::new()),
+            heard_order: RefCell::new(alloc::vec::Vec::new()),
             known: RefCell::new(Vec::new()),
             places: RefCell::new(Places::default()),
             located: RefCell::new(None),
@@ -256,6 +260,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
                 events,
             ),
             Arrival::PingTimeout { peer } => chats.ping_timed_out(peer, now_ms, events),
+            Arrival::Undiscovered { ready_at_ms } => chats.undiscovered(ready_at_ms, events),
             Arrival::Route {
                 peer,
                 route,
@@ -629,6 +634,11 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     fn sort_peers(&self) {
         let order = self.peers().iter().map(|peer| peer.id).collect();
         *self.peer_order.borrow_mut() = order;
+        let heard = self
+            .chats
+            .borrow()
+            .heard_nodes(self.clock.now_ms(), self.clock.wall());
+        *self.heard_order.borrow_mut() = heard;
     }
 
     fn peer_count(&self) -> usize {
@@ -637,6 +647,27 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
 
     fn peer_at(&self, index: usize) -> Option<PeerId> {
         self.peer_order.borrow().get(index).copied()
+    }
+
+    fn heard_count(&self) -> usize {
+        self.heard_order.borrow().len()
+    }
+
+    fn heard_at(&self, index: usize) -> Option<PeerId> {
+        self.heard_order.borrow().get(index).copied()
+    }
+
+    fn discover(&self, filter: DiscoverFilter) -> bool {
+        let asked =
+            self.with_chats(|chats, now_ms, _, events| chats.discover(filter, now_ms, events));
+        if asked {
+            self.wake();
+        }
+        asked
+    }
+
+    fn discovery_wait(&self) -> Option<u16> {
+        self.chats.borrow().discovery_wait(self.clock.now_ms())
     }
 
     fn peer(&self, peer: PeerId) -> Option<PeerSummary> {

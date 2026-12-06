@@ -184,7 +184,8 @@ pub use mac_command::{CommandId, MacCommand};
 #[cfg(feature = "software-crypto")]
 pub use node::BoundGroup;
 pub use node::{
-    IdentityFilter, LocalNode, NodeError, PfsEndReason, PfsFailure, PongMetadata, Subscription,
+    DISCOVERY_COOLDOWN_MS, IdentityFilter, LocalNode, NodeError, PfsEndReason, PfsFailure,
+    PongMetadata, Subscription,
 };
 #[cfg(feature = "software-crypto")]
 pub use node::{PfsPhase, PfsStatus, PfsView, RetiredPfsView};

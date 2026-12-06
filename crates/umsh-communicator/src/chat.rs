@@ -330,6 +330,8 @@ pub(crate) struct Chats<S> {
     repeaters: BTreeMap<[u8; 32], neighbors::Repeater>,
     /// The nonce of the last Peer Repeaters Request.
     nonce: u16,
+    /// The last time Discover nearby asked, until a restart.
+    discovery: Option<peers::Discovery>,
     /// What the chats ask of the device node besides sending frames.
     commands: VecDeque<Command>,
     /// The saved peers, as last taken from the device.
@@ -397,6 +399,7 @@ impl<S: ChatStore> Chats<S> {
             secrecy_read: None,
             repeaters: BTreeMap::new(),
             nonce: 0,
+            discovery: None,
             commands: VecDeque::new(),
             saved: Vec::new(),
             body: RefCell::new(vec![0; BODY_MAX]),

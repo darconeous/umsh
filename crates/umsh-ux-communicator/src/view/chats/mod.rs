@@ -1,6 +1,7 @@
 //! The Chats screen: the rail, and beside it the list the rail's focus
 //! shows (Chats, or Find in its place while open; Peers; Device), with a
-//! chat's menu or a Device confirmation over them.
+//! chat's menu, the Peers list's card or menu, or a Device confirmation
+//! over them.
 
 use umsh_embedded_gui::prelude::*;
 
@@ -72,6 +73,7 @@ pub(crate) fn view(state: &State, ui: &mut Ui) {
         find,
         confirm,
         menu,
+        peers_menu,
         ..
     } = state.screen()
     else {
@@ -101,9 +103,10 @@ pub(crate) fn view(state: &State, ui: &mut Ui) {
     })
     .fill_width()
     .fill_height();
-    match (shown, *menu, *confirm) {
-        (Shown::Chats, Some(menu), _) => recent::menu(state, ui, menu),
-        (Shown::Device, _, Some(confirm)) => device::confirmation(state, ui, confirm),
+    match (shown, *menu, *confirm, *peers_menu) {
+        (Shown::Chats, Some(menu), _, _) => recent::menu(state, ui, menu),
+        (Shown::Peers, _, _, Some(open)) => peers::menu(state, ui, open),
+        (Shown::Device, _, Some(confirm), _) => device::confirmation(state, ui, confirm),
         _ => {}
     }
 }

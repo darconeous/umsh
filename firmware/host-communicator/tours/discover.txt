@@ -1,0 +1,20 @@
+# The Peers list's Heard section, Discover nearby, and a heard node.
+backspace
+turn 1
+press
+turn 5
+shot heard
+press
+shot discover-card
+press
+shot discovering
+wait 2
+shot discover-answer
+wait 2
+shot discover-answers
+turn 1
+hold
+shot heard-menu
+backspace
+turn 6
+shot heard-end

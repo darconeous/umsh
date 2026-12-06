@@ -14,6 +14,8 @@ use umsh_ux_communicator::model::{
     Glance, ListingAsk, Node as _, NodeEvent, Notice, Presence, Profile, Reaction, Rule, Section, Shareable, State,
     brightness_level,
 };
+use umsh_ux_communicator::model::DiscoverFilter;
+use umsh_ux_communicator::nav::PeersMenu;
 use umsh_ux_communicator::nav::{
     ChatMenu, DevicePage, EditOver, EditRow, MemberFrom, PickRow, RouteDraft, Screen, Unsent, keys,
 };
@@ -7779,4 +7781,196 @@ fn panning_by_hand_says_which_way_and_zooming_clears_it() {
     // Leaving movement mode frames it again: no way.
     run(&mut app, &[Input::Backspace]);
     assert_eq!(pan(&mut app), Some((0, 0)));
+}
+
+/// The Peers list, entered from the rail.
+fn open_peers(app: &mut impl Interface) {
+    run(app, &[Input::Backspace]);
+    turn_to(app, keys::rail(Section::Peers));
+    run(app, &[Input::Press]);
+}
+
+/// What is open over the Peers list.
+fn peers_menu(state: &State) -> Option<PeersMenu> {
+    match state.screen() {
+        Screen::Chats { peers_menu, .. } => *peers_menu,
+        _ => None,
+    }
+}
+
+/// The names of the Heard section's nodes, in list order.
+fn heard_names(state: &State) -> Vec<String> {
+    let node = state.node;
+    (0..node.heard_count())
+        .filter_map(|i| node.heard_at(i).and_then(|id| node.peer(id)))
+        .map(|peer| peer.name.to_string())
+        .collect()
+}
+
+/// The heard node called `name`.
+fn heard_called(state: &State, name: &str) -> umsh_ux_communicator::model::PeerId {
+    let node = state.node;
+    (0..node.heard_count())
+        .filter_map(|i| node.heard_at(i))
+        .find(|&id| node.peer(id).is_some_and(|peer| peer.name.as_str() == name))
+        .unwrap_or_else(|| panic!("{name} is not heard"))
+}
+
+#[test]
+fn the_heard_section_lists_unsaved_nodes_newest_first() {
+    let mut app = app!();
+    open_peers(&mut app);
+    assert_eq!(
+        heard_names(app.state()),
+        ["Riverbend Camp", "Basin Ridge", "Lena Marsh", "9Kd2"]
+    );
+    let saved = app.state().peer_count();
+    // The Heard section starts after the last saved peer, Discover nearby
+    // first.
+    let last = app.state().peer_at(saved - 1).unwrap().id;
+    turn_to(&mut app, keys::peer(last));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(focus(app.state()), Some(keys::DISCOVER));
+    run(&mut app, &[Input::Turn(1)]);
+    let first = heard_called(app.state(), "Riverbend Camp");
+    assert_eq!(focus(app.state()), Some(keys::peer(first)));
+}
+
+#[test]
+fn discover_asks_once_then_waits_out_its_turn() {
+    let store = store();
+    let mut app = app!(store);
+    open_peers(&mut app);
+    turn_to(&mut app, keys::DISCOVER);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Discover));
+    assert_eq!(focus(app.state()), Some(keys::discover_choice(0)));
+    // Backspace closes it, and nothing is sent.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::DISCOVER));
+    assert_eq!(app.state().node.discovery_wait(), None);
+    assert_eq!(store.next_deadline(), None);
+
+    // A second press asks everyone.
+    run(&mut app, &[Input::Press, Input::Press]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::DISCOVER));
+    assert_eq!(app.state().node.discovery_wait(), Some(40));
+    // While it waits, Discover nearby opens nothing.
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), None);
+    // And the list counts down.
+    assert!(app.state().next_deadline().is_some());
+
+    answer(&mut app, store);
+    answer(&mut app, store);
+    assert_eq!(&heard_names(app.state())[..2], ["Ana Kaye", "Creek Gauge"]);
+    let ana = heard_called(app.state(), "Ana Kaye");
+    assert!(app.state().node.peer(ana).unwrap().answered);
+    let riverbend = heard_called(app.state(), "Riverbend Camp");
+    assert!(!app.state().node.peer(riverbend).unwrap().answered);
+    assert_eq!(store.next_deadline(), None);
+
+    // Once the wait is over, it may ask again, and answers stand out no
+    // longer.
+    store.advance(40_000);
+    input::events(&mut app, tick(0));
+    assert_eq!(app.state().node.discovery_wait(), None);
+    assert!(!app.state().node.peer(ana).unwrap().answered);
+    turn_to(&mut app, keys::DISCOVER);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Discover));
+}
+
+#[test]
+fn a_role_narrows_who_answers_discover() {
+    let store = store();
+    let mut app = app!(store);
+    open_peers(&mut app);
+    turn_to(&mut app, keys::DISCOVER);
+    run(&mut app, &[Input::Press]);
+    let sensors = DiscoverFilter::EACH
+        .iter()
+        .position(|&filter| filter == DiscoverFilter::Sensors)
+        .unwrap();
+    turn_to(&mut app, keys::discover_choice(sensors));
+    run(&mut app, &[Input::Press]);
+    answer(&mut app, store);
+    assert_eq!(store.next_deadline(), None);
+    assert_eq!(heard_names(app.state())[0], "Creek Gauge");
+    assert!(!heard_names(app.state()).contains(&"Ana Kaye".to_string()));
+}
+
+#[test]
+fn a_heard_node_opens_its_unsaved_page() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let basin = heard_called(app.state(), "Basin Ridge");
+    turn_to(&mut app, keys::peer(basin));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(shown_name(app.state()), "Basin Ridge");
+    assert!(!peer_detail(app.state()).saved);
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::peer(basin)));
+}
+
+#[test]
+fn holding_a_heard_node_opens_its_menu_and_save_moves_it_up() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let saved = app.state().peer_count();
+    let basin = heard_called(app.state(), "Basin Ridge");
+    turn_to(&mut app, keys::peer(basin));
+    hold(&mut app);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Heard(basin)));
+    assert_eq!(focus(app.state()), Some(keys::HEARD_MESSAGE));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::peer(basin)));
+
+    hold(&mut app);
+    turn_to(&mut app, keys::HEARD_SAVE);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(app.state().peer_count(), saved + 1);
+    assert!(!heard_names(app.state()).contains(&"Basin Ridge".to_string()));
+    // Focus goes up with it.
+    assert_eq!(focus(app.state()), Some(keys::peer(basin)));
+    assert!((0..app.state().peer_count())
+        .any(|i| app.state().peer_at(i).is_some_and(|p| p.id == basin)));
+}
+
+#[test]
+fn a_heard_nodes_menu_messages_it() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let lena = heard_called(app.state(), "Lena Marsh");
+    turn_to(&mut app, keys::peer(lena));
+    hold(&mut app);
+    run(&mut app, &[Input::Press]);
+    let chat = match app.state().screen() {
+        Screen::Conversation { chat, .. } => *chat,
+        other => panic!("expected a conversation, got {other:?}"),
+    };
+    assert_eq!(app.state().chat(chat).map(|c| c.name.as_str()), Some("Lena Marsh"));
+}
+
+#[test]
+fn show_on_map_is_offered_only_for_a_node_that_placed_itself() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let riverbend = heard_called(app.state(), "Riverbend Camp");
+    turn_to(&mut app, keys::peer(riverbend));
+    hold(&mut app);
+    turn_to(&mut app, keys::HEARD_MAP);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+
+    run(&mut app, &[Input::Backspace]);
+    let basin = heard_called(app.state(), "Basin Ridge");
+    turn_to(&mut app, keys::peer(basin));
+    hold(&mut app);
+    assert!(!reachable(&mut app).contains(&keys::HEARD_MAP));
 }

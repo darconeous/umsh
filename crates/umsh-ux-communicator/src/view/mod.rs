@@ -1025,6 +1025,32 @@ mod tests {
             damage_matches_from(board, "chats-long", long, |_| {}, Reach::Focus(3));
             damage_matches_full_reaching(board, "rail", State::focus_rail, 3);
             damage_matches_full(board, "peers", |s| s.enter_section(Section::Peers));
+            damage_matches_full_reaching(
+                board,
+                "peers-heard",
+                |s| s.enter_section(Section::Peers),
+                10,
+            );
+            damage_matches_full_reaching(
+                board,
+                "discover",
+                |s| {
+                    s.enter_section(Section::Peers);
+                    s.open_discover();
+                },
+                5,
+            );
+            damage_matches_full_reaching(
+                board,
+                "heard-menu",
+                |s| {
+                    s.enter_section(Section::Peers);
+                    if let Some(peer) = s.node.heard_at(0) {
+                        s.open_heard_menu(peer);
+                    }
+                },
+                3,
+            );
             damage_matches_full(board, "device", |s| s.enter_section(Section::Device));
             damage_matches_from(
                 board,

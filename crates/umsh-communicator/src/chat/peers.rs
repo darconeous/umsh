@@ -49,6 +49,9 @@ const QUIET_MS: u64 = match model::Recency::Hour.minutes() {
     None => 0,
 };
 
+/// How long a node heard but not saved stays in the Peers list.
+const HEARD_LISTED_S: u32 = 24 * 60 * 60;
+
 /// What a peer invitation starts with.
 const INVITATION: &str = "umsh:n:";
 
@@ -73,6 +76,14 @@ pub(crate) struct Bundle {
 pub(crate) enum Session {
     Asked,
     Held,
+}
+
+/// When Discover nearby last asked, on the board's clock, and when it may
+/// ask again.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Discovery {
+    asked_at_ms: u64,
+    ready_at_ms: u64,
 }
 
 /// How a node was last heard.
@@ -394,7 +405,7 @@ impl<S: ChatStore> Chats<S> {
     pub fn peer(&self, peer: model::PeerId, now_ms: u64, wall: Option<u32>) -> Option<PeerSummary> {
         let kept = self.kept_peer(peer)?;
         let ago = self.heard_ago(&kept.key, Some(&kept), now_ms, wall);
-        Some(self.peer_summary(&kept, ago))
+        Some(self.peer_summary(&kept, ago, now_ms))
     }
 
     /// The saved peers, most recently heard first.
@@ -408,12 +419,31 @@ impl<S: ChatStore> Chats<S> {
         saved.sort_by_key(|(ago, _)| ago.unwrap_or(u32::MAX));
         saved
             .iter()
-            .map(|(ago, kept)| self.peer_summary(kept, *ago))
+            .map(|(ago, kept)| self.peer_summary(kept, *ago, now_ms))
             .collect()
     }
 
-    fn peer_summary(&self, kept: &PeerRecord, ago: Option<u32>) -> PeerSummary {
+    /// The nodes heard but not saved in the past day, most recently heard
+    /// first.
+    pub fn heard_nodes(&self, now_ms: u64, wall: Option<u32>) -> alloc::vec::Vec<model::PeerId> {
+        let mut heard: alloc::vec::Vec<(u32, model::PeerId)> = self
+            .store
+            .peers(PeerFilter::Heard)
+            .flatten()
+            .filter_map(|kept| {
+                let ago = self.heard_ago(&kept.key, Some(&kept), now_ms, wall)?;
+                (ago <= HEARD_LISTED_S).then_some((ago, kept.id.0))
+            })
+            .collect();
+        heard.sort_by_key(|(ago, _)| *ago);
+        heard.into_iter().map(|(_, peer)| peer).collect()
+    }
+
+    fn peer_summary(&self, kept: &PeerRecord, ago: Option<u32>, now_ms: u64) -> PeerSummary {
         let link = self.links.get(&kept.key.0);
+        let answered = self.discovery.is_some_and(|asked| {
+            now_ms < asked.ready_at_ms && link.is_some_and(|link| link.at_ms > asked.asked_at_ms)
+        });
         PeerSummary {
             id: kept.id.0,
             avatar: avatar(&kept.key, Some(kept)),
@@ -425,6 +455,7 @@ impl<S: ChatStore> Chats<S> {
                 .map(bars),
             heard: ago.map(short_age).unwrap_or_default(),
             saved: kept.saved,
+            answered,
         }
     }
 
@@ -582,7 +613,7 @@ impl<S: ChatStore> Chats<S> {
         self.saved_changed(&key, events);
         let kept = self.store.peer(&key).ok().flatten()?;
         let ago = self.heard_ago(&key, Some(&kept), now_ms, wall);
-        Some((key, self.peer_summary(&kept, ago)))
+        Some((key, self.peer_summary(&kept, ago, now_ms)))
     }
 
     /// No longer keeps the saved peer `peer`. Returns their key, for the
@@ -1315,6 +1346,50 @@ impl<S: ChatStore> Chats<S> {
             }
         }
         found
+    }
+
+    /// Asks the nodes in direct range that `filter` admits who they are,
+    /// unless the last ask is still waiting out its turn. Whether it asked.
+    pub fn discover(
+        &mut self,
+        filter: model::DiscoverFilter,
+        now_ms: u64,
+        events: &mut dyn FnMut(NodeEvent),
+    ) -> bool {
+        if self.discovery_wait(now_ms).is_some() {
+            return false;
+        }
+        let ready_at_ms = now_ms + umsh_node::DISCOVERY_COOLDOWN_MS;
+        self.discovery = Some(Discovery {
+            asked_at_ms: now_ms,
+            ready_at_ms,
+        });
+        self.commands.push_back(Command::Discover {
+            filter,
+            ready_at_ms,
+        });
+        // Rows that answered the last ask no longer stand out.
+        events(NodeEvent::HeardChanged);
+        true
+    }
+
+    /// Seconds until Discover nearby may ask again, rounded up; `None`
+    /// once it may.
+    pub fn discovery_wait(&self, now_ms: u64) -> Option<u16> {
+        let left = self.discovery?.ready_at_ms.checked_sub(now_ms)?;
+        (left > 0).then(|| u16::try_from(left.div_ceil(1_000)).unwrap_or(u16::MAX))
+    }
+
+    /// The ask whose wait ends at `ready_at_ms` could not be sent, so it
+    /// gives the wait back, unless another has asked since.
+    pub fn undiscovered(&mut self, ready_at_ms: u64, events: &mut dyn FnMut(NodeEvent)) {
+        if self
+            .discovery
+            .is_some_and(|asked| asked.ready_at_ms == ready_at_ms)
+        {
+            self.discovery = None;
+            events(NodeEvent::HeardChanged);
+        }
     }
 
     /// Asks the repeater that forwards under `hint` who it is, by way of

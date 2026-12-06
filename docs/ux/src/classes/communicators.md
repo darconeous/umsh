@@ -80,9 +80,11 @@ middle, in its color for this visit, and around it the devices that also
 have Add peer open. Beside the radar, a caption says what to do, and below
 it are the other ways, **My code** and **Enter address**.
 
-- A device is discoverable only while Add peer is open.
-- **Nothing identifying is sent before both people agree.** A device on the
-  radar shows only its model and a color, never a name, address, hint or
+- A device shows on the radar only while Add peer is open. Discover nearby
+  is another matter: a device answers it with its identity unless an
+  attached phone turned that off.
+- **On the radar, nothing identifying is sent before both people agree.** A
+  device on the radar shows only its model and a color, never a name, address, hint or
   avatar. The color comes from a session key made fresh each time Add peer
   opens, so it identifies nothing afterward. The header shows this device's
   own color beside **You**, so two people holding the same model can tell
@@ -184,6 +186,21 @@ stay.
 
 **Enter address** takes a 44-character address or a `umsh:n:` invitation,
 for when nobody is nearby.
+
+**Heard.** Below the saved peers, under a **Heard** label, are the nodes
+heard in the past day that are not saved, most recently heard first, in the
+same rows. A press opens the peer's page; holding the wheel, or a finger,
+opens a menu with **Message**, **Save peer**, and **Show on map** for a node
+that placed itself. Saving moves the node up among the saved peers.
+
+**Discover nearby** heads the section. It asks All nodes, or one kind:
+Repeaters, Chat devices, Trackers or Sensors. One Identity Request goes
+out that no repeater carries, and the nodes in range answer over the next
+half minute, each landing at the top of the section with its time in the
+accent. The device then waits 40 seconds before it asks again; the row
+dims and counts down meanwhile. With nothing heard, the section holds
+Discover nearby and **Nothing heard yet**. The screens are in the
+[Discover mockups](../hardware/mockups/communicator-discover.svg).
 
 ## Route and ping
 
