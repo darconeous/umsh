@@ -2302,11 +2302,9 @@ impl State {
             return;
         }
         node.save_kept_peer(*peer);
-        if let Some(fresh) = node.peer_detail(*peer) {
-            *detail = fresh;
-        }
         focus.request(keys::PEER_MESSAGE);
         node.sort_peers();
+        self.refresh_peer();
     }
 
     /// Shows the page of the member shown, by their address.
@@ -2333,7 +2331,8 @@ impl State {
         }
     }
 
-    /// Reads the saved peers open from the node again.
+    /// Reads the peers open from the node again: their pages, and the
+    /// member pages, which say whether they are saved.
     pub(crate) fn refresh_peer(&mut self) {
         let node = self.node;
         for screen in &mut self.screens {
@@ -2343,6 +2342,7 @@ impl State {
                 *detail = fresh;
             }
         }
+        self.refresh_members();
     }
 
     /// Notes the pings open that the node says have settled: those to
@@ -2997,17 +2997,21 @@ impl State {
             (None, None) => None,
         };
         // Its menu goes with it.
+        let mut menu_closed = false;
         if let Some(Screen::Chats { peers_menu, .. }) = self.screens.first_mut()
             && *peers_menu == Some(PeersMenu::Heard(peer))
         {
             *peers_menu = None;
+            menu_closed = true;
         }
         // Its screens close, from its route or a ping on down, any route
-        // being chosen with them.
+        // being chosen with them; a member page beneath no longer has them
+        // saved.
         let mut left = false;
         while self.screen().peer() == Some(peer) && self.leave() {
             left = true;
         }
+        self.refresh_members();
         let Some(next) = next else {
             return;
         };
@@ -3018,7 +3022,7 @@ impl State {
             if *row == Some(keys::peer(peer)) {
                 *row = Some(next);
             }
-            if focus.current() == Some(keys::peer(peer)) {
+            if menu_closed || focus.current() == Some(keys::peer(peer)) {
                 focus.request(next);
             }
         }
@@ -5472,7 +5476,6 @@ impl State {
         if let Some(chat) = self.conversation.as_ref().map(|c| c.chat) {
             self.load_conversation(chat);
         }
-        self.refresh_members();
         self.refresh_details(None);
         // An unsaved peer's page shows the name it gave.
         self.refresh_peer();

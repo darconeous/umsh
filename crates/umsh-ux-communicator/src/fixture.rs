@@ -3001,6 +3001,9 @@ impl Store {
     /// The node kept without being saved as `peer`, while it is not saved.
     fn kept_member(&self, peer: PeerId) -> Option<(String<44>, Member)> {
         let index = peer.checked_sub(FIRST_KEPT_PEER)? as usize;
+        if self.forgotten.borrow().contains(&peer) {
+            return None;
+        }
         let kept = self.unsaved.borrow().get(index)?.clone();
         self.saved_since(&kept.0).is_none().then_some(kept)
     }

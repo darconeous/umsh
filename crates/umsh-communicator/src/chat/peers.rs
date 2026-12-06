@@ -1029,8 +1029,8 @@ impl<S: ChatStore> Chats<S> {
         let Some(kept) = self.kept_peer(peer) else {
             return;
         };
-        // By full key, in case the peer has not registered us.
-        let options = with_flood_reach(SendOptions::default(), FLOOD_HOPS).with_full_source();
+        // The node names us by full key itself.
+        let options = with_flood_reach(SendOptions::default(), FLOOD_HOPS);
         self.commands.push_back(Command::AskPeer {
             peer: kept.key,
             options,
@@ -1422,8 +1422,8 @@ impl<S: ChatStore> Chats<S> {
             return;
         };
         let reach = group_reach(groups, &self.policy.well_known, &group, FLOOD_HOPS);
-        // The full source, so the member can answer with a unicast.
-        let options = with_flood_reach(SendOptions::default(), reach).with_full_source();
+        // The node names us by full key itself, so the member can answer.
+        let options = with_flood_reach(SendOptions::default(), reach);
         self.commands.push_back(Command::AskGroup {
             group: key,
             hint,

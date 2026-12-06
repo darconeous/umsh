@@ -612,6 +612,33 @@ fn a_group_sender_opens_their_page_and_backspace_returns() {
 }
 
 #[test]
+fn saving_or_forgetting_a_group_sender_from_their_page_shows_on_their_member_page() {
+    let mut app = app!();
+    view_member(&mut app, 1);
+    let saved = |state: &State| match state.screen() {
+        Screen::Member { member, .. } => member.saved,
+        other => panic!("expected a member, got {other:?}"),
+    };
+    assert!(!saved(app.state()));
+    turn_to(&mut app, keys::MEMBER_OPEN_PEER);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::PEER_SAVE);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &[Input::Backspace]);
+    assert!(saved(app.state()));
+    assert!(!reachable(&mut app).contains(&keys::SAVE_PEER));
+
+    turn_to(&mut app, keys::MEMBER_OPEN_PEER);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::PEER_FORGET);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::FORGET_CONFIRM);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Member { .. }));
+    assert!(!saved(app.state()));
+}
+
+#[test]
 fn an_unsaved_peer_let_go_closes_their_page() {
     let mut app = app!();
     let peer = show_ridge(&mut app);
@@ -7939,6 +7966,22 @@ fn holding_a_heard_node_opens_its_menu_and_save_moves_it_up() {
     assert_eq!(focus(app.state()), Some(keys::peer(basin)));
     assert!((0..app.state().peer_count())
         .any(|i| app.state().peer_at(i).is_some_and(|p| p.id == basin)));
+}
+
+#[test]
+fn a_heard_node_let_go_with_its_menu_open_leaves_focus_on_the_row_after_it() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let basin = heard_called(app.state(), "Basin Ridge");
+    let lena = heard_called(app.state(), "Lena Marsh");
+    turn_to(&mut app, keys::peer(basin));
+    hold(&mut app);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Heard(basin)));
+    app.state().node.forget_peer(basin);
+    input::events(&mut app, tick(0));
+    assert_eq!(peers_menu(app.state()), None);
+    assert!(!heard_names(app.state()).contains(&"Basin Ridge".to_string()));
+    assert_eq!(focus(app.state()), Some(keys::peer(lena)));
 }
 
 #[test]

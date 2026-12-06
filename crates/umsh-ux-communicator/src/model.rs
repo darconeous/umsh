@@ -3500,7 +3500,6 @@ impl State {
         self.refresh_settings();
         self.refresh_peer();
         self.refresh_ping(None);
-        self.refresh_members();
         self.refresh_places();
         self.node.meet(&mut self.meet);
     }

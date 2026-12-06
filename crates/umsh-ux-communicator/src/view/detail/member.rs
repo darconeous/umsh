@@ -83,7 +83,8 @@ pub(super) fn view(
                 .show(ui, m)
                 .on_press(State::message_member);
         }
-        if known {
+        // Elsewhere this page stands in for one that could not be had.
+        if known && group.is_some() {
             Row::new("Open peer", keys::MEMBER_OPEN_PEER)
                 .end(End::Chevron)
                 .show(ui, m)
