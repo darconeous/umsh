@@ -42,9 +42,12 @@ A common use is resolving a [node hint](addressing.md#node-hint) to a full
 address. A node that knows only a peer's hint sends this command as a broadcast
 or multicast carrying a [FILTER_NODE_HINT](#identity-request-options) filter; a
 matching node replies with an encrypted unicast (or group unicast) response
-carrying its full node identity. When the requester believes the peer may not
-yet know the requester's own address, it sends its full source address in the
-request so the peer can reply directly.
+carrying its full node identity. A unicast or group unicast request SHOULD
+carry the requester's full source address unless its destination is known to
+hold it, and a broadcast or multicast request SHOULD carry it unless every node
+it selects is known to hold it. A node that cannot resolve the requester's
+address does not answer. A response to a broadcast or multicast request carries
+the responder's full source address.
 
 Because a broadcast Identity Request can solicit many replies:
 

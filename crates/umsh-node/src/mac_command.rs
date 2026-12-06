@@ -116,8 +116,9 @@ pub enum CommandId {
 pub enum MacCommand<'a> {
     /// Request that the destination respond with its node identity.
     ///
-    /// `options` is a CoAP-style option block of [`identity_filter`] keys,
-    /// empty for a plain unicast request. Interpret it with
+    /// `options` is a CoAP-style option block of [`identity_filter`] keys.
+    /// A unicast request needs no filter, and may carry nothing but the
+    /// NONCE its answer echoes. Interpret it with
     /// [`IdentityRequestFilters`].
     IdentityRequest {
         options: &'a [u8],

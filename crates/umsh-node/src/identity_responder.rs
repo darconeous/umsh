@@ -310,6 +310,20 @@ pub struct IdentityRequestContext<'a> {
     pub trace: Option<TraceRef<'a>>,
 }
 
+impl IdentityRequestContext<'_> {
+    /// Whether the requester must already hold this node's key: the request
+    /// came by unicast or group unicast and opened under the pairwise keys,
+    /// which only a holder of our key could have sealed. A broadcast or
+    /// multicast request proves nothing of the kind, however it was
+    /// authenticated.
+    pub fn requester_holds_our_key(&self) -> bool {
+        matches!(
+            self.family,
+            PacketFamily::Unicast | PacketFamily::GroupUnicast
+        ) && self.source_authenticated
+    }
+}
+
 /// A respond policy's verdict for one Identity Request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RespondDecision {
@@ -318,9 +332,10 @@ pub enum RespondDecision {
     /// Answer with an authenticated unicast identity response.
     Respond {
         /// Include our full 32-byte key in the reply's source address, so a
-        /// requester that only had our hint can authenticate the reply without
-        /// a prior key exchange. Set `false` only when the requester already
-        /// holds our key.
+        /// requester that only had our hint can open the reply without a
+        /// prior key exchange. `false` is honored only when
+        /// [`IdentityRequestContext::requester_holds_our_key`]: a reply to
+        /// any other request always carries our full key.
         full_source: bool,
     },
 }
@@ -330,13 +345,11 @@ pub type RespondPolicy = dyn FnMut(&IdentityRequestContext<'_>) -> RespondDecisi
 
 /// The default respond policy: answer every request that reached the policy.
 ///
-/// Includes our full source key unless the request was authenticated to us
-/// (an authenticated pairwise request implies the sender already holds our
-/// key). The group unicast case, where a group-authenticated sender may still
-/// lack our key, is a known edge a custom policy can override.
+/// Names this node by its hint only when the requester must already hold
+/// our key; see [`IdentityRequestContext::requester_holds_our_key`].
 pub fn default_respond_policy(ctx: &IdentityRequestContext<'_>) -> RespondDecision {
     RespondDecision::Respond {
-        full_source: !ctx.source_authenticated,
+        full_source: !ctx.requester_holds_our_key(),
     }
 }
 
@@ -479,10 +492,14 @@ impl IdentityResponder {
             return None;
         }
 
-        // Policy gate: do we want to answer this particular sender?
+        // Policy gate: do we want to answer this particular sender? A
+        // requester that may not hold our key gets it whatever the policy
+        // says: a reply it cannot open answers nothing.
         let full_source = match (self.policy)(ctx) {
             RespondDecision::Ignore => return None,
-            RespondDecision::Respond { full_source } => full_source,
+            RespondDecision::Respond { full_source } => {
+                full_source || !ctx.requester_holds_our_key()
+            }
         };
 
         // Build the framed reply, echoing the request nonce into option 5.

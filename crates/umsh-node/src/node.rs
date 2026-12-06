@@ -873,6 +873,10 @@ impl<M: MacBackend> LocalNode<M> {
     /// that holds the destination as data rather than as a joined
     /// [`BoundGroup`]. A unicast destination must be a registered peer,
     /// and a group destination must name a configured group.
+    ///
+    /// A unicast goes under the session with forward secrecy held with its
+    /// destination, if there is one, and then names its source by hint
+    /// whatever `options` say: both ends already hold the session's keys.
     #[cfg(feature = "software-crypto")]
     pub async fn send_to(
         &self,
@@ -2096,6 +2100,9 @@ impl<M: MacBackend> LocalNode<M> {
     /// alone even while one is held. Fails with
     /// [`NodeError::PfsSessionMissing`] when a session is wanted and none
     /// is held: it never goes without one.
+    ///
+    /// A send under a session names its source by hint, whatever `options`
+    /// say: both ends already hold the session's keys.
     #[cfg(feature = "software-crypto")]
     pub async fn send_with_secrecy(
         &self,
@@ -2115,8 +2122,9 @@ impl<M: MacBackend> LocalNode<M> {
     }
 
     /// Sends `payload` to `to` from the session identity `route` names, to
-    /// the peer's ephemeral key, with a [`pfs::PFS_MIC_SIZE`] MIC; or
-    /// without one from this node's own, as `options` ask.
+    /// the peer's ephemeral key, with a [`pfs::PFS_MIC_SIZE`] MIC and its
+    /// source named by hint; or without one from this node's own, as
+    /// `options` ask.
     #[cfg(feature = "software-crypto")]
     async fn send_via(
         &self,
@@ -2127,8 +2135,11 @@ impl<M: MacBackend> LocalNode<M> {
     ) -> Result<SendProgressTicket, NodeError<M>> {
         let (identity, receipt) = match route {
             Some((local_id, peer_ephemeral)) => {
+                // Both ends of an active session hold each other's
+                // ephemeral keys, so a full source would buy nothing.
                 let options = SendOptions {
                     mic_size: pfs::PFS_MIC_SIZE,
+                    full_source: false,
                     ..options.clone()
                 };
                 (
@@ -3014,10 +3025,12 @@ impl<M: MacBackend> BoundGroup<M> {
     /// `hint`: an Identity Request (command 1) filtered by the hint, as one
     /// multicast, with a random NONCE for the member to echo.
     ///
+    /// The request always names this node by its full key, whatever
+    /// `options` say: a member that has never stored it could not seal its
+    /// answer.
+    ///
     /// The response arrives asynchronously as a `PayloadType::NodeIdentity`
     /// frame on the normal receive path, not as the return value here.
-    /// `options` should carry the full source key, so the member can answer
-    /// with a unicast.
     pub async fn request_identity(
         &self,
         hint: &NodeHint,
@@ -3035,7 +3048,8 @@ impl<M: MacBackend> BoundGroup<M> {
         let mut buf = [0u8; 128];
         buf[0] = umsh_core::PayloadType::MacCommand as u8;
         let n = crate::mac_command::encode(&cmd, &mut buf[1..])? + 1;
-        self.send_all(&buf[..n], options).await
+        self.send_all(&buf[..n], &options.clone().with_full_source())
+            .await
     }
 }
 
