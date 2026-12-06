@@ -1614,10 +1614,9 @@ fn duration(ms: u64) -> String<12> {
     text
 }
 
-/// How a session with forward secrecy is asked for and ended: by full key,
-/// in case the peer has not registered us. A request also asks for an
-/// acknowledgment, as a message does, so it is retried and what waits on
-/// it can show who carried it.
+/// How a session with forward secrecy is asked for and ended. A request
+/// also asks for an acknowledgment, as a message does, so it is retried and
+/// what waits on it can show who carried it.
 fn secrecy_options() -> SendOptions {
-    with_flood_reach(SendOptions::default(), FLOOD_HOPS).with_full_source()
+    with_flood_reach(SendOptions::default(), FLOOD_HOPS)
 }

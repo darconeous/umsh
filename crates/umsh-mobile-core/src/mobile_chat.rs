@@ -407,9 +407,9 @@ pub(crate) struct MobileChatState {
 
 /// Asks `peer` for a session with forward secrecy when none is held or
 /// asked for; what waits on it follows the request (see
-/// [`TransmitQueue::secrecy_asked`]). By full key, in case the peer has not
-/// registered us, and acknowledged, as a message is, so it is retried and
-/// who carried it can be shown. Returns whether a request went.
+/// [`TransmitQueue::secrecy_asked`]). Acknowledged, as a message is, so it
+/// is retried and who carried it can be shown. Returns whether a request
+/// went.
 async fn ask_secrecy<M: MacBackend>(
     node: &LocalNode<M>,
     queue: &mut TransmitQueue,
@@ -440,12 +440,9 @@ async fn request_secrecy<M: MacBackend>(
     Ok(())
 }
 
-/// How a request for a session, or its end, goes: by full key, in case
-/// the peer has not registered us, and acknowledged.
+/// How a request for a session, or its end, goes: acknowledged.
 fn secrecy_options(flood_hops: u8) -> SendOptions {
-    with_flood_reach(SendOptions::default(), flood_hops)
-        .with_full_source()
-        .with_ack_requested(true)
+    with_flood_reach(SendOptions::default(), flood_hops).with_ack_requested(true)
 }
 
 /// Frames waiting on a session with forward secrecy with one peer.

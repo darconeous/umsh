@@ -1226,9 +1226,9 @@ mod tests {
     }
 
     /// A send under a session names its source by hint, whatever the
-    /// caller's options say: both ends already hold the session's keys. The
-    /// handshake and its End go under the long-term keys and keep the full
-    /// source asked for.
+    /// caller's options say: both ends already hold the session's keys. So
+    /// do the handshake and its End, which only contacts exchange; a send
+    /// outside a session keeps the full source asked for.
     #[cfg(feature = "software-crypto")]
     #[test]
     fn a_session_send_names_its_source_by_hint() {
@@ -1242,7 +1242,7 @@ mod tests {
 
         block_on_ready(node.request_pfs(&peer, 60, &options)).unwrap();
         let request = mac.take_unicasts().pop().expect("request send");
-        assert!(request.options.full_source);
+        assert!(!request.options.full_source);
         block_on_ready(node.handle_pfs_command(
             &peer,
             frame(),
@@ -1268,7 +1268,7 @@ mod tests {
         block_on_ready(node.end_pfs(&peer, &options)).unwrap();
         let end = mac.take_unicasts().pop().expect("end send");
         assert_eq!(end.from, LocalIdentityId(1));
-        assert!(end.options.full_source);
+        assert!(!end.options.full_source);
     }
 
     /// A send in flight under a session that ends fails then and there: the
@@ -1883,6 +1883,33 @@ mod tests {
         }
         assert!(node.state().borrow().pfs.sessions().is_empty());
         assert_eq!(mac.state.borrow().removed_ephemerals.len(), 20);
+    }
+
+    /// A session holds its peer's long-term key while it lasts, so a peer
+    /// forgotten as a contact meanwhile can still end it by hint; the key
+    /// goes with the session.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_session_holds_its_peers_key_past_a_forgotten_contact() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        let node = test_node(mac.clone());
+        let options = SendOptions::default();
+        let peer = PublicKey([0x55; 32]);
+        let registered = |mac: &FakeMac| mac.state.borrow().peers.iter().any(|(k, _)| *k == peer);
+        block_on_ready(node.peer(peer)).unwrap();
+        let request = OwnedMacCommand::PfsSessionRequest {
+            ephemeral_key: PublicKey([0x44; 32]),
+            duration_minutes: 60,
+        };
+        let opened = block_on_ready(node.handle_pfs_command(&peer, frame(), &request, &options));
+        assert!(opened.unwrap().is_some());
+
+        block_on_ready(node.remove_peer(&peer));
+        assert!(registered(&mac));
+        let end = OwnedMacCommand::EndPfsSession;
+        block_on_ready(node.handle_pfs_command(&peer, frame(), &end, &options)).unwrap();
+        assert!(node.state().borrow().pfs.sessions().is_empty());
+        assert!(!registered(&mac));
     }
 
     /// A contact the application adds under a session's peer ephemeral key
@@ -3047,6 +3074,60 @@ mod tests {
         assert!(block_on_ready(node.pfs_session_records(None)).is_empty());
         node.dispatch_pfs_records_changed();
         assert_eq!(changes.get(), 2);
+    }
+
+    /// A response, the End a late response earns, and a retired session's
+    /// close name this node by hint, whatever the options say: only a
+    /// contact opens a session, and it holds this node's key.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_commands_name_this_node_by_hint() {
+        use crate::node::LocalNodeState;
+        let full = SendOptions::default().with_full_source();
+        let peer = PublicKey([0x55; 32]);
+
+        let mac = FakeMac::new(vec![[3u8; 32]]);
+        let state = RefCell::new(LocalNodeState::new());
+        block_on_ready(mac.add_peer(peer)).unwrap();
+        block_on_ready(crate::pfs::accept_request(
+            &state,
+            &mac,
+            LocalIdentityId(1),
+            peer,
+            PublicKey([0x44; 32]),
+            60,
+            frame(),
+            &full,
+        ))
+        .unwrap();
+        let response = mac.take_unicasts();
+        assert!(matches!(
+            parse_owned_mac_command(&response[0].payload),
+            OwnedMacCommand::PfsSessionResponse { .. }
+        ));
+        assert!(!response[0].options.full_source);
+
+        let mac = FakeMac::new(vec![[7u8; 32], [8u8; 32]]);
+        let node = test_node(mac.clone());
+        let late = OwnedMacCommand::PfsSessionResponse {
+            ephemeral_key: PublicKey([0x44; 32]),
+            duration_minutes: 60,
+        };
+        block_on_ready(node.handle_pfs_command(&peer, frame(), &late, &full)).unwrap();
+        let end = mac.take_unicasts();
+        assert_eq!(
+            parse_owned_mac_command(&end[0].payload),
+            OwnedMacCommand::EndPfsSession
+        );
+        assert!(!end[0].options.full_source);
+
+        let mac = FakeMac::new(vec![]);
+        let record = retired_record(3_600, None);
+        let (node, _) = rebooted_node(&mac, record);
+        block_on_ready(node.close_retired_pfs(&record.local_ephemeral, &full));
+        let close = mac.take_unicasts();
+        assert_eq!(close[0].to, record.peer);
+        assert!(!close[0].options.full_source);
     }
 
     #[cfg(feature = "software-crypto")]

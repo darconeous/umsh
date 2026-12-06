@@ -476,6 +476,8 @@ where
 /// session it establishes replaces the pairwise keys a unicast is sealed with.
 /// These stay on the plain-unicast transport.
 impl<M: crate::mac::MacBackend> PeerConnection<LocalNode<M>> {
+    /// Asks this peer for a session with forward secrecy: see
+    /// [`LocalNode::request_pfs`].
     #[cfg(feature = "software-crypto")]
     pub async fn request_pfs(
         &self,

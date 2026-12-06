@@ -1992,6 +1992,10 @@ impl<M: MacBackend> LocalNode<M> {
         self.each_handler(|state| Some(&state.ping_timeout_handlers), |h| h(peer));
     }
 
+    /// Ask `peer` for a session with forward secrecy lasting
+    /// `duration_minutes`. The request names this node by hint, whatever
+    /// `options` say: only a peer that holds this node as a contact grants
+    /// one.
     #[cfg(feature = "software-crypto")]
     pub async fn request_pfs(
         &self,
@@ -2014,7 +2018,8 @@ impl<M: MacBackend> LocalNode<M> {
 
     /// End the session with forward secrecy held with `peer`, or the
     /// retired one kept for them, and tell them. A session held is retired
-    /// until they acknowledge the End.
+    /// until they acknowledge the End, which names this node by hint
+    /// whatever `options` say.
     #[cfg(feature = "software-crypto")]
     pub async fn end_pfs(
         &self,

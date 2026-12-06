@@ -1729,7 +1729,7 @@ async fn establish<M: MacBackend>(
         return Ok(Some(local_public));
     }
     let _ = mac.remove_ephemeral(active.local_ephemeral_id).await;
-    let _ = mac.release_peer(&peer_ephemeral, PeerHolder::Session).await;
+    release_session_peers(mac, peer, &peer_ephemeral).await;
     Ok(None)
 }
 
@@ -1782,16 +1782,44 @@ async fn abandon<M: MacBackend>(
 }
 
 /// Give back what a session removed from the table holds in the MAC: its
-/// local identity and its hold on the peer slot under the peer's ephemeral
-/// key. A contact the application added under that key since keeps the slot.
+/// local identity and its holds on the peer's slots (see
+/// [`hold_session_peers`]). A contact the application added under either
+/// key keeps its slot.
 #[cfg(feature = "software-crypto")]
 async fn release<M: MacBackend>(state: &RefCell<LocalNodeState>, mac: &M, session: PfsSession) {
     if session.state.has_keys() {
         LocalNodeState::remove_session_identity(state, mac, session.local_ephemeral_id).await;
-        let _ = mac
-            .release_peer(&session.peer_ephemeral, PeerHolder::Session)
-            .await;
+        release_session_peers(mac, &session.peer_long_term, &session.peer_ephemeral).await;
     }
+}
+
+/// Hold the peer's slots for a session's life: under its ephemeral key,
+/// which the session's traffic comes from, and under its long-term key,
+/// which the handshake and the End come from by hint. Forgetting the
+/// contact meanwhile leaves the End resolvable.
+#[cfg(feature = "software-crypto")]
+async fn hold_session_peers<M: MacBackend>(
+    mac: &M,
+    peer: PublicKey,
+    peer_ephemeral: PublicKey,
+) -> Result<(), NodeError<M>> {
+    mac.hold_peer(peer, PeerHolder::Session).await?;
+    if let Err(error) = mac.hold_peer(peer_ephemeral, PeerHolder::Session).await {
+        let _ = mac.release_peer(&peer, PeerHolder::Session).await;
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// Give back the holds [`hold_session_peers`] took.
+#[cfg(feature = "software-crypto")]
+async fn release_session_peers<M: MacBackend>(
+    mac: &M,
+    peer: &PublicKey,
+    peer_ephemeral: &PublicKey,
+) {
+    let _ = mac.release_peer(peer_ephemeral, PeerHolder::Session).await;
+    let _ = mac.release_peer(peer, PeerHolder::Session).await;
 }
 
 #[cfg(feature = "software-crypto")]
@@ -1811,7 +1839,7 @@ async fn activate_identity<M: MacBackend>(
     peer_ephemeral: PublicKey,
     duration_minutes: u16,
 ) -> Result<ActivatedPfsIdentity, NodeError<M>> {
-    let _peer_id = mac.hold_peer(peer_ephemeral, PeerHolder::Session).await?;
+    hold_session_peers(mac, peer, peer_ephemeral).await?;
     let local_public = *local_ephemeral.public_key();
     let session_peer = umsh_mac::PfsSessionPeer {
         long_term: peer,
@@ -1834,7 +1862,7 @@ async fn activate_identity<M: MacBackend>(
     let local_ephemeral_id = match registered {
         Ok(id) => id,
         Err(error) => {
-            let _ = mac.release_peer(&peer_ephemeral, PeerHolder::Session).await;
+            release_session_peers(mac, &peer, &peer_ephemeral).await;
             return Err(error.into());
         }
     };
@@ -1847,7 +1875,12 @@ async fn activate_identity<M: MacBackend>(
 }
 
 #[cfg(feature = "software-crypto")]
-/// Send one PFS control command.
+/// Send one PFS control command, naming this node by hint whatever
+/// `options` say. A session is opened only between contacts, and a node
+/// holds the long-term key of a peer it holds a session with until the
+/// session ends, so the peer can resolve the hint; one that could not
+/// would refuse the request anyway. A full key would only put the
+/// long-term key on the air in the clear.
 ///
 /// `group` carries the response-carriage rule: it is `Some` when this
 /// command answers a request that arrived as a group unicast, and the answer
@@ -1860,6 +1893,10 @@ async fn send_pfs_command<M: MacBackend>(
     command: &MacCommand<'_>,
     options: &SendOptions,
 ) -> Result<Option<SendReceipt>, NodeError<M>> {
+    let options = &SendOptions {
+        full_source: false,
+        ..options.clone()
+    };
     let mut body = [0u8; 80];
     let len = mac_command::encode(command, &mut body)?;
     let mut payload = Vec::with_capacity(len + 1);
