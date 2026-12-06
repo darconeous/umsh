@@ -1,7 +1,7 @@
-//! The member who sent a group message, or the unsaved peer of a direct
-//! chat. A group message carries only a hint of its sender, so until their
-//! identity is known the page offers to ask the group for it; once it is,
-//! it offers to message them and to save them as a peer. Clear messages
+//! The member who sent a group message: a group message only claims its
+//! sender. It carries only a hint of them, so until their identity is known
+//! the page offers to ask the group for it; once it is, it offers to message
+//! them, to open their own page, and to save them as a peer. Clear messages
 //! asks to confirm. Backspace, and the header's arrow, go back.
 
 use core::fmt::Write;
@@ -82,6 +82,12 @@ pub(super) fn view(
                 .end(End::Chevron)
                 .show(ui, m)
                 .on_press(State::message_member);
+        }
+        if known {
+            Row::new("Open peer", keys::MEMBER_OPEN_PEER)
+                .end(End::Chevron)
+                .show(ui, m)
+                .on_press(State::open_member_peer);
         }
         if known && !member.saved {
             Row::new("Save peer", keys::SAVE_PEER)

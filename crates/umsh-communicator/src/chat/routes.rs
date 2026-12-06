@@ -1,4 +1,4 @@
-//! The way to each saved peer: the route the device node holds for the
+//! The way to each kept peer: the route the device node holds for the
 //! next message, and how the last ping went and the path its answer took.
 //!
 //! The device node is reached only from the chat task, so a route is
@@ -99,9 +99,9 @@ enum Outcome {
 impl<S: ChatStore> Chats<S> {
     // ─── Routes ──────────────────────────────────────────────────────
 
-    /// Asks the device node for the route to the saved peer `peer`.
+    /// Asks the device node for the route to the kept peer `peer`.
     pub fn load_route(&mut self, peer: model::PeerId) {
-        if let Some(kept) = self.saved_peer(peer) {
+        if let Some(kept) = self.kept_peer(peer) {
             self.read_route(kept.key);
         }
     }
@@ -120,10 +120,10 @@ impl<S: ChatStore> Chats<S> {
         self.routes.contains_key(&key.0)
     }
 
-    /// Has the device node forget its route to the saved peer `peer`, then
+    /// Has the device node forget its route to the kept peer `peer`, then
     /// read what it holds after.
     pub fn reset_route(&mut self, peer: model::PeerId) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
         self.withdraw_offer(&kept.key);
@@ -133,7 +133,7 @@ impl<S: ChatStore> Chats<S> {
     }
 
     /// Has the device node hold `hints`, the repeater nearest this device
-    /// first, as the route to the saved peer `peer` for `hold_ms`, flooding
+    /// first, as the route to the kept peer `peer` for `hold_ms`, flooding
     /// `flood_hops` past the last of them; no hints is a direct route.
     pub fn hold_route(
         &mut self,
@@ -142,7 +142,7 @@ impl<S: ChatStore> Chats<S> {
         flood_hops: u8,
         hold_ms: u32,
     ) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
         // Held anew, its learned rival may be offered again.
@@ -276,10 +276,10 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    /// The route learned while the one to the saved peer `peer` was held by
+    /// The route learned while the one to the kept peer `peer` was held by
     /// hand, once it is time to offer it in its place.
     pub fn learned_route(&self, peer: model::PeerId, now_ms: u64) -> Option<model::LearnedRoute> {
-        let kept = self.saved_peer(peer)?;
+        let kept = self.kept_peer(peer)?;
         let route = self.routes.get(&kept.key.0)?;
         let hold = route.held.filter(|hold| now_ms < hold.until_ms)?;
         if route.settled || hold.fallback_acks < OFFER_AFTER {
@@ -295,10 +295,10 @@ impl<S: ChatStore> Chats<S> {
         })
     }
 
-    /// Has the device node switch the route held by hand to the saved peer
+    /// Has the device node switch the route held by hand to the kept peer
     /// `peer` for the one learned meanwhile.
     pub fn adopt_learned_route(&mut self, peer: model::PeerId) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
         self.withdraw_offer(&kept.key);
@@ -307,10 +307,10 @@ impl<S: ChatStore> Chats<S> {
             .push_back(Command::AdoptRoute { peer: kept.key });
     }
 
-    /// Stops offering the route learned while the one to the saved peer
+    /// Stops offering the route learned while the one to the kept peer
     /// `peer` is held, until a route is held anew.
     pub fn keep_manual_route(&mut self, peer: model::PeerId) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
         if let Some(route) = self.routes.get_mut(&kept.key.0) {
@@ -353,9 +353,9 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    /// The route to the saved peer `peer`, once it has been read.
+    /// The route to the kept peer `peer`, once it has been read.
     pub fn peer_route(&self, peer: model::PeerId, now_ms: u64) -> Option<PeerRoute> {
-        let kept = self.saved_peer(peer)?;
+        let kept = self.kept_peer(peer)?;
         let held = self.routes.get(&kept.key.0)?;
         let mut shown = PeerRoute {
             kind: RouteKind::Unknown,
@@ -500,9 +500,9 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    /// How the last ping to the saved peer `peer` went, or that it waits.
+    /// How the last ping to the kept peer `peer` went, or that it waits.
     pub fn ping_view(&self, peer: model::PeerId) -> Option<PingView> {
-        let kept = self.saved_peer(peer)?;
+        let kept = self.kept_peer(peer)?;
         let ping = self.pings.get(&kept.key.0)?;
         if ping.pending {
             return Some(PingView::Waiting);

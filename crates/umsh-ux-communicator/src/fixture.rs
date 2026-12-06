@@ -1056,6 +1056,9 @@ pub struct Store {
     identified: Cell<bool>,
     /// Members saved as peers, by address, in the order they were saved.
     saved: RefCell<Vec<(String<44>, PeerSummary), KEPT>>,
+    /// Nodes kept without being saved, by address, as they were known when
+    /// their page first opened: numbered from [`FIRST_KEPT_PEER`].
+    unsaved: RefCell<Vec<(String<44>, Member), KEPT>>,
     /// Direct chats made with members, by address.
     direct: RefCell<Vec<String<44>, KEPT>>,
     /// Groups joined since, by name, and who can read them.
@@ -1357,6 +1360,7 @@ impl Store {
             asked: Cell::new(false),
             identified: Cell::new(false),
             saved: RefCell::new(Vec::new()),
+            unsaved: RefCell::new(Vec::new()),
             direct: RefCell::new(Vec::new()),
             joined: RefCell::new(Vec::new()),
             secrecy: RefCell::new(Vec::new()),
@@ -1685,6 +1689,9 @@ const FIRST_DIRECT: ChatId = 0x100;
 /// Where members saved as peers are numbered from, above the fixture's own
 /// peers.
 const FIRST_SAVED: PeerId = 0x100;
+/// Where nodes kept without being saved are numbered from. A node saved
+/// later keeps its number, as the store's do.
+const FIRST_KEPT_PEER: PeerId = 0x200;
 /// Where groups joined since are numbered from.
 const FIRST_JOINED: ChatId = 0x200;
 /// The first request, numbered on from it.
@@ -1804,6 +1811,7 @@ impl Store {
             hops: peer.hops,
             signal: peer.signal,
             heard: s(peer.heard),
+            saved: true,
         });
         members
             .chain(mockup.filter(|summary| !forgotten.contains(&summary.id)))
@@ -2800,9 +2808,50 @@ impl Store {
 
     /// The member saved at `address`, while they are saved.
     fn saved_since(&self, address: &str) -> Option<PeerId> {
-        let index = self.saved.borrow().iter().position(|(a, _)| a == address)?;
-        let peer = FIRST_SAVED + index as PeerId;
+        let peer = self.saved.borrow().iter().find(|(a, _)| a == address)?.1.id;
         (!self.forgotten.borrow().contains(&peer)).then_some(peer)
+    }
+
+    /// The address of the peer at the other end of the direct chat `chat`.
+    fn direct_address(&self, chat: ChatId) -> Option<String<44>> {
+        let listed = PEERS.iter().find(|peer| peer.chat == Some(chat));
+        Some(match (listed, chat) {
+            (Some(peer), _) => s(peer.address),
+            (None, STATES) => s(member_traits("Sam").3?),
+            (None, 1) => s(RIDGE),
+            (None, _) => self
+                .direct
+                .borrow()
+                .get(chat.checked_sub(FIRST_DIRECT)? as usize)?
+                .clone(),
+        })
+    }
+
+    /// The address and summary of the member saved since as `peer`.
+    fn saved_member(&self, peer: PeerId) -> Option<(String<44>, PeerSummary)> {
+        self.saved
+            .borrow()
+            .iter()
+            .find(|(_, summary)| summary.id == peer)
+            .cloned()
+    }
+
+    /// The node kept without being saved as `peer`, while it is not saved.
+    fn kept_member(&self, peer: PeerId) -> Option<(String<44>, Member)> {
+        let index = peer.checked_sub(FIRST_KEPT_PEER)? as usize;
+        let kept = self.unsaved.borrow().get(index)?.clone();
+        self.saved_since(&kept.0).is_none().then_some(kept)
+    }
+
+    /// The node kept at `address` without being saved first, saved since
+    /// or not.
+    fn unsaved_at(&self, address: &str) -> Option<PeerId> {
+        let index = self
+            .unsaved
+            .borrow()
+            .iter()
+            .position(|(a, _)| a == address)?;
+        Some(FIRST_KEPT_PEER + index as PeerId)
     }
 
     /// The address `text` names: a node's link, or the bare address.
@@ -3436,7 +3485,19 @@ impl Node for Store {
     }
 
     fn peer(&self, peer: PeerId) -> Option<PeerSummary> {
-        self.peer_rows().into_iter().find(|row| row.id == peer)
+        if let Some(row) = self.peer_rows().into_iter().find(|row| row.id == peer) {
+            return Some(row);
+        }
+        let (_, member) = self.kept_member(peer)?;
+        Some(PeerSummary {
+            id: peer,
+            avatar: member.sender.avatar.clone(),
+            name: self.alias(peer).unwrap_or_else(|| s(&member.sender.name)),
+            hops: None,
+            signal: None,
+            heard: member.heard.clone(),
+            saved: false,
+        })
     }
 
     fn sort_placed(&self, anchor: Option<(f32, f32)>, filters: &Filters<'_>) {
@@ -3788,15 +3849,27 @@ impl Node for Store {
             return None;
         }
         let route = self.peer_route(peer).map(|route| route_text(&route));
+        // A node kept without being saved.
+        if let Some((address, member)) = self.kept_member(peer) {
+            return Some(PeerDetail {
+                address,
+                route,
+                heard: s("12 min ago"),
+                forward_secrecy: false,
+                secrecy: None,
+                forwards: member.forwards,
+                alias: self.alias(peer),
+                advertised: Some(s(&member.sender.name)),
+                saved: false,
+            });
+        }
         let (address, heard, advertised) =
             match peer.checked_sub(1).and_then(|i| PEERS.get(i as usize)) {
                 Some(saved) => (s(saved.address), saved.heard_long, Some(s(saved.name))),
                 // A member saved since the fixture started.
                 None => {
-                    let saved = self.saved.borrow();
-                    let index = peer.checked_sub(FIRST_SAVED)? as usize;
-                    let (address, summary) = saved.get(index)?;
-                    (address.clone(), "2 min ago", Some(summary.name.clone()))
+                    let (address, summary) = self.saved_member(peer)?;
+                    (address, "2 min ago", Some(summary.name))
                 }
             };
         Some(PeerDetail {
@@ -3808,10 +3881,15 @@ impl Node for Store {
             forwards: false,
             alias: self.alias(peer),
             advertised,
+            saved: true,
         })
     }
 
     fn set_peer_alias(&self, peer: PeerId, alias: Option<&str>) {
+        // Naming a node kept without being saved saves it.
+        if alias.is_some() && self.kept_member(peer).is_some() {
+            self.save_kept_peer(peer);
+        }
         let mut aliases = self.aliases.borrow_mut();
         aliases.retain(|(p, _)| *p != peer);
         if let Some(alias) = alias {
@@ -4233,11 +4311,14 @@ impl Node for Store {
     }
 
     fn chat_peer(&self, chat: ChatId) -> Option<PeerId> {
-        let peer = (1..)
-            .zip(PEERS.iter())
-            .find(|(_, saved)| saved.chat == Some(chat))?
-            .0;
-        (!self.forgotten.borrow().contains(&peer)).then_some(peer)
+        if let Some((peer, _)) = (1..).zip(PEERS.iter()).find(|(_, p)| p.chat == Some(chat)) {
+            return (!self.forgotten.borrow().contains(&peer)).then_some(peer);
+        }
+        // A node saved or kept since. Read without the chats, which may be
+        // borrowed while their rows are made.
+        let address = self.direct_address(chat)?;
+        self.saved_since(&address)
+            .or_else(|| self.unsaved_at(&address))
     }
 
     fn known_member(&self, text: &str) -> Option<Member> {
@@ -4253,15 +4334,33 @@ impl Node for Store {
         mockup.or_else(|| self.saved_since(address))
     }
 
+    fn keep_peer(&self, address: &str) -> Option<PeerId> {
+        if let Some(peer) = self
+            .saved_peer(address)
+            .or_else(|| self.unsaved_at(address))
+        {
+            return Some(peer);
+        }
+        // A direct chat already names them.
+        let member = self
+            .find_direct_chat(address)
+            .and_then(|chat| self.chat_member(chat))
+            .unwrap_or_else(|| self.known_at(address));
+        let mut kept = self.unsaved.borrow_mut();
+        kept.push((s(address), member)).ok()?;
+        let peer = FIRST_KEPT_PEER + (kept.len() - 1) as PeerId;
+        drop(kept);
+        self.queue(NodeEvent::HeardChanged);
+        Some(peer)
+    }
+
     fn contact_uri(&self, peer: PeerId) -> Option<ContactUri> {
         let address = match peer.checked_sub(1).and_then(|i| PEERS.get(i as usize)) {
             Some(saved) => s::<44>(saved.address),
-            None => self
-                .saved
-                .borrow()
-                .get(peer.checked_sub(FIRST_SAVED)? as usize)?
-                .0
-                .clone(),
+            None => match self.saved_member(peer) {
+                Some((address, _)) => address,
+                None => self.kept_member(peer)?.0,
+            },
         };
         let mut uri = ContactUri::new();
         uri.push_str("umsh:n:").ok()?;
@@ -4273,24 +4372,15 @@ impl Node for Store {
         let summary = self
             .chat(chat)
             .filter(|c| matches!(c.kind, ChatKind::Peer { .. }))?;
+        let address = self.direct_address(chat)?;
         let listed = PEERS.iter().find(|peer| peer.chat == Some(chat));
-        let address: String<44> = match (listed, chat) {
-            (Some(peer), _) => s(peer.address),
-            (None, STATES) => s(member_traits("Sam").3?),
-            (None, 1) => s(RIDGE),
-            (None, _) => self
-                .direct
-                .borrow()
-                .get(chat.checked_sub(FIRST_DIRECT)? as usize)?
-                .clone(),
-        };
         Some(Member {
             sender: Sender {
                 name: s(&summary.name),
                 avatar: summary.avatar.clone(),
             },
             hint: s(&address[..4]),
-            saved: self.chat_peer(chat).is_some() || self.saved_since(&address).is_some(),
+            saved: self.saved_peer(&address).is_some(),
             address: Some(address),
             heard: s(listed.map_or("2m", |peer| peer.heard)),
             forwards: false,
@@ -5113,17 +5203,20 @@ impl Node for Store {
 
     fn save_peer(&self, member: &Member) -> Option<PeerSummary> {
         let address = member.address.as_ref()?;
+        // A node kept before keeps its number.
+        let kept = self.unsaved_at(address);
         let mut saved = self.saved.borrow_mut();
         let summary = match saved.iter().position(|(a, _)| a == address) {
             Some(index) => saved[index].1.clone(),
             None => {
                 let summary = PeerSummary {
-                    id: FIRST_SAVED + saved.len() as PeerId,
+                    id: kept.unwrap_or(FIRST_SAVED + saved.len() as PeerId),
                     avatar: member.sender.avatar.clone(),
                     name: s(&member.sender.name),
                     hops: None,
                     signal: None,
                     heard: member.heard.clone(),
+                    saved: true,
                 };
                 saved.push((address.clone(), summary.clone())).ok()?;
                 summary
@@ -5132,7 +5225,16 @@ impl Node for Store {
         drop(saved);
         self.forgotten.borrow_mut().retain(|p| *p != summary.id);
         self.queue(NodeEvent::PeerChanged(summary.id));
+        if kept.is_some() {
+            self.queue(NodeEvent::HeardChanged);
+        }
         Some(summary)
+    }
+
+    fn save_kept_peer(&self, peer: PeerId) {
+        if let Some((_, member)) = self.kept_member(peer) {
+            _ = self.save_peer(&member);
+        }
     }
 
     fn details(&self, chat: ChatId, message: MessageId) -> Option<Details> {

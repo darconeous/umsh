@@ -1,0 +1,6 @@
+# The page of a peer heard but not saved, shown from its chat.
+hold
+press
+shot peer-unsaved
+turn 8
+shot peer-unsaved-lower

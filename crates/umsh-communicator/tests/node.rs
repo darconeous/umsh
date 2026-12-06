@@ -2224,12 +2224,121 @@ fn a_saved_member_is_kept_by_the_device() {
     events(&node);
 
     node.forget_peer(summary.id);
-    assert_eq!(events(&node), [NodeEvent::PeerRemoved(summary.id)]);
+    assert_eq!(
+        events(&node),
+        [NodeEvent::PeerRemoved(summary.id), NodeEvent::HeardChanged]
+    );
     clock.set(2_000);
     node.pump();
     assert!(peers(&node).is_empty());
     assert!(peers(&node_over(&sim)).is_empty());
     assert!(!node.member(chat, message).unwrap().saved);
+}
+
+/// A node only heard has a page of its own but no row among the peers.
+#[test]
+fn an_unsaved_node_has_a_page_but_no_row() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let robin = PublicKey([0x37; 32]);
+    clock.set(5_000);
+    node.arrive(Arrival::Identity {
+        key: robin,
+        identity: chatter("Robin Ridge"),
+        payload: Vec::new(),
+        update: IdentityUpdate::Replace,
+        rx: rx(1),
+    });
+    assert!(events(&node).contains(&NodeEvent::HeardChanged));
+    let peer = node.keep_peer(&address_of(&robin)).expect("heard, so kept");
+    assert!(events(&node).is_empty(), "kept already: nothing written");
+    let summary = node.peer(peer).unwrap();
+    assert_eq!(summary.name, "Robin Ridge");
+    assert!(!summary.saved);
+    let detail = node.peer_detail(peer).unwrap();
+    assert!(!detail.saved);
+    assert_eq!(detail.secrecy, None);
+    assert_eq!(detail.advertised.as_deref(), Some("Robin Ridge"));
+    assert!(node.contact_uri(peer).is_some());
+    assert!(peers(&node).is_empty());
+    // Our own address is never kept.
+    assert_eq!(node.keep_peer(&node.address()), None);
+}
+
+/// A typed address no record holds is kept once, as a nameless node.
+#[test]
+fn keeping_a_typed_address_writes_once() {
+    let sim = device();
+    let (node, _) = started(&sim);
+    let lee = address_of(&PublicKey([0x52; 32]));
+    let peer = node.keep_peer(&lee).unwrap();
+    assert_eq!(events(&node), [NodeEvent::HeardChanged]);
+    assert_eq!(node.keep_peer(&lee), Some(peer));
+    assert!(events(&node).is_empty());
+    assert!(!node.peer(peer).unwrap().saved);
+    assert!(peers(&node).is_empty());
+}
+
+/// Saving a node from its page keeps its id, and the device holds it
+/// through the next pump. Naming it saves it too.
+#[test]
+fn saving_from_the_page_keeps_the_id_and_the_device_holds_it() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let lee = PublicKey([0x52; 32]);
+    let peer = node.keep_peer(&address_of(&lee)).unwrap();
+    events(&node);
+    node.save_kept_peer(peer);
+    assert_eq!(
+        events(&node),
+        [NodeEvent::PeerChanged(peer), NodeEvent::HeardChanged]
+    );
+    clock.set(1_000);
+    node.pump();
+    let listed = peers(&node);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, peer);
+    assert!(listed[0].saved);
+    assert_eq!(peers(&node_over(&sim)).len(), 1);
+
+    let kit = node.keep_peer(&address_of(&PublicKey([0x53; 32]))).unwrap();
+    node.set_peer_alias(kit, Some("Kit"));
+    clock.set(2_000);
+    node.pump();
+    assert!(node.peer_detail(kit).unwrap().saved);
+    assert_eq!(node.peer(kit).unwrap().name, "Kit");
+    assert_eq!(peers(&node_over(&sim)).len(), 2);
+}
+
+/// Past the nodes heard it keeps, the oldest is let go, and its page with
+/// it.
+#[test]
+fn the_33rd_node_heard_lets_the_oldest_go() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let hear = |n: u8| {
+        clock.set(1_000 * u64::from(n));
+        node.arrive(Arrival::Identity {
+            key: PublicKey([n; 32]),
+            identity: chatter("Hiker"),
+            payload: Vec::new(),
+            update: IdentityUpdate::Replace,
+            rx: rx(1),
+        });
+    };
+    hear(1);
+    let first = node.keep_peer(&address_of(&PublicKey([1; 32]))).unwrap();
+    for n in 2..=32 {
+        hear(n);
+    }
+    events(&node);
+    hear(33);
+    let events = events(&node);
+    assert!(
+        events.contains(&NodeEvent::PeerRemoved(first)),
+        "{events:?}"
+    );
+    assert!(node.peer(first).is_none());
 }
 
 /// A device can hold more peers than it can return from a read. The ones
@@ -4050,6 +4159,9 @@ mod counted {
         }
         fn evicted(&self) -> &[ChatId] {
             self.read().evicted()
+        }
+        fn evicted_peers(&self) -> &[PeerId] {
+            self.read().evicted_peers()
         }
         fn peer(&self, key: &PublicKey) -> Result<Option<PeerRecord>, StoreError> {
             self.read().peer(key)

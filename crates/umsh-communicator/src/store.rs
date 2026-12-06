@@ -92,6 +92,10 @@ pub trait ChatStore {
     /// to keep within the store's quota of chats.
     fn evicted(&self) -> &[ChatId];
 
+    /// The heard peers the latest [`update_peer`](ChatStore::update_peer)
+    /// removed, to keep within the store's quota of heard peers.
+    fn evicted_peers(&self) -> &[PeerId];
+
     fn peer(&self, key: &PublicKey) -> Result<Option<PeerRecord>, StoreError>;
     fn peers_with_hint(&self, hint: NodeHint) -> impl Iterator<Item = PublicKey> + '_;
     /// The peers whose hint starts with `hint`, the shorter one a repeater

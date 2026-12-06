@@ -929,6 +929,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.chats.borrow().saved_at(address)
     }
 
+    fn keep_peer(&self, address: &str) -> Option<PeerId> {
+        self.with_chats(|chats, _, _, events| chats.keep_peer_at(address, events))
+    }
+
     fn contact_uri(&self, peer: PeerId) -> Option<ContactUri> {
         self.chats.borrow().contact_uri(peer)
     }
@@ -947,6 +951,15 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn set_peer_alias(&self, peer: PeerId, alias: Option<&str>) {
+        // Naming a peer keeps them: saved, as the device's own peers are.
+        let unsaved = self
+            .chats
+            .borrow()
+            .peer(peer, self.clock.now_ms(), self.clock.wall())
+            .is_some_and(|summary| !summary.saved);
+        if unsaved && alias.is_some() {
+            self.save_kept_peer(peer);
+        }
         self.with_chats(|chats, _, _, events| chats.set_peer_alias(peer, alias, events));
         self.wake();
     }
@@ -1096,6 +1109,16 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         })?;
         self.settings.borrow_mut().save_peer(&key.0);
         Some(summary)
+    }
+
+    fn save_kept_peer(&self, peer: PeerId) {
+        let saved = self.with_chats(|chats, now_ms, _, events| {
+            chats.save_kept(peer, now_ms, self.clock.wall(), events)
+        });
+        // The device keeps them too, or its peers would unsave them.
+        if let Some((key, _)) = saved {
+            self.settings.borrow_mut().save_peer(&key.0);
+        }
     }
 
     // ─── Groups ────────────────────────────────────────────────────

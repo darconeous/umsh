@@ -402,6 +402,8 @@ pub struct MemoryStore<D: Durable = Volatile> {
     scratch: Vec<u8>,
     /// The chats the latest commit or chat change evicted.
     evicted: Vec<ChatId>,
+    /// The heard peers the latest peer change evicted.
+    evicted_peers: Vec<PeerId>,
     /// Power goes once a commit finishes this step.
     cut: Option<CommitStep>,
     /// Power is gone: nothing more is written until it is back.
@@ -450,6 +452,7 @@ impl<D: Durable> MemoryStore<D> {
             dirty: Dirty::default(),
             scratch: Vec::new(),
             evicted: Vec::new(),
+            evicted_peers: Vec::new(),
             cut: None,
             off: false,
             acceptance: 0,
@@ -514,6 +517,7 @@ impl<D: Durable> MemoryStore<D> {
     fn remount(&mut self) -> Result<(), StoreError> {
         self.dirty.take();
         self.evicted.clear();
+        self.evicted_peers.clear();
         if D::KEEPS {
             let mut disk = Disk::default();
             self.durable
@@ -1448,6 +1452,7 @@ impl<D: Durable> MemoryStore<D> {
             if let Some(peer) = self.disk.peers.remove(&key) {
                 self.dirty.mark(RecordKey::Peer(key));
                 self.index.remove_peer(&key, &peer);
+                self.evicted_peers.push(peer.record.id);
             }
         }
     }
@@ -1780,6 +1785,10 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
         &self.evicted
     }
 
+    fn evicted_peers(&self) -> &[PeerId] {
+        &self.evicted_peers
+    }
+
     fn peer(&self, key: &PublicKey) -> Result<Option<PeerRecord>, StoreError> {
         Ok(self.disk.peers.get(&key.0).map(|peer| peer.record.clone()))
     }
@@ -1831,6 +1840,7 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
         key: &PublicKey,
         change: PeerChange<'_>,
     ) -> Result<PeerId, StoreError> {
+        self.evicted_peers.clear();
         self.writable()?;
         let existing = self.disk.peers.remove(&key.0);
         let was_kept = existing

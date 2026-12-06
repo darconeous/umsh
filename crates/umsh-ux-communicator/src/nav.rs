@@ -138,6 +138,8 @@ pub mod keys {
     pub const REQUEST_IDENTITY: FocusKey = FocusKey(0x0700_0000);
     pub const MESSAGE_MEMBER: FocusKey = FocusKey(0x0700_0001);
     pub const SAVE_PEER: FocusKey = FocusKey(0x0700_0002);
+    /// The member page's way to the member's own page.
+    pub const MEMBER_OPEN_PEER: FocusKey = FocusKey(0x0700_0004);
     /// The Peers list's Add peer, which heads it.
     pub const ADD_PEER: FocusKey = FocusKey(0x0A00_0000);
     /// A saved peer's screen: its actions, in order, and Forget's
@@ -158,6 +160,8 @@ pub mod keys {
     /// The peer's PFS session row, and the one action on its page.
     pub const PEER_PFS: FocusKey = FocusKey(0x0C00_000D);
     pub const PFS_ACTION: FocusKey = FocusKey(0x0C00_000E);
+    /// Save peer, on the page of a peer not saved.
+    pub const PEER_SAVE: FocusKey = FocusKey(0x0C00_000F);
 
     /// The map, which takes the wheel and the keys, its stops (the
     /// overview, Move, and each node) its own.
@@ -940,7 +944,7 @@ pub enum Screen {
         confirm: Option<Ask>,
         focus: FocusState,
     },
-    /// A saved peer.
+    /// A peer, saved or only heard.
     Peer {
         peer: PeerId,
         detail: PeerDetail,
@@ -1399,7 +1403,7 @@ impl Screen {
     /// Forget, or Leave.
     fn removal_key(&self) -> Option<FocusKey> {
         match self {
-            Self::Peer { .. } => Some(keys::PEER_FORGET),
+            Self::Peer { detail, .. } if detail.saved => Some(keys::PEER_FORGET),
             Self::Group { .. } => Some(keys::GROUP_LEAVE),
             _ => None,
         }
@@ -1457,7 +1461,7 @@ impl Screen {
         }
     }
 
-    /// The saved peer this is one of the screens of.
+    /// The peer this is one of the screens of.
     #[must_use]
     pub fn peer(&self) -> Option<PeerId> {
         match self {
@@ -1589,12 +1593,16 @@ impl State {
             Section::Chats if row == keys::REQUESTS => self.node.request_count() > 0,
             Section::Chats => keys::chat_of(row).is_some_and(|chat| self.node.chat(chat).is_some()),
             Section::Peers => {
-                row == keys::ADD_PEER
-                    || keys::peer_of(row).is_some_and(|peer| self.peer(peer).is_some())
+                row == keys::ADD_PEER || keys::peer_of(row).is_some_and(|peer| self.listed(peer))
             }
             Section::Map => row == keys::rail(Section::Map),
             Section::Device => keys::is_category(row),
         }
+    }
+
+    /// Whether the Peers list shows `peer`.
+    fn listed(&self, peer: PeerId) -> bool {
+        (0..self.node.peer_count()).any(|index| self.node.peer_at(index) == Some(peer))
     }
 
     /// Moves from the list to the rail, remembering the row left.
@@ -1868,15 +1876,14 @@ impl State {
         self.show_known(member);
     }
 
-    /// Shows `member`, known by address: their page when they are saved,
-    /// else their sheet on Message.
+    /// Shows `member`, known by address: their page, on Message, saved or
+    /// not. Only this device's own address shows the member sheet.
     pub(crate) fn show_known(&mut self, member: Member) {
         self.room_for_screen();
-        if member.saved
-            && let Some(peer) = member
-                .address
-                .as_deref()
-                .and_then(|address| self.node.saved_peer(address))
+        if let Some(peer) = member
+            .address
+            .as_deref()
+            .and_then(|address| self.node.keep_peer(address))
             && self.peer(peer).is_some()
         {
             self.open_peer(peer);
@@ -2216,9 +2223,14 @@ impl State {
         }
     }
 
-    /// Shows the saved peer `peer`, Message focused, reading their route
-    /// again.
+    /// Shows the peer `peer`, saved or not, Message focused, reading their
+    /// route again.
     pub fn open_peer(&mut self, peer: PeerId) {
+        self.open_peer_on(peer, keys::PEER_MESSAGE);
+    }
+
+    /// Shows the peer `peer`, `on` focused, reading their route again.
+    fn open_peer_on(&mut self, peer: PeerId, on: FocusKey) {
         if self.peer(peer).is_none() {
             return;
         }
@@ -2233,8 +2245,48 @@ impl State {
             alias,
             confirm: None,
             requested: false,
-            focus: FocusState::requesting(keys::PEER_MESSAGE),
+            focus: FocusState::requesting(on),
         });
+    }
+
+    /// Keeps the peer shown, not saved until now, among my peers. Focus on
+    /// Save peer, which is no longer offered, moves to Message.
+    pub fn save_shown_peer(&mut self) {
+        let node = self.node;
+        let Some(Screen::Peer {
+            peer,
+            detail,
+            focus,
+            ..
+        }) = self.screens.last_mut()
+        else {
+            return;
+        };
+        if detail.saved {
+            return;
+        }
+        node.save_kept_peer(*peer);
+        if let Some(fresh) = node.peer_detail(*peer) {
+            *detail = fresh;
+        }
+        focus.request(keys::PEER_MESSAGE);
+        node.sort_peers();
+    }
+
+    /// Shows the page of the member shown, by their address.
+    pub fn open_member_peer(&mut self) {
+        let Some(Screen::Member { member, .. }) = self.screens.last() else {
+            return;
+        };
+        let Some(peer) = member
+            .address
+            .as_deref()
+            .and_then(|address| self.node.keep_peer(address))
+        else {
+            return;
+        };
+        self.room_for_screen();
+        self.open_peer(peer);
     }
 
     /// The saved peer shown.
@@ -2845,7 +2897,7 @@ impl State {
 
     /// Clears the messages of the chat shown, confirmed. Its row goes, so
     /// focus moves to its neighbor: the removal below it, or on a member's
-    /// screen, where it is last, the row above it.
+    /// screen or an unsaved peer's, where it is last, the row above it.
     pub fn clear_messages(&mut self) {
         let chat = self.shown_chat();
         let Some(screen) = self.screens.last_mut() else {
@@ -2855,6 +2907,7 @@ impl State {
             Screen::Member { member, .. } if member.forwards => keys::MEMBER_NEIGHBORS,
             Screen::Member { member, .. } if !member.saved => keys::SAVE_PEER,
             Screen::Member { .. } => keys::MESSAGE_MEMBER,
+            Screen::Peer { detail, .. } if !detail.saved => keys::PEER_IDENTITY,
             other => other.removal_key().unwrap_or(keys::CLEAR_MESSAGES),
         };
         if let Some((confirm, focus)) = screen.ask_mut() {
@@ -2877,26 +2930,28 @@ impl State {
         }
     }
 
-    /// Lets go of `peer`, no longer saved: its row, and its screen, which
-    /// returns to the Peers list at the row that took its place.
+    /// Lets go of `peer`, no longer saved or no longer kept: its row, when
+    /// the list shows them, and its screens, which return to the Peers list
+    /// at the row that took its place, or to the screen beneath.
     pub(crate) fn remove_peer(&mut self, peer: PeerId) {
-        let Some(index) =
-            (0..self.node.peer_count()).find(|&index| self.node.peer_at(index) == Some(peer))
-        else {
-            return;
-        };
-        self.node.sort_peers();
-        let next = self
-            .node
-            .peer_at(index)
-            .or_else(|| self.node.peer_at(self.node.peer_count().checked_sub(1)?))
-            .map_or(keys::ADD_PEER, keys::peer);
+        let index =
+            (0..self.node.peer_count()).find(|&index| self.node.peer_at(index) == Some(peer));
+        let next = index.map(|index| {
+            self.node.sort_peers();
+            self.node
+                .peer_at(index)
+                .or_else(|| self.node.peer_at(self.node.peer_count().checked_sub(1)?))
+                .map_or(keys::ADD_PEER, keys::peer)
+        });
         // Its screens close, from its route or a ping on down, any route
         // being chosen with them.
         let mut left = false;
         while self.screen().peer() == Some(peer) && self.leave() {
             left = true;
         }
+        let Some(next) = next else {
+            return;
+        };
         if left {
             self.focus().request(next);
         }
@@ -3860,18 +3915,30 @@ impl State {
     }
 
     /// Shows whom or what the chat whose menu is open is with: its
-    /// group; or its peer's page when they are saved, else what is known
-    /// of them, with Save peer.
+    /// group; or its peer's page, with Save peer focused when they are not
+    /// saved.
     pub fn show_chat(&mut self) {
         let Some(chat) = self.menu_chat() else {
             return;
         };
         self.close_chat_menu();
+        let member = self.node.chat_member(chat);
+        let peer = self.node.chat_peer(chat).or_else(|| {
+            let address = member.as_ref()?.address.clone()?;
+            self.node.keep_peer(&address)
+        });
         if self.is_group(chat) {
             self.open_group(chat);
-        } else if let Some(peer) = self.node.chat_peer(chat) {
-            self.open_peer(peer);
-        } else if let Some(member) = self.node.chat_member(chat) {
+        } else if let Some(peer) = peer
+            && let Some(summary) = self.peer(peer)
+        {
+            let on = if summary.saved {
+                keys::PEER_MESSAGE
+            } else {
+                keys::PEER_SAVE
+            };
+            self.open_peer_on(peer, on);
+        } else if let Some(member) = member {
             let focus = if member.saved {
                 keys::MESSAGE_MEMBER
             } else {
@@ -5204,6 +5271,8 @@ impl State {
         }
         self.refresh_members();
         self.refresh_details(None);
+        // An unsaved peer's page shows the name it gave.
+        self.refresh_peer();
     }
 
     /// Reads the members shown from the node again. Focus on a Request
