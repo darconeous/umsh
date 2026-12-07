@@ -33,6 +33,7 @@
 
 # Proposals
 
+- [Pair Secrets](drafts/draft-uep-rquattle-pair-secrets.md)
 - [ULCP: Core]()
 - [ULCP: Serial Binding]()
 - [ULCP: BLE Binding]()

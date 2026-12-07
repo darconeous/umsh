@@ -45,6 +45,7 @@ number when written. Until then, a requirement on one is shown by its title.
 
 | Title | Type | Requires | Scope | Source |
 |---|---|---|---|---|
+| [Pair Secrets](drafts/draft-uep-rquattle-pair-secrets.md) | Standards | 0003 0004 0005 0007 0009 0019 | A stored secret mixed into a pair's pairwise keys; started from a token carried outside the mesh (the `pt` node URI parameter), extended by an ML-KEM-768 exchange; the Pair payload; current, pending, and previous secrets; session keys; a peer that lost its secret | — |
 | ULCP: Core | Standards | 0003 0004 | Data representation, frame format, command grammar, properties and streams, mutation atomicity, core properties (0–6), multi-get and multi-set, sessions, state classes, property allocation, attach relationships and synchronization, the security boundary, provisioning security, reboot and DFU, status and reset codes, the capability mechanism | `ulcp-core`, `ulcp` |
 | ULCP: Serial Binding | Standards | ULCP: Core | HDLC-Lite, UART flow control (`PROP_UART_WINDOW`), waking a device on a UART | `ulcp-core` |
 | ULCP: BLE Binding | Standards | ULCP: Core | GATT binding, segmentation and reassembly, bonding, advertising, `PROP_DEV_DISCOVERABLE` | `ulcp-ble`, `ulcp-device` |
