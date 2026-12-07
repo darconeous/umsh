@@ -488,8 +488,10 @@ fn option_chip(number: u16, value: &[u8]) -> String {
         OptionNumber::Region if !value.is_empty() && value.len().is_multiple_of(2) => format!(
             "region={}",
             value
-                .chunks_exact(2)
-                .map(|code| RegionCode::from_bytes([code[0], code[1]]).to_string())
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|code| RegionCode::from_bytes(*code).to_string())
                 .collect::<Vec<_>>()
                 .join(",")
         ),

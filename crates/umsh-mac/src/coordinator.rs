@@ -10175,8 +10175,8 @@ impl<
         let mut hints = [0u8; 2 * MAX_SOURCE_ROUTE_HINTS];
         let route = route.map(|route| {
             let mut len = 0;
-            for (slot, hint) in hints.chunks_exact_mut(2).zip(route) {
-                slot.copy_from_slice(&hint.0);
+            for (slot, hint) in hints.as_chunks_mut::<2>().0.iter_mut().zip(route) {
+                *slot = hint.0;
                 len += 2;
             }
             &hints[..len]

@@ -1,7 +1,7 @@
 //! The application payloads behind a frame's payload type.
 
 use umsh_core::OptionNumber;
-use umsh_core::route_report::{ReportedCopy, RouteReport};
+use umsh_core::route_report::{ROUTE_REPORT_FIXED_LEN, ReportedCopy, RouteReport};
 use umsh_node::NodeIdentityPayload;
 use umsh_node::location::NodeLocation;
 use umsh_node::mac_command::{
@@ -75,7 +75,7 @@ fn route_report(body: &[u8]) {
         accepted: report.accepted(),
         options: report.echo(),
     };
-    let mut out = [0u8; 1024];
+    let mut out = vec![0u8; ROUTE_REPORT_FIXED_LEN + report.echo().len()];
     let len = copy.encode(&mut out).expect("room for the whole echo");
     let again = RouteReport::parse(&out[..len]).expect("an encoded report parses");
     assert_eq!(again.echo(), report.echo());

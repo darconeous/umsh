@@ -417,10 +417,12 @@ impl ShortenedTrace<'_> {
             TraceForm::Truncated => (TRACE_TRUNCATED, &mut out[1..]),
         };
         for (slot, entry) in rest
-            .chunks_exact_mut(2)
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
             .zip(self.trace.entries().take(self.kept))
         {
-            slot.copy_from_slice(&entry.hint.0);
+            *slot = entry.hint.0;
         }
         out[0] = sentinel;
     }

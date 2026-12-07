@@ -147,7 +147,9 @@ class RepeatersDiscoverHostTest {
     private companion object {
         const val QUIET_MS = 3_000L
         const val PAGE_BUDGET_MS = 40_000L
-        const val NO_ANSWER_BUDGET_MS = 120_000L
+        // The core's page wait at the default reach, which outlasts every
+        // Route Retry the repeater may make, with room to spare.
+        const val NO_ANSWER_BUDGET_MS = 240_000L
         const val HEARD_BUDGET_MS = 40_000L
         const val POLL_MS = 100L
     }

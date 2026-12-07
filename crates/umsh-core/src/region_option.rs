@@ -129,7 +129,7 @@ impl RegionOption {
             [] => None,
             [intent] => Some(Self::Intent(*intent)),
             _ if value.len().is_multiple_of(2) => Some(Self::List(RegionList::from_prefix(
-                value.chunks_exact(2).map(|code| [code[0], code[1]]),
+                value.as_chunks::<2>().0.iter().copied(),
             ))),
             _ => None,
         }
