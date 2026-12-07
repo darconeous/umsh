@@ -43,7 +43,11 @@ pub struct TunnelFrame {
 }
 
 impl TunnelFrame {
-    pub fn new(data: Vec<u8>, metadata: Vec<u8>) -> Self {
+    /// A frame to relay. Metadata past `RX_AGE` is dropped: `RX_END` is a
+    /// time on the delivering device's own clock, meaningless anywhere
+    /// else.
+    pub fn new(data: Vec<u8>, mut metadata: Vec<u8>) -> Self {
+        metadata.truncate(BufferedRxMeta::WIRE_LEN);
         Self { data, metadata }
     }
 
@@ -63,10 +67,7 @@ impl TunnelFrame {
         let (length, rest) = body.split_at_checked(2)?;
         let data_len = u16::from_le_bytes([length[0], length[1]]) as usize;
         let (data, metadata) = rest.split_at_checked(data_len)?;
-        Some(Self {
-            data: data.to_vec(),
-            metadata: metadata.to_vec(),
-        })
+        Some(Self::new(data.to_vec(), metadata.to_vec()))
     }
 
     /// Time this frame already spent queued on the device, from the
@@ -428,6 +429,33 @@ mod tests {
         }
     }
 
+    /// `RX_END` is a time on the delivering device's own clock, so it
+    /// never crosses the bridge.
+    #[test]
+    fn a_relayed_frame_carries_no_reception_time() {
+        let mut metadata = [0u8; BufferedRxMeta::MAX_WIRE_LEN];
+        let len = BufferedRxMeta {
+            rx: RxMeta::default(),
+            flags: 0,
+            age_s: 0,
+            rx_end_ms: Some(1_234),
+        }
+        .encode(&mut metadata)
+        .unwrap();
+        let mut body = vec![1, 0, 0xAA];
+        body.extend_from_slice(&metadata[..len]);
+        for relayed in [
+            TunnelFrame::new(vec![0xAA], metadata[..len].to_vec()),
+            TunnelFrame::parse(&body).unwrap(),
+        ] {
+            assert_eq!(relayed.metadata.len(), BufferedRxMeta::WIRE_LEN);
+            assert_eq!(
+                BufferedRxMeta::decode(&relayed.metadata).unwrap().rx_end_ms,
+                None
+            );
+        }
+    }
+
     #[test]
     fn a_truncated_or_overlong_body_does_not_parse() {
         assert!(TunnelFrame::parse(&[]).is_none());
@@ -445,6 +473,7 @@ mod tests {
             rx: RxMeta::default(),
             flags: RX_FLAG_BUFFERED,
             age_s: 7,
+            rx_end_ms: None,
         }
         .encode(&mut metadata)
         .unwrap();
@@ -493,6 +522,7 @@ mod tests {
             rx: RxMeta::default(),
             flags: RX_FLAG_BUFFERED,
             age_s: 9,
+            rx_end_ms: None,
         }
         .encode(&mut metadata)
         .unwrap();

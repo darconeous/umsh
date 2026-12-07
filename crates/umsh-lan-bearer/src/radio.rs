@@ -173,7 +173,7 @@ impl Radio for UdpMulticastRadio {
                 lqi: None,
                 origin,
                 buffered: None,
-                rx_end_ms: 0,
+                rx_end_ms: None,
             }));
         }
     }

@@ -328,6 +328,8 @@ struct MeshFrame {
     /// Transmit without the radio's channel-activity check: an immediate
     /// ack.
     nocca: bool,
+    /// The time on the radio's reception clock that bounds `nocca`.
+    nocca_until: Option<u32>,
     power_dbm: Option<i8>,
     /// Which mesh session the frame came from, so a completion never
     /// reaches the one that replaced it.
@@ -1325,7 +1327,14 @@ impl DriverCore {
             // How long this attach holds says whether the next fault is a
             // new incident or the same one still going.
             self.attached_at_ms = Some(now.monotonic_ms);
-            // Frames that waited out the link go now.
+            // Frames that waited out the link go now. An immediate reply
+            // among them has long missed its slot, and its deadline is on a
+            // clock the radio may have restarted since: it listens first,
+            // like any other frame.
+            for frame in self.backlog.iter_mut().chain(self.pending_raw.iter_mut()) {
+                frame.nocca = false;
+                frame.nocca_until = None;
+            }
             self.pending_raw.extend(self.backlog.drain(..));
         }
         // The radio's own answer is the only authoritative name; the
@@ -1549,6 +1558,7 @@ impl DriverCore {
             was_buffered: received.was_buffered,
             was_acknowledged: received.was_acknowledged,
             age_seconds: received.age_seconds,
+            rx_end_ms: received.rx_end_ms,
         };
         if self.mesh_session.is_some() {
             self.effects.push(Effect::MeshReceive(record));
@@ -1756,6 +1766,7 @@ impl DriverCore {
                     id: frame.id,
                     data: frame.data,
                     nocca: frame.nocca,
+                    nocca_until: frame.nocca_until,
                     power_dbm: frame.power_dbm,
                     session,
                     taken_at_ms: now.monotonic_ms,
@@ -1823,7 +1834,12 @@ impl DriverCore {
             // the caller finds it.
             let started = self
                 .session
-                .transmit_raw(frame.data.clone(), frame.nocca, frame.power_dbm)
+                .transmit_raw(
+                    frame.data.clone(),
+                    frame.nocca,
+                    frame.nocca_until,
+                    frame.power_dbm,
+                )
                 .and_then(|update| {
                     update
                         .raw_transmit_started_transaction_id

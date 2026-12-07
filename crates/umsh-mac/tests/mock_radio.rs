@@ -297,7 +297,7 @@ impl Radio for DummyRadio {
                 lqi: None,
                 origin: RxOrigin::Air,
                 buffered: None,
-                rx_end_ms: 0,
+                rx_end_ms: Some(0),
             }))
         } else {
             Poll::Pending

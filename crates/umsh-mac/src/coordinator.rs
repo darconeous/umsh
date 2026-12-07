@@ -3318,14 +3318,13 @@ impl<
 
     /// The latest an immediate reply to the reception `rx` may begin, on
     /// the radio's clock, or `None` when it earns none: only a frame heard
-    /// off the air just now does, since the channel was clear as it ended.
-    /// A frame from a bearer, or one replayed from a device's queue, is
-    /// answered after sensing.
+    /// off the air just now does, since the channel was clear as it ended,
+    /// and only when the radio says when it ended. A frame from a bearer,
+    /// or one replayed from a device's queue, is answered after sensing.
     pub(crate) fn reply_deadline(&self, rx: &RxInfo) -> Option<u64> {
-        (rx.origin.is_measured() && rx.buffered.is_none()).then(|| {
-            rx.rx_end_ms
-                .saturating_add(u64::from(self.radio.ack_timing().deadline_ms))
-        })
+        let rx_end_ms = rx.rx_end_ms?;
+        (rx.origin.is_measured() && rx.buffered.is_none())
+            .then(|| rx_end_ms.saturating_add(u64::from(self.radio.ack_timing().deadline_ms)))
     }
 
     /// Whether an immediate reply other than a MAC ack may go now: the

@@ -63,5 +63,5 @@ pub use frame::{
     StreamPayload,
 };
 pub use gnss::{FixKind, GnssError, GnssSnapshot};
-pub use meta::{BufferedRxMeta, RxMeta, TxMeta};
+pub use meta::{BufferedRxMeta, RxMeta, TxCca, TxMeta};
 pub use status::Status;

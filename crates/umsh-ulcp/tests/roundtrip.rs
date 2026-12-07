@@ -43,6 +43,7 @@ fn raw_frame_tx_and_rx_over_hdlc() {
     let tx_meta = TxMeta {
         power: 22,
         flags: 0,
+        nocca_until: None,
     };
     tx_meta.encode(&mut meta_buf).unwrap();
 

@@ -209,6 +209,7 @@ impl Bench {
             id,
             data: vec![0x40, 0x01, 0x02, 0x03, id as u8],
             nocca: false,
+            nocca_until: None,
             power_dbm: None,
         }]));
     }
@@ -1186,6 +1187,33 @@ fn an_attachs_backlog_goes_before_an_exchange_queued_during_it() {
     bench.complete_tx(TxOutcome::Sent);
     assert_eq!(bench.completions(), [(1, true)]);
     assert_eq!(answered(&mut refreshed), Some(Ok(())));
+}
+
+/// An immediate reply that waited out the link has missed its slot, and
+/// its deadline is on a clock the radio may have restarted since: it goes
+/// out sensed.
+#[test]
+fn a_backlogged_immediate_reply_listens_before_talking() {
+    let mut bench = Bench::new();
+    bench.handle(Event::HostKey(Some(HOST_KEY)));
+    bench.handle(Event::MeshSessionArrived);
+    bench.handle(Event::MeshOutbound(vec![MobileMeshOutboundFrameRecord {
+        id: 1,
+        data: vec![0x40, 0x01, 0x02, 0x03],
+        nocca: true,
+        nocca_until: Some(1_234),
+        power_dbm: None,
+    }]));
+    bench.device.defer_tx();
+    bench.connect(true);
+    assert_eq!(bench.state().phase, MobileRadioPhase::Attached);
+    assert_eq!(bench.raw_sends.len(), 1);
+
+    let sent = bench.last_sent.clone().unwrap();
+    let parsed = umsh_ulcp::frame::Frame::parse(&sent).unwrap();
+    let payload = umsh_ulcp::frame::StreamPayload::parse(parsed.payload).unwrap();
+    let meta = umsh_ulcp::TxMeta::decode(payload.metadata).unwrap();
+    assert_eq!(meta.cca(), umsh_ulcp::TxCca::Sense);
 }
 
 #[test]

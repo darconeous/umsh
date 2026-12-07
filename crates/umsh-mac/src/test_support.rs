@@ -342,7 +342,7 @@ impl SimulatedNetwork {
                 lqi: None,
                 origin: RxOrigin::Air,
                 buffered: None,
-                rx_end_ms: 0,
+                rx_end_ms: Some(0),
             };
         };
         let len = frame.data.len().min(buf.len());
@@ -354,7 +354,7 @@ impl SimulatedNetwork {
             lqi: None,
             origin: frame.origin,
             buffered: None,
-            rx_end_ms: frame.rx_end_ms,
+            rx_end_ms: Some(frame.rx_end_ms),
         }
     }
 }
@@ -856,7 +856,7 @@ impl ModeledNetwork {
                 lqi: None,
                 origin: RxOrigin::Air,
                 buffered: None,
-                rx_end_ms: 0,
+                rx_end_ms: Some(0),
             };
         };
         let len = frame.data.len().min(buf.len());
@@ -868,7 +868,7 @@ impl ModeledNetwork {
             lqi: None,
             origin: frame.origin,
             buffered: None,
-            rx_end_ms: frame.rx_end_ms,
+            rx_end_ms: Some(frame.rx_end_ms),
         }
     }
 }

@@ -138,14 +138,25 @@ The `Send` metadata is the following fields in order:
   [`PROP_PHY_TX_POWER`](ulcp-radio.md#prop-phy-tx-power).
 * `TX_FLAGS` (`u8`): Transmit flags
   * `TX_FLAG_NOCCA` Bit 0: If set, do not use CCA (or the equivalent LoRa
-    mechanism). For an [immediate acknowledgment](channel-access.md#immediate-ack-transmission),
-    the flag is honored only until the
-    [acknowledgment deadline](channel-access.md#ack-protection-interval) after
-    the end of the received frame the acknowledgment names by its `ack_mic`;
-    past it, the device senses the channel as usual
+    mechanism)
   * `TX_FLAG_NODUTY` Bit 1: If set, send the packet even if it would push us
     over the duty-cycle limit
+  * `TX_FLAG_NOCCA_UNTIL` Bit 2: If set, `TX_FLAG_NOCCA` applies only to a
+    transmission that begins before `TX_NOCCA_UNTIL`; a transmission that
+    would begin later uses CCA. Without `TX_FLAG_NOCCA` this bit has no
+    effect
   * All other bits: *RESERVED*
+* `TX_NOCCA_UNTIL` (`u32`, little-endian): Present only when
+  `TX_FLAG_NOCCA_UNTIL` is set. A time on the device's
+  [reception clock](#buffered-metadata), which a host derives from an
+  `RX_END` the same device delivered, and from nothing else.
+
+The device compares `TX_NOCCA_UNTIL` with its reception clock in
+wrapping arithmetic: the time has passed when the clock has reached it,
+and also when it lies further ahead of the clock than the airtime of a
+maximum-size frame at the current settings, since no reception the host
+can have heard of ends that far in the future. When `TX_FLAG_NOCCA_UNTIL`
+is set and `TX_NOCCA_UNTIL` is absent, the device uses CCA.
 
 #### Metadata for Recv
 
@@ -165,7 +176,7 @@ The `Recv` metadata is the following fields in order:
 
 #### Extended Recv Metadata {#buffered-metadata}
 
-The `Recv` metadata may carry two further trailing fields:
+The `Recv` metadata may carry three further trailing fields:
 
 * `RX_FLAGS` (`u8`): Delivery flags
   * `RX_FLAG_BUFFERED` Bit 0: The frame was held in the inbound queue and
@@ -179,8 +190,24 @@ The `Recv` metadata may carry two further trailing fields:
   * All other bits: *RESERVED*, transmitted as zero
 * `RX_AGE` (`u32`, little-endian): Seconds elapsed between reception of the
   frame and its delivery to the host. Zero for live delivery.
+* `RX_END` (`u32`, little-endian): When the frame finished
+  arriving, in milliseconds on the device's **reception clock**: a
+  monotonic clock that is never adjusted, wraps at 2^32, may restart when
+  the device resets, and is the one the device reads `TX_NOCCA_UNTIL`
+  against. Present only on a live delivery of a frame the
+  device received off the air and measured; never with `RX_FLAG_BUFFERED`
+  or `RX_FLAG_SELF_TX`.
 
 As with the existing metadata fields, the metadata may be truncated at any
-field boundary; absent fields are treated as zero. A live delivery with
-nothing to flag MAY therefore omit these fields entirely, which keeps the
-encoding byte-compatible with a device that does not queue at all.
+field boundary; absent fields are treated as zero, except `RX_END`, whose
+absence means the device gives no reception time. A live delivery with
+nothing to flag and no reception time MAY therefore omit these fields
+entirely, which keeps the encoding byte-compatible with a device that does
+not queue at all.
+
+`RX_END` is meaningful only on the link it arrived on: a host uses it only
+to compute a `TX_NOCCA_UNTIL` for the same device, and anything that relays
+a frame's metadata elsewhere drops it. Since the reception clock may restart,
+a host sends no `TX_NOCCA_UNTIL` computed from an `RX_END` delivered before
+the link to the device was last lost or the device last reset; it sends that
+frame with CCA.

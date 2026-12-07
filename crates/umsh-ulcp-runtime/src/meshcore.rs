@@ -663,7 +663,7 @@ mod tests {
                     lqi: None,
                     origin: RxOrigin::Air,
                     buffered: None,
-                    rx_end_ms: 0,
+                    rx_end_ms: Some(0),
                 },
             };
             WOKEN.store(false, Ordering::SeqCst);

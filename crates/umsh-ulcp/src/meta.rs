@@ -15,6 +15,9 @@ pub const TX_POWER_MAX: i8 = 0x7E;
 pub const TX_FLAG_NOCCA: u8 = 1 << 0;
 /// `TX_FLAGS` bit: send even if it would exceed the duty-cycle limit.
 pub const TX_FLAG_NODUTY: u8 = 1 << 1;
+/// `TX_FLAGS` bit: [`TX_FLAG_NOCCA`] applies only to a transmission that
+/// begins before `TX_NOCCA_UNTIL`, on the device's reception clock.
+pub const TX_FLAG_NOCCA_UNTIL: u8 = 1 << 2;
 
 /// `RX_FLAGS` bit: the frame was held in the inbound queue and is being
 /// delivered by `CMD_QUEUE_DRAIN`.
@@ -43,6 +46,23 @@ pub struct TxMeta {
     pub power: i8,
     /// Combination of the `TX_FLAG_*` bits.
     pub flags: u8,
+    /// `TX_NOCCA_UNTIL`: a time on the device's reception clock, the one
+    /// [`BufferedRxMeta::rx_end_ms`] is read on. Encoded when present;
+    /// read only under [`TX_FLAG_NOCCA_UNTIL`].
+    pub nocca_until: Option<u32>,
+}
+
+/// How the device treats the channel before a transmission, as its
+/// [`TxMeta`] asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TxCca {
+    /// Use CCA.
+    Sense,
+    /// Skip CCA.
+    Skip,
+    /// Skip CCA only for a transmission that begins before this time on
+    /// the device's reception clock.
+    SkipUntil(u32),
 }
 
 impl Default for TxMeta {
@@ -50,12 +70,17 @@ impl Default for TxMeta {
         Self {
             power: TX_POWER_DEFAULT,
             flags: 0,
+            nocca_until: None,
         }
     }
 }
 
 impl TxMeta {
+    /// The length of `TX_POWER` and `TX_FLAGS`, all a frame without
+    /// `TX_NOCCA_UNTIL` carries.
     pub const WIRE_LEN: usize = 2;
+    /// The length with `TX_NOCCA_UNTIL`.
+    pub const MAX_WIRE_LEN: usize = Self::WIRE_LEN + 4;
 
     /// The `TX_POWER` that asks the device for `power_dbm` in dBm, or for
     /// its default power when `None`. The top two values are sentinels; the
@@ -64,21 +89,58 @@ impl TxMeta {
         power_dbm.map_or(TX_POWER_DEFAULT, |dbm| dbm.min(TX_POWER_MAX - 1))
     }
 
+    /// Ask to skip CCA only before `until` on the device's reception
+    /// clock. Both flags are set, so a device that predates
+    /// [`TX_FLAG_NOCCA_UNTIL`] skips CCA as for `TX_FLAG_NOCCA` alone.
+    pub fn skip_cca_until(self, until: u32) -> Self {
+        Self {
+            flags: self.flags | TX_FLAG_NOCCA | TX_FLAG_NOCCA_UNTIL,
+            nocca_until: Some(until),
+            ..self
+        }
+    }
+
+    /// What the device does about CCA for this transmission.
+    pub fn cca(&self) -> TxCca {
+        if self.flags & TX_FLAG_NOCCA == 0 {
+            TxCca::Sense
+        } else if self.flags & TX_FLAG_NOCCA_UNTIL == 0 {
+            TxCca::Skip
+        } else {
+            // The flag without its time asks for nothing a device can
+            // honor, so the device listens.
+            self.nocca_until.map_or(TxCca::Sense, TxCca::SkipUntil)
+        }
+    }
+
     pub fn encode(self, out: &mut [u8]) -> Result<usize, MetaError> {
-        let [power, flags, ..] = out else {
+        let len = if self.nocca_until.is_some() {
+            Self::MAX_WIRE_LEN
+        } else {
+            Self::WIRE_LEN
+        };
+        let Some(out) = out.get_mut(..len) else {
             return Err(MetaError::BufferTooSmall);
         };
-        *power = self.power as u8;
-        *flags = self.flags;
-        Ok(Self::WIRE_LEN)
+        out[0] = self.power as u8;
+        out[1] = self.flags;
+        if let Some(until) = self.nocca_until {
+            out[Self::WIRE_LEN..].copy_from_slice(&until.to_le_bytes());
+        }
+        Ok(len)
     }
 
     pub fn decode(input: &[u8]) -> Result<Self, MetaError> {
         match input {
             [] => Ok(Self::default()),
-            [power, flags, ..] => Ok(Self {
+            [power, flags, rest @ ..] => Ok(Self {
                 power: *power as i8,
                 flags: *flags,
+                nocca_until: match rest {
+                    [] => None,
+                    [a, b, c, d, ..] => Some(u32::from_le_bytes([*a, *b, *c, *d])),
+                    _ => return Err(MetaError::Truncated),
+                },
             }),
             _ => Err(MetaError::Truncated),
         }
@@ -139,12 +201,13 @@ impl RxMeta {
     }
 }
 
-/// `Recv` metadata extended with the full protocol's trailing
-/// buffered-frame fields (`RX_FLAGS`, `RX_AGE`).
+/// `Recv` metadata extended with the full protocol's trailing fields
+/// (`RX_FLAGS`, `RX_AGE`, `RX_END`).
 ///
-/// Live deliveries may omit the trailing fields entirely (they decode
-/// as zero), keeping the encoding byte-compatible with the minimal
-/// protocol. Truncation is legal only at field boundaries.
+/// Live deliveries may omit the trailing fields entirely (`RX_FLAGS` and
+/// `RX_AGE` decode as zero, `RX_END` as absent), keeping the encoding
+/// byte-compatible with the minimal protocol. Truncation is legal only at
+/// field boundaries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BufferedRxMeta {
     pub rx: RxMeta,
@@ -152,34 +215,61 @@ pub struct BufferedRxMeta {
     pub flags: u8,
     /// Seconds between reception and delivery; zero for live delivery.
     pub age_s: u32,
+    /// `RX_END`: when the frame finished arriving, in milliseconds on the
+    /// device's reception clock, which wraps at 2^32. Meaningful only to
+    /// the device that delivered it, as the base of a
+    /// [`TxMeta::nocca_until`]; `None` when the device gives none.
+    pub rx_end_ms: Option<u32>,
 }
 
 impl BufferedRxMeta {
+    /// The length through `RX_AGE`: all a delivery without `RX_END`
+    /// carries, and all that may be relayed beyond the link it arrived on.
     pub const WIRE_LEN: usize = RxMeta::WIRE_LEN + 5;
+    /// The length with `RX_END`.
+    pub const MAX_WIRE_LEN: usize = Self::WIRE_LEN + 4;
 
     pub fn encode(self, out: &mut [u8]) -> Result<usize, MetaError> {
-        if out.len() < Self::WIRE_LEN {
+        let len = if self.rx_end_ms.is_some() {
+            Self::MAX_WIRE_LEN
+        } else {
+            Self::WIRE_LEN
+        };
+        let Some(out) = out.get_mut(..len) else {
             return Err(MetaError::BufferTooSmall);
-        }
+        };
         self.rx.encode(out)?;
         out[RxMeta::WIRE_LEN] = self.flags;
         out[RxMeta::WIRE_LEN + 1..Self::WIRE_LEN].copy_from_slice(&self.age_s.to_le_bytes());
-        Ok(Self::WIRE_LEN)
+        if let Some(rx_end_ms) = self.rx_end_ms {
+            out[Self::WIRE_LEN..].copy_from_slice(&rx_end_ms.to_le_bytes());
+        }
+        Ok(len)
     }
 
     pub fn decode(input: &[u8]) -> Result<Self, MetaError> {
         let rx = RxMeta::decode(input)?;
         let trailer = input.get(RxMeta::WIRE_LEN..).unwrap_or(&[]);
-        let (flags, age_s) = match trailer {
-            [] => (0, 0),
-            [flags] => (*flags, 0),
-            [flags, age @ ..] if age.len() >= 4 => (
+        let (flags, age_s, rx_end_ms) = match trailer {
+            [] => (0, 0, None),
+            [flags] => (*flags, 0, None),
+            [flags, a, b, c, d, end @ ..] => (
                 *flags,
-                u32::from_le_bytes(age[..4].try_into().expect("length checked")),
+                u32::from_le_bytes([*a, *b, *c, *d]),
+                match end {
+                    [] => None,
+                    [a, b, c, d, ..] => Some(u32::from_le_bytes([*a, *b, *c, *d])),
+                    _ => return Err(MetaError::Truncated),
+                },
             ),
             _ => return Err(MetaError::Truncated),
         };
-        Ok(Self { rx, flags, age_s })
+        Ok(Self {
+            rx,
+            flags,
+            age_s,
+            rx_end_ms,
+        })
     }
 }
 
@@ -200,6 +290,7 @@ mod tests {
         let meta = TxMeta {
             power: 22,
             flags: TX_FLAG_NODUTY,
+            nocca_until: None,
         };
         let mut buf = [0u8; TxMeta::WIRE_LEN];
         assert_eq!(meta.encode(&mut buf).unwrap(), TxMeta::WIRE_LEN);
@@ -263,6 +354,7 @@ mod tests {
             },
             flags: RX_FLAG_BUFFERED | RX_FLAG_ACKED,
             age_s: 3_601,
+            rx_end_ms: None,
         };
         let mut buf = [0u8; BufferedRxMeta::WIRE_LEN];
         assert_eq!(meta.encode(&mut buf).unwrap(), BufferedRxMeta::WIRE_LEN);
@@ -306,7 +398,8 @@ mod tests {
             BufferedRxMeta {
                 rx,
                 flags: 0,
-                age_s: 0
+                age_s: 0,
+                rx_end_ms: None,
             }
         );
     }
@@ -323,5 +416,100 @@ mod tests {
         let mut buf = [0u8; RxMeta::WIRE_LEN];
         meta.encode(&mut buf).unwrap();
         assert_eq!(RxMeta::decode(&buf).unwrap().snr_cb, Some(-1));
+    }
+
+    #[test]
+    fn nocca_until_round_trips_and_reads_as_its_cca() {
+        let meta = TxMeta::default().skip_cca_until(0xDEAD_BEEF);
+        let mut buf = [0u8; TxMeta::MAX_WIRE_LEN];
+        assert_eq!(meta.encode(&mut buf).unwrap(), TxMeta::MAX_WIRE_LEN);
+        assert_eq!(
+            buf,
+            [
+                TX_POWER_DEFAULT as u8,
+                TX_FLAG_NOCCA | TX_FLAG_NOCCA_UNTIL,
+                0xEF,
+                0xBE,
+                0xAD,
+                0xDE
+            ]
+        );
+        let decoded = TxMeta::decode(&buf).unwrap();
+        assert_eq!(decoded, meta);
+        assert_eq!(decoded.cca(), TxCca::SkipUntil(0xDEAD_BEEF));
+        // A device that reads only the first two fields sees plain NOCCA.
+        assert_eq!(decoded.flags & TX_FLAG_NOCCA, TX_FLAG_NOCCA);
+
+        // Without the time it encodes no longer than before, and a buffer
+        // too short for the time is refused.
+        let mut short = [0u8; TxMeta::WIRE_LEN];
+        assert_eq!(TxMeta::default().encode(&mut short), Ok(TxMeta::WIRE_LEN));
+        assert_eq!(meta.encode(&mut short), Err(MetaError::BufferTooSmall));
+
+        // Truncation inside the time is malformed.
+        for len in TxMeta::WIRE_LEN + 1..TxMeta::MAX_WIRE_LEN {
+            assert_eq!(TxMeta::decode(&buf[..len]), Err(MetaError::Truncated));
+        }
+    }
+
+    #[test]
+    fn cca_follows_the_flags() {
+        let with = |flags, nocca_until| TxMeta {
+            flags,
+            nocca_until,
+            ..TxMeta::default()
+        };
+        assert_eq!(with(0, None).cca(), TxCca::Sense);
+        assert_eq!(with(TX_FLAG_NOCCA, None).cca(), TxCca::Skip);
+        // The time is read only under its flag.
+        assert_eq!(with(TX_FLAG_NOCCA, Some(5)).cca(), TxCca::Skip);
+        // The flag has no effect without TX_FLAG_NOCCA.
+        assert_eq!(with(TX_FLAG_NOCCA_UNTIL, Some(5)).cca(), TxCca::Sense);
+        // The flag without its time listens.
+        assert_eq!(
+            with(TX_FLAG_NOCCA | TX_FLAG_NOCCA_UNTIL, None).cca(),
+            TxCca::Sense
+        );
+    }
+
+    #[test]
+    fn rx_end_round_trips_and_absence_is_not_zero() {
+        let meta = BufferedRxMeta {
+            rx: RxMeta {
+                rssi_dbm: Some(-91),
+                lqi: None,
+                snr_cb: Some(55),
+            },
+            flags: 0,
+            age_s: 0,
+            rx_end_ms: Some(0),
+        };
+        let mut buf = [0u8; BufferedRxMeta::MAX_WIRE_LEN];
+        assert_eq!(meta.encode(&mut buf).unwrap(), BufferedRxMeta::MAX_WIRE_LEN);
+        assert_eq!(BufferedRxMeta::decode(&buf).unwrap(), meta);
+
+        // Cut at RX_AGE, the time is absent rather than zero.
+        let cut = BufferedRxMeta::decode(&buf[..BufferedRxMeta::WIRE_LEN]).unwrap();
+        assert_eq!(cut.rx_end_ms, None);
+        assert_eq!(
+            BufferedRxMeta {
+                rx_end_ms: None,
+                ..cut
+            },
+            BufferedRxMeta {
+                rx_end_ms: None,
+                ..meta
+            }
+        );
+
+        // Truncation inside RX_END is malformed.
+        for len in BufferedRxMeta::WIRE_LEN + 1..BufferedRxMeta::MAX_WIRE_LEN {
+            assert_eq!(
+                BufferedRxMeta::decode(&buf[..len]),
+                Err(MetaError::Truncated)
+            );
+        }
+        let mut short = [0u8; BufferedRxMeta::WIRE_LEN];
+        assert_eq!(meta.encode(&mut short), Err(MetaError::BufferTooSmall));
     }
 }

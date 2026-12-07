@@ -20,7 +20,9 @@ impl Frame {
         // Unknown trailing metadata is tolerated, but a partial known header
         // cannot be interpreted as a valid receipt.
         BufferedRxMeta::decode(metadata).ok()?;
-        // Nothing reads past the known header, so nothing past it is kept.
+        // Nothing reads past `RX_AGE`, so nothing past it is kept:
+        // `RX_END` in particular is a time on the delivering device's own
+        // clock, meaningless anywhere else.
         let kept = 2 + len + metadata.len().min(BufferedRxMeta::WIRE_LEN);
         Some(Self {
             body: Vec::from_slice(&body[..kept]).ok()?,

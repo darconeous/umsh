@@ -12,6 +12,7 @@ use umsh_core::{
 use umsh_crypto::budget::VerifyBudget;
 use umsh_crypto::replay::{ReplayVerdict, ReplayWindow};
 use umsh_crypto::{AesProvider, CryptoEngine, PairwiseKeys, Sha256Provider};
+use umsh_hal::CadPolicy;
 use umsh_hal::tz::Rule;
 use umsh_text::{GroupFrame, WellKnownGroups};
 use umsh_ulcp::Status;
@@ -50,7 +51,7 @@ use umsh_ulcp::ip;
 use umsh_ulcp::items::{self, Filter, ItemError, REGION_CODE_LEN};
 pub use umsh_ulcp::items::{MESHCORE_REGION_NAME_MAX_LEN, REGION_STRING_MAX_LEN};
 use umsh_ulcp::meta::{
-    self, BufferedRxMeta, RX_FLAG_ACKED, RX_FLAG_BUFFERED, RX_FLAG_SELF_TX, RxMeta, TxMeta,
+    self, BufferedRxMeta, RX_FLAG_ACKED, RX_FLAG_BUFFERED, RX_FLAG_SELF_TX, RxMeta, TxCca, TxMeta,
 };
 use umsh_ulcp::pui;
 use umsh_ulcp::sint;
@@ -888,23 +889,12 @@ struct PendingTx {
     /// `RX_FLAG_ACKED`—the host MUST NOT re-ack a flagged frame, so
     /// the flag must never assert an ack that was not actually sent.
     ack_for: Option<u16>,
-    /// Until when, on the radio's clock, the transmission may begin
-    /// without the pre-transmit channel-activity check: the deadline of
-    /// the reception it acknowledges, for a delegated ack or a host frame
-    /// that asked for `TX_FLAG_NOCCA`. `None` senses the channel.
-    nocca_until: Option<u64>,
-}
-
-/// The frame last heard off the air, which an immediate acknowledgment
-/// answers (UEP-0012 § Immediate Acknowledgment).
-#[derive(Clone, Copy)]
-struct LastReception {
-    /// The first four bytes of its MIC, which an acknowledgment of it
-    /// names.
-    mic: [u8; 4],
-    /// The latest, on the radio's clock, an immediate acknowledgment of it
-    /// may begin.
-    deadline_ms: u64,
+    /// Whether the transmission senses the channel first:
+    /// [`CadPolicy::Skip`] for a host frame that asked for
+    /// `TX_FLAG_NOCCA`, [`CadPolicy::SkipUntil`] for one that bounded it
+    /// with `TX_FLAG_NOCCA_UNTIL` and for a delegated ack, and
+    /// [`CadPolicy::Gate`] otherwise.
+    cad: CadPolicy,
 }
 
 /// A delegated MAC acknowledgment ready to transmit.
@@ -4126,9 +4116,6 @@ pub struct Session<A: AesProvider, S: Sha256Provider, const TX: usize = 1> {
     /// after one never shares an id with a frame still at the radio from
     /// before it.
     next_tx_radio_id: u32,
-    /// The frame last heard off the air, for the deadline of an immediate
-    /// acknowledgment of it.
-    last_reception: Option<LastReception>,
     /// Whether a host is currently attached: accepted frames are
     /// delivered live when true and queued when false. Starts detached;
     /// the transport binding reports attach/detach edges.
@@ -4496,7 +4483,6 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             host: HostDomain::default(),
             session: SessionState::default(),
             next_tx_radio_id: 0,
-            last_reception: None,
             attached: false,
             device_interface: false,
             link_secure: false,
@@ -4578,17 +4564,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.config.max_tx_power_dbm
     }
 
-    /// Until when, on the radio's clock, the pending transmit may skip the
-    /// pre-transmit channel-activity check, or `None` to sense the channel.
-    ///
-    /// `TX_FLAG_NOCCA` is honored only for an immediate acknowledgment:
-    /// a frame that acknowledges the one last heard, until that frame's
-    /// deadline (UEP-0012 § Immediate Acknowledgment).
-    pub fn tx_nocca_until(&self) -> Option<u64> {
+    /// Whether the pending transmit senses the channel first.
+    pub fn tx_cad(&self) -> CadPolicy {
         self.session
             .pending
             .front()
-            .and_then(|pending| pending.nocca_until)
+            .map_or(CadPolicy::Gate, |pending| pending.cad)
     }
 
     /// Whether a transmit is awaiting [`Session::on_tx_result`].
@@ -4847,47 +4828,41 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.apply_radio()
     }
 
-    /// Remember `frame`, which finished arriving off the air at
-    /// `rx_end_ms`, as the one an immediate acknowledgment may answer. A
-    /// frame not heard off the air (`None`), or with no MIC, can be
-    /// acknowledged that way by nothing, and ends the previous one's turn
-    /// too.
-    fn note_reception(&mut self, frame: &[u8], rx_end_ms: Option<u64>) {
+    /// How a delegated ack of a reception described by `info` reaches the
+    /// air. An immediate acknowledgment of a frame heard off the air, its
+    /// signal measured, skips the channel check until the acknowledgment
+    /// deadline after that frame ended (UEP-0012 § Immediate
+    /// Acknowledgment); one of a frame from a bearer senses the channel.
+    fn delegated_ack_cad(&self, info: &RadioRxInfo, now_ms: u64) -> CadPolicy {
+        if info.self_tx || info.rssi_dbm.is_none() {
+            return CadPolicy::Gate;
+        }
         let settings = &self.device.settings;
         let (_, deadline_ms) = lora_ack_timing_ms(settings.sf, settings.bw_hz, settings.cr_denom);
-        self.last_reception = rx_end_ms
-            .zip(PacketHeader::parse(frame).ok())
-            .and_then(|(rx_end_ms, header)| {
-                let mic = frame.get(header.mic_range.start..)?.first_chunk::<4>()?;
-                Some((rx_end_ms, *mic))
-            })
-            .map(|(rx_end_ms, mic)| LastReception {
-                mic,
-                deadline_ms: rx_end_ms.saturating_add(u64::from(deadline_ms)),
-            });
+        CadPolicy::SkipUntil {
+            deadline_ms: info
+                .rx_end_ms
+                .unwrap_or(now_ms)
+                .saturating_add(u64::from(deadline_ms)),
+        }
     }
 
-    /// The deadline of the reception `frame` acknowledges, when that is
-    /// the frame last heard: by a MAC ack's `ack_mic`, or by an Ack MIC
-    /// option. `None` for anything else.
-    fn ack_deadline(&self, frame: &[u8]) -> Option<u64> {
-        let last = self.last_reception?;
-        let header = PacketHeader::parse(frame).ok()?;
-        let acknowledged = if header.fcf.packet_type() == PacketType::MacAck {
-            frame
-                .get(header.mic_range.clone())?
-                .first_chunk::<4>()
-                .copied()
+    /// How a host frame that may skip CCA until `until`, on the 32-bit
+    /// reception clock, reaches the air when asked at `now_ms`. The time
+    /// has passed once the clock reaches it, and also when it lies further
+    /// ahead than a maximum-size frame's airtime: no reception a host can
+    /// have heard of ends that late, so such a time is from before a
+    /// reboot, or from another device.
+    fn nocca_until(&self, until: u32, now_ms: u64) -> CadPolicy {
+        // The reception clock is the radio's, cut to its low 32 bits.
+        let ahead_ms = until.wrapping_sub(now_ms as u32);
+        if ahead_ms == 0 || ahead_ms > self.airtime_ms(MAX_MTU) {
+            CadPolicy::Gate
         } else {
-            umsh_core::iter_options(frame, header.options_range.clone())
-                .filter_map(Result::ok)
-                .find_map(|(number, value)| {
-                    (OptionNumber::from(number) == OptionNumber::AckMic)
-                        .then(|| <[u8; 4]>::try_from(value).ok())
-                        .flatten()
-                })
-        };
-        (acknowledged == Some(last.mic)).then_some(last.deadline_ms)
+            CadPolicy::SkipUntil {
+                deadline_ms: now_ms + u64::from(ahead_ms),
+            }
+        }
     }
 
     /// The airtime of a `frame_len`-octet frame at the live modulation
@@ -5918,12 +5893,6 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if !self.device.settings.enabled || data.len() > usize::from(self.config.mtu) {
             return None;
         }
-        if !info.self_tx {
-            // Only a frame heard off the air, its signal measured, earns
-            // an immediate acknowledgment; one from a bearer does not.
-            let rx_end_ms = info.rssi_dbm.map(|_| info.rx_end_ms.unwrap_or(now_ms));
-            self.note_reception(data, rx_end_ms);
-        }
         if !self.attached {
             // An echo of our own transmission is never queued. The
             // loopback exists so an attached host's MAC can watch its own
@@ -5957,7 +5926,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     // for, and no ack.
                     let original = identity
                         .and_then(|identity| self.host.queue.seq_for_identity(&identity))?;
-                    ack.and_then(|plan| self.stage_ack(plan, Some(original), now_ms))
+                    let cad = self.delegated_ack_cad(info, now_ms);
+                    ack.and_then(|plan| self.stage_ack(plan, Some(original), cad, now_ms))
                 }
                 verdict => {
                     // An unauthenticated frame reaches the queue on the
@@ -6007,7 +5977,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                         silent,
                         depth: self.host.queue.len,
                     });
-                    ack.and_then(|plan| self.stage_ack(plan, Some(seq), now_ms))
+                    let cad = self.delegated_ack_cad(info, now_ms);
+                    ack.and_then(|plan| self.stage_ack(plan, Some(seq), cad, now_ms))
                 }
             };
         }
@@ -6020,20 +5991,27 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             snr_cb: info.snr_cb,
         };
         // The flags byte costs five bytes a frame, so a live delivery
-        // only grows to the buffered layout when it has something to say
-        //—which today means the frame is one the device sent itself.
-        let mut rx_meta = [0u8; BufferedRxMeta::WIRE_LEN];
-        let meta_len = if info.self_tx {
+        // only grows to the buffered layout when it has something to say:
+        // the frame is one the device sent itself, or one it heard off
+        // the air and can say when that ended.
+        let mut rx_meta = [0u8; BufferedRxMeta::MAX_WIRE_LEN];
+        let rx_end_ms = info
+            .rx_end_ms
+            .filter(|_| !info.self_tx && info.rssi_dbm.is_some());
+        let meta_len = if info.self_tx || rx_end_ms.is_some() {
             BufferedRxMeta {
                 rx,
-                flags: RX_FLAG_SELF_TX,
+                flags: if info.self_tx { RX_FLAG_SELF_TX } else { 0 },
                 age_s: 0,
+                // The reception clock is the radio's, cut to its low 32
+                // bits.
+                rx_end_ms: rx_end_ms.map(|ms| ms as u32),
             }
             .encode(&mut rx_meta)
         } else {
             rx.encode(&mut rx_meta)
         }
-        .expect("buffer sized with WIRE_LEN");
+        .expect("buffer sized with MAX_WIRE_LEN");
         if let Ok(len) = frame::str_recv(
             &mut self.scratch,
             stream::PHY_RAW,
@@ -6390,8 +6368,15 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// single-transmit radio path, and the duty limiter. Returns the
     /// transmit effect, or `None` when any gate refuses (the frame then
     /// simply remains unacknowledged). `ack_for` names the queue entry
-    /// that earns `RX_FLAG_ACKED` when the transmission completes.
-    fn stage_ack(&mut self, plan: AckPlan, ack_for: Option<u16>, now_ms: u64) -> Option<Effect> {
+    /// that earns `RX_FLAG_ACKED` when the transmission completes, and
+    /// `cad` how it reaches the air.
+    fn stage_ack(
+        &mut self,
+        plan: AckPlan,
+        ack_for: Option<u16>,
+        cad: CadPolicy,
+        now_ms: u64,
+    ) -> Option<Effect> {
         if !self.host.auto_ack || !self.session.pending.is_empty() {
             return None;
         }
@@ -6447,12 +6432,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 power: TxPower::Default,
                 autonomous: true,
                 ack_for,
-                // Delegated acks are immediate MAC acks: the channel was
-                // clear when the acknowledged frame ended, and the
-                // acknowledgment protection interval reserves the window
-                // up to its deadline for them (UEP-0012 § Immediate
-                // Acknowledgment).
-                nocca_until: self.ack_deadline(&buf[..frame_len]),
+                cad,
             })
             .ok()?;
         if let Some((peer_index, identity)) = plan.replay
@@ -7766,6 +7746,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             flags: RX_FLAG_BUFFERED | if entry.acked { RX_FLAG_ACKED } else { 0 },
             age_s: u32::try_from(now_ms.saturating_sub(entry.rx_time_ms) / 1000)
                 .unwrap_or(u32::MAX),
+            // A queued frame's reception is long over: nothing answers it
+            // without sensing.
+            rx_end_ms: None,
         }
         .encode(&mut rx_meta)
         .expect("buffer sized with WIRE_LEN");
@@ -10228,10 +10211,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             },
             autonomous: false,
             ack_for: None,
-            nocca_until: if tx_meta.flags & meta::TX_FLAG_NOCCA != 0 {
-                self.ack_deadline(payload.data)
-            } else {
-                None
+            cad: match tx_meta.cca() {
+                TxCca::Sense => CadPolicy::Gate,
+                TxCca::Skip => CadPolicy::Skip,
+                TxCca::SkipUntil(until) => self.nocca_until(until, now_ms),
             },
         });
         debug_assert!(queued.is_ok(), "queue fullness checked above");
@@ -15408,8 +15391,33 @@ mod tests {
         assert_eq!(meta.rx.snr_cb, None);
     }
 
+    /// A frame heard off the air, its signal measured, carries the time
+    /// its reception ended on the device's reception clock, cut to 32
+    /// bits.
+    #[test]
+    fn a_measured_reception_carries_its_end_time() {
+        let mut session = test_session();
+        enable(&mut session);
+
+        let mut emitted = Vec::new();
+        session.on_radio_rx(
+            &[1, 2, 3],
+            &RadioRxInfo::measured(-91, -53, None).ended_at((1 << 32) + 1_000),
+            (1 << 32) + 1_004,
+            &mut |bytes: &[u8]| emitted.push(bytes.to_vec()),
+        );
+        let parsed = Frame::parse(&emitted[0]).unwrap();
+        let payload = StreamPayload::parse(parsed.payload).unwrap();
+        assert_eq!(payload.metadata.len(), BufferedRxMeta::MAX_WIRE_LEN);
+        let meta = BufferedRxMeta::decode(payload.metadata).unwrap();
+        assert_eq!((meta.flags, meta.age_s), (0, 0));
+        assert_eq!(meta.rx.rssi_dbm, Some(-91));
+        assert_eq!(meta.rx_end_ms, Some(1_000));
+    }
+
     /// The flags byte is worth five bytes a frame only when it carries
-    /// something; an ordinary reception stays on the short layout.
+    /// something; a reception the device cannot time stays on the short
+    /// layout.
     #[test]
     fn an_ordinary_reception_carries_no_flags_byte() {
         let mut session = test_session();
@@ -16762,88 +16770,86 @@ mod tests {
         rx_end_ms + u64::from(deadline_ms)
     }
 
-    /// The first four bytes of `frame`'s MIC, which an acknowledgment of
-    /// it names.
-    fn mic_prefix(frame: &[u8]) -> [u8; 4] {
-        let header = PacketHeader::parse(frame).unwrap();
-        *frame[header.mic_range.start..].first_chunk::<4>().unwrap()
-    }
-
-    /// Hear `frame` off the air, its reception ending at `rx_end_ms`.
-    fn hear(session: &mut TestSession, frame: &[u8], rx_end_ms: u64) {
-        session.on_radio_rx(
-            frame,
-            &RadioRxInfo::measured(-80, 40, None).ended_at(rx_end_ms),
-            rx_end_ms + 4,
-            &mut |_: &[u8]| {},
-        );
-    }
-
-    /// Send `frame` from the host with `TX_FLAG_NOCCA`, and the deadline
-    /// the session gives it.
-    fn send_nocca(session: &mut TestSession, tid: u8, frame: &[u8]) -> Option<u64> {
-        let meta = [meta::TX_POWER_DEFAULT as u8, meta::TX_FLAG_NOCCA];
-        let (_, effect) = send_packet(session, tid, frame, &meta, 0);
-        assert_eq!(effect, Some(Effect::StartTransmit));
-        let until = session.tx_nocca_until();
-        session.on_tx_result(TxOutcome::Sent, 0, &mut |_: &[u8]| {});
-        until
-    }
-
-    /// `TX_FLAG_NOCCA` is honored only for an immediate acknowledgment of
-    /// the frame last heard, and only until its deadline (UEP-0012
-    /// § Immediate Acknowledgment); anything else senses the channel.
+    /// `TX_FLAG_NOCCA` skips the channel check, whatever the frame is.
     #[test]
-    fn nocca_is_honored_only_until_the_acknowledged_frames_deadline() {
+    fn nocca_flag_controls_channel_sensing() {
         let mut session = test_session();
         enable(&mut session);
 
         // Default (no flags): the transmit must be channel-sensed.
         let (_, effect) = send_packet(&mut session, 3, &[0u8; 8], &[], 0);
         assert_eq!(effect, Some(Effect::StartTransmit));
-        assert_eq!(session.tx_nocca_until(), None);
+        assert_eq!(session.tx_cad(), CadPolicy::Gate);
         session.on_tx_result(TxOutcome::Sent, 0, &mut |_: &[u8]| {});
 
-        let heard = sealed_unar(5, &test_pairwise(), false);
-        hear(&mut session, &heard, 1_000);
-        let deadline = ack_deadline_after(&session, 1_000);
-
-        // A frame that acknowledges nothing.
-        assert_eq!(send_nocca(&mut session, 4, &[0u8; 8]), None);
-
-        // The host's MAC ack of the frame.
-        let mut trailer = [0u8; 8];
-        trailer[..4].copy_from_slice(&mic_prefix(&heard));
-        let mut buf = [0u8; 32];
-        let ack = PacketBuilder::new(&mut buf)
-            .mac_ack(trailer)
-            .build()
-            .unwrap()
-            .to_vec();
-        assert_eq!(send_nocca(&mut session, 5, &ack), Some(deadline));
-
-        // A reply naming the frame in its Ack MIC option.
-        let mut buf = [0u8; 64];
-        let reply = PacketBuilder::new(&mut buf)
-            .unicast(NodeHint([0x0A, 0x0A, 0x0A]))
-            .source_hint(NodeHint([0xC4, 0xC4, 0xC4]))
-            .frame_counter(9)
-            .option(OptionNumber::AckMic, &mic_prefix(&heard))
-            .payload(&[3, 0xFF, b'o', b'k'])
-            .build()
-            .unwrap()
-            .as_bytes()
-            .to_vec();
-        assert_eq!(send_nocca(&mut session, 6, &reply), Some(deadline));
-
-        // Once another frame is heard, the first is no longer the one an
-        // immediate acknowledgment answers.
-        hear(
-            &mut session,
-            &sealed_unar(6, &test_pairwise(), false),
-            1_200,
+        // TX_FLAG_NOCCA requests transmit without channel sensing, even
+        // long after anything was heard.
+        session.on_radio_rx(
+            &sealed_unar(5, &test_pairwise(), false),
+            &RadioRxInfo::measured(-80, 40, None).ended_at(1_000),
+            1_004,
+            &mut |_: &[u8]| {},
         );
-        assert_eq!(send_nocca(&mut session, 7, &ack), None);
+        let meta = [meta::TX_POWER_DEFAULT as u8, meta::TX_FLAG_NOCCA];
+        let (_, effect) = send_packet(&mut session, 4, &[0u8; 8], &meta, 60_000);
+        assert_eq!(effect, Some(Effect::StartTransmit));
+        assert_eq!(session.tx_cad(), CadPolicy::Skip);
+    }
+
+    /// `TX_FLAG_NOCCA_UNTIL` bounds `TX_FLAG_NOCCA` by a time on the
+    /// reception clock, read in wrapping arithmetic; a time already
+    /// reached, or further ahead than a maximum-size frame's airtime, has
+    /// passed.
+    #[test]
+    fn nocca_until_bounds_the_skip() {
+        let mut session = test_session();
+        enable(&mut session);
+        let longest_ms = u64::from(session.airtime_ms(MAX_MTU));
+
+        let mut cad_for = |meta: TxMeta, now_ms: u64| {
+            let mut bytes = [0u8; TxMeta::MAX_WIRE_LEN];
+            let len = meta.encode(&mut bytes).unwrap();
+            let (_, effect) = send_packet(&mut session, 4, &[0u8; 8], &bytes[..len], now_ms);
+            assert_eq!(effect, Some(Effect::StartTransmit));
+            let cad = session.tx_cad();
+            session.on_tx_result(TxOutcome::Sent, now_ms, &mut |_: &[u8]| {});
+            cad
+        };
+        let until = |at: u64| TxMeta::default().skip_cca_until(at as u32);
+
+        let now = 5_000_000;
+        assert_eq!(
+            cad_for(until(now + 80), now),
+            CadPolicy::SkipUntil {
+                deadline_ms: now + 80
+            }
+        );
+        assert_eq!(cad_for(until(now), now), CadPolicy::Gate);
+        assert_eq!(cad_for(until(now - 1), now), CadPolicy::Gate);
+        assert_eq!(cad_for(until(now + longest_ms + 1), now), CadPolicy::Gate);
+
+        // Across the 32-bit wrap of the reception clock.
+        let now = (3 << 32) - 10;
+        assert_eq!(
+            cad_for(until(now + 30), now),
+            CadPolicy::SkipUntil {
+                deadline_ms: now + 30
+            }
+        );
+
+        // The flag without its time listens, and the time without the
+        // flag leaves plain NOCCA alone.
+        let flag_only = TxMeta {
+            flags: meta::TX_FLAG_NOCCA | meta::TX_FLAG_NOCCA_UNTIL,
+            ..TxMeta::default()
+        };
+        assert_eq!(cad_for(flag_only, now), CadPolicy::Gate);
+        let time_only = TxMeta {
+            flags: meta::TX_FLAG_NOCCA,
+            nocca_until: Some(0),
+            ..TxMeta::default()
+        };
+        assert_eq!(cad_for(time_only, now), CadPolicy::Skip);
     }
 
     #[test]
@@ -16883,8 +16889,10 @@ mod tests {
         assert_eq!(effect, Some(Effect::StartTransmit));
         // Until the deadline after the acknowledged frame ended.
         assert_eq!(
-            session.tx_nocca_until(),
-            Some(ack_deadline_after(&session, 500))
+            session.tx_cad(),
+            CadPolicy::SkipUntil {
+                deadline_ms: ack_deadline_after(&session, 500)
+            }
         );
     }
 

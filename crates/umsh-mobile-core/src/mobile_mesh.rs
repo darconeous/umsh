@@ -30,8 +30,8 @@ use umsh_crypto::{
     software::{SoftwareAes, SoftwareIdentity, SoftwareSha256},
 };
 use umsh_hal::{
-    Clock, CounterStore, KeyValueStore, Radio, RxBuffered, RxInfo, RxOrigin, Snr, TxError,
-    TxOptions,
+    CadPolicy, Clock, CounterStore, KeyValueStore, Radio, RxBuffered, RxInfo, RxOrigin, Snr,
+    TxError, TxOptions,
 };
 use umsh_mac::{
     Mac, MacHandle, OperatingPolicy, ReceivedPacketRef, RepeaterConfig, RepeaterMode,
@@ -1034,6 +1034,11 @@ pub struct MobileMeshOutboundFrameRecord {
     /// own the channel-access window the moment the received frame ends; clear
     /// for originated and forwarded traffic, which must listen before talking.
     pub nocca: bool,
+    /// With `nocca`, the time on the radio's reception clock before which
+    /// the transmission must begin to skip the check
+    /// (`TX_FLAG_NOCCA_UNTIL`); `None` leaves `nocca` unbounded. Pass it to
+    /// `MobileUlcpSession::transmit_raw`.
+    pub nocca_until: Option<u32>,
     /// This frame's transmit power in dBm, raised by the device to the
     /// least its radio can transmit; `None` sends at the configured power.
     /// Pass it to `MobileUlcpSession::transmit_raw`.
@@ -1055,6 +1060,10 @@ pub struct MobileMeshRxRecord {
     /// Seconds the frame spent queued before delivery; zero for a live
     /// reception.
     pub age_seconds: u32,
+    /// When the reception ended, on the radio's 32-bit reception clock;
+    /// `None` when the radio gives no time, and the frame then earns no
+    /// immediate reply.
+    pub rx_end_ms: Option<u32>,
 }
 
 /// One entry for the radio's host peer-key table (`PROP_HOST_PEER_KEYS`):
@@ -1358,8 +1367,6 @@ enum ChatComposeRequest {
 
 struct InboundFrame {
     record: MobileMeshRxRecord,
-    /// When the platform handed the frame over.
-    received: tokio::time::Instant,
 }
 
 #[derive(Clone)]
@@ -1512,15 +1519,6 @@ struct BridgeRadio {
     /// The longest frame's airtime at the radio's settings, in ms, once
     /// the platform reports it; 0 until then.
     frame_ms: Arc<AtomicU32>,
-    /// Where this radio's clock starts: the one reception end times and
-    /// `CadPolicy::SkipUntil` deadlines are read on.
-    epoch: tokio::time::Instant,
-}
-
-impl BridgeRadio {
-    fn radio_ms(&self, at: tokio::time::Instant) -> u64 {
-        at.saturating_duration_since(self.epoch).as_millis() as u64
-    }
 }
 
 impl Radio for BridgeRadio {
@@ -1535,12 +1533,14 @@ impl Radio for BridgeRadio {
             return Err(TxError::Io(BridgeRadioError::FrameTooLarge));
         }
         // The MAC skips CAD only for an immediate reply before its deadline
-        // (UEP-0012 § Immediate Acknowledgment); every other policy asks
-        // the device to listen before talking. The device checks the
-        // deadline again against its own reception of the frame.
-        let nocca = options
-            .cad
-            .skips_cad_at(self.radio_ms(tokio::time::Instant::now()));
+        // (UEP-0012 § Immediate Acknowledgment), which is on the radio's
+        // reception clock, so the radio judges it; every other policy asks
+        // the device to listen before talking.
+        let (nocca, nocca_until) = match options.cad {
+            CadPolicy::Skip => (true, None),
+            CadPolicy::SkipUntil { deadline_ms } => (true, Some(deadline_ms as u32)),
+            CadPolicy::Gate | CadPolicy::RetryFor { .. } => (false, None),
+        };
         let (completion_tx, completion_rx) = oneshot::channel();
         let generation = self.completions.generation();
         let Some(id) = self
@@ -1556,6 +1556,7 @@ impl Radio for BridgeRadio {
             id,
             data: data.to_vec(),
             nocca,
+            nocca_until,
             power_dbm: options.power_dbm,
         }) {
             Ok(()) => {}
@@ -1622,12 +1623,21 @@ impl Radio for BridgeRadio {
                     rssi: frame.record.rssi_dbm.unwrap_or(0),
                     snr: Snr::from_centibels(frame.record.snr_cb.unwrap_or(0)),
                     lqi: frame.record.lqi.and_then(core::num::NonZeroU8::new),
-                    origin: RxOrigin::Air,
+                    // A reception the device could not measure—one from a
+                    // LAN bearer, say—was not heard off the air here, and
+                    // earns no immediate acknowledgment.
+                    origin: if frame.record.snr_cb.is_none() {
+                        RxOrigin::Backhaul
+                    } else {
+                        RxOrigin::Air
+                    },
                     buffered: frame.record.was_buffered.then_some(RxBuffered {
                         age_s: frame.record.age_seconds,
                         acked: frame.record.was_acknowledged,
                     }),
-                    rx_end_ms: self.radio_ms(frame.received),
+                    // The radio's clock is its reception clock, as wide as
+                    // `RX_END` carries it.
+                    rx_end_ms: frame.record.rx_end_ms.map(u64::from),
                 }))
             }
             Poll::Ready(None) => Poll::Ready(Err(BridgeRadioError::Closed)),
@@ -4424,7 +4434,6 @@ async fn run_worker(
         outbound,
         completions: transmit_completions,
         frame_ms: frame_ms.clone(),
-        epoch: tokio::time::Instant::now(),
     };
     let records_store = counter_store.0.clone();
     let mac = MobileMac::new(
@@ -5689,10 +5698,7 @@ async fn run_worker(
                             // A radio that cannot keep up loses frames, as
                             // it would over the air.
                             if let Err(mpsc::error::TrySendError::Full(_)) =
-                                inbound_tx.try_send(InboundFrame {
-                                    record,
-                                    received: tokio::time::Instant::now(),
-                                })
+                                inbound_tx.try_send(InboundFrame { record })
                             {
                                 dropped.count(Dropped::INBOUND);
                             }
@@ -7327,6 +7333,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -7358,6 +7365,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -7383,6 +7391,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -7403,6 +7412,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -7793,6 +7803,7 @@ mod tests {
             was_buffered: false,
             was_acknowledged: false,
             age_seconds: 0,
+            rx_end_ms: Some(0),
         })
         .unwrap();
 
@@ -7968,6 +7979,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -7988,6 +8000,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -8026,6 +8039,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -8155,6 +8169,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -8180,6 +8195,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -8231,6 +8247,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -8252,6 +8269,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -8319,6 +8337,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -8395,6 +8414,7 @@ mod tests {
                 was_buffered: false,
                 was_acknowledged: false,
                 age_seconds: 0,
+                rx_end_ms: Some(0),
             })
             .unwrap();
             // Each frame is taken in before the next arrives.
@@ -8476,6 +8496,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
                 }
@@ -8579,6 +8600,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -9054,6 +9076,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -9070,6 +9093,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -9152,6 +9176,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -9173,6 +9198,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -9294,6 +9320,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -9313,6 +9340,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -9532,6 +9560,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -9737,6 +9766,7 @@ mod tests {
             was_buffered: false,
             was_acknowledged: false,
             age_seconds: 0,
+            rx_end_ms: Some(0),
         })
         .unwrap();
 
@@ -9774,6 +9804,7 @@ mod tests {
             was_buffered: false,
             was_acknowledged: false,
             age_seconds: 0,
+            rx_end_ms: Some(0),
         })
         .unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -9856,6 +9887,7 @@ mod tests {
                 was_buffered: false,
                 was_acknowledged: false,
                 age_seconds: 0,
+                rx_end_ms: Some(0),
             }
         };
 
@@ -10063,6 +10095,7 @@ mod tests {
             was_buffered: false,
             was_acknowledged: false,
             age_seconds: 0,
+            rx_end_ms: Some(0),
         };
         let from_carol = |counter: u32, command: &MacCommand<'_>| {
             let mut body = [0u8; 80];
@@ -10494,6 +10527,7 @@ mod tests {
                 was_buffered: false,
                 was_acknowledged: false,
                 age_seconds: 0,
+                rx_end_ms: Some(0),
             })
             .unwrap();
 
@@ -10637,6 +10671,7 @@ mod tests {
             was_buffered: false,
             was_acknowledged: false,
             age_seconds: 0,
+            rx_end_ms: Some(0),
         };
         bob.receive(rx(forged.as_bytes().to_vec())).unwrap();
 
@@ -10778,6 +10813,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -10814,6 +10850,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -10890,6 +10927,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
                 echoed += 1;
@@ -10979,6 +11017,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -11120,6 +11159,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -11136,6 +11176,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -11226,6 +11267,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -11309,6 +11351,7 @@ mod tests {
                     was_buffered: false,
                     was_acknowledged: false,
                     age_seconds: 0,
+                    rx_end_ms: Some(0),
                 })
                 .unwrap();
             }
@@ -11329,6 +11372,7 @@ mod tests {
                         was_buffered: false,
                         was_acknowledged: false,
                         age_seconds: 0,
+                        rx_end_ms: Some(0),
                     })
                     .unwrap();
             }
@@ -11434,6 +11478,7 @@ mod tests {
                                 was_buffered: false,
                                 was_acknowledged: false,
                                 age_seconds: 0,
+                                rx_end_ms: Some(0),
                             })
                             .unwrap();
                     }
@@ -11584,6 +11629,7 @@ mod tests {
                                     was_buffered: false,
                                     was_acknowledged: false,
                                     age_seconds: 0,
+                                    rx_end_ms: Some(0),
                                 })
                                 .unwrap();
                         }

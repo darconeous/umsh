@@ -12014,12 +12014,14 @@ public protocol MobileUlcpSessionProtocol: AnyObject, Sendable {
      * Rust owns the ULCP command, stream identifier, metadata, TID, and
      * confirmation matching. `nocca` sets `TX_FLAG_NOCCA` so the device
      * transmits without its pre-transmit channel-activity check—used for
-     * immediate MAC acks (see [`MobileMeshOutboundFrameRecord::nocca`]).
-     * `power_dbm` is the frame's own transmit power, which the device
-     * clamps to its radio's range (see
-     * [`MobileMeshOutboundFrameRecord::power_dbm`]).
+     * immediate acks (see [`MobileMeshOutboundFrameRecord::nocca`]);
+     * `nocca_until` bounds that by a time on the radio's reception clock
+     * (`TX_FLAG_NOCCA_UNTIL`, see
+     * [`MobileMeshOutboundFrameRecord::nocca_until`]). `power_dbm` is the
+     * frame's own transmit power, which the device clamps to its radio's
+     * range (see [`MobileMeshOutboundFrameRecord::power_dbm`]).
      */
-    func transmitRaw(data: Data, nocca: Bool, powerDbm: Int8?) throws  -> UlcpSessionUpdateRecord
+    func transmitRaw(data: Data, nocca: Bool, noccaUntil: UInt32?, powerDbm: Int8?) throws  -> UlcpSessionUpdateRecord
 
 }
 /**
@@ -12859,18 +12861,21 @@ open func setTime(epochSeconds: UInt32?)throws  -> UlcpSessionUpdateRecord  {
      * Rust owns the ULCP command, stream identifier, metadata, TID, and
      * confirmation matching. `nocca` sets `TX_FLAG_NOCCA` so the device
      * transmits without its pre-transmit channel-activity check—used for
-     * immediate MAC acks (see [`MobileMeshOutboundFrameRecord::nocca`]).
-     * `power_dbm` is the frame's own transmit power, which the device
-     * clamps to its radio's range (see
-     * [`MobileMeshOutboundFrameRecord::power_dbm`]).
+     * immediate acks (see [`MobileMeshOutboundFrameRecord::nocca`]);
+     * `nocca_until` bounds that by a time on the radio's reception clock
+     * (`TX_FLAG_NOCCA_UNTIL`, see
+     * [`MobileMeshOutboundFrameRecord::nocca_until`]). `power_dbm` is the
+     * frame's own transmit power, which the device clamps to its radio's
+     * range (see [`MobileMeshOutboundFrameRecord::power_dbm`]).
      */
-open func transmitRaw(data: Data, nocca: Bool, powerDbm: Int8?)throws  -> UlcpSessionUpdateRecord  {
+open func transmitRaw(data: Data, nocca: Bool, noccaUntil: UInt32?, powerDbm: Int8?)throws  -> UlcpSessionUpdateRecord  {
     return try  FfiConverterTypeUlcpSessionUpdateRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_method_mobileulcpsession_transmit_raw(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(data),
         FfiConverterBool.lower(nocca),
+        FfiConverterOptionUInt32.lower(noccaUntil),
         FfiConverterOptionInt8.lower(powerDbm),uniffiCallStatus
     )
 })
@@ -20526,6 +20531,13 @@ public struct MobileMeshOutboundFrameRecord: Equatable, Hashable {
      */
     public var nocca: Bool
     /**
+     * With `nocca`, the time on the radio's reception clock before which
+     * the transmission must begin to skip the check
+     * (`TX_FLAG_NOCCA_UNTIL`); `None` leaves `nocca` unbounded. Pass it to
+     * `MobileUlcpSession::transmit_raw`.
+     */
+    public var noccaUntil: UInt32?
+    /**
      * This frame's transmit power in dBm, raised by the device to the
      * least its radio can transmit; `None` sends at the configured power.
      * Pass it to `MobileUlcpSession::transmit_raw`.
@@ -20542,6 +20554,12 @@ public struct MobileMeshOutboundFrameRecord: Equatable, Hashable {
          * for originated and forwarded traffic, which must listen before talking.
          */nocca: Bool,
         /**
+         * With `nocca`, the time on the radio's reception clock before which
+         * the transmission must begin to skip the check
+         * (`TX_FLAG_NOCCA_UNTIL`); `None` leaves `nocca` unbounded. Pass it to
+         * `MobileUlcpSession::transmit_raw`.
+         */noccaUntil: UInt32?,
+        /**
          * This frame's transmit power in dBm, raised by the device to the
          * least its radio can transmit; `None` sends at the configured power.
          * Pass it to `MobileUlcpSession::transmit_raw`.
@@ -20549,6 +20567,7 @@ public struct MobileMeshOutboundFrameRecord: Equatable, Hashable {
         self.id = id
         self.data = data
         self.nocca = nocca
+        self.noccaUntil = noccaUntil
         self.powerDbm = powerDbm
     }
 
@@ -20571,6 +20590,7 @@ public struct FfiConverterTypeMobileMeshOutboundFrameRecord: FfiConverterRustBuf
                 id: FfiConverterUInt64.read(from: &buf),
                 data: FfiConverterData.read(from: &buf),
                 nocca: FfiConverterBool.read(from: &buf),
+                noccaUntil: FfiConverterOptionUInt32.read(from: &buf),
                 powerDbm: FfiConverterOptionInt8.read(from: &buf)
         )
     }
@@ -20579,6 +20599,7 @@ public struct FfiConverterTypeMobileMeshOutboundFrameRecord: FfiConverterRustBuf
         FfiConverterUInt64.write(value.id, into: &buf)
         FfiConverterData.write(value.data, into: &buf)
         FfiConverterBool.write(value.nocca, into: &buf)
+        FfiConverterOptionUInt32.write(value.noccaUntil, into: &buf)
         FfiConverterOptionInt8.write(value.powerDbm, into: &buf)
     }
 }
@@ -21300,6 +21321,12 @@ public struct MobileMeshRxRecord: Equatable, Hashable {
      * reception.
      */
     public var ageSeconds: UInt32
+    /**
+     * When the reception ended, on the radio's 32-bit reception clock;
+     * `None` when the radio gives no time, and the frame then earns no
+     * immediate reply.
+     */
+    public var rxEndMs: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -21315,7 +21342,12 @@ public struct MobileMeshRxRecord: Equatable, Hashable {
         /**
          * Seconds the frame spent queued before delivery; zero for a live
          * reception.
-         */ageSeconds: UInt32) {
+         */ageSeconds: UInt32,
+        /**
+         * When the reception ended, on the radio's 32-bit reception clock;
+         * `None` when the radio gives no time, and the frame then earns no
+         * immediate reply.
+         */rxEndMs: UInt32?) {
         self.data = data
         self.rssiDbm = rssiDbm
         self.lqi = lqi
@@ -21323,6 +21355,7 @@ public struct MobileMeshRxRecord: Equatable, Hashable {
         self.wasBuffered = wasBuffered
         self.wasAcknowledged = wasAcknowledged
         self.ageSeconds = ageSeconds
+        self.rxEndMs = rxEndMs
     }
 
 
@@ -21347,7 +21380,8 @@ public struct FfiConverterTypeMobileMeshRxRecord: FfiConverterRustBuffer {
                 snrCb: FfiConverterOptionInt16.read(from: &buf),
                 wasBuffered: FfiConverterBool.read(from: &buf),
                 wasAcknowledged: FfiConverterBool.read(from: &buf),
-                ageSeconds: FfiConverterUInt32.read(from: &buf)
+                ageSeconds: FfiConverterUInt32.read(from: &buf),
+                rxEndMs: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
@@ -21359,6 +21393,7 @@ public struct FfiConverterTypeMobileMeshRxRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.wasBuffered, into: &buf)
         FfiConverterBool.write(value.wasAcknowledged, into: &buf)
         FfiConverterUInt32.write(value.ageSeconds, into: &buf)
+        FfiConverterOptionUInt32.write(value.rxEndMs, into: &buf)
     }
 }
 
@@ -32131,10 +32166,21 @@ public struct UlcpReceivedFrameRecord: Equatable, Hashable {
     public var wasBuffered: Bool
     public var wasAcknowledged: Bool
     public var ageSeconds: UInt32
+    /**
+     * When the reception ended, on the radio's 32-bit reception clock
+     * (`RX_END`); `None` when the radio gives no time. Meaningful only
+     * to the same radio, as the base of a `nocca_until`.
+     */
+    public var rxEndMs: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(data: Data, rssiDbm: Int16?, lqi: UInt8?, snrCb: Int16?, wasBuffered: Bool, wasAcknowledged: Bool, ageSeconds: UInt32) {
+    public init(data: Data, rssiDbm: Int16?, lqi: UInt8?, snrCb: Int16?, wasBuffered: Bool, wasAcknowledged: Bool, ageSeconds: UInt32,
+        /**
+         * When the reception ended, on the radio's 32-bit reception clock
+         * (`RX_END`); `None` when the radio gives no time. Meaningful only
+         * to the same radio, as the base of a `nocca_until`.
+         */rxEndMs: UInt32?) {
         self.data = data
         self.rssiDbm = rssiDbm
         self.lqi = lqi
@@ -32142,6 +32188,7 @@ public struct UlcpReceivedFrameRecord: Equatable, Hashable {
         self.wasBuffered = wasBuffered
         self.wasAcknowledged = wasAcknowledged
         self.ageSeconds = ageSeconds
+        self.rxEndMs = rxEndMs
     }
 
 
@@ -32166,7 +32213,8 @@ public struct FfiConverterTypeUlcpReceivedFrameRecord: FfiConverterRustBuffer {
                 snrCb: FfiConverterOptionInt16.read(from: &buf),
                 wasBuffered: FfiConverterBool.read(from: &buf),
                 wasAcknowledged: FfiConverterBool.read(from: &buf),
-                ageSeconds: FfiConverterUInt32.read(from: &buf)
+                ageSeconds: FfiConverterUInt32.read(from: &buf),
+                rxEndMs: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
@@ -32178,6 +32226,7 @@ public struct FfiConverterTypeUlcpReceivedFrameRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.wasBuffered, into: &buf)
         FfiConverterBool.write(value.wasAcknowledged, into: &buf)
         FfiConverterUInt32.write(value.ageSeconds, into: &buf)
+        FfiConverterOptionUInt32.write(value.rxEndMs, into: &buf)
     }
 }
 
@@ -51940,7 +51989,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_set_time() != 47914) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_transmit_raw() != 28787) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_transmit_raw() != 21010) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilevirtualradio_attach() != 18359) {

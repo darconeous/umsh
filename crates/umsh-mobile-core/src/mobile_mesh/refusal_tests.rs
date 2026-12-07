@@ -56,6 +56,7 @@ fn heard(data: Vec<u8>) -> MobileMeshRxRecord {
         was_buffered: false,
         was_acknowledged: false,
         age_seconds: 0,
+        rx_end_ms: Some(0),
     }
 }
 

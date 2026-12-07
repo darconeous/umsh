@@ -307,7 +307,7 @@ Fix quality | 0 none, 1 two-dimensional, 2 three-dimensional | [`PROP_GNSS_FIX`]
 Repeater modes | 0 off, 1 on, 2 adaptive | [`PROP_MAC_REPEATER_MODE`](ulcp-device.md#prop-mac-repeater-mode)
 Repeater states | 0 off, 1 forwarding, 2 standby, 3 engaged, 4 withheld | [`PROP_MAC_REPEATER_STATE`](ulcp-device.md#prop-mac-repeater-state)
 MeshCore region policies | 0 open, 1 scoped only, 2 ignore | [`PROP_MESHCORE_REGION_POLICY`](ulcp-device.md#prop-meshcore-region-policy)
-Transmit flags | bit 0 `TX_FLAG_NOCCA`, bit 1 `TX_FLAG_NODUTY` | [`STR_PHY_RAW`](ulcp-transport.md#str-radio-raw)
+Transmit flags | bit 0 `TX_FLAG_NOCCA`, bit 1 `TX_FLAG_NODUTY`, bit 2 `TX_FLAG_NOCCA_UNTIL` | [`STR_PHY_RAW`](ulcp-transport.md#str-radio-raw)
 Receive flags | bit 0 `RX_FLAG_BUFFERED`, bit 1 `RX_FLAG_ACKED`, bit 2 `RX_FLAG_SELF_TX` | [Extended Recv Metadata](ulcp-transport.md#buffered-metadata)
 Session end reasons | 0 frame lost, 1 owed frame discarded | [`CMD_SESSION_DID_END`](ulcp-core.md#cmd-session-did-end)
 Node message kinds | 0 unicast, 1 broadcast, 2 group unicast, 3 multicast | [`STR_NODE_MSG`](ulcp-node-messaging.md#send-metadata)

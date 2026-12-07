@@ -1116,6 +1116,10 @@ pub struct UlcpReceivedFrameRecord {
     pub was_buffered: bool,
     pub was_acknowledged: bool,
     pub age_seconds: u32,
+    /// When the reception ended, on the radio's 32-bit reception clock
+    /// (`RX_END`); `None` when the radio gives no time. Meaningful only
+    /// to the same radio, as the base of a `nocca_until`.
+    pub rx_end_ms: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2582,14 +2586,17 @@ impl MobileUlcpSession {
     /// Rust owns the ULCP command, stream identifier, metadata, TID, and
     /// confirmation matching. `nocca` sets `TX_FLAG_NOCCA` so the device
     /// transmits without its pre-transmit channel-activity check—used for
-    /// immediate MAC acks (see [`MobileMeshOutboundFrameRecord::nocca`]).
-    /// `power_dbm` is the frame's own transmit power, which the device
-    /// clamps to its radio's range (see
-    /// [`MobileMeshOutboundFrameRecord::power_dbm`]).
+    /// immediate acks (see [`MobileMeshOutboundFrameRecord::nocca`]);
+    /// `nocca_until` bounds that by a time on the radio's reception clock
+    /// (`TX_FLAG_NOCCA_UNTIL`, see
+    /// [`MobileMeshOutboundFrameRecord::nocca_until`]). `power_dbm` is the
+    /// frame's own transmit power, which the device clamps to its radio's
+    /// range (see [`MobileMeshOutboundFrameRecord::power_dbm`]).
     pub fn transmit_raw(
         &self,
         data: Vec<u8>,
         nocca: bool,
+        nocca_until: Option<u32>,
         power_dbm: Option<i8>,
     ) -> Result<UlcpSessionUpdateRecord, MobileError> {
         let mut state = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2602,25 +2609,30 @@ impl MobileUlcpSession {
         }
         let tid = state.allocate_unused_tid()?;
         state.expected.insert(tid, ExpectedResponse::RawTransmit);
-        let mut metadata = [0u8; umsh_ulcp::TxMeta::WIRE_LEN];
-        let flags = if nocca {
-            umsh_ulcp::meta::TX_FLAG_NOCCA
-        } else {
-            0
-        };
-        umsh_ulcp::TxMeta {
+        let mut metadata = [0u8; umsh_ulcp::TxMeta::MAX_WIRE_LEN];
+        let meta = umsh_ulcp::TxMeta {
             power: umsh_ulcp::TxMeta::power_for(power_dbm),
-            flags,
-        }
-        .encode(&mut metadata)
-        .map_err(|_| MobileError::InvalidUlcpFrame)?;
+            ..umsh_ulcp::TxMeta::default()
+        };
+        let meta = match (nocca, nocca_until) {
+            (false, _) => meta,
+            (true, None) => umsh_ulcp::TxMeta {
+                flags: umsh_ulcp::meta::TX_FLAG_NOCCA,
+                ..meta
+            },
+            (true, Some(until)) => meta.skip_cca_until(until),
+        };
+        let metadata_len = meta
+            .encode(&mut metadata)
+            .map_err(|_| MobileError::InvalidUlcpFrame)?;
+        let metadata = &metadata[..metadata_len];
         let mut frame = vec![0u8; data.len() + 16];
         let len = umsh_ulcp::frame::str_send(
             &mut frame,
             tid,
             umsh_ulcp::ids::stream::PHY_RAW,
             &data,
-            &metadata,
+            metadata,
         )
         .map_err(|_| MobileError::InvalidUlcpFrame)?;
         frame.truncate(len);
@@ -2667,6 +2679,7 @@ impl MobileUlcpSession {
                 was_buffered: metadata.flags & RX_FLAG_BUFFERED != 0,
                 was_acknowledged: metadata.flags & RX_FLAG_ACKED != 0,
                 age_seconds: metadata.age_s,
+                rx_end_ms: metadata.rx_end_ms,
             }]));
         }
         // A session the device ended. Over BLE a session ends with its
@@ -10528,6 +10541,7 @@ mod tests {
             },
             flags: RX_FLAG_BUFFERED | RX_FLAG_ACKED,
             age_s: 9,
+            rx_end_ms: None,
         };
         let mut metadata_bytes = [0; BufferedRxMeta::WIRE_LEN];
         metadata.encode(&mut metadata_bytes).unwrap();
@@ -10553,6 +10567,7 @@ mod tests {
                 was_buffered: true,
                 was_acknowledged: true,
                 age_seconds: 9,
+                rx_end_ms: None,
             }
         );
         assert!(update.outbound_frames.is_empty());
@@ -10589,12 +10604,14 @@ mod tests {
             );
         assert_eq!(attached.snapshot.phase, UlcpSessionPhase::Attached);
 
-        let transmit = session.transmit_raw(vec![1, 2, 3], false, None).unwrap();
+        let transmit = session
+            .transmit_raw(vec![1, 2, 3], false, None, None)
+            .unwrap();
         assert!(transmit.raw_transmit_pending);
         assert!(transmit.pending_control_transactions.is_empty());
         assert_eq!(transmit.raw_transmit_result, None);
         assert_eq!(transmit.outbound_frames.len(), 1);
-        let second_transmit = session.transmit_raw(vec![4], false, None).unwrap();
+        let second_transmit = session.transmit_raw(vec![4], false, None, None).unwrap();
         assert_ne!(
             transmit.raw_transmit_started_transaction_id,
             second_transmit.raw_transmit_started_transaction_id
@@ -10642,7 +10659,7 @@ mod tests {
 
         // A radio-level rejection completes only that send; the attached
         // session remains usable for the next raw frame.
-        let retryable = session.transmit_raw(vec![5], false, None).unwrap();
+        let retryable = session.transmit_raw(vec![5], false, None, None).unwrap();
         let request = Frame::parse(&retryable.outbound_frames[0]).unwrap();
         let busy = session
             .consume(property_response(
@@ -10656,7 +10673,7 @@ mod tests {
             UlcpRawTransmitDisposition::Retry
         );
 
-        let abandoned = session.transmit_raw(vec![6], false, None).unwrap();
+        let abandoned = session.transmit_raw(vec![6], false, None, None).unwrap();
         let abandoned_request = Frame::parse(&abandoned.outbound_frames[0]).unwrap();
         assert!(
             !session
@@ -10710,7 +10727,7 @@ mod tests {
             final_update.unwrap().snapshot.phase,
             UlcpSessionPhase::Attached
         );
-        assert!(session.transmit_raw(vec![6], false, None).is_ok());
+        assert!(session.transmit_raw(vec![6], false, None, None).is_ok());
     }
 
     #[test]
@@ -11588,6 +11605,7 @@ mod tests {
             },
             flags: RX_FLAG_BUFFERED | RX_FLAG_ACKED,
             age_s,
+            rx_end_ms: None,
         };
         let mut metadata_bytes = [0; BufferedRxMeta::WIRE_LEN];
         metadata.encode(&mut metadata_bytes).unwrap();

@@ -84,7 +84,7 @@ impl CaptureRadio {
             lqi: None,
             origin,
             buffered: None,
-            rx_end_ms: 0,
+            rx_end_ms: None,
         };
         self.rx.push_back((frame, info));
     }

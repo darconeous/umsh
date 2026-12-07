@@ -293,8 +293,6 @@ const NODE_MSG_QUEUE_DEPTH: usize = 16;
 struct RxPacket {
     data: Vec<u8>,
     meta: RxMeta,
-    /// When the frame reached this host.
-    received: Instant,
     /// Raw trailing metadata bytes, preserving the full protocol's
     /// buffered-frame extension for callers that decode it.
     raw_meta: Vec<u8>,
@@ -1712,9 +1710,6 @@ pub struct UlcpDevice<L> {
     /// Optional per-frame trace sink for both directions.
     trace: Option<FrameTrace>,
     mode: AttachMode,
-    /// Where this handle's radio clock starts: the one reception end times
-    /// and `CadPolicy::SkipUntil` deadlines are read on.
-    epoch: Instant,
 }
 
 /// The relationships a host can have with a device.
@@ -1758,7 +1753,6 @@ where
             node_msgs: VecDeque::new(),
             responses: VecDeque::new(),
             prop_events: VecDeque::new(),
-            epoch: Instant::now(),
             seen_reset: None,
             seen_session_end: None,
             session_start_due: false,
@@ -3925,7 +3919,6 @@ where
                 self.rx_queue.push_back(RxPacket {
                     data: payload.data.to_vec(),
                     meta,
-                    received: Instant::now(),
                     raw_meta: payload.metadata.to_vec(),
                 });
                 return true;
@@ -4384,15 +4377,12 @@ where
                 RxOrigin::Air
             },
             buffered,
-            // Stamped as the frame reached this host. The device, which
-            // stamped it as it left the air, holds the precise deadline.
-            rx_end_ms: self.radio_ms(packet.received),
+            // The radio's clock is the device's reception clock, as wide as
+            // `RX_END` carries it: an immediate reply's deadline goes back
+            // to the device as `TX_NOCCA_UNTIL` on the same clock. A frame
+            // the device gives no time for earns no immediate reply.
+            rx_end_ms: buffered_meta.and_then(|meta| meta.rx_end_ms).map(u64::from),
         })
-    }
-
-    /// `at` on this handle's radio clock.
-    fn radio_ms(&self, at: Instant) -> u64 {
-        at.saturating_duration_since(self.epoch).as_millis() as u64
     }
 
     /// Issue one `CMD_STR_SEND` with an already-encoded metadata block
@@ -4599,25 +4589,29 @@ where
             power: TxMeta::power_for(options.power_dbm),
             ..TxMeta::default()
         };
-        // An immediate reply goes unsensed only before its deadline; the
-        // device checks it again against its own reception of the frame.
         let cca_deadline = match options.cad {
-            cad if cad.skips_cad_at(self.radio_ms(Instant::now())) => {
+            CadPolicy::Skip => {
                 meta.flags |= TX_FLAG_NOCCA;
                 None
+            }
+            // An immediate reply goes unsensed only before its deadline,
+            // which is on the device's reception clock, so the device
+            // judges it. One that misses it is sensed once, as a Gate.
+            CadPolicy::SkipUntil { deadline_ms } => {
+                meta = meta.skip_cca_until(deadline_ms as u32);
+                Some(Instant::now())
             }
             CadPolicy::RetryFor { timeout_ms } => {
                 Some(Instant::now() + Duration::from_millis(timeout_ms.into()))
             }
-            // Gate, and a reply past its deadline, is a single attempt: a
-            // zero-length budget, so a busy channel fails immediately with
-            // CadTimeout.
-            CadPolicy::Skip | CadPolicy::SkipUntil { .. } | CadPolicy::Gate => Some(Instant::now()),
+            // Gate is a single attempt: a zero-length budget, so a busy
+            // channel fails immediately with CadTimeout.
+            CadPolicy::Gate => Some(Instant::now()),
         };
-        let mut meta_buf = [0u8; TxMeta::WIRE_LEN];
+        let mut meta_buf = [0u8; TxMeta::MAX_WIRE_LEN];
         let meta_len = meta
             .encode(&mut meta_buf)
-            .expect("buffer sized with WIRE_LEN");
+            .expect("buffer sized with MAX_WIRE_LEN");
 
         self.send_confirmed(data, &meta_buf[..meta_len], cca_deadline)
             .await
@@ -5232,6 +5226,7 @@ pub mod testing {
                                 },
                                 flags: RX_FLAG_BUFFERED,
                                 age_s,
+                                rx_end_ms: None,
                             }
                             .encode(&mut meta)
                             .unwrap();

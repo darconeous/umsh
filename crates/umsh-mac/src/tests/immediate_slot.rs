@@ -115,6 +115,19 @@ fn a_reply_to_a_frame_not_heard_just_now_senses_the_channel() {
     }
 }
 
+/// A frame heard off the air whose radio cannot say when its reception
+/// ended earns no immediate reply: no deadline can be read for it.
+#[test]
+fn a_reply_to_a_frame_with_no_reception_time_senses_the_channel() {
+    let (mut mac, remote, keys, dst) = mac_with_peer();
+    mac.radio_mut().rx_untimed = true;
+    receive_ack_requested(&mut mac, &remote, &keys, &dst);
+
+    block_on(mac.transmit_next(&mut |_, _| {})).unwrap();
+
+    assert_eq!(mac.radio().transmitted_cad.as_slice(), &[CadPolicy::Gate]);
+}
+
 /// A frame other than a MAC ack: a unicast.
 fn long_reply() -> heapless::Vec<u8, 256> {
     build_received_unicast_frame(

@@ -1559,6 +1559,10 @@ impl Air {
         if !self.in_reach(seed) {
             return;
         }
+        // The staged air's clock stands in for each radio's reception
+        // clock; nothing here senses the channel, so a bound on NOCCA is
+        // never read.
+        let now_ms = self.now_ms();
         for link in LINKS {
             let Some(to) = link.across(seed).filter(|&to| self.in_reach(to)) else {
                 continue;
@@ -1586,6 +1590,7 @@ impl Air {
                 was_buffered: false,
                 was_acknowledged: false,
                 age_seconds: 0,
+                rx_end_ms: Some(now_ms as u32),
             });
         }
     }

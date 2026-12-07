@@ -465,7 +465,7 @@ mod tests {
             lqi: None,
             origin: umsh::hal::RxOrigin::Air,
             buffered: None,
-            rx_end_ms: 0,
+            rx_end_ms: None,
         }
     }
 

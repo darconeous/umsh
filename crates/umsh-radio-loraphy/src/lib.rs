@@ -505,7 +505,7 @@ fn air_rx_frame(payload: &[u8], status: PacketStatus, rx_end_ms: u64) -> RxFrame
         lqi: None,
         origin: RxOrigin::Air,
         buffered: None,
-        rx_end_ms,
+        rx_end_ms: Some(rx_end_ms),
     };
     RxFrame { data, info }
 }

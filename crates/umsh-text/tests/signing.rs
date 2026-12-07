@@ -238,7 +238,7 @@ impl Station {
             lqi: None,
             origin: RxOrigin::Air,
             buffered: None,
-            rx_end_ms: 0,
+            rx_end_ms: Some(0),
         };
         let well_known = well_known();
         let mut inbound = None;

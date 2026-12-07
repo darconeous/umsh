@@ -33,8 +33,8 @@ use umsh_crypto::{AesProvider, NodeIdentity as _, Sha256Provider};
 use umsh_hal::RxOrigin;
 use umsh_journal_store::proto;
 use umsh_radio_loraphy::{
-    CadPolicy, Channels, DeviceControl, DeviceSettings, MAX_PAYLOAD, RxFrame, TxRequest,
-    bandwidth_from_hz, coding_rate_from_denom, spreading_factor_from_u8,
+    Channels, DeviceControl, DeviceSettings, MAX_PAYLOAD, RxFrame, TxRequest, bandwidth_from_hz,
+    coding_rate_from_denom, spreading_factor_from_u8,
 };
 use umsh_ulcp::Status;
 use umsh_ulcp::frame::SessionEndReason;
@@ -1743,12 +1743,9 @@ async fn apply_effect<A, S, const TXQ: usize, M, const RX: usize, const TX: usiz
             // Mark the load for the board's battery level estimator (the
             // radio runner transmits within milliseconds of this).
             env.note_transmit_load();
-            // An immediate acknowledgment goes unsensed only until its
-            // deadline, which the runner checks as it keys up.
-            let cad = match session.tx_nocca_until() {
-                Some(deadline_ms) => CadPolicy::SkipUntil { deadline_ms },
-                None => CadPolicy::Gate,
-            };
+            // A deadline, a delegated ack's or one a host set with
+            // TX_FLAG_NOCCA_UNTIL, is checked by the runner as it keys up.
+            let cad = session.tx_cad();
             rt.radio
                 .tx
                 .send(TxRequest {
@@ -3048,10 +3045,10 @@ where
                 // While detached this may stage a delegated MAC
                 // acknowledgment (Effect::StartTransmit).
                 let rx_info = match info.origin {
-                    RxOrigin::Air => {
-                        RadioRxInfo::measured(info.rssi, info.snr.as_centibels(), info.lqi)
-                            .ended_at(info.rx_end_ms)
-                    }
+                    RxOrigin::Air => RadioRxInfo {
+                        rx_end_ms: info.rx_end_ms,
+                        ..RadioRxInfo::measured(info.rssi, info.snr.as_centibels(), info.lqi)
+                    },
                     // Backhaul frames travel host-to-node, so the session
                     // never sees one arriving.
                     RxOrigin::LocalTx | RxOrigin::Backhaul => RadioRxInfo::self_transmitted(),

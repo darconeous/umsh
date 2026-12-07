@@ -188,9 +188,9 @@ pub struct RxInfo {
     /// When the frame finished arriving, in milliseconds on the radio's
     /// own clock: the one it reads a [`CadPolicy::SkipUntil`] deadline
     /// against, which need not be the MAC's. Read only for a frame heard
-    /// off the air ([`RxOrigin::Air`]); a radio with no clock to stamp it
-    /// with writes 0.
-    pub rx_end_ms: u64,
+    /// off the air ([`RxOrigin::Air`]); `None` when the radio cannot say,
+    /// and the frame then earns no immediate reply.
+    pub rx_end_ms: Option<u64>,
 }
 
 /// Channel-activity-detection (CAD) policy applied before a transmit.

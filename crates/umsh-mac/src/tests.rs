@@ -15721,6 +15721,8 @@ struct DummyRadio {
     radio_now_ms: u64,
     /// The end time stamped on every received frame, on that clock.
     rx_end_ms: u64,
+    /// Whether the radio gives no end time at all.
+    rx_untimed: bool,
     /// Whether the radio's preamble is long enough for an immediate reply
     /// other than a MAC ack.
     long_preamble: bool,
@@ -16361,7 +16363,7 @@ impl Radio for DummyRadio {
             lqi: None,
             origin: self.rx_origin,
             buffered: self.rx_buffered,
-            rx_end_ms: self.rx_end_ms,
+            rx_end_ms: (!self.rx_untimed).then_some(self.rx_end_ms),
         }))
     }
     fn max_frame_size(&self) -> usize {
