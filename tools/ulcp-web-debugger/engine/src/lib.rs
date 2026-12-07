@@ -1035,6 +1035,9 @@ pub struct RxMetadata {
     pub buffered: bool,
     pub acknowledged: bool,
     pub age_s: u32,
+    /// `RX_END`: when the frame finished arriving, in milliseconds on the
+    /// device's reception clock. `None` when the device gave no time.
+    pub rx_end_ms: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1586,6 +1589,7 @@ impl DebuggerEngine {
                         buffered: false,
                         acknowledged: meta.acked,
                         age_s: 0,
+                        rx_end_ms: None,
                     }),
                     None,
                 ),
@@ -1624,6 +1628,7 @@ impl DebuggerEngine {
                     buffered: meta.flags & RX_FLAG_BUFFERED != 0,
                     acknowledged: meta.flags & RX_FLAG_ACKED != 0,
                     age_s: meta.age_s,
+                    rx_end_ms: meta.rx_end_ms,
                 }),
                 None,
             ),
@@ -2901,6 +2906,7 @@ mod tests {
                 buffered: true,
                 acknowledged: true,
                 age_s: 7,
+                rx_end_ms: None,
             }),
             packet: Some(PacketSummary {
                 packet_type,
@@ -2914,6 +2920,43 @@ mod tests {
             packet_error: None,
             ..
         }) if packet_type == "Broadcast"));
+    }
+
+    #[test]
+    fn stream_receive_decodes_the_reception_time() {
+        let mut ulcp_frame = [0; FRAME_CAPACITY];
+        let packet = [0xC0, 0xA1, 0xB2, 0x03];
+        let mut metadata = [0; BufferedRxMeta::MAX_WIRE_LEN];
+        let len = BufferedRxMeta {
+            rx: umsh_ulcp::RxMeta {
+                rssi_dbm: Some(-91),
+                lqi: None,
+                snr_cb: Some(-53),
+            },
+            flags: 0,
+            age_s: 0,
+            rx_end_ms: Some(0x8765_4321),
+        }
+        .encode(&mut metadata)
+        .unwrap();
+        let len =
+            frame::str_recv(&mut ulcp_frame, stream::PHY_RAW, &packet, &metadata[..len]).unwrap();
+        let mut engine = DebuggerEngine::default();
+        ingest_serial_frame(&mut engine, &ulcp_frame[..len]);
+
+        assert!(matches!(engine.take_event(), Some(Event::Trace { .. })));
+        assert!(matches!(
+            engine.take_event(),
+            Some(Event::StreamRx {
+                metadata: Some(RxMetadata {
+                    buffered: false,
+                    rx_end_ms: Some(0x8765_4321),
+                    ..
+                }),
+                metadata_error: None,
+                ..
+            })
+        ));
     }
 
     #[cfg(feature = "sim-device")]
@@ -2965,5 +3008,45 @@ mod tests {
                 .count()
                 > 10
         );
+    }
+
+    #[cfg(feature = "sim-device")]
+    #[test]
+    fn a_simulated_reception_shows_its_end_time() {
+        let mut engine = DebuggerEngine::default();
+        let mut device = SimulatedDevice::new(crate::web_sim_config());
+        device.attach();
+        engine.tick(1_000);
+        engine.attach().unwrap();
+        let exchange = |engine: &mut DebuggerEngine, device: &mut SimulatedDevice| {
+            while let Some(wire) = engine.take_outbound() {
+                device.ingest(&wire, 1_000).unwrap();
+                while let Some(response) = device.take_outbound() {
+                    engine.ingest(&response);
+                }
+            }
+        };
+        exchange(&mut engine, &mut device);
+        engine.prop_set(prop::PHY_ENABLED, &[1]).unwrap();
+        exchange(&mut engine, &mut device);
+        while engine.take_event().is_some() {}
+
+        device.inject_demo_rx(2_000);
+        while let Some(response) = device.take_outbound() {
+            engine.ingest(&response);
+        }
+
+        let events: Vec<_> = std::iter::from_fn(|| engine.take_event()).collect();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            Event::StreamRx {
+                stream: stream::PHY_RAW,
+                metadata: Some(RxMetadata {
+                    rx_end_ms: Some(2_000),
+                    ..
+                }),
+                ..
+            }
+        )));
     }
 }

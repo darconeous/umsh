@@ -475,9 +475,11 @@ impl SimulatedDevice {
         self.device.take_announcements()
     }
 
-    /// Put a canned radio frame through the real device receive path.
+    /// Put a canned radio frame through the real device receive path, as
+    /// a measured reception that finished arriving at `now_ms`.
     pub fn inject_radio_rx(&mut self, bytes: &[u8], now_ms: u64) {
-        self.inject_radio_rx_with_info(bytes, &RadioRxInfo::measured(-82, 35, None), now_ms);
+        let info = RadioRxInfo::measured(-82, 35, None).ended_at(now_ms);
+        self.inject_radio_rx_with_info(bytes, &info, now_ms);
     }
 
     /// Put a radio frame through the real device receive path with the

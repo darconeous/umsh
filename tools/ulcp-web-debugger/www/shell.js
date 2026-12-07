@@ -538,6 +538,7 @@ function captureMetricLabels(event) {
     meta?.lqi != null && `LQI ${meta.lqi}`,
     meta?.snr_cb != null && `${(meta.snr_cb / 10).toFixed(1)} dB SNR`,
     meta?.buffered && `Buffered · ${meta.age_s}s`,
+    meta?.rx_end_ms != null && `RX end ${meta.rx_end_ms} ms`,
     meta?.acknowledged && "Device acknowledged",
   ].filter(Boolean);
 }
