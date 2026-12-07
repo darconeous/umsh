@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a></td><td><a href="uep-0016.html">UEP-0016</a>, <a href="uep-0018.html">UEP-0018</a></td><td><a href="https://github.com/darconeous/umsh/issues/38">#38</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a></td><td><a href="uep-0016.html">UEP-0016</a>, <a href="uep-0018.html">UEP-0018</a>, <a href="uep-0023.html">UEP-0023</a></td><td><a href="https://github.com/darconeous/umsh/issues/38">#38</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -234,8 +234,8 @@ duplicate suppression downstream absorbs them.</p>
 the last hint. A repeater whose hint does not match <code>RH[0]</code> MUST NOT forward
 the packet.</p>
 <p>A routed hop skips the <a href="uep-0013.html#hop-kinds">flood-only rules</a>, leaves
-<code>FHOPS</code> untouched (<a href="uep-0014.html#fhops-accounting">UEP-0014</a>), and inserts no
-region code (<a href="uep-0014.html#region-insertion">UEP-0014</a>). It makes the
+<code>FHOPS</code> untouched (<a href="uep-0014.html#fhops-accounting">UEP-0014</a>), and inserts
+no region code (<a href="uep-0023.html#region-insertion">UEP-0023</a>). It makes the
 <a href="#routed-hop-edit">routed-hop edit</a> and the other edits that apply to every
 hop, such as Trace’s (<a href="uep-0016.html#trace-edit">UEP-0016</a>), and is scheduled under normal
 channel access (<a href="uep-0013.html#scheduling">UEP-0013</a>).</p>
@@ -250,14 +250,14 @@ The forwarded packet then still shows that it arrived by an explicit route.</p>
 <p>The edit never lengthens the packet.</p>
 <h2 id="route-end"><a class="header" href="#route-end">The Switch to Flooding</a></h2>
 <p>The repeater that removes the last hint was named, so its hop is routed: it
-leaves <code>FHOPS</code> and region codes as they are.</p>
+leaves <code>FHOPS</code> and the Region option as they are.</p>
 <p>The next repeater receives an empty route, has no hint to match, and so
 forwards a flood hop. It is the first to flood:</p>
 <ul>
 <li>it pays the first flood hop (<a href="uep-0014.html#fhops-accounting">UEP-0014</a>);</li>
-<li>it applies region policy (<a href="uep-0014.html#region-policy">UEP-0014</a>);</li>
+<li>it applies region policy (<a href="uep-0023.html#region-policy">UEP-0023</a>);</li>
 <li>it is the first that may insert a region code
-(<a href="uep-0014.html#region-insertion">UEP-0014</a>).</li>
+(<a href="uep-0023.html#region-insertion">UEP-0023</a>).</li>
 </ul>
 <p>From there the packet floods within its remaining <code>FHOPS</code>. A packet that
 cannot be flood-forwarded (<a href="uep-0014.html#fhops-accounting">UEP-0014</a>), such as

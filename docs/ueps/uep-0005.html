@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -365,7 +365,7 @@ packet’s sender, as <a href="uep-0007.html">UEP-0007</a> defines.</li>
 marker and the ack trailer, and a receiver discards an ack that has them.</p>
 <h3 id="unicast"><a class="header" href="#unicast">Unicast</a></h3>
 <p>A unicast is addressed to one node by its node hint. <code>UNIC</code> and <code>UNAR</code> share
-one layout. <code>UNAR</code> asks the destination to answer with a MAC ack.</p>
+one layout. <code>UNAR</code> asks the destination to <a href="uep-0007.html#acknowledgments">acknowledge</a> it.</p>
 <pre><code class="language-text">+-----+-------+-----+--------+---------+---------+-----------+-------+--------+
 | FCF |[FHOPS]| DST |  SRC   | SECINFO | OPTIONS | [PAYLOAD] | [SIG] |  MIC   |
 +-----+-------+-----+--------+---------+---------+-----------+-------+--------+
@@ -391,7 +391,7 @@ members of the group learn who sent it:</p>
 <h3 id="group-unicast"><a class="header" href="#group-unicast">Group Unicast</a></h3>
 <p>A group unicast is addressed to one node and carried in a group. Its payload
 is secured with keys that require both the group key and the two endpoints’
-pairwise keys. <code>GUNI</code> and <code>GUAR</code> share one layout. <code>GUAR</code> asks the destination to answer with a MAC ack.
+pairwise keys. <code>GUNI</code> and <code>GUAR</code> share one layout. <code>GUAR</code> asks the destination to <a href="uep-0007.html#acknowledgments">acknowledge</a> it.
 As in multicast, the end marker is always present.</p>
 <p>When <code>E</code> is set, the destination hint and source are encrypted together with
 the group’s key, and the payload with keys that only the two endpoints hold:</p>

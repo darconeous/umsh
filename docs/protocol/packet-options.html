@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-41ca8781.js";
+            window.path_to_searchindex_js = "searchindex-c4e0c06f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -229,7 +229,7 @@
 <tr><td style="text-align: right">3</td><td>Source Route</td><td>Forwarding-Critical, Dynamic</td><td>0+ bytes</td></tr>
 <tr><td style="text-align: right">4</td><td>Operator Callsign</td><td>Non-Critical, Static</td><td>ARNCE/HAM-64</td></tr>
 <tr><td style="text-align: right">5</td><td>Minimum RSSI</td><td>Forwarding-Critical, Static</td><td>0–1 bytes</td></tr>
-<tr><td style="text-align: right">6</td><td>Route Retry</td><td>Non-Critical, Dynamic</td><td>0 bytes</td></tr>
+<tr><td style="text-align: right">6</td><td>Route Retry</td><td>Non-Critical, Dynamic</td><td>0–1 bytes</td></tr>
 <tr><td style="text-align: right">7</td><td>Trace</td><td>Forwarding-Critical, Dynamic</td><td>0+ bytes</td></tr>
 <tr><td style="text-align: right">8</td><td>Ack MIC</td><td>Non-Critical, Static</td><td>4 bytes</td></tr>
 <tr><td style="text-align: right">9</td><td>Minimum SNR</td><td>Forwarding-Critical, Static</td><td>0–1 bytes</td></tr>
@@ -287,7 +287,7 @@
 <h3 id="route-retry-option-6"><a class="header" href="#route-retry-option-6">Route Retry (option 6)</a></h3>
 <ul>
 <li>
-<p>Type: flag. A sender includes it with no value; a receiver treats the option as present whatever its value, and a forwarder carries the value unchanged.</p>
+<p>Value: the <strong>retry count</strong>, 1 to 3. A count of 1 is encoded as an empty value, and 2 or 3 as one byte. A receiver reads a one-byte value above 3 as 3, and any other value as 1. A forwarder carries the value unchanged, and MUST NOT add the option or change its value.</p>
 </li>
 <li>
 <p>Semantics: indicates that the originator is re-attempting delivery of the same logical packet after its acknowledgment timed out: either a route it had assumed failed, or, for a packet that assumed none, the acknowledgment was lost on its way back (<a href="repeater-operation.html#route-failure-recovery">Route Failure Recovery</a>).</p>
@@ -296,13 +296,16 @@
 <p>A sender MUST NOT include more than one. A receiver reads the first and ignores the rest, and a forwarder carries only the first.</p>
 </li>
 <li>
-<p>This option is intended for sender-originated route recovery, not for ordinary first transmission. A sender sends at most one Route Retry of a logical packet.</p>
+<p>This option is intended for sender-originated route recovery, not for ordinary first transmission. A sender MUST NOT send more than three Route Retries of a logical packet, and counts them 1, 2, and 3 in order (<a href="repeater-operation.html#route-failure-recovery">Route Failure Recovery</a>).</p>
 </li>
 <li>
 <p>The failed assumption need not be a source route. A sender that narrowed <code>FHOPS</code> because it believed the destination was directly reachable, or reachable within a known flood distance, has made the same kind of assumption; nothing on the wire distinguishes that packet from an ordinary short-radius flood, and the recovery is the same.</p>
 </li>
 <li>
-<p>When present, repeaters treat the packet as a distinct forwarding attempt for duplicate-suppression purposes even though the MIC and frame counter are unchanged.</p>
+<p>Repeaters treat each retry count as a distinct forwarding attempt for duplicate-suppression purposes even though the MIC and frame counter are unchanged, so a packet has at most four forwarding identities.</p>
+</li>
+<li>
+<p>A destination that acknowledges a packet carrying the option with a MAC ack includes the option in the ack, with the retry’s count. The option is outside the ack’s <code>ack_tag</code>.</p>
 </li>
 <li>
 <p>The destination does <strong>not</strong> treat this option as creating a new logical packet. Replay acceptance and duplicate application delivery remain governed by the packet’s normal security state, especially its frame counter.</p>
@@ -343,7 +346,7 @@
 <li>Type: 4-byte ack MIC—the first 4 bytes of the acknowledged packet’s on-wire MIC (see <a href="security.html#ack-tag-construction">Ack Tag Construction</a>).</li>
 </ul>
 <p>The option carries only the correlation handle, not a keyed ack tag: the packet carrying the option is itself authenticated to the original sender, so its own MIC already proves the acknowledgment is genuine. The <code>ack_mic</code> value simply identifies which outstanding request the reply acknowledges. The original sender accepts the option only on a packet authenticated as coming from the destination of the packet it names.</p>
-<p>The option is a courtesy to the original sender. A sender that cannot fit it into a frame omits it.</p>
+<p>The option is a courtesy to the original sender. A sender that cannot fit it into a frame omits it. A <a href="mac-commands.html#route-report-15">Route Report</a> that answers a Route Report Request is the exception: it always carries the option, in place of the MAC ack it stands in for. A duplicate is acknowledged as the first copy was, by a MAC ack or by a packet carrying this option built from the duplicate’s own reception.</p>
 <p>Because the option sits in the plaintext options block, forwarders read it under the same terms as a standalone MAC ack, including as an <a href="repeater-operation.html#ack-cancellation">overheard acknowledgment</a>.</p>
 <p>On a <a href="mac-commands.html#verify-frame-12">Verify Frame</a> the option names the packet to be verified instead of acknowledging it: the sender holds that packet but has not accepted it, so the original sender MUST NOT treat the option as an acknowledgment (see <a href="security.html#counter-resynchronization">Counter Resynchronization</a>). Forwarders still treat it as an <a href="repeater-operation.html#ack-cancellation">overheard acknowledgment</a>, since the named packet has reached its destination.</p>
 <h3 id="minimum-snr-option-9"><a class="header" href="#minimum-snr-option-9">Minimum SNR (option 9)</a></h3>

@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0006.html">UEP-0006</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0008.html">UEP-0008</a>, <a href="uep-0010.html">UEP-0010</a></td><td><a href="uep-0001.html">UEP-0001</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0016.html">UEP-0016</a>, <a href="uep-0019.html">UEP-0019</a>, <a href="uep-0020.html">UEP-0020</a></td><td><a href="https://github.com/darconeous/umsh/issues/34">#34</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0006.html">UEP-0006</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0008.html">UEP-0008</a>, <a href="uep-0010.html">UEP-0010</a></td><td><a href="uep-0001.html">UEP-0001</a>, <a href="uep-0016.html">UEP-0016</a>, <a href="uep-0019.html">UEP-0019</a>, <a href="uep-0020.html">UEP-0020</a>, <a href="uep-0023.html">UEP-0023</a></td><td><a href="https://github.com/darconeous/umsh/issues/34">#34</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -271,7 +271,7 @@ does not.</p>
 </table>
 </div>
 <p>Option 4, Supported Regions, is defined in
-<a href="uep-0014.html">UEP-0014</a>. A receiver ignores an option it does not recognize.
+<a href="uep-0023.html">UEP-0023</a>. A receiver ignores an option it does not recognize.
 Each option appears at most once unless its definition says otherwise, and a
 receiver uses the first of any repeats.</p>
 <p>A receiver ignores an option whose value it cannot use: one longer than the
@@ -401,8 +401,10 @@ repeaters along it.</p>
 <p>An Identity Request may be carried by any packet type that carries a payload.
 A request carried by multicast or broadcast is a <strong>solicitation</strong>, and MUST
 carry at least one filter. A solicitation SHOULD carry the requester’s full
-address in <code>SRC</code> unless every node it selects is known to hold it. A node
-that cannot resolve the requester’s address does not answer.</p>
+address in <code>SRC</code> unless every node it selects is known to hold it. A request
+carried by unicast or group unicast SHOULD carry the requester’s full address
+in <code>SRC</code> unless its destination is known to hold it. A node that cannot
+resolve the requester’s address does not answer.</p>
 <p>The response to a unicast or group unicast request is carried as
 <a href="uep-0005.html#response-carriage">UEP-0005 §response-carriage</a> defines. The
 response to a solicitation is a unicast to its requester. A response SHOULD

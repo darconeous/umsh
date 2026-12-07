@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-41ca8781.js";
+            window.path_to_searchindex_js = "searchindex-c4e0c06f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -308,10 +308,24 @@ cannot reach is clamped to its range, as for
 mechanism)</li>
 <li><code>TX_FLAG_NODUTY</code> Bit 1: If set, send the packet even if it would push us
 over the duty-cycle limit</li>
+<li><code>TX_FLAG_NOCCA_UNTIL</code> Bit 2: If set, <code>TX_FLAG_NOCCA</code> applies only to a
+transmission that begins before <code>TX_NOCCA_UNTIL</code>; a transmission that
+would begin later uses CCA. Without <code>TX_FLAG_NOCCA</code> this bit has no
+effect</li>
 <li>All other bits: <em>RESERVED</em></li>
 </ul>
 </li>
+<li><code>TX_NOCCA_UNTIL</code> (<code>u32</code>, little-endian): Present only when
+<code>TX_FLAG_NOCCA_UNTIL</code> is set. A time on the device’s
+<a href="#buffered-metadata">reception clock</a>, which a host derives from an
+<code>RX_END</code> the same device delivered, and from nothing else.</li>
 </ul>
+<p>The device compares <code>TX_NOCCA_UNTIL</code> with its reception clock in
+wrapping arithmetic: the time has passed when the clock has reached it,
+and also when it lies further ahead of the clock than the airtime of a
+maximum-size frame at the current settings, since no reception the host
+can have heard of ends that far in the future. When <code>TX_FLAG_NOCCA_UNTIL</code>
+is set and <code>TX_NOCCA_UNTIL</code> is absent, the device uses CCA.</p>
 <h4 id="metadata-for-recv"><a class="header" href="#metadata-for-recv">Metadata for Recv</a></h4>
 <p>The <code>Recv</code> metadata is the following fields in order:</p>
 <ul>
@@ -337,7 +351,7 @@ collides with a genuine measurement (unlike <code>0xFFFF</code>, which is <code>
 </li>
 </ul>
 <h4 id="buffered-metadata"><a class="header" href="#buffered-metadata">Extended Recv Metadata</a></h4>
-<p>The <code>Recv</code> metadata may carry two further trailing fields:</p>
+<p>The <code>Recv</code> metadata may carry three further trailing fields:</p>
 <ul>
 <li><code>RX_FLAGS</code> (<code>u8</code>): Delivery flags
 <ul>
@@ -354,11 +368,26 @@ unsupported sentinels: a transmitter measures nothing.</li>
 </li>
 <li><code>RX_AGE</code> (<code>u32</code>, little-endian): Seconds elapsed between reception of the
 frame and its delivery to the host. Zero for live delivery.</li>
+<li><code>RX_END</code> (<code>u32</code>, little-endian): When the frame finished
+arriving, in milliseconds on the device’s <strong>reception clock</strong>: a
+monotonic clock that is never adjusted, wraps at 2^32, may restart when
+the device resets, and is the one the device reads <code>TX_NOCCA_UNTIL</code>
+against. Present only on a live delivery of a frame the
+device received off the air and measured; never with <code>RX_FLAG_BUFFERED</code>
+or <code>RX_FLAG_SELF_TX</code>.</li>
 </ul>
 <p>As with the existing metadata fields, the metadata may be truncated at any
-field boundary; absent fields are treated as zero. A live delivery with
-nothing to flag MAY therefore omit these fields entirely, which keeps the
-encoding byte-compatible with a device that does not queue at all.</p>
+field boundary; absent fields are treated as zero, except <code>RX_END</code>, whose
+absence means the device gives no reception time. A live delivery with
+nothing to flag and no reception time MAY therefore omit these fields
+entirely, which keeps the encoding byte-compatible with a device that does
+not queue at all.</p>
+<p><code>RX_END</code> is meaningful only on the link it arrived on: a host uses it only
+to compute a <code>TX_NOCCA_UNTIL</code> for the same device, and anything that relays
+a frame’s metadata elsewhere drops it. Since the reception clock may restart,
+a host sends no <code>TX_NOCCA_UNTIL</code> computed from an <code>RX_END</code> delivered before
+the link to the device was last lost or the device last reset; it sends that
+frame with CCA.</p>
 
                     </main>
 

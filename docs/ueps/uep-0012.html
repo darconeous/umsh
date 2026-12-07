@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0005.html">UEP-0005</a></td><td><a href="uep-0007.html">UEP-0007</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="https://github.com/darconeous/umsh/issues/35">#35</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>2</td><td><a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a></td><td><a href="uep-0013.html">UEP-0013</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="https://github.com/darconeous/umsh/issues/35">#35</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -309,24 +309,40 @@ also busy while the node is receiving a frame.</p>
 <p>A node that withholds a frame for its <a href="#duty-cycle">duty-cycle limit</a> treats
 the attempt as one that found the channel busy.</p>
 <h3 id="immediate-ack"><a class="header" href="#immediate-ack">Immediate Acknowledgment</a></h3>
-<p>A node that sends a <a href="uep-0005.html#mac-ack">MAC ack</a> for a packet it has just
-received SHOULD transmit it as soon as that packet ends, without sensing the
+<p>A node that acknowledges a packet it has just received, with a
+<a href="uep-0005.html#mac-ack">MAC ack</a> or with a packet carrying an
+<a href="uep-0007.html#ack-mic-option">Ack MIC option</a> sent in answer to it, SHOULD
+transmit the acknowledgment as soon as that packet ends, without sensing the
 channel, if its radio is free to transmit. The channel was clear when the
 packet ended, and forwarders of the same packet hold back by the
-<a href="#ack-protection">acknowledgment protection interval</a> so that the ack has the
-channel first. A node whose radio is not free senses the channel and backs off
-as for any other frame.</p>
+<a href="#ack-protection">acknowledgment protection interval</a> so that the
+acknowledgment has the channel first. An immediate acknowledgment MUST begin
+before the <a href="#ack-protection">acknowledgment deadline</a>. A node that cannot
+begin by then senses the channel and backs off as for any other frame.</p>
+<p>An immediate acknowledgment other than a MAC ack MUST be sent with a preamble
+of at least 32 symbols. A node sends at most one such acknowledgment per
+<code>10 × T_frame</code>, whatever packets it answers. Past that limit it senses the
+channel, or answers with a MAC ack.</p>
 <p>A packet with <a href="uep-0015.html#pending-route-ack">source-route hops still pending</a>
 is not acknowledged, so it draws no immediate acknowledgment.</p>
 <h3 id="ack-protection"><a class="header" href="#ack-protection">Acknowledgment Protection Interval</a></h3>
 <p><strong><code>D_ack</code></strong> is the time a node holds back a transmission that could otherwise
-collide with an immediate acknowledgment of the same packet. It SHOULD cover
-the destination’s receive-to-transmit turnaround plus the airtime of a MAC
-ack. The suggested value is <code>0.25 × T_frame</code>. An implementation that computes
-the MAC ack’s airtime MAY use a tighter bound.</p>
+collide with an immediate acknowledgment of the same packet. The
+<strong>acknowledgment deadline</strong> is the latest an immediate acknowledgment may
+begin. Both are measured from the end of the packet acknowledged:</p>
+<pre><code class="language-text">D_ack    = 0.25 × T_frame
+deadline = D_ack − 16 × T_sym
+</code></pre>
+<p>Both use <code>T_frame</code> with a 32-symbol preamble, whatever preamble the node
+transmits, and are not rounded. A forwarder MAY hold back longer than
+<code>D_ack</code>. An acknowledgment that begins by the deadline is still in its
+preamble when <code>D_ack</code> ends, so a forwarder that hears the acknowledging node
+finds the channel busy when its hold-back ends, however long the
+acknowledgment lasts.</p>
 <p>CAD alone cannot protect an immediate acknowledgment: a forwarder’s contention
-delay may be arbitrarily small, CAD detects a preamble and may miss an ack
-already past its own, and a forwarder may not hear the destination at all.
+delay may be arbitrarily small, CAD detects a preamble and may miss an
+acknowledgment already past its preamble, and a forwarder may not hear the
+destination at all.
 <code>D_ack</code> gives the acknowledgment a deterministic head start. When it applies
 is defined by the UEPs that forward packets, such as
 <a href="uep-0013.html">UEP-0013</a>.</p>
@@ -344,25 +360,27 @@ shares the channel, and nothing at this layer prevents it.</p>
 could make others send acknowledgments at will could use them to collide with
 other traffic. An acknowledgment answers only an authenticated packet
 addressed to the acknowledging node that asked for one
-(<a href="uep-0007.html#acknowledgments">UEP-0007</a>). A recorded packet that is
-replayed while its counter is recent can draw a
-<a href="uep-0007.html#duplicate-acknowledgments">duplicate acknowledgment</a> each time,
-but each costs the attacker a transmission, and draws one short frame.</p>
+(<a href="uep-0007.html#acknowledgments">UEP-0007</a>), but anyone can create an address
+and send such a packet. A MAC ack is a short frame. Any other immediate
+acknowledgment can be as long as any frame, and a node sends at most one per
+<code>10 × T_frame</code>. An acknowledgment that outlasts <code>D_ack</code> is not protected from
+forwarders that do not hear the acknowledging node.</p>
 <h2 id="test-vectors"><a class="header" href="#test-vectors">Appendix A: Test Vectors</a></h2>
-<p><code>T_frame</code> with a 32-symbol preamble:</p>
+<p><code>T_frame</code> with a 32-symbol preamble, with <code>D_ack</code> and the acknowledgment
+deadline it gives. Times are in milliseconds.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th style="text-align: right">BW (kHz)</th><th style="text-align: right">SF</th><th>CR</th><th style="text-align: right">LDRO</th><th style="text-align: right">N_payload</th><th style="text-align: right">T_frame (ms)</th></tr>
+<tr><th style="text-align: right">BW (kHz)</th><th style="text-align: right">SF</th><th>CR</th><th style="text-align: right">LDRO</th><th style="text-align: right">N_payload</th><th style="text-align: right">T_frame</th><th style="text-align: right">D_ack</th><th style="text-align: right">Deadline</th></tr>
 </thead>
 <tbody>
-<tr><td style="text-align: right">500</td><td style="text-align: right">10</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">268</td><td style="text-align: right">623.104</td></tr>
-<tr><td style="text-align: right">250</td><td style="text-align: right">10</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">268</td><td style="text-align: right">1,246.208</td></tr>
-<tr><td style="text-align: right">125</td><td style="text-align: right">7</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">378</td><td style="text-align: right">424.192</td></tr>
-<tr><td style="text-align: right">62.5</td><td style="text-align: right">7</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">378</td><td style="text-align: right">848.384</td></tr>
-<tr><td style="text-align: right">62.5</td><td style="text-align: right">8</td><td>4/8</td><td style="text-align: right">0</td><td style="text-align: right">528</td><td style="text-align: right">2,311.168</td></tr>
-<tr><td style="text-align: right">125</td><td style="text-align: right">11</td><td>4/5</td><td style="text-align: right">1</td><td style="text-align: right">293</td><td style="text-align: right">5,394.432</td></tr>
-<tr><td style="text-align: right">125</td><td style="text-align: right">12</td><td>4/5</td><td style="text-align: right">1</td><td style="text-align: right">263</td><td style="text-align: right">9,805.824</td></tr>
+<tr><td style="text-align: right">500</td><td style="text-align: right">10</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">268</td><td style="text-align: right">623.104</td><td style="text-align: right">155.776</td><td style="text-align: right">123.008</td></tr>
+<tr><td style="text-align: right">250</td><td style="text-align: right">10</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">268</td><td style="text-align: right">1,246.208</td><td style="text-align: right">311.552</td><td style="text-align: right">246.016</td></tr>
+<tr><td style="text-align: right">125</td><td style="text-align: right">7</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">378</td><td style="text-align: right">424.192</td><td style="text-align: right">106.048</td><td style="text-align: right">89.664</td></tr>
+<tr><td style="text-align: right">62.5</td><td style="text-align: right">7</td><td>4/5</td><td style="text-align: right">0</td><td style="text-align: right">378</td><td style="text-align: right">848.384</td><td style="text-align: right">212.096</td><td style="text-align: right">179.328</td></tr>
+<tr><td style="text-align: right">62.5</td><td style="text-align: right">8</td><td>4/8</td><td style="text-align: right">0</td><td style="text-align: right">528</td><td style="text-align: right">2,311.168</td><td style="text-align: right">577.792</td><td style="text-align: right">512.256</td></tr>
+<tr><td style="text-align: right">125</td><td style="text-align: right">11</td><td>4/5</td><td style="text-align: right">1</td><td style="text-align: right">293</td><td style="text-align: right">5,394.432</td><td style="text-align: right">1,348.608</td><td style="text-align: right">1,086.464</td></tr>
+<tr><td style="text-align: right">125</td><td style="text-align: right">12</td><td>4/5</td><td style="text-align: right">1</td><td style="text-align: right">263</td><td style="text-align: right">9,805.824</td><td style="text-align: right">2,451.456</td><td style="text-align: right">1,927.168</td></tr>
 </tbody>
 </table>
 </div>

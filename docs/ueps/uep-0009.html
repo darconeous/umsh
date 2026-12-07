@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -304,15 +304,19 @@ under the session’s keys, and it ends that session.</p>
 <h3 id="retired-sessions"><a class="header" href="#retired-sessions">Retired Sessions</a></h3>
 <p>A node that restarts loses its ephemeral private keys, and with them every
 session it held. Its peer cannot learn this on its own, and goes on sending
-under the session until its duration runs out.</p>
-<p>To end such a session promptly, a node MAY keep, in durable storage, the
-public half of each session it holds: its own ephemeral address, the peer’s
+under the session until its duration runs out. A peer that misses the End
+PFS Session a node sends goes on in the same way.</p>
+<p>To end such a session promptly, a node MAY keep the public half of each
+session it holds, in durable storage: its own ephemeral address, the peer’s
 ephemeral address, the peer’s long-term address, the group that carried the
 handshake, if any, and when the session expires. After a restart, a session
-it holds such a record of is <strong>retired</strong>.</p>
+it holds such a record of is <strong>retired</strong>. A node MAY also retire a session it
+ends by sending End PFS Session, keeping such a record until that End is
+acknowledged or the session expires.</p>
 <ul>
 <li>A node keeps a retired session’s record until its duration has passed, the
-session is ended, or a new session with the same peer replaces it. A node
+peer acknowledges an End for it or sends its own, or a new session with the
+same peer replaces it. A node
 that cannot tell how much of the duration remains counts the whole
 duration from when it started.</li>
 <li>A node that receives a unicast or group unicast whose destination is a
@@ -399,9 +403,17 @@ several ways:</p>
 long-term keys. Sent unencrypted, it names them to every observer. Sent
 encrypted, it names them to an attacker who later obtains a long-term
 private key, who learns which long-term addresses opened the session,
-though not what it carried. A handshake carried by group unicast conceals
-the long-term addresses from nodes outside the group, and the End that
-closes the session follows it there.</li>
+though not what it carried. A handshake carried by encrypted group unicast
+conceals the long-term addresses from nodes outside the group, and the End
+that closes the session follows it there.</li>
+<li><strong>Source addresses</strong>: unless carried by encrypted group unicast, a
+handshake or End shows its sender’s <code>SRC</code> to every observer
+(<a href="uep-0005.html#security-considerations">UEP-0005</a>). A full address there
+names the long-term address to all of them, while a
+<a href="uep-0004.html#node-hint">node hint</a> names it only to those that already know
+it. A node holds its session peer’s long-term address, so an End can always
+name its sender by hint. A request or response can when its recipient
+already holds the sender’s address.</li>
 <li><strong>Timing</strong>: an observer who sees the handshake and then unfamiliar
 addresses appear on the air can link the two.</li>
 <li><strong>Frame counters</strong>: an ephemeral address whose counters continue its
@@ -428,7 +440,13 @@ has at most one awaiting acknowledgment at a time.</p>
 <p>Each request a responder accepts commits a session slot and a fresh keypair.
 A responder that accepts every request lets any node that can reach it fill
 its sessions. A responder may restrict whom it accepts requests from, and
-how often.</p>
+how often. A responder that accepts requests only from addresses it already
+holds can process every request it would accept, even one that names its
+sender by hint (<a href="#linkability">Linkability</a>).</p>
+<p>A response that names its sender by hint, sent to an initiator that no
+longer holds the responder’s address, cannot be processed, so no
+<a href="#end-pfs-session">End PFS Session</a> answers it. The responder’s half then
+holds its slot until its duration runs out.</p>
 
                     </main>
 

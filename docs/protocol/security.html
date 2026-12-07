@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-41ca8781.js";
+            window.path_to_searchindex_js = "searchindex-c4e0c06f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -262,14 +262,16 @@ the host, which is then responsible for suppressing duplicate application
 delivery.</p>
 <p>Eligibility is not obligation: re-acknowledgment SHOULD be paced. Flood
 routing delivers one transmission as several copies, and a copy of a
-transmission whose acknowledgment was already sent proves nothing was lost. A
-receiver SHOULD NOT acknowledge the same packet more than once per
+transmission whose acknowledgment was already sent proves nothing was lost. An
+acknowledgment is a MAC ack, or a packet carrying an
+<a href="packet-options.html#ack-mic-option-8">Ack MIC option</a> sent in answer to a copy
+that requested one. A receiver SHOULD NOT acknowledge the same packet more than once per
 <a href="repeater-operation.html#forwarding-confirmation">forwarding-confirmation
 window</a>, measured from its most
 recent acknowledgment of that packet: copies arriving inside the window share
 the acknowledgment already sent, while a sender that lost its acknowledgment
 cannot retransmit before its own confirmation window has lapsed.</p>
-<p>A duplicate that carries the <a href="packet-options.html#route-retry-option-6">Route Retry option</a>, of a packet already acknowledged and arriving after this window, shows that the acknowledgment was lost on its way back. Its re-acknowledgment SHOULD NOT follow the route the lost one took (<a href="repeater-operation.html#lost-acknowledgments">Lost Acknowledgments</a>). Any other late duplicate may have crossed an acknowledgment still in transit and says nothing about the route.</p>
+<p>A duplicate that carries the <a href="packet-options.html#route-retry-option-6">Route Retry option</a>, of a packet already acknowledged and arriving after this window, shows that the acknowledgment was lost on its way back. Its re-acknowledgment SHOULD NOT follow the route the lost one took, and carries the retry’s count (<a href="repeater-operation.html#lost-acknowledgments">Lost Acknowledgments</a>). Any other late duplicate may have crossed an acknowledgment still in transit and says nothing about the route.</p>
 <p>Payload acceptance does not begin the acknowledgment pacing window. A destination may accept an overheard source-routed copy while hints remain, withholding its ACK until the route is consumed. The first eligible copy may then be acknowledged immediately. A duplicate remains the same accepted packet: acknowledging it does not renew its replay-retention interval or deliver the payload again.</p>
 <h5 id="signed-frame-counters"><a class="header" href="#signed-frame-counters">Signed-Frame Counters</a></h5>
 <p>A frame whose <a href="#frame-signatures">frame signature</a> verifies is judged by the rules above against its signer’s counter, and is either accepted or dropped. The cache of recently accepted packets keys a signed broadcast, which has no MIC, by its frame counter and the first 16 bytes of its signature.</p>
@@ -631,8 +633,8 @@ IV[12] = IV[12] &amp; 0x7F
 <p>Implementations must ensure that the private keys for ephemeral addresses are not swapped to disk, written to logs, or otherwise persisted in any form. On embedded platforms, this requires explicitly zeroing the key material in RAM before releasing it. Failure to securely erase these keys eliminates the PFS property entirely.</p>
 </blockquote>
 <h3 id="retired-sessions"><a class="header" href="#retired-sessions">Retired Sessions</a></h3>
-<p>A device that reboots loses its ephemeral private keys, and with them every session it held. Its peer has no way to learn this on its own and goes on sending to the lost ephemeral address until the session’s duration runs out.</p>
-<p>To end such a session promptly, a node MAY keep, in durable storage, the <em>public</em> half of each session it holds: its own ephemeral address, the peer’s ephemeral address, the peer’s long-term address, and when the session expires. After a reboot, a session it can no longer use is <em>retired</em>. The node keeps its record until the agreed duration has passed, the session is ended, or a new session with that peer replaces it. A node that cannot tell how much of the duration remains counts the whole agreed duration from when it booted.</p>
+<p>A device that reboots loses its ephemeral private keys, and with them every session it held. Its peer has no way to learn this on its own and goes on sending to the lost ephemeral address until the session’s duration runs out. A peer that misses the <a href="mac-commands.html#end-pfs-session-8">End PFS Session</a> a node sends goes on in the same way.</p>
+<p>To end such a session promptly, a node MAY keep, in durable storage, the <em>public</em> half of each session it holds: its own ephemeral address, the peer’s ephemeral address, the peer’s long-term address, and when the session expires. After a reboot, a session it can no longer use is <em>retired</em>. A node MAY also retire a session it ends by sending End PFS Session, keeping such a record until that End is acknowledged or the session expires. The node keeps its record until the agreed duration has passed, the peer acknowledges an End PFS Session for it or sends its own, or a new session with that peer replaces it. A node that cannot tell how much of the duration remains counts the whole agreed duration from when it booted.</p>
 <p>When a node receives a unicast or group unicast whose destination hint is that of a retired session’s local ephemeral address, and whose source is that session peer’s ephemeral address, it discards the packet. It SHOULD then send an <a href="mac-commands.html#end-pfs-session-8">End PFS Session</a> to the peer, and forget the record once that command is acknowledged. A node that does not hear an acknowledgment keeps the record, and the next such packet prompts another End PFS Session.</p>
 <p>Only public keys are kept. The private keys are erased exactly as for any other session end, so a retired session’s traffic stays as irrecoverable as that of a session that simply expired.</p>
 

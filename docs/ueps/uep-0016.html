@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0006.html">UEP-0006</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0010.html">UEP-0010</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="uep-0017.html">UEP-0017</a>, <a href="uep-0018.html">UEP-0018</a></td><td><a href="https://github.com/darconeous/umsh/issues/39">#39</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>2</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0006.html">UEP-0006</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0010.html">UEP-0010</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="uep-0017.html">UEP-0017</a>, <a href="uep-0018.html">UEP-0018</a>, <a href="uep-0023.html">UEP-0023</a></td><td><a href="https://github.com/darconeous/umsh/issues/39">#39</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -191,7 +191,8 @@ schedule they are announced on, when a sender includes a trace and what a
 receiver learns from one, the one-hop rule for a node heard directly,
 choosing a route and scoping a packet’s flood hops to it, routing
 acknowledgments, recovery from a route that fails, lost acknowledgments, how
-MAC commands that measure or ask about a path are traced and routed, and the
+MAC commands that measure or ask about a path are traced and routed, the
+Route Report commands that tell a node how its own packets arrive, and the
 Peer Repeaters commands. UMSH has no packet type for path discovery: paths
 are learned from the traffic itself.</p>
 <h2 id="terminology"><a class="header" href="#terminology">Terminology</a></h2>
@@ -207,12 +208,19 @@ source is present (<a href="#beacons">Beacons</a>).</dd>
 distance, or that the peer is a direct neighbor.</dd>
 <dt id="flood-distance"><a class="header" href="#flood-distance"><strong>Flood distance</strong></a></dt>
 <dd>The <code>FHOPS_ACC</code> with which a packet from a peer arrived, together with the
-region codes it carried. A peer last heard at flood distance <code>n</code> is
-reached by flooding <code>n</code> flood hops within those regions.</dd>
+<a href="uep-0023.html#region-option">Region option</a> it carried. A peer last heard at
+flood distance <code>n</code> is reached by flooding <code>n</code> flood hops, carrying that
+option.</dd>
 <dt id="provisional-route"><a class="header" href="#provisional-route"><strong>Provisional route</strong></a></dt>
 <dd>A path an unsigned beacon suggests to a peer the node holds no route to,
 tried only on the node’s own acknowledged sends
 (<a href="#provisional-routes">Provisional Routes</a>).</dd>
+<dt id="route-report"><a class="header" href="#route-report"><strong>Route report</strong></a></dt>
+<dd>A <a href="#route-report">Route Report</a>: how a node received a copy of a packet,
+sent to the packet’s sender (<a href="#route-reports">Route Reports</a>).</dd>
+<dt id="candidate-route"><a class="header" href="#candidate-route"><strong>Candidate route</strong></a></dt>
+<dd>A path a route report offers without teaching it, used only as the route
+of a <a href="#further-retries">Route Retry</a> (<a href="#report-trust">Trusting a Report</a>).</dd>
 <dt id="direct-neighbor"><a class="header" href="#direct-neighbor"><strong>Direct neighbor</strong></a></dt>
 <dd>A node heard off its own transmitter, one <a href="uep-0003.html#terminology">hop</a>
 away.</dd>
@@ -222,7 +230,8 @@ route to it: the receiving node itself for a direct neighbor, or the
 repeater named last in the route’s source route.</dd>
 <dt id="flood-budget"><a class="header" href="#flood-budget"><strong>Flood budget</strong></a></dt>
 <dd>The most flood hops a send may use: for a packet, what its sending
-application allows; for a MAC ack, what the destination allows.</dd>
+application allows; for a MAC ack, or a report that stands in for one, what
+the destination allows.</dd>
 <dt id="margin"><a class="header" href="#margin"><strong>Margin</strong></a></dt>
 <dd>One flood hop a sender adds to a packet’s flood hop count beyond what its
 route costs (<a href="#margin">The Margin</a>).</dd>
@@ -320,7 +329,7 @@ into a complete one.</p>
 the packet’s size and the frame limit, so that a repeater forwarding onto a
 link with the same limit can write <code>0xFF</code> alone. A repeater that also
 inserts or lengthens an option, such as a
-<a href="uep-0014.html#region-insertion">Region Code</a> or a
+<a href="uep-0023.html#region-insertion">Region</a> or a
 <a href="uep-0017.html#station-callsign-edit">Station Callsign</a>, needs more room than
 that byte, and declines a packet that leaves too
 little.</p>
@@ -365,7 +374,9 @@ is reachable.</li>
 </ol>
 <p>A’s trace teaches B a path to A, and nothing else. B’s response teaches A a
 path to B only if it carries a trace of its own. When the response is a MAC
-ack, the ack is all A receives.</p>
+ack, the ack is all A receives. A <a href="#route-reports">Route Report</a> that answers
+A’s packet in place of the ack returns the trace that packet arrived with:
+the path A’s packets take to B, and how each hop on it heard the one before.</p>
 <p>A source-routed packet arrives with its hints consumed, and nothing on it
 describes the way back. Every forwarding hop, routed or flood, records itself
 in a trace, so a trace restores that path. A destination that holds no route of its own would compose a reply that no
@@ -386,6 +397,7 @@ counts as a packet from the destination.</li>
 without <code>FHOPS</code>, in the last <strong>5 minutes</strong>. A MAC ack counts as in the
 previous condition.</li>
 <li>The packet is a <a href="#route-retry-edits">Route Retry</a>.</li>
+<li>The packet carries a <a href="#route-report-request">Route Report Request</a>.</li>
 </ol>
 <p>A packet that arrives with <code>FHOPS_ACC</code> of zero, off its sender’s own
 transmitter or along a source route, shows that its sender holds a working
@@ -462,6 +474,9 @@ node sent to the peer and still awaits an acknowledgment for.</li>
 <p>An unsigned multicast teaches nothing about the source it names: its MIC
 shows only that the sender holds the group key. An unsigned beacon may
 instead suggest a <a href="#provisional-routes">provisional route</a>.</p>
+<p>A <a href="#route-reports">route report</a> also teaches the route the node’s own
+packets take to the report’s sender, as
+<a href="#report-trust">Trusting a Report</a> defines.</p>
 <p>A packet teaches only on its first copy: the copy that
 <a href="uep-0007.html#replay-detection">replay detection</a> accepts, or for a MAC ack,
 the copy that completes its packet. A duplicate teaches nothing. No MIC
@@ -487,8 +502,8 @@ destination does not show that it hears the destination.</li>
 packet spent flood hops only past the end of its route, so its
 <code>FHOPS_ACC</code> counts the tail of its path, not the path.</li>
 <li><strong><code>FHOPS</code>, and no Source Route option or trace.</strong> A flood distance: the
-packet’s <code>FHOPS_ACC</code>, with the region codes of every
-<a href="uep-0014.html#region-code">Region Code option</a> it carried. A distance of
+packet’s <code>FHOPS_ACC</code>, with the
+<a href="uep-0023.html#region-option">Region option</a> it carried, if any. A distance of
 zero places the sender one hop away.</li>
 <li><strong>Neither <code>FHOPS</code> nor a Source Route option.</strong> The packet reached the
 receiver off the sender’s own transmitter. The receiver SHOULD hold the
@@ -498,13 +513,16 @@ from the packet’s shape, and is why such a packet need not carry one
 </ol>
 <p>A flood distance scopes later floods to the sender to about the right radius
 and region, in place of the whole mesh.</p>
+<p>A <a href="#report-trust">teaching report</a> teaches the route its echo describes,
+read in the direction its receiver sends (<a href="#reading-report">Reading a Report</a>).</p>
 <h3 id="ack-learning"><a class="header" href="#ack-learning">MAC Acks</a></h3>
 <p>A MAC ack names no source, but its <code>ack_tag</code> ties it to the packet it
 completes, and so to that packet’s destination. It teaches a route to that
 peer as any teaching packet does, and its trace can give a node a repeater
 path where it held only a direct observation. An ack confirms the exchange,
 not the path the packet took: its way back may differ from the way out, so
-it need not replace a source route that works.</p>
+it need not replace a source route that works. A
+<a href="#reading-report">Route Report</a> describes the way out.</p>
 <h3 id="keeping-routes"><a class="header" href="#keeping-routes">Keeping Routes</a></h3>
 <p>A learned route applies to all later traffic to its peer: replies,
 acknowledgments, and new packets.</p>
@@ -515,7 +533,8 @@ Which route a node prefers, and how long it keeps one, is its own policy.</li>
 (<a href="#route-recovery">Route Failure Recovery</a>).</li>
 <li>A packet whose route ends at the same last hop as the route held refreshes
 the held route’s last-hop measurement, whether or not it replaces the
-route.</li>
+route. Of route reports, only a <a href="#report-trust">teaching report</a> does so,
+with its reading of the hop into the destination.</li>
 </ul>
 <h3 id="provisional-routes"><a class="header" href="#provisional-routes">Provisional Routes</a></h3>
 <p>An unsigned <a href="#beacons">beacon</a> teaches no route, but its path may still
@@ -578,7 +597,7 @@ supersedes the provisional one. Otherwise the route stays provisional until
 it expires.</p>
 <p><strong>Failed.</strong> When the acknowledgment timeout of a send along a provisional
 route runs out, the node drops the route, and takes no suggestion for that
-peer for the <strong>suppression period</strong>. It sends the Route Retry an
+peer for the <strong>suppression period</strong>. It sends the Route Retries an
 <a href="#route-retry-eligibility">assumed route</a> gets. To make room for another
 suggestion, a node MUST NOT discard a suppression in force, or a provisional
 route that a send awaiting its acknowledgment followed.</p>
@@ -633,8 +652,10 @@ omits <code>FHOPS</code> (<a href="uep-0014.html#flood-radius">UEP-0014</a>).</p
 has moved since its route was learned, without a flood across the mesh on
 every packet. What decides it is the route’s <a href="#terminology">last hop</a>. A
 traced path’s last hop was measured by the earliest record in the trace,
-when the trace still carries signal. A flood distance greater than zero names
-no last hop.</p>
+when the trace still carries signal. A route a
+<a href="#report-trust">teaching report</a> taught or confirmed was measured by the
+report’s own reading, in the direction the sender’s packets travel. A flood
+distance greater than zero names no last hop.</p>
 <p>A sender decides the margin by the first of these that applies:</p>
 <ol>
 <li>The sender chose the route itself rather than learning it: it MAY omit
@@ -649,8 +670,9 @@ omit the margin.</li>
 the margin.</li>
 <li>Otherwise it MAY omit the margin.</li>
 </ol>
-<p>A last hop was never measured when nothing records a reading of it: a source
-route learned from a hints-only trace, or a flood distance greater than zero.
+<p>A last hop was never measured when nothing records a reading of it, such as
+a source route learned from a hints-only trace that no teaching report has
+since measured, or a flood distance greater than zero.
 A last
 hop recorded as <code>00 00</code> by a
 <a href="#hop-records">shared medium or point-to-point link</a> counts as measured and
@@ -693,11 +715,10 @@ margin.</li>
 </ul>
 <p>A sender that wants its acknowledgments to cross long source-routed paths
 reliably includes a trace (<a href="#including-trace">When to Include a Trace</a>).</p>
-<p>An ack carries the Region Code options of the packet it acknowledges, even
-when it also follows a source route, to scope any flooding. When that packet
-carried none, an ack scoped by a flood distance carries that distance’s
-region codes. The acknowledged packet’s flood budget governs that packet,
-not the way back the destination chooses for its ack.</p>
+<p>A destination SHOULD NOT include a
+<a href="uep-0023.html#region-option">Region option</a> in an ack. The acknowledged
+packet’s flood budget governs that packet, not the way back the destination
+chooses for its ack.</p>
 <p>An ack for a duplicate of a packet already acknowledged
 (<a href="uep-0007.html#duplicate-acknowledgments">UEP-0007</a>) SHOULD carry the margin
 whatever its route: the duplicate shows the earlier ack did not arrive, and a
@@ -705,6 +726,8 @@ strong link can still be one-way. A Route Retry duplicate is acknowledged as
 <a href="#lost-acks">Lost Acknowledgments</a> defines instead.</p>
 <p>A route the destination chose itself does not exempt its acks from the
 margin: how far an acknowledgment reaches is never an application’s choice.</p>
+<p>A <a href="#route-report">Route Report</a> that stands in for a MAC ack is routed as
+this section routes the ack (<a href="#report-routing">Routing a Report</a>).</p>
 <h2 id="route-recovery"><a class="header" href="#route-recovery">Route Failure Recovery</a></h2>
 <p>A sender that narrows a packet to a route makes an assumption about the
 destination. The assumption may be an explicit source route, or a flood
@@ -716,7 +739,9 @@ the exchange failed, not that the way out did.</p>
 <p>This section applies to a unicast or group unicast that requests an
 acknowledgment. How long a sender waits for an acknowledgment, its
 acknowledgment timeout, is its own choice, made to cover the path’s forwards
-and their <a href="uep-0013.html#forward-retry">retries</a>.</p>
+and their <a href="uep-0013.html#forward-retry">retries</a>. The timeout of a packet that
+carries a <a href="#route-report-request">Route Report Request</a> covers a report of up
+to <code>T_frame</code> (<a href="uep-0012.html#t-frame">UEP-0012</a>) on each hop back.</p>
 <h3 id="route-retry-eligibility"><a class="header" href="#route-retry-eligibility">When to Retry</a></h3>
 <p>When a packet’s acknowledgment timeout runs out:</p>
 <ul>
@@ -724,48 +749,92 @@ and their <a href="uep-0013.html#forward-retry">retries</a>.</p>
 <a href="#provisional-routes">provisional route</a>, or carried fewer flood hops than
 its <a href="#terminology">flood budget</a>, the sender SHOULD treat
 the route as failed: it SHOULD discard the route, or mark it unusable for
-immediate reuse. It SHOULD then send one Route Retry of the packet.</li>
+immediate reuse. It SHOULD then send a Route Retry of the packet.</li>
 <li><strong>No assumed route.</strong> A sender that held no route flooded at its whole
 budget and has no route to discard, but the acknowledgment may have been
 lost on the destination’s way back. A MAC ack is never itself
 acknowledged, so the destination cannot learn this on its own. The sender
-SHOULD send one Route Retry if it has heard from the destination recently,
+SHOULD send a Route Retry if it has heard from the destination recently,
 and SHOULD NOT otherwise. The suggested window is <strong>10 minutes</strong>.</li>
 <li><strong>Reachability test.</strong> A packet sent to test whether the destination is
-reachable, such as an acknowledged <a href="#no-op-retry">No-Op</a>, SHOULD get its
+reachable, such as an acknowledged <a href="#no-op-retry">No-Op</a> or an
+acknowledged <a href="#route-report-request">Route Report Request</a>, SHOULD get its
 Route Retry whether or not the destination was heard recently. Otherwise a
 lost acknowledgment would report a reachable destination as unreachable.</li>
 </ul>
-<p>A packet whose flood budget the application set to zero gets no Route Retry:
-disabled flooding does not authorize a flooded retry. A packet that already carries a
-<a href="uep-0013.html#route-retry">Route Retry option</a> is never retried again
-(<a href="uep-0013.html#route-retry">UEP-0013</a>).</p>
+<p>A packet whose flood budget the application set to zero gets no Route Retry
+of either kind: disabled flooding does not authorize a flooded retry. A
+packet is retried again only as <a href="#further-retries">Further Retries</a> allows.</p>
+<h3 id="further-retries"><a class="header" href="#further-retries">Further Retries</a></h3>
+<p>A sender MAY send a packet’s Route Retry with
+<a href="uep-0013.html#route-retry">retry count</a> <code>n + 1</code> when all of these hold:</p>
+<ul>
+<li>the acknowledgment timeout of the retry with count <code>n</code> has run out;</li>
+<li>the packet was eligible for its first Route Retry
+(<a href="#route-retry-eligibility">When to Retry</a>), which is not judged again;</li>
+<li>less than <strong>5 minutes</strong> have passed since the packet was first
+transmitted, so that every attempt still falls within the time a
+destination may accept a packet behind its highest counter
+(<a href="uep-0007.html#replay-detection">UEP-0007</a>).</li>
+</ul>
+<p>The retry count never exceeds 3 (<a href="uep-0013.html#route-retry">UEP-0013</a>).</p>
+<p>Every Route Retry, the first included, follows the first of these that
+applies:</p>
+<ol>
+<li><strong>A candidate route.</strong> A <a href="#report-trust">candidate route</a> qualifies when
+it is within its lifetime, candidates are not suppressed for the peer, it
+differs from every route the packet has followed, and its first hop is
+not one whose <a href="uep-0013.html#confirmation-scope">forwarding confirmation</a>
+an earlier attempt of the packet never heard. A sender sends at most one
+Route Retry along a candidate route per peer per suppression period.</li>
+<li><strong>A flood.</strong> A logical packet has at most one flooded Route Retry.</li>
+</ol>
+<p>When neither applies, the sender sends no further Route Retry. Each attempt
+costs the sender a whole acknowledgment timeout.</p>
 <h3 id="route-retry-edits"><a class="header" href="#route-retry-edits">The Retry</a></h3>
 <p>A Route Retry is the same logical packet: the same frame counter, payload,
 and MIC. The sender rewrites only fields the
-<a href="uep-0007.html#associated-data">associated data</a> excludes:</p>
+<a href="uep-0007.html#associated-data">associated data</a> excludes. A flooded retry:</p>
 <ul>
-<li>it removes the Source Route option, rather than leaving it empty, so that
+<li>removes the Source Route option, rather than leaving it empty, so that
 the destination can read the retry’s <code>FHOPS_ACC</code> as a distance;</li>
-<li>it SHOULD set <code>FHOPS</code> to the packet’s <a href="#terminology">flood budget</a>, with
+<li>SHOULD set <code>FHOPS</code> to the packet’s <a href="#terminology">flood budget</a>, with
 <code>FHOPS_ACC</code> zero, setting the <code>H</code> bit if the packet carried no <code>FHOPS</code>. It
 MUST NOT widen that budget, and a packet that already flooded at it keeps
-it;</li>
-<li>it adds the <a href="uep-0013.html#route-retry">Route Retry option</a>;</li>
-<li>it SHOULD include a Trace option, so that the destination learns a path
+it.</li>
+</ul>
+<p>A retry along a <a href="#report-trust">candidate route</a>:</p>
+<ul>
+<li>replaces the Source Route option with one
+<a href="uep-0015.html#building-routes">built</a> from the candidate route, or removes
+it when the candidate is a direct neighbor;</li>
+<li>sets <code>FHOPS</code> to the <a href="#margin">margin</a>, with <code>FHOPS_ACC</code> zero, spent
+<a href="uep-0015.html#flood-budget">past the route’s end</a>, setting the <code>H</code> bit if
+the packet carried no <code>FHOPS</code>. It never exceeds the packet’s flood budget.</li>
+</ul>
+<p>Either kind:</p>
+<ul>
+<li>adds the <a href="uep-0013.html#route-retry">Route Retry option</a> with its retry
+count;</li>
+<li>SHOULD include a Trace option, so that the destination learns a path
 back.</li>
 </ul>
-<p>A sender sizes a packet it may retry so that its retry, with these options,
-also fits the frame limit. It SHOULD send the retry after a delay drawn
+<p>A sender sizes a packet it may retry so that its flooded retry, with these
+options, also fits the frame limit. A retry along a candidate route that does
+not fit is sent as the flooded retry if the packet has not had one, and is
+otherwise not sent. A sender SHOULD send each retry after a delay drawn
 uniformly from the range a <a href="uep-0013.html#forward-retry">forwarding retry</a>
 uses.</p>
-<p>The retry is a new <a href="uep-0013.html#forwarding-identity">forwarding identity</a>,
-so repeaters that suppressed the original carry it. It is a separate attempt
+<p>Each retry count is a new
+<a href="uep-0013.html#forwarding-identity">forwarding identity</a>, so repeaters that
+suppressed the original and earlier retries carry it. It is a separate attempt
 from the original’s <a href="uep-0013.html#confirmation-scope">forwarding confirmation</a>,
 and is itself confirmed and retried as any packet is.</p>
 <h3 id="after-recovery"><a class="header" href="#after-recovery">After Recovery</a></h3>
 <p>An acknowledgment that arrives after a Route Retry confirms that the logical
-packet was delivered, not which attempt delivered it. Once the retry’s
+packet was delivered, not which attempt delivered it. A
+<a href="#reading-report">Route Report</a> with <code>A</code> set names that attempt: its echo
+carries the retry count of the copy the destination accepted. Once the retry’s
 acknowledgment, or any later packet from the destination, teaches a
 replacement route, the sender uses it.</p>
 <h2 id="lost-acks"><a class="header" href="#lost-acks">Lost Acknowledgments</a></h2>
@@ -779,14 +848,19 @@ another acknowledgment, the destination SHOULD acknowledge it again by a
 scoped flood rather than along any route it holds, one it chose itself
 included:</p>
 <ul>
-<li><code>FHOPS_REM</code> is the retry’s <code>FHOPS_ACC</code> plus one, at most 15;</li>
-<li>the ack carries the retry’s Region Code options and no Source Route;</li>
+<li><code>FHOPS_REM</code> is the retry’s <a href="#reading-trace">path hop count</a>, at most 15.
+When the path hop count is unknown, it is the destination’s
+<a href="#terminology">flood budget</a>, and at least <code>FHOPS_ACC + 1</code>, at most 15;</li>
+<li>the ack carries no Source Route;</li>
 <li>the ack carries a Trace option, so that the sender learns a path back;</li>
-<li>the ack carries the Route Retry option
+<li>the ack carries the Route Retry option with the retry’s count
 (<a href="uep-0013.html#route-retry">UEP-0013</a>).</li>
 </ul>
 <p>The route the lost ack followed may be what failed, so the re-acknowledgment
-does not follow it.</p>
+does not follow it. When the retry carries a
+<a href="#route-report-request">Route Report Request</a>, the re-acknowledgment is a
+Route Report, routed the same way, and carries no Route Retry option
+(<a href="#report-routing">Routing a Report</a>).</p>
 <p>The retry is a lost-acknowledgment sign only when its original was
 acknowledged. If the destination accepted the original without acknowledging
 it, for example a copy overheard before its source route was consumed, the
@@ -858,6 +932,266 @@ whose route still names it. To ask a repeater whose repeater hint the
 requester holds, the requester steers the solicitation to the hop before
 it, with a <code>FILTER_NODE_HINT</code> of that repeater hint.</li>
 </ul>
+<h2 id="route-reports"><a class="header" href="#route-reports">Route Reports</a></h2>
+<p>A node learns its route to a peer from the trace on the peer’s traffic,
+which records the way from the peer, not the way to it. The Route Report
+commands close that gap: a node that receives a packet tells its sender how
+the packet arrived, with the trace it carried and the signal at each hop. In
+this section A is the node whose packet is reported, and B the node that
+received it and reports.</p>
+<p>Both commands are carried by unicast and group unicast only
+(<a href="uep-0006.html#carriage">UEP-0006</a>).</p>
+<h3 id="route-report-request"><a class="header" href="#route-report-request">Route Report Request (14)</a></h3>
+<p>Asks the destination to acknowledge the packet with a
+<a href="#route-report">Route Report</a>.</p>
+<pre><code class="language-text">+------------+----------+
+| COMMAND ID | [FILLER] |
+|    0x0E    |   0+ B   |
++------------+----------+
+</code></pre>
+<p>The command defines no fields. A sender MAY follow the command identifier
+with filler, as for <a href="uep-0006.html#no-op">No-Op</a>.</p>
+<p>A Request is normally carried by a packet that requests an acknowledgment,
+<code>UNAR</code> or <code>GUAR</code>, and is answered as
+<a href="#answering-report">Answering a Request</a> defines. A destination that does not
+implement the command acknowledges the packet as it would any other. A
+Request carried by <code>UNIC</code> or <code>GUNI</code> is answered, best effort, with an
+<a href="#unsolicited-reports">unsolicited report</a>.</p>
+<h3 id="route-report"><a class="header" href="#route-report">Route Report (15)</a></h3>
+<p>Describes how B received one copy of a packet A sent it.</p>
+<pre><code class="language-text">+------------+------+-----+-------+-------+----------------+
+| COMMAND ID | RSSI | SNR | FHOPS | FLAGS | ECHOED OPTIONS |
+|    0x0F    | 1 B  | 1 B |  1 B  |  1 B  |      0+ B      |
++------------+------+-----+-------+-------+----------------+
+</code></pre>
+<ul>
+<li>
+<p><code>RSSI</code> and <code>SNR</code>: how B received the reported copy, written as the two
+signal bytes of a <a href="#hop-records">hop record</a>. B writes <code>00 00</code> only for a
+copy that arrived on a <a href="uep-0013.html#shared-medium">shared medium</a> or a
+<a href="uep-0013.html#point-to-point">point-to-point</a> link. A node that received the
+copy on a radio but holds no reading of it does not report it.</p>
+</li>
+<li>
+<p><code>FHOPS</code>: the copy’s <a href="uep-0005.html#fhops"><code>FHOPS</code></a> byte as received, or <code>00</code>
+when it carried none.</p>
+</li>
+<li>
+<p><code>FLAGS</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Bit</th><th>Name</th><th>Set when</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td><code>H</code></td><td>The copy carried <code>FHOPS</code></td></tr>
+<tr><td style="text-align: right">1</td><td><code>A</code></td><td>The copy is the one <a href="uep-0007.html#replay-detection">replay detection</a> accepted</td></tr>
+<tr><td style="text-align: right">2</td><td><code>P</code></td><td>Some echoed options were left out (<a href="#report-fit">Fitting the Frame</a>)</td></tr>
+<tr><td style="text-align: right">3–7</td><td>—</td><td>Reserved: the sender writes 0, and the receiver ignores them</td></tr>
+</tbody>
+</table>
+</div>
+</li>
+<li>
+<p><code>ECHOED OPTIONS</code>: an <a href="uep-0003.html#options">options block</a> holding every
+option of the copy whose number is
+<a href="uep-0005.html#option-attributes">dynamic</a>, recognized or not, except those
+<a href="#report-fit">Fitting the Frame</a> leaves out. The options keep the order
+they arrived in and their numbers in the
+<a href="registries/packet-options.html">Packet Options</a> registry: unlike those of
+the <a href="#peer-repeaters-encoding">Peer Repeaters</a> commands, they are not
+local to the command. A repeated option is kept, with an option delta of
+0. The block is the last field, and has no end marker.</p>
+</li>
+</ul>
+<p>A receiver ignores the fields of a report shorter than its fixed fields, or
+whose block is <a href="uep-0003.html#malformed">malformed</a>. The packet’s Ack MIC
+option, if it carries one, still acknowledges the packet it names.</p>
+<h3 id="answering-report"><a class="header" href="#answering-report">Answering a Request</a></h3>
+<p>A destination that implements the command answers each acknowledgment it
+gives a packet carrying a Request with a Route Report in place of a MAC ack:
+the copy it accepts, and any duplicate eligible for acknowledgment
+(<a href="uep-0007.html#duplicate-acknowledgments">UEP-0007</a>). Such a <strong>solicited
+report</strong>:</p>
+<ul>
+<li>carries an <a href="uep-0007.html#ack-mic-option">Ack MIC option</a> naming the packet,
+and so acknowledges it as a MAC ack would;</li>
+<li>describes the copy it answers;</li>
+<li>MUST be sent under the keys, the group, and the
+<a href="uep-0009.html#session-traffic">PFS session</a> that secured the request
+(<a href="uep-0005.html#response-carriage">UEP-0005</a>);</li>
+<li>SHOULD NOT request an acknowledgment: a lost report is a lost
+acknowledgment, and is recovered as one;</li>
+<li>may be sent as an <a href="uep-0012.html#immediate-ack">immediate acknowledgment</a>.</li>
+</ul>
+<p>A node MUST NOT send both a MAC ack and a Route Report about the same copy. A
+MAC ack answers that the packet was delivered and that no report follows,
+and a node MAY always answer a Request with one: for example, when it holds
+no reading of the copy, has no frame counter it may yet send under
+(<a href="uep-0007.html#counter-persistence">UEP-0007</a>), cannot fit the report in a
+frame, has reached a limit of this section, or chooses not to disclose how it
+heard the packet.</p>
+<p><strong>Duplicates.</strong> A duplicate eligible for acknowledgment draws a report built
+from that duplicate’s own reception, with <code>A</code> clear. A node MUST NOT send
+more than one report about a duplicate per <code>10 × T_frame</code>
+(<a href="uep-0012.html#t-frame">UEP-0012</a>), counted across all its peers, and sends
+one only within <strong>5 minutes</strong> of accepting the packet. Past either limit, it
+acknowledges the duplicate with a MAC ack.</p>
+<p><strong>No report.</strong> A copy whose Source Route still has hints pending is not
+acknowledged (<a href="uep-0015.html#pending-route-ack">UEP-0015</a>), and draws no
+report. A packet held for
+<a href="uep-0007.html#counter-resynchronization">counter resynchronization</a> draws
+none either: the acknowledgment of Frame Verified completes the exchange.</p>
+<p><strong>Retransmission.</strong> The destination retries a solicited report it listens
+for at most once, as it does a
+<a href="uep-0013.html#confirmation-scope">forwarded MAC ack</a>. Repeaters cannot tell a
+report from any other unicast, and confirm and retry it as they do any.</p>
+<h3 id="unsolicited-reports"><a class="header" href="#unsolicited-reports">Unsolicited Reports</a></h3>
+<p>An <strong>unsolicited report</strong> is a Route Report that acknowledges nothing. It
+MUST NOT carry an Ack MIC option. It names no packet and is best effort: A
+does not await it, and reads it only for what it shows of how B hears A’s
+packets.</p>
+<p>B sends unsolicited reports only about a unicast or group unicast addressed
+to it, never about a broadcast or multicast. An unsolicited report:</p>
+<ul>
+<li>MUST be sent under the keys, the group, and the PFS session that carried
+the packet it describes. A node that no longer holds that session sends
+none;</li>
+<li>is never an immediate acknowledgment, and is sent under normal
+<a href="uep-0012.html#channel-access">channel access</a>;</li>
+<li>is routed as any unicast B sends A, not as
+<a href="#ack-routing">Routing Acknowledgments</a> routes an acknowledgment;</li>
+<li>MAY request an acknowledgment.</li>
+</ul>
+<p><strong>A Request without an acknowledgment.</strong> A Request carried by <code>UNIC</code> or
+<code>GUNI</code> asks for one unsolicited report, about the copy B accepted, with <code>A</code>
+set. B answers no duplicate of it, and sends the report only within the
+limits below.</p>
+<p><strong>A better copy.</strong> B MAY report a later copy of a packet, with <code>A</code> clear,
+when all of these hold:</p>
+<ol>
+<li>The copy is an authenticated duplicate of a packet B accepted, eligible
+for acknowledgment by its counter
+(<a href="uep-0007.html#duplicate-acknowledgments">UEP-0007</a>), and arrived within
+<strong>5 minutes</strong> of the packet’s acceptance.</li>
+<li>Its Source Route option is empty or absent, and it carries a complete
+trace of at most 15 hints.</li>
+<li>Its path is strictly better, as B judges paths, than that of the copy B
+accepted and of every copy of the packet B has since reported. The
+suggested judgment compares only complete traces: one path is better
+when it has fewer path hops, or as many and a weakest measured hop with
+an SNR at least 3 dB higher.</li>
+<li>The limits below permit it.</li>
+</ol>
+<p><strong>Limits.</strong> B MUST limit the unsolicited reports it sends:</p>
+<ul>
+<li>about one packet, to at most <strong>2</strong>;</li>
+<li>to one peer, to at most <strong>2</strong> per <strong>10 minutes</strong>;</li>
+<li>reports of a better copy, to a peer from which B has accepted, as new, a
+Route Report Request or a Route Report within the last <strong>24 hours</strong>,
+which shows that the peer implements the commands.</li>
+</ul>
+<p>The values are suggested. B keeps what this needs only for recent packets,
+and MAY forget a packet at any time, after which it reports nothing more
+about it.</p>
+<h3 id="report-fit"><a class="header" href="#report-fit">Fitting the Frame</a></h3>
+<p>B builds a report with its routing options (Source Route, <code>FHOPS</code>, and, on a
+solicited report, the Ack MIC option), its own Trace option
+where this UEP calls for one, with the <a href="#trace-headroom">headroom</a> a Trace
+option needs, and the report’s fixed fields. The echo takes the room that
+is left. If the report does not fit the frame limit, B takes these steps in
+order until it fits:</p>
+<ol>
+<li>It leaves out the echoed options it does not recognize, and sets <code>P</code>.</li>
+<li>It shortens the echoed trace through the forms of
+<a href="#trace-edit">The Forwarding Edit</a>, adding no entry of its own: hints only
+(<code>0xFE</code> and every hint), then truncated (<code>0xFF</code> and as many of the most
+recent hints as fit), then <code>0xFF</code> alone.</li>
+<li>It leaves out every echoed option other than Trace, Source Route, Region,
+and Route Retry, sets <code>P</code>, and gives the echoed trace the longest of
+the forms in step 2 that now fits.</li>
+<li>It omits the report’s own Trace option.</li>
+<li>It answers with a MAC ack instead, or sends no unsolicited report.</li>
+</ol>
+<p>A report SHOULD NOT carry a frame signature: its MIC authenticates it.</p>
+<h3 id="report-routing"><a class="header" href="#report-routing">Routing a Report</a></h3>
+<p>A solicited report is routed as the MAC ack it stands in for:
+<a href="#ack-routing">Routing Acknowledgments</a>, with the margin, the unknown
+distance, and the margin on duplicates; and <a href="#lost-acks">Lost Acknowledgments</a>, with the scoped
+re-acknowledgment of a Route Retry. It carries a Trace option wherever
+<a href="#ack-trace">MAC Acks</a> would give the MAC ack one.</p>
+<p>A report never carries a Route Retry option. Each report has a MIC of its
+own, which repeaters have not seen, and the count of a retry it answers is in
+its echo.</p>
+<h3 id="reading-report"><a class="header" href="#reading-report">Reading a Report</a></h3>
+<p>A reads a report only on the copy its replay detection accepts. A solicited
+report is matched to its packet by its Ack MIC option, and completes that
+send as its acknowledgment. A report without the option is unsolicited, and
+A matches it to no packet.</p>
+<p>Let T be the echoed trace, <code>[t_k … t_1]</code>, most recent first, where entry
+<code>t_i = (RH_i, sig_i)</code> records how repeater <code>R_i</code> heard <code>R_(i−1)</code>, and <code>R_0</code> is
+A. Let <code>S_B</code> be the report’s <code>RSSI</code> and <code>SNR</code>. The report’s forward result is
+the first of these that applies:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>The echo holds</th><th>Forward result</th></tr>
+</thead>
+<tbody>
+<tr><td>A complete trace, with signal or hints only</td><td><strong>Route</strong>: T’s hints in reverse, <code>RH_1 … RH_k</code>, as a source route from A to B. With no hints, B heard A directly; with more than 15, there is no route. <strong>Signal</strong>: <code>sig_1</code> is how <code>R_1</code> heard A, <code>sig_i</code> how <code>R_i</code> heard <code>R_(i−1)</code>, and <code>S_B</code> how B heard <code>R_k</code>. A hints-only trace gives only <code>S_B</code>. When A’s copy followed a source route of A’s own, the trace includes its routed hops (<a href="#trace-edit">The Forwarding Edit</a>).</td></tr>
+<tr><td>A truncated trace</td><td>No route. <code>S_B</code> measures the hop into B, from the repeater the trace’s first hint names, if any.</td></tr>
+<tr><td>A Source Route option, empty, and no trace</td><td>The route A chose for the copy. With <code>FHOPS_ACC</code> zero, the report confirms that route, and <code>S_B</code> measures its last hop. Otherwise it gives only the path hop count.</td></tr>
+<tr><td><code>FHOPS</code>, and no Source Route option or trace</td><td>A flood distance from A to B: <code>FHOPS_ACC</code>, with the regions the echoed <a href="uep-0023.html#region-option">Region option</a> lists.</td></tr>
+<tr><td>Neither <code>FHOPS</code> nor a Source Route option</td><td>B heard A directly, and <code>S_B</code> measures that hop.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The copy carried <code>FHOPS</code> when <code>H</code> is set. Its path hop count is read as
+<a href="#reading-trace">Reading a Trace</a> defines, from the echo and the <code>FHOPS</code>
+field. An echoed Route Retry option names the attempt the copy belongs to
+(<a href="#after-recovery">After Recovery</a>).</p>
+<p>Only a <a href="#report-trust">teaching report</a> refreshes the last-hop measurement of
+the route A holds (<a href="#keeping-routes">Keeping Routes</a>) or bears on its
+<a href="#margin">margin</a>, and its reading is measured in the direction A’s packets
+travel. No other report changes a route A holds.</p>
+<h3 id="report-trust"><a class="header" href="#report-trust">Trusting a Report</a></h3>
+<p>A report’s echo was written by the carriers of the copy it describes, and is
+no more trustworthy than a trace on that copy
+(<a href="#teaching-packets">Teaching Packets</a>).</p>
+<p><strong>Teaching report.</strong> A report teaches A a route to B, as a first copy’s
+trace teaches (<a href="#what-teaches">What a Packet Teaches</a>), when:</p>
+<ul>
+<li>it is solicited, and has <code>A</code> set; and</li>
+<li>no attempt of the packet it acknowledges followed a
+<a href="#provisional-routes">provisional route</a> or a candidate route.</li>
+</ul>
+<p>The copy it describes is the first copy B accepted, so its echo has the
+trust of the first-copy trace <a href="#teaching-packets">Teaching Packets</a> accepts.
+A teaching report that shows B heard A directly teaches B as a direct
+neighbor for A’s sends to B only, and makes B no
+<a href="#direct-neighbors">direct neighbor</a> for any other rule. Which of two routes
+A holds stays its own policy (<a href="#keeping-routes">Keeping Routes</a>), but A
+SHOULD NOT replace a route that works with a reported one only because the
+reported route’s hops were measured in the direction A sends.</p>
+<p><strong>Candidate route.</strong> Any other report whose echo holds a complete trace of
+at most 15 hints offers a <strong>candidate route</strong> to B. This covers reports
+about duplicates, every unsolicited report, and reports about a packet an
+attempt of which followed a provisional or candidate route. A candidate
+route:</p>
+<ul>
+<li>is not a learned route: it puts no route held in doubt, refreshes nothing,
+and bears on no margin;</li>
+<li>is used only as the route of a <a href="#further-retries">Route Retry</a>;</li>
+<li>expires once older than the <strong>candidate lifetime</strong>, measured from when it
+was offered;</li>
+<li>does not become a learned route when a send along it is acknowledged. The
+acknowledgment teaches what it teaches by the ordinary rules, as for a
+<a href="#provisional-routes">provisional route</a>.</li>
+</ul>
+<p>When the acknowledgment timeout of a send along a candidate route runs out,
+A drops every candidate route it holds for that peer, and takes none for the
+<a href="#provisional-routes">suppression period</a>.</p>
+<p>The suggested candidate lifetime is <strong>10 minutes</strong>.</p>
 <h2 id="peer-repeaters"><a class="header" href="#peer-repeaters">Peer Repeaters</a></h2>
 <p>The Peer Repeaters commands ask a node for the repeaters it hears directly:
 the first hop of every path through it. Both are carried by unicast and group
@@ -972,7 +1306,7 @@ accepts one there (<a href="uep-0003.html#end-marker">UEP-0003</a>).</p>
 <tr><td style="text-align: right">2</td><td>RSSI/SNR</td><td>2 bytes</td><td>The most recent reception from the repeater: the negative of its RSSI in dBm as an unsigned byte, then its SNR in quarter-dB steps as a signed byte</td></tr>
 <tr><td style="text-align: right">3</td><td>Last Heard</td><td>1–2 bytes</td><td>Minutes since the repeater was last heard, as a minimal big-endian unsigned integer, saturating at 65535</td></tr>
 <tr><td style="text-align: right">4</td><td>Location</td><td>1–7 bytes</td><td>The repeater’s <a href="uep-0010.html#format">location code</a>, as its identity gives it</td></tr>
-<tr><td style="text-align: right">5</td><td>Supported Regions</td><td>2 × n bytes</td><td>The <a href="uep-0014.html#region-encoding">region codes</a> of the regions the repeater’s <a href="uep-0014.html#supported-regions">Supported Regions</a> names</td></tr>
+<tr><td style="text-align: right">5</td><td>Supported Regions</td><td>2 × n bytes</td><td>The <a href="uep-0023.html#region-encoding">region codes</a> of the regions the repeater’s <a href="uep-0023.html#supported-regions">Supported Regions</a> names</td></tr>
 </tbody>
 </table>
 </div>
@@ -1016,6 +1350,8 @@ unicast and group unicast only:</p>
 <tbody>
 <tr><td style="text-align: right">10</td><td>Peer Repeaters Request</td><td><a href="#peer-repeaters-request">UEP-0016</a></td></tr>
 <tr><td style="text-align: right">11</td><td>Peer Repeaters Response</td><td><a href="#peer-repeaters-response">UEP-0016</a></td></tr>
+<tr><td style="text-align: right">14</td><td>Route Report Request</td><td><a href="#route-report-request">UEP-0016</a></td></tr>
+<tr><td style="text-align: right">15</td><td>Route Report</td><td><a href="#route-report">UEP-0016</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -1029,7 +1365,8 @@ choosing teaches nothing.</p>
 <p><strong>Unsigned beacons are claims.</strong> An unsigned beacon’s source is whatever it
 says, and its trace whatever its carriers wrote. It teaches no route. A
 forged one can cost each node that holds the peer it names one
-acknowledgment timeout and one Route Retry flood per suppression period
+acknowledgment timeout per suppression period, and the Route Retries that
+follow it, of which at most one floods
 (<a href="#provisional-routes">Provisional Routes</a>), and can put a route held in
 doubt, which the peer’s next authenticated packet settles. A forged path
 that delivers keeps the node’s acknowledged sends to that peer on it until
@@ -1044,8 +1381,43 @@ Repeaters responses disclose a node’s neighborhood. Together they let a
 listener map the mesh and estimate where its nodes are.</p>
 <p><strong>Route Retry.</strong> Anyone can add the option to a copy. At the destination, a
 forged retry earns at most one paced re-acknowledgment, flooded no further
-than the retry came, and holds a route in doubt until the sender’s next
-packet settles it (<a href="#route-doubt">The Route in Doubt</a>).</p>
+than the path hop count the copy claims, at most 15 hops, and holds a route
+in doubt until the sender’s next packet settles it
+(<a href="#route-doubt">The Route in Doubt</a>).</p>
+<p><strong>Route reports are larger than acknowledgments.</strong> A recorded packet that
+carries a Route Report Request, replayed while its counter is recent, draws a
+report as large as a frame where it would draw a short MAC ack, routed and
+flooded as far as that ack. Unlike an
+<a href="uep-0006.html#security-considerations">Echo Response</a>, a report can be larger
+than the packet that drew it. A node sends at most one report about a
+duplicate per <code>10 × T_frame</code>, and none once 5 minutes have passed since it
+accepted the packet, and answers with a MAC ack past either. Each report also
+costs its sender a frame counter.</p>
+<p><strong>Reports steer both directions.</strong> A report is authenticated and encrypted
+under the request’s keys, and its sender reads it only on the copy replay
+detection accepts. Its echo, though, is what the carriers of the reported
+copy wrote. Anyone who heard A’s packet and delivers a copy with a path of
+their choosing to B first sets the first-copy trace, which then steers both
+B’s route to A and, through a teaching report, A’s route to B. Teaching is
+limited to a solicited report about the accepted copy of a packet no attempt
+of which followed a provisional or candidate route. The Route Retry option
+is dynamic, so a forwarder can rewrite its count in flight and the echo does
+not show which attempt delivered the copy. One attempt along a provisional
+or candidate route therefore keeps every report about the packet from
+teaching. Any other report offers only a candidate route: used by Route
+Retries alone, never learned, and suppressed for the peer after one failure.
+A forged candidate costs a node at most one acknowledgment timeout per peer
+per suppression period.</p>
+<p><strong>What a report discloses.</strong> A report tells A how B heard its packet, which
+estimates B’s location more finely than a trace on the air does. B MAY
+answer any Request with a MAC ack. A report’s fields are encrypted, but its
+options are not (<a href="uep-0005.html#security-considerations">UEP-0005</a>): a
+solicited report’s Ack MIC option ties it to the packet it acknowledges, as
+the MAC ack it replaces would. An unsolicited report carries none, and on the
+air is an ordinary unicast from B to A. A report sent under long-term keys
+about a packet carried by a <a href="uep-0009.html#linkability">PFS session</a> would link
+the session’s addresses to the two nodes, which is why it is sent under the
+session that carried the packet.</p>
 <p><strong>Peer Repeaters.</strong> A repeater known only by trace is unproven until it
 carries the responder’s own packet, so a forged trace hint displaces no
 proven entry. A response reveals the responder’s neighborhood to any node it
@@ -1133,6 +1505,50 @@ entry omits its <code>0xFF</code>.</p>
 <p>A later request, with Nonce <code>12 35</code> and a Cursor of <code>00 07 02</code> taken from an
 earlier response:</p>
 <pre><code class="language-text">0A 02 12 35 13 00 07 02
+</code></pre>
+<h3 id="route-report-vectors"><a class="header" href="#route-report-vectors">Route Reports</a></h3>
+<p>The command bytes follow the payload type <code>02</code> of a
+<a href="uep-0006.html#encoding">MAC command</a>. A solicited report’s packet also
+carries an Ack MIC option naming the reported packet, outside these bytes.</p>
+<p>A Route Report Request:</p>
+<pre><code class="language-text">0E
+</code></pre>
+<p>Node A’s unicast to Node B, carrying a Request with <code>FHOPS</code> 3/0 and an empty
+Trace option, crosses R1, R2, and R3 as the <a href="#beacon-vector">traced beacon</a>
+does, and reaches B with <code>FHOPS</code> 0/3, the trace
+<code>F8 0C 65 EF 20 12 00 00 C0 50 5A 1E</code>, and R3’s region <code>SJC</code>. B accepts it,
+having heard R3’s forward at −97 dBm and 6.25 dB (<code>61 19</code>), and answers with
+<code>H</code> and <code>A</code> set (<code>03</code>):</p>
+<pre><code class="language-text">0F 61 19 03 03 7C F8 0C 65 EF 20 12 00 00 C0 50
+5A 1E 42 78 53
+</code></pre>
+<p>A reads a complete trace of three entries and a path hop count of four. Its
+route to B is <code>C0 50 20 12 F8 0C</code>, and the forward signal is:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Hop</th><th>Reading</th></tr>
+</thead>
+<tbody>
+<tr><td>A to R1</td><td>−90 dBm, 7.5 dB</td></tr>
+<tr><td>R1 to R2</td><td>Unmeasured</td></tr>
+<tr><td>R2 to R3</td><td>−101 dBm, −4.25 dB</td></tr>
+<tr><td>R3 to B</td><td>−97 dBm, 6.25 dB</td></tr>
+</tbody>
+</table>
+</div>
+<p>The same report with its echoed trace shortened to hints only:</p>
+<pre><code class="language-text">0F 61 19 03 03 77 FE F8 0C 20 12 C0 50 42 78 53
+</code></pre>
+<p>A report on a copy B heard directly from A at −75 dBm and 10 dB, without
+<code>FHOPS</code>, with <code>A</code> set:</p>
+<pre><code class="language-text">0F 4B 28 00 02
+</code></pre>
+<p>A report on a duplicate, B having accepted an earlier copy, that arrived
+along the same path as a Route Retry with count 2 (<code>61 02</code>), with <code>H</code> set and
+<code>A</code> clear:</p>
+<pre><code class="language-text">0F 61 19 03 01 61 02 1C F8 0C 65 EF 20 12 00 00
+C0 50 5A 1E 42 78 53
 </code></pre>
 
                     </main>

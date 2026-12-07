@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="uep-0016.html">UEP-0016</a>, <a href="uep-0017.html">UEP-0017</a></td><td><a href="https://github.com/darconeous/umsh/issues/41">#41</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="uep-0016.html">UEP-0016</a>, <a href="uep-0017.html">UEP-0017</a>, <a href="uep-0023.html">UEP-0023</a></td><td><a href="https://github.com/darconeous/umsh/issues/41">#41</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -325,7 +325,7 @@ scheduled without delay; the offset lets it go first.</p>
 <h3 id="confirm-timeout"><a class="header" href="#confirm-timeout">Confirmation Timeout</a></h3>
 <p>With the defaults of <a href="uep-0014.html#contention-parameters">UEP-0014</a>, an
 adaptive forward begins no later than <code>D_ack + 1.4 × T_frame</code> after the
-reception, which is <code>1.65 × T_frame</code> with the suggested <code>D_ack</code> of
+reception, which is <code>1.65 × T_frame</code> with <code>D_ack</code> of
 <code>0.25 × T_frame</code> (<a href="uep-0012.html#ack-protection">UEP-0012</a>). Its airtime is at
 most <code>T_frame</code>, so it ends by <code>2.65 × T_frame</code>, within a sender’s
 <a href="uep-0013.html#confirm-timeout"><code>confirm_timeout</code></a> of <code>2.95 × T_frame</code>.</p>
@@ -405,7 +405,7 @@ requires.</p>
 <p>An adaptive forwarder does not set the <code>REP</code>
 <a href="uep-0011.html#capabilities">capability</a>, does not claim the Repeater or Bridge
 <a href="uep-0011.html#roles">role</a>, and does not list
-<a href="uep-0014.html#supported-regions">Supported Regions</a>. Those name a repeater its
+<a href="uep-0023.html#supported-regions">Supported Regions</a>. Those name a repeater its
 neighbors can plan on. Its neighbors record an adaptive forwarder only as they
 record any forwarder, when they hear it forwarding
 (<a href="uep-0016.html#peer-list">UEP-0016</a>). Whom it answers with its own Peer

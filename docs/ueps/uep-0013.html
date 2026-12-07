@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0009.html">UEP-0009</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a>, <a href="uep-0016.html">UEP-0016</a></td><td><a href="uep-0002.html">UEP-0002</a>, <a href="uep-0017.html">UEP-0017</a>, <a href="uep-0018.html">UEP-0018</a></td><td><a href="https://github.com/darconeous/umsh/issues/36">#36</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>2</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0009.html">UEP-0009</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a>, <a href="uep-0016.html">UEP-0016</a></td><td><a href="uep-0002.html">UEP-0002</a>, <a href="uep-0017.html">UEP-0017</a>, <a href="uep-0018.html">UEP-0018</a>, <a href="uep-0023.html">UEP-0023</a></td><td><a href="https://github.com/darconeous/umsh/issues/36">#36</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -191,10 +191,11 @@ and the stages later UEPs add to, duplicate suppression, the pending forward
 and the events that defer, cut short, abandon, confirm, and retry it, the
 Route Retry option, and acknowledgment pacing.</p>
 <p>Flood hops are defined by <a href="uep-0014.html">UEP-0014</a>, routed hops by
-<a href="uep-0015.html">UEP-0015</a>, and traces by <a href="uep-0016.html#trace">UEP-0016</a>. A repeater
-MUST implement UEP-0014, UEP-0015, and UEP-0016. Source Route, Region Code,
-and Trace are forwarding-critical, so a repeater lacking any of them could not
-forward the packets that carry them.</p>
+<a href="uep-0015.html">UEP-0015</a>, traces by <a href="uep-0016.html#trace">UEP-0016</a>, and
+regions by <a href="uep-0023.html">UEP-0023</a>. A repeater MUST implement UEP-0014,
+UEP-0015, UEP-0016, and UEP-0023. Source Route, Trace, and Region are
+forwarding-critical, so a repeater lacking any of them could not forward the
+packets that carry them.</p>
 <h2 id="terminology"><a class="header" href="#terminology">Terminology</a></h2>
 <dl>
 <dt id="forward"><a class="header" href="#forward"><strong>Forward</strong></a></dt>
@@ -250,10 +251,10 @@ greater than zero or a non-empty Source Route.</p>
 flood hops only:</p>
 <ul>
 <li>flood hop accounting (<a href="uep-0014.html#fhops-accounting">UEP-0014</a>);</li>
-<li>region policy (<a href="uep-0014.html#region-policy">UEP-0014</a>);</li>
+<li>region policy (<a href="uep-0023.html#region-policy">UEP-0023</a>);</li>
 <li>checks that UEPs add to <a href="#flood-checks">Flood-Only Checks</a>, such as
 signal-quality thresholds;</li>
-<li>region insertion (<a href="uep-0014.html#region-insertion">UEP-0014</a>);</li>
+<li>region insertion (<a href="uep-0023.html#region-insertion">UEP-0023</a>);</li>
 <li>the contention delay (<a href="uep-0014.html#contention-window">UEP-0014</a>);</li>
 <li>the <a href="#ack-hold-back"><code>D_ack</code> hold-back</a>.</li>
 </ul>
@@ -301,7 +302,8 @@ forwarded. It is matched by both addresses, not by one hint.</li>
 Route, and a flood hop changes <code>FHOPS</code>. These <a href="#edits">edits</a> do not make
 a new logical packet.</li>
 <li><strong>Route Retry.</strong> A forwarder MUST NOT add a
-<a href="#route-retry">Route Retry option</a>. Only the originator adds it.</li>
+<a href="#route-retry">Route Retry option</a> or change its value. Only the
+originator adds it.</li>
 <li><strong><code>FHOPS</code>.</strong> A forwarder MUST NOT add or remove <code>FHOPS</code>, and MUST NOT
 widen the flood: it never raises <code>FHOPS_REM</code>, and raises <code>FHOPS_ACC</code> by
 at most one per forward. <a href="uep-0014.html#fhops-accounting">UEP-0014</a> defines
@@ -322,8 +324,8 @@ has forwarded or transmitted, and does not forward a packet whose identity
 the cache holds.</p>
 <h3 id="forwarding-identity"><a class="header" href="#forwarding-identity">Forwarding Identity</a></h3>
 <p>A packet’s forwarding identity is a digest of its fields that forwarding
-never changes, together with whether the packet carries a
-<a href="#route-retry">Route Retry option</a>:</p>
+never changes, together with its <a href="#route-retry">Route Retry count</a>, zero for
+a packet without the option:</p>
 <ul>
 <li>
 <p><strong>Unicast, multicast, and group unicast</strong>: the digest is the packet’s MIC.
@@ -345,13 +347,13 @@ not be cryptographic. Each repeater computes the identities of the packets
 it sends and hears itself, so the choice of hash is local.</p>
 </li>
 </ul>
-<p>Route Retry gives a packet two forwarding identities: the original attempt
-and one re-attempt.</p>
+<p>Each retry count gives a packet another forwarding identity: the original
+attempt and up to three re-attempts.</p>
 <p>Copies of a packet that differ only in dynamic options or <code>FHOPS</code>, such as a
-Region Code, Source Route, or Trace, share a forwarding identity. Where
-repeaters insert different region codes into copies of one packet, the flood
-may carry more than one, and each later repeater forwards the first copy it
-hears (<a href="uep-0014.html#region-insertion">UEP-0014</a>).</p>
+Region, Source Route, or Trace, share a forwarding identity. Where
+repeaters insert different regions into copies of one packet, the flood may
+carry more than one, and each later repeater forwards the first copy it hears
+(<a href="uep-0023.html#region-insertion">UEP-0023</a>).</p>
 <p>A shorter MIC (<a href="uep-0007.html#mic-size">UEP-0007</a>) makes a false match between
 different packets more likely. A deployment that uses 4- or 8-byte MICs
 accounts for this when sizing the cache.</p>
@@ -386,31 +388,47 @@ so a forged packet serves an attacker as well as a replayed one. It does
 suppress a node’s repeated identical packets, such as its beacons, beyond its
 direct neighbors for longer.</p>
 <h2 id="route-retry"><a class="header" href="#route-retry">Route Retry Option (6)</a></h2>
-<p>A flag: the originator is attempting the same logical packet again after its
-acknowledgment timed out. How and when a sender uses it is defined by
+<p>The originator is attempting the same logical packet again after its
+acknowledgment timed out. The option’s value is the <strong>retry count</strong>, 1 to 3.
+How and when a sender uses it is defined by
 <a href="uep-0016.html#route-recovery">UEP-0016</a>.</p>
 <ul>
 <li><strong>Attributes</strong>: non-critical and dynamic
 (<a href="uep-0005.html#option-attributes">UEP-0005</a>).</li>
-<li><strong>Value</strong>: a sender includes the option with no value. A receiver treats
-it as present whatever its value, and a forwarder carries its value
-unchanged.</li>
+<li><strong>Value</strong>: a count of 1 is encoded as an empty value, and 2 or 3 as one
+byte. A receiver reads a one-byte value above 3 as 3, and any other value
+as 1. A forwarder carries the value unchanged.</li>
 <li><strong>Repeats</strong>: a sender MUST NOT include more than one. A receiver reads the
 first and ignores the rest, and a forwarder carries only the first.</li>
-<li><strong>At most once</strong>: a sender MUST NOT send more than one Route Retry of a
-logical packet, which bounds a packet’s forwarding identities to two.</li>
+<li><strong>Limit</strong>: a sender MUST NOT send more than three Route Retries of a
+logical packet, and counts them 1, 2, and 3 in order. A packet thus has at
+most four forwarding identities.</li>
 </ul>
-<p>With the option present, repeaters treat an authenticated packet as a
-distinct forwarding attempt, as <a href="#forwarding-identity">Forwarding Identity</a>
-defines, though its MIC and frame counter are unchanged. Repeaters that
-suppressed the original as a duplicate therefore carry the re-attempt.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option record</th><th style="text-align: right">Retry count</th></tr>
+</thead>
+<tbody>
+<tr><td><code>60</code></td><td style="text-align: right">1</td></tr>
+<tr><td><code>61 02</code></td><td style="text-align: right">2</td></tr>
+<tr><td><code>61 03</code></td><td style="text-align: right">3</td></tr>
+<tr><td><code>61 07</code></td><td style="text-align: right">3</td></tr>
+<tr><td><code>61 00</code>, or a value of two or more bytes</td><td style="text-align: right">1</td></tr>
+</tbody>
+</table>
+</div>
+<p>Each retry count is a distinct forwarding attempt, as
+<a href="#forwarding-identity">Forwarding Identity</a> defines, though the packet’s MIC
+and frame counter are unchanged. Repeaters that suppressed the original or an
+earlier retry as a duplicate therefore carry the re-attempt.</p>
 <p>At the destination, the option does not make a new logical packet. Replay
 detection decides whether the packet is accepted
 (<a href="uep-0007.html#frame-counters">UEP-0007</a>). A destination that acknowledges a
 packet carrying the option with a MAC ack MUST include the option in the
-ack, so that repeaters that carried the first acknowledgment carry this one
-too. The option is outside the ack’s associated data, so its <code>ack_tag</code> is
-unchanged.</p>
+ack, with the retry’s count, so that repeaters that carried an earlier
+acknowledgment carry this one too. The option is outside the ack’s
+associated data, so its <code>ack_tag</code> is unchanged.</p>
 <p>Every field a sender rewrites for a retry is one the
 <a href="uep-0007.html#associated-data">associated data</a> excludes, so the retry
 carries the original MIC.</p>
@@ -510,10 +528,10 @@ declines.</li>
 <p>A routed hop skips stage 3.</p>
 <h3 id="flood-checks"><a class="header" href="#flood-checks">3. Flood-Only Checks</a></h3>
 <p>A flood hop is declined unless it passes every check that UEPs add to this
-stage. <a href="uep-0014.html">UEP-0014</a> adds two:</p>
+stage:</p>
 <ul>
 <li>flood hop accounting (<a href="uep-0014.html#fhops-accounting">UEP-0014</a>);</li>
-<li>region policy (<a href="uep-0014.html#region-policy">UEP-0014</a>).</li>
+<li>region policy (<a href="uep-0023.html#region-policy">UEP-0023</a>).</li>
 </ul>
 <p>Signal-Quality Filtering adds signal-quality thresholds, and
 <a href="uep-0018.html#flood-hops">UEP-0018</a> adds checks of its own.</p>
@@ -527,7 +545,7 @@ stage. <a href="uep-0014.html">UEP-0014</a> adds two:</p>
 <tbody>
 <tr><td style="text-align: right">1</td><td>Flood hop accounting</td><td>Flood</td><td><a href="uep-0014.html#fhops-accounting">UEP-0014</a></td></tr>
 <tr><td style="text-align: right">2</td><td>Source Route hint removal</td><td>Routed</td><td><a href="uep-0015.html#routed-hop-edit">UEP-0015</a></td></tr>
-<tr><td style="text-align: right">3</td><td>Region Code insertion</td><td>Flood</td><td><a href="uep-0014.html#region-insertion">UEP-0014</a></td></tr>
+<tr><td style="text-align: right">3</td><td>Region insertion</td><td>Flood</td><td><a href="uep-0023.html#region-insertion">UEP-0023</a></td></tr>
 <tr><td style="text-align: right">4</td><td>Fixed-size edits added by later UEPs, such as Station Callsign</td><td>As the UEP defines</td><td><a href="uep-0017.html#station-callsign-edit">UEP-0017</a></td></tr>
 <tr><td style="text-align: right">5</td><td>Size-adaptive edits, such as Trace</td><td>Both</td><td><a href="uep-0016.html#trace-edit">UEP-0016</a></td></tr>
 </tbody>
@@ -562,8 +580,8 @@ define.</li>
 <p>The limit is the link’s frame limit, such as the
 <a href="uep-0012.html#framing">LoRa MTU</a>. If the packet does not fit, even with the
 size-adaptive edits at their smallest, the repeater does not forward it and
-counts the drop. This is a decline, and records nothing. A packet that a
-Region Code insertion makes too large is dropped in the same way. How a
+counts the drop. This is a decline, and records nothing. A packet that
+region insertion makes too large is dropped in the same way. How a
 repeater carries frames onto other interfaces is defined by the UEPs for
 those interfaces.</p>
 <h3 id="scheduling"><a class="header" href="#scheduling">5. Scheduling</a></h3>
@@ -596,7 +614,7 @@ repeater with no room to hold the forward declines it.</p>
 or <code>GUAR</code>) MUST hold it back by at least
 <a href="uep-0012.html#ack-protection"><code>D_ack</code></a>, in addition to its contention delay.
 The destination’s <a href="uep-0012.html#immediate-ack">immediate acknowledgment</a>
-then has the channel first, and repeaters can
+is then under way when their hold-back ends, and repeaters that hear it
 <a href="#overheard-acks">overhear it</a> before their forwards air.</p>
 <ul>
 <li>A routed hop is never held back. A packet with source-route hops still
@@ -749,10 +767,10 @@ below the contention band (<a href="uep-0014.html#contention-window">UEP-0014</a
 <code>D_ack</code> is included where the <a href="#ack-hold-back">hold-back</a> applies. The first
 <code>T_frame</code> is the forward’s airtime, and the second is the guard margin. A
 node MAY always include <code>D_ack</code>. A UEP that adds a delay to
-<a href="#scheduling">Scheduling</a> states how <code>confirm_timeout</code> covers it. With
-UEP-0014’s defaults and the suggested <code>D_ack</code> of <code>0.25 × T_frame</code>
-(<a href="uep-0012.html#ack-protection">UEP-0012</a>), <code>confirm_timeout</code> is
-<code>2.95 × T_frame</code>.</p>
+<a href="#scheduling">Scheduling</a> states how <code>confirm_timeout</code> covers it. The
+<code>T_frame</code> terms are the node’s own, and <code>D_ack</code> is as
+<a href="uep-0012.html#ack-protection">UEP-0012</a> defines it. With UEP-0014’s defaults
+and <code>D_ack</code> of <code>0.25 × T_frame</code>, <code>confirm_timeout</code> is <code>2.95 × T_frame</code>.</p>
 <h3 id="forward-retry"><a class="header" href="#forward-retry">Retry</a></h3>
 <p>If the confirmation timeout expires without confirmation, the node SHOULD
 retry after a delay drawn uniformly from <code>[0, T_frame]</code>. The delay does not
@@ -766,7 +784,9 @@ The retry is byte-identical, and is transmitted under normal
 duplicate eligible for acknowledgment. Eligibility is not obligation:
 flooding delivers one transmission as several copies, and a copy of a
 transmission already acknowledged shows nothing was lost.</p>
-<p>A destination SHOULD NOT acknowledge the same packet more than once per
+<p>An acknowledgment is a MAC ack, or a packet carrying an
+<a href="uep-0007.html#ack-mic-option">Ack MIC option</a> sent in answer to a copy that
+requested one. A destination SHOULD NOT acknowledge the same packet more than once per
 <a href="#confirm-timeout">confirmation timeout</a>, measured from its most recent
 acknowledgment of that packet. Copies arriving within it share the
 acknowledgment already sent, and a sender that lost its acknowledgment cannot
@@ -807,9 +827,13 @@ follows from its content. A node that transmits a packet’s content first
 takes its identity, and repeaters suppress the genuine packet as a
 duplicate. A broadcast repeated identically is suppressed for the cache
 lifetime.</p>
-<p><strong>Route Retry.</strong> Anyone can add the option to a copy. It buys at most one
-extra forwarding identity per packet, and a destination never treats it as a
-new delivery.</p>
+<p><strong>Route Retry.</strong> Anyone can add the option to a copy, with any count. It buys
+at most three extra forwarding identities per packet per cache lifetime, and
+a destination never treats it as a new delivery. The counts are predictable:
+a node that heard a packet can send copies with counts 1 to 3 before its
+sender does, and repeaters near the sender then suppress the sender’s own
+retries for the <a href="#cache-lifetime">cache lifetime</a>. Counts add no resilience
+against a nearby attacker.</p>
 <p><strong>Forged confirmation.</strong> A forged copy that appears further along, or a
 forged <code>ack_mic</code>, stops a node’s retries early. The cost is bounded to
 forwarding retries. An acknowledgment is authenticated only by its

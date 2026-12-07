@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-41ca8781.js";
+            window.path_to_searchindex_js = "searchindex-c4e0c06f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -193,8 +193,8 @@
 <tbody>
 <tr><td style="text-align: right">0</td><td>UNALLOCATED</td><td>–</td></tr>
 <tr><td style="text-align: right">1</td><td>Identity Request</td><td>Request</td></tr>
-<tr><td style="text-align: right">2</td><td>Signal Report Request</td><td>Request</td></tr>
-<tr><td style="text-align: right">3</td><td>Signal Report Response</td><td>Response</td></tr>
+<tr><td style="text-align: right">2</td><td><em>UNALLOCATED</em></td><td>–</td></tr>
+<tr><td style="text-align: right">3</td><td><em>UNALLOCATED</em></td><td>–</td></tr>
 <tr><td style="text-align: right">4</td><td>Echo Request</td><td>Request</td></tr>
 <tr><td style="text-align: right">5</td><td>Echo Response</td><td>Response</td></tr>
 <tr><td style="text-align: right">6</td><td>PFS Session Request</td><td>Request</td></tr>
@@ -205,6 +205,8 @@
 <tr><td style="text-align: right">11</td><td>Peer Repeaters Response</td><td>Response</td></tr>
 <tr><td style="text-align: right">12</td><td>Verify Frame</td><td>Request</td></tr>
 <tr><td style="text-align: right">13</td><td>Frame Verified</td><td>Response</td></tr>
+<tr><td style="text-align: right">14</td><td>Route Report Request</td><td>Request</td></tr>
+<tr><td style="text-align: right">15</td><td>Route Report</td><td>Response</td></tr>
 </tbody>
 </table>
 </div>
@@ -214,9 +216,12 @@
 address. A node that knows only a peer’s hint sends this command as a broadcast
 or multicast carrying a <a href="#identity-request-options">FILTER_NODE_HINT</a> filter; a
 matching node replies with an encrypted unicast (or group unicast) response
-carrying its full node identity. When the requester believes the peer may not
-yet know the requester’s own address, it sends its full source address in the
-request so the peer can reply directly.</p>
+carrying its full node identity. A unicast or group unicast request SHOULD
+carry the requester’s full source address unless its destination is known to
+hold it, and a broadcast or multicast request SHOULD carry it unless every node
+it selects is known to hold it. A node that cannot resolve the requester’s
+address does not answer. A response to a broadcast or multicast request carries
+the responder’s full source address.</p>
 <p>Because a broadcast Identity Request can solicit many replies:</p>
 <ul>
 <li>A node MAY decline to respond to a request from an unknown source.</li>
@@ -319,22 +324,6 @@ Non-filter options (such as NONCE) do not participate in this matching.</p>
 <tr><td style="text-align: right">3</td><td>Yes</td><td>FILTER_NODE_HINT</td><td>1–3 bytes</td><td>Respond only if this is a leading part of the responder’s own <a href="addressing.html#node-hint">node hint</a>. A 3-byte value is the whole hint; a 2-byte value is the <a href="addressing.html#repeater-hint">repeater hint</a>, which is all a <a href="packet-options.html#source-route-option-3">Source Route</a> or <a href="packet-options.html#trace-option-7">Trace</a> reveals about the hops it names. A zero-length value matches nothing.</td></tr>
 <tr><td style="text-align: right">5</td><td>Yes</td><td>FILTER_NODE_ROLE</td><td>1 byte</td><td>Respond only if the responder’s <a href="node-identity.html#node-primary-role">primary role</a> equals this value.</td></tr>
 <tr><td style="text-align: right">7</td><td>Yes</td><td>FILTER_NODE_CAPS</td><td>1 byte</td><td>Respond only if the responder’s <a href="node-identity.html#capability-bitmap">capability bitmap</a> has every bit set that is set in this value.</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="signal-report-request-2"><a class="header" href="#signal-report-request-2">Signal Report Request (2)</a></h2>
-<p>Requests that the destination respond with signal quality information about the link.</p>
-<p>No command-specific payload.</p>
-<h2 id="signal-report-response-3"><a class="header" href="#signal-report-response-3">Signal Report Response (3)</a></h2>
-<p>Reports signal quality measurements in response to a Signal Report Request.</p>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Field</th><th style="text-align: right">Size</th><th>Description</th></tr>
-</thead>
-<tbody>
-<tr><td>RSSI</td><td style="text-align: right">1 byte</td><td>Received signal strength as an unsigned value representing negative dBm (e.g. 130 = -130 dBm)</td></tr>
-<tr><td>SNR</td><td style="text-align: right">1 byte</td><td>Signal-to-noise ratio as a signed value in quarter-dB steps</td></tr>
 </tbody>
 </table>
 </div>
@@ -486,6 +475,35 @@ Non-filter options (such as NONCE) do not participate in this matching.</p>
 </table>
 </div>
 <p>The packet carrying the command MUST request an acknowledgment. Its acknowledgment acknowledges the verified packet as well.</p>
+<h2 id="route-report-request-14"><a class="header" href="#route-report-request-14">Route Report Request (14)</a></h2>
+<p>Asks the destination to acknowledge the packet with a <a href="#route-report-15">Route Report</a>: how the packet arrived, so that its sender learns the route its own packets take. Carried by unicast and group unicast only.</p>
+<p>No command-specific payload. A sender MAY follow the command identifier with filler bytes, as for <a href="#no-op-9">No-Op</a>.</p>
+<p>A Request is normally carried by a packet that requests an acknowledgment (UNAR or GUAR). A destination that implements the command answers each acknowledgment it gives the packet—the copy it accepts, and any duplicate eligible for acknowledgment—with a Route Report in place of a MAC ack. A destination that does not implement it acknowledges the packet as it would any other. A Request carried by UNIC or GUNI is answered, best effort, with an <a href="beacons.html#unsolicited-reports">unsolicited report</a>. A packet carrying a Request SHOULD carry a <a href="packet-options.html#trace-option-7">Trace option</a>.</p>
+<p>A node MUST NOT send both a MAC ack and a Route Report about the same copy. A MAC ack answers that the packet was delivered and that no report follows, and a node MAY always answer a Request with one: when it holds no reading of the copy, has no frame counter it may yet send under, cannot fit the report in a frame, has reached a rate limit, or chooses not to disclose how it heard the packet. A copy with source-route hints still pending, or a packet held for <a href="security.html#counter-resynchronization">counter resynchronization</a>, draws no report.</p>
+<h2 id="route-report-15"><a class="header" href="#route-report-15">Route Report (15)</a></h2>
+<p>Describes how the sender received one copy of a packet the receiver sent it.</p>
+<pre><code class="language-text">+------------+------+-----+-------+-------+----------------+
+| COMMAND ID | RSSI | SNR | FHOPS | FLAGS | ECHOED OPTIONS |
+|    0x0F    | 1 B  | 1 B |  1 B  |  1 B  |      0+ B      |
++------------+------+-----+-------+-------+----------------+
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th style="text-align: right">Size</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>RSSI</td><td style="text-align: right">1 byte</td><td>How the reporting node received the copy, written as the RSSI byte of a <a href="packet-options.html#trace-option-7">trace</a> hop record</td></tr>
+<tr><td>SNR</td><td style="text-align: right">1 byte</td><td>Likewise, the SNR byte of a hop record</td></tr>
+<tr><td>FHOPS</td><td style="text-align: right">1 byte</td><td>The copy’s <a href="packet-structure.html#flood-hop-count">flood hop count</a> byte as received, or <code>00</code> when it carried none</td></tr>
+<tr><td>FLAGS</td><td style="text-align: right">1 byte</td><td>Bit 0 <code>H</code>: the copy carried <code>FHOPS</code>. Bit 1 <code>A</code>: the copy is the one <a href="security.html#replay-detection">replay detection</a> accepted. Bit 2 <code>P</code>: some echoed options were left out. Bits 3–7: written 0, ignored on receipt</td></tr>
+<tr><td>Echoed options</td><td style="text-align: right">0+ bytes</td><td>An options block holding every dynamic option the copy carried, recognized or not, in the order received and with their <a href="packet-options.html">packet option</a> numbers, with no end marker</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>00 00</code> for RSSI and SNR is written only for a copy that arrived over a shared medium or a point-to-point link; a node that received the copy on a radio but holds no reading of it does not report it. Unlike those of the <a href="#peer-repeaters-request-10">Peer Repeaters</a> commands, the echoed option numbers are not local to the command. A receiver ignores the fields of a report shorter than its fixed fields or whose options block is malformed; the packet’s Ack MIC option, if it carries one, still acknowledges the packet it names.</p>
+<p>A <strong>solicited</strong> report answers a Route Report Request carried in UNAR or GUAR. It carries an <a href="packet-options.html#ack-mic-option-8">Ack MIC option</a> naming the packet, and so acknowledges it as a MAC ack would; it is sent under the keys, group, and PFS session that secured the request, SHOULD NOT request an acknowledgment, and may be sent as an <a href="channel-access.html#immediate-ack-transmission">immediate acknowledgment</a>. A duplicate eligible for acknowledgment draws a report built from its own reception, with <code>A</code> clear; a node sends at most one report about a duplicate per <code>10 × T_frame</code>, across all peers, and only within 5 minutes of accepting the packet, and answers with a MAC ack past either limit. A solicited report is routed exactly as the MAC ack it replaces, never carries a Route Retry option, and carries a trace wherever that ack would.</p>
+<p>An <strong>unsolicited</strong> report MUST NOT carry an Ack MIC option: it acknowledges nothing, names no packet, and is best effort. See <a href="beacons.html#route-reports">Route Reports</a> for when one is sent, how a report is trimmed to fit a frame, and what the receiver learns from it.</p>
 
                     </main>
 

@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
+            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5702b047.js"></script>
+        <script src="toc-936a1820.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -604,7 +604,9 @@ requests an acknowledgment, is authenticated, and its counter is no more than
 </code></pre>
 <p>A receiver MUST NOT acknowledge a replay farther behind. Acknowledging a
 duplicate does not accept it again: it MUST NOT change the sender’s counter
-state, and the payload is not delivered again.</p>
+state, and the payload is not delivered again. A duplicate is acknowledged as
+the first copy was: by a MAC ack, or by a packet carrying an Ack MIC option
+built from the duplicate’s own reception.</p>
 <h2 id="receive-procedure"><a class="header" href="#receive-procedure">Receive Procedure</a></h2>
 <p>A node processes a packet in these steps, however the packet reached it:</p>
 <ol>
@@ -635,8 +637,8 @@ does not recognize, as <a href="uep-0005.html#criticality">UEP-0005</a> defines.
 <a href="#frame-counters">Frame Counters</a> defines.
 <ul>
 <li>A duplicate may be acknowledged again, as
-<a href="#duplicate-acknowledgments">Duplicate Acknowledgments</a> allows, and goes
-no further.</li>
+<a href="#duplicate-acknowledgments">Duplicate Acknowledgments</a> allows, and its
+payload is not delivered.</li>
 <li>A Verify Frame, Frame Verified, or Echo Request outside the window is
 handled as <a href="#counter-resynchronization">Counter Resynchronization</a>
 defines.</li>
