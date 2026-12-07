@@ -568,6 +568,8 @@ pub struct PeerDetail {
     /// They say they forward others' frames: they can be asked what they
     /// hear.
     pub forwards: bool,
+    /// They are among my peers, rather than a node only heard.
+    pub saved: bool,
 }
 
 /// Where a session with forward secrecy with a saved peer stands.
@@ -1112,7 +1114,8 @@ pub enum PeerEntry {
     },
 }
 
-/// Names a saved peer.
+/// Names a peer this device keeps a record of: saved, or only heard. A
+/// peer keeps its name when saved or let go.
 pub type PeerId = u32;
 
 /// How far away a node `hops` hops away is, such as `3 hops`; a node
@@ -1127,7 +1130,7 @@ pub fn hops_text(hops: u8) -> String<12> {
     text
 }
 
-/// A saved peer, as the Peers list shows them.
+/// A kept peer, saved or heard, as the Peers list shows them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeerSummary {
     pub id: PeerId,
@@ -1139,6 +1142,45 @@ pub struct PeerSummary {
     pub signal: Option<u8>,
     /// How long ago they were last heard, already formatted, such as `5m`.
     pub heard: String<6>,
+    /// They are among my peers, rather than a node only heard.
+    pub saved: bool,
+    /// They were heard since Discover nearby last asked, while its wait
+    /// runs.
+    pub answered: bool,
+}
+
+/// Which nodes Discover nearby asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiscoverFilter {
+    All,
+    /// Those that forward others' frames, bridges included.
+    Repeaters,
+    ChatDevices,
+    Trackers,
+    Sensors,
+}
+
+impl DiscoverFilter {
+    /// Each, in the order the card offers them.
+    pub const EACH: [Self; 5] = [
+        Self::All,
+        Self::Repeaters,
+        Self::ChatDevices,
+        Self::Trackers,
+        Self::Sensors,
+    ];
+
+    /// What the card calls it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All nodes",
+            Self::Repeaters => "Repeaters",
+            Self::ChatDevices => "Chat devices",
+            Self::Trackers => "Trackers",
+            Self::Sensors => "Sensors",
+        }
+    }
 }
 
 /// Whom a chat is with.
@@ -2186,7 +2228,12 @@ pub enum NodeEvent {
     IdentitiesLearned,
     /// A saved peer changed, or is newly saved.
     PeerChanged(PeerId),
+    /// A peer is kept no longer: forgotten, or a heard peer the device
+    /// made room for.
     PeerRemoved(PeerId),
+    /// A node heard and not saved was heard again, learned, kept, or let
+    /// go: what is shown of the nodes heard is to be read again.
+    HeardChanged,
     /// The peer answered a ping, or it went unanswered.
     PingSettled(PeerId),
     /// The route to a saved peer changed.
@@ -2233,6 +2280,7 @@ impl NodeEvent {
             Self::RouteChanged(peer) => (14, peer),
             Self::ListingChanged => (15, 0),
             Self::PlacesChanged => (16, 0),
+            Self::HeardChanged => (17, 0),
         }
     }
 }
@@ -2331,8 +2379,9 @@ pub trait Node {
     /// it holds.
     fn group_chats(&self, chats: &mut GroupChats);
 
-    /// Orders the saved peers, most recently heard first, for
-    /// [`Node::peer_at`].
+    /// Orders the saved peers, for [`Node::peer_at`], and the nodes heard
+    /// but not saved in the past day, for [`Node::heard_at`]: each most
+    /// recently heard first.
     fn sort_peers(&self);
 
     /// How many saved peers there are.
@@ -2341,8 +2390,22 @@ pub trait Node {
     /// The saved peer `index` places down the list.
     fn peer_at(&self, index: usize) -> Option<PeerId>;
 
-    /// The saved peer `peer`, as the list shows them. `None` once they are
-    /// no longer saved.
+    /// How many nodes heard but not saved the Peers list shows.
+    fn heard_count(&self) -> usize;
+
+    /// The heard node `index` places down the Heard section.
+    fn heard_at(&self, index: usize) -> Option<PeerId>;
+
+    /// Asks the nodes in direct range that `filter` admits for their
+    /// identities, unless an ask is still waiting out its turn. Whether
+    /// it asked.
+    fn discover(&self, filter: DiscoverFilter) -> bool;
+
+    /// Seconds until Discover nearby may ask again; `None` once it may.
+    fn discovery_wait(&self) -> Option<u16>;
+
+    /// The kept peer `peer`, saved or heard, as a list shows them. `None`
+    /// once nothing is kept of them.
     fn peer(&self, peer: PeerId) -> Option<PeerSummary>;
 
     /// Gathers the nodes with a position that `filters` admits, for
@@ -2470,11 +2533,16 @@ pub trait Node {
     /// The saved peer at `address`, when they are saved.
     fn saved_peer(&self, address: &str) -> Option<PeerId>;
 
-    /// The link that shares the saved peer `peer`: their address, with
+    /// The peer at `address`, kept from now on as heard when nothing was
+    /// kept of them, so that their page can show. `None` for this device's
+    /// own address, or when nothing can be kept.
+    fn keep_peer(&self, address: &str) -> Option<PeerId>;
+
+    /// The link that shares the kept peer `peer`: their address, with
     /// their own signed identity when one is kept.
     fn contact_uri(&self, peer: PeerId) -> Option<ContactUri>;
 
-    /// What is known of the saved peer `peer`.
+    /// What is known of the kept peer `peer`, saved or heard.
     fn peer_detail(&self, peer: PeerId) -> Option<PeerDetail>;
 
     /// Turns Automatic PFS with `peer` on or off.
@@ -2497,7 +2565,8 @@ pub trait Node {
     fn end_secrecy(&self, peer: PeerId);
 
     /// Calls `peer` `alias` here, or by their own name again when `None`.
-    /// The change comes as [`NodeEvent::PeerChanged`].
+    /// Naming a peer not saved saves them. The change comes as
+    /// [`NodeEvent::PeerChanged`].
     fn set_peer_alias(&self, peer: PeerId, alias: Option<&str>);
 
     /// Pings `peer`. How it went comes as [`NodeEvent::PingSettled`].
@@ -2612,7 +2681,8 @@ pub trait Node {
     /// Forgets the saved peer `peer`.
     fn forget_peer(&self, peer: PeerId);
 
-    /// The saved peer at the other end of the direct chat `chat`.
+    /// The kept peer, saved or heard, at the other end of the direct chat
+    /// `chat`.
     fn chat_peer(&self, chat: ChatId) -> Option<PeerId>;
 
     /// The peer at the other end of the direct chat `chat`, saved or not.
@@ -2640,6 +2710,10 @@ pub trait Node {
     /// Keeps `member`, whose identity is known, among my peers, and returns
     /// them as the Peers list shows them. `None` when there is no room.
     fn save_peer(&self, member: &Member) -> Option<PeerSummary>;
+
+    /// Keeps the heard peer `peer` among my peers, under the same name.
+    /// The change comes as [`NodeEvent::PeerChanged`].
+    fn save_kept_peer(&self, peer: PeerId);
 
     // ─── Contact exchange ────────────────────────────────────────────
 
@@ -3426,7 +3500,6 @@ impl State {
         self.refresh_settings();
         self.refresh_peer();
         self.refresh_ping(None);
-        self.refresh_members();
         self.refresh_places();
         self.node.meet(&mut self.meet);
     }
@@ -3455,6 +3528,12 @@ impl State {
                 self.node.sort_peers();
                 self.refresh_peer();
                 self.refresh_details(None);
+            }
+            // The Heard section is sorted again, and a heard peer's page
+            // reads the node again.
+            NodeEvent::HeardChanged => {
+                self.node.sort_peers();
+                self.refresh_peer();
             }
             NodeEvent::PeerRemoved(peer) => {
                 self.remove_peer(peer);

@@ -14,6 +14,8 @@ use umsh_ux_communicator::model::{
     Glance, ListingAsk, Node as _, NodeEvent, Notice, Presence, Profile, Reaction, Rule, Section, Shareable, State,
     brightness_level,
 };
+use umsh_ux_communicator::model::DiscoverFilter;
+use umsh_ux_communicator::nav::PeersMenu;
 use umsh_ux_communicator::nav::{
     ChatMenu, DevicePage, EditOver, EditRow, MemberFrom, PickRow, RouteDraft, Screen, Unsent, keys,
 };
@@ -521,17 +523,129 @@ fn show_peer_offers_to_save_a_chats_unsaved_peer() {
     hold(&mut app);
     assert_eq!(focus(app.state()), Some(keys::CHAT_SHOW));
     run(&mut app, &[Input::Press]);
-    let (member, _) = shown_member(app.state());
-    assert_eq!(member.sender.name.as_str(), "Ridge Medic");
-    assert!(member.address.is_some());
-    assert!(!member.saved);
-    assert_eq!(focus(app.state()), Some(keys::SAVE_PEER));
+    let detail = peer_detail(app.state());
+    assert_eq!(detail.advertised.as_deref(), Some("Ridge Medic"));
+    assert!(!detail.saved);
+    assert_eq!(focus(app.state()), Some(keys::PEER_SAVE));
     run(&mut app, &[Input::Press]);
-    assert!(shown_member(app.state()).0.saved);
-    assert_eq!(focus(app.state()), Some(keys::MESSAGE_MEMBER));
+    assert!(peer_detail(app.state()).saved);
+    assert_eq!(focus(app.state()), Some(keys::PEER_MESSAGE));
     // Message goes back to the chat it came from.
     run(&mut app, &[Input::Press]);
     assert_in_conversation(app.state(), RIDGE);
+}
+
+/// Every key focus reaches on the screen shown, turning both ways.
+fn reachable(app: &mut impl Interface) -> Vec<FocusKey> {
+    let mut passed = Vec::new();
+    for step in [1, -1] {
+        let mut seen = Vec::new();
+        while !seen.contains(&focus(app.state())) {
+            seen.push(focus(app.state()));
+            run(app, &[Input::Turn(step)]);
+        }
+        passed.extend(seen.into_iter().flatten());
+    }
+    passed
+}
+
+/// Shows the page of the unsaved peer at the other end of Ridge Medic's
+/// chat.
+fn show_ridge(app: &mut impl Interface) -> umsh_ux_communicator::model::PeerId {
+    assert_eq!(focus(app.state()), Some(keys::chat(RIDGE)));
+    hold(app);
+    run(app, &[Input::Press]);
+    match app.state().screen() {
+        Screen::Peer { peer, .. } => *peer,
+        other => panic!("expected a peer, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_unsaved_peers_page_offers_save_but_not_forget_or_pfs() {
+    let mut app = app!();
+    show_ridge(&mut app);
+    let keys = reachable(&mut app);
+    for shown in [
+        keys::PEER_MESSAGE,
+        keys::PEER_SAVE,
+        keys::PEER_CODE,
+        keys::PEER_SHARE,
+        keys::PEER_ALIAS,
+        keys::PEER_ROUTE,
+        keys::PEER_PING,
+        keys::PEER_IDENTITY,
+    ] {
+        assert!(keys.contains(&shown), "{shown:?} missing from {keys:?}");
+    }
+    for hidden in [keys::PEER_FORGET, keys::PEER_SECRECY, keys::PEER_PFS] {
+        assert!(!keys.contains(&hidden), "{hidden:?} shown");
+    }
+}
+
+#[test]
+fn naming_an_unsaved_peer_saves_them() {
+    let mut app = app!();
+    let saved = app.state().peer_count();
+    let peer = show_ridge(&mut app);
+    turn_to(&mut app, keys::PEER_ALIAS);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &typed("Medic"));
+    run(&mut app, &[Input::Enter]);
+    assert!(peer_detail(app.state()).saved);
+    assert_eq!(app.state().peer(peer).unwrap().name.as_str(), "Medic");
+    assert_eq!(app.state().peer_count(), saved + 1);
+    assert!(!reachable(&mut app).contains(&keys::PEER_SAVE));
+}
+
+#[test]
+fn a_group_sender_opens_their_page_and_backspace_returns() {
+    let mut app = app!();
+    view_member(&mut app, 1);
+    turn_to(&mut app, keys::MEMBER_OPEN_PEER);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(shown_name(app.state()), "Sam");
+    assert!(!peer_detail(app.state()).saved);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Member { .. }));
+    assert_eq!(focus(app.state()), Some(keys::MEMBER_OPEN_PEER));
+}
+
+#[test]
+fn saving_or_forgetting_a_group_sender_from_their_page_shows_on_their_member_page() {
+    let mut app = app!();
+    view_member(&mut app, 1);
+    let saved = |state: &State| match state.screen() {
+        Screen::Member { member, .. } => member.saved,
+        other => panic!("expected a member, got {other:?}"),
+    };
+    assert!(!saved(app.state()));
+    turn_to(&mut app, keys::MEMBER_OPEN_PEER);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::PEER_SAVE);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &[Input::Backspace]);
+    assert!(saved(app.state()));
+    assert!(!reachable(&mut app).contains(&keys::SAVE_PEER));
+
+    turn_to(&mut app, keys::MEMBER_OPEN_PEER);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::PEER_FORGET);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::FORGET_CONFIRM);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Member { .. }));
+    assert!(!saved(app.state()));
+}
+
+#[test]
+fn an_unsaved_peer_let_go_closes_their_page() {
+    let mut app = app!();
+    let peer = show_ridge(&mut app);
+    app.state_mut().apply(NodeEvent::PeerRemoved(peer), 0);
+    // Back where Show opened it from.
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(focus(app.state()), Some(keys::CHAT_SHOW));
 }
 
 #[test]
@@ -649,16 +763,16 @@ fn clearing_an_unsaved_peers_messages_focuses_the_row_above() {
     assert_eq!(focus(app.state()), Some(keys::chat(RIDGE)));
     hold(&mut app);
     run(&mut app, &[Input::Press]);
-    let (member, _) = shown_member(app.state());
-    assert!(!member.saved && !member.forwards);
+    let detail = peer_detail(app.state());
+    assert!(!detail.saved && !detail.forwards);
     assert!(app.state().node.message_count(RIDGE) > 0);
     turn_to(&mut app, keys::CLEAR_MESSAGES);
     run(&mut app, &[Input::Press]);
     turn_to(&mut app, keys::CLEAR_CONFIRM);
     run(&mut app, &[Input::Press]);
     assert_eq!(app.state().node.message_count(RIDGE), 0);
-    // Clear is last; Save peer was above it.
-    assert_eq!(focus(app.state()), Some(keys::SAVE_PEER));
+    // Clear is last; Refresh identity was above it.
+    assert_eq!(focus(app.state()), Some(keys::PEER_IDENTITY));
     let summary = app.state().chat(RIDGE).expect("the chat stays");
     assert!(summary.preview.is_empty());
     assert_eq!(draft(app.state(), RIDGE), RIDGE_DRAFT);
@@ -879,10 +993,7 @@ fn my_messages_details_list_the_repeaters_that_carried_it() {
     // A known one opens as the node it is.
     scroll_to(&mut app, keys::repeater(0));
     run(&mut app, &[Input::Press]);
-    assert_eq!(
-        shown_member(app.state()).0.sender.name.as_str(),
-        "Riverbend Camp"
-    );
+    assert_eq!(shown_name(app.state()), "Riverbend Camp");
 }
 
 #[test]
@@ -2314,18 +2425,9 @@ fn same_on_both_sides_opens_the_unsaved_peer_on_message() {
         Exchange::Comparing { sent: true, .. }
     ));
     other_holder(&mut app, store, fixture::MeetStep::Same);
-    match app.state().screen() {
-        Screen::Member {
-            from: MemberFrom::Known,
-            member,
-            ..
-        } => {
-            assert_eq!(member.sender.name.as_str(), "Kit Moreno");
-            assert!(!member.saved);
-        }
-        other => panic!("expected the unsaved peer, got {other:?}"),
-    }
-    assert_eq!(focus(app.state()), Some(keys::MESSAGE_MEMBER));
+    assert_eq!(shown_name(app.state()), "Kit Moreno");
+    assert!(!peer_detail(app.state()).saved);
+    assert_eq!(focus(app.state()), Some(keys::PEER_MESSAGE));
     assert_eq!(app.state().meet.exchange, Exchange::Closed);
     assert_eq!(app.state().peer_count(), saved);
     // Back goes to the Peers list, not to Add peer.
@@ -3058,6 +3160,14 @@ fn an_ask_hops_and_an_ask_of_ours_turns_its_arc() {
     // A dark panel does not wake for it.
     app.state_mut().dark = true;
     assert_eq!(app.state().meet_arc_tick(step + 125), None);
+}
+
+/// The name the peer's page shown is headed with.
+fn shown_name(state: &State) -> String {
+    match state.screen() {
+        Screen::Peer { peer, .. } => state.peer(*peer).expect("the peer").name.to_string(),
+        other => panic!("expected a peer, got {other:?}"),
+    }
 }
 
 fn peer_detail(state: &State) -> &umsh_ux_communicator::model::PeerDetail {
@@ -5211,9 +5321,8 @@ fn to_newest(app: &mut impl Interface) -> u32 {
 }
 
 /// Share contact sends a saved peer's link to the chat picked, where it
-/// shows as their card. Show opens their page while they are saved, and
-/// their unsaved sheet, on Message, once they are not: nothing is saved
-/// until Save peer.
+/// shows as their card. Show opens their page, on Message, saved or not:
+/// nothing is saved until Save peer.
 #[test]
 fn a_contact_is_shared_as_a_card_that_saves_nothing_by_itself() {
     let mut app = app!();
@@ -5249,14 +5358,11 @@ fn a_contact_is_shared_as_a_card_that_saves_nothing_by_itself() {
     assert!(matches!(app.state().screen(), Screen::Conversation { .. }));
     to_newest(&mut app);
     run(&mut app, &[Input::Press, Input::Press]);
-    let Screen::Member { member, .. } = app.state().screen() else {
-        panic!("expected the member sheet, got {:?}", app.state().screen());
-    };
-    assert!(!member.saved);
-    assert_eq!(member.sender.name.as_str(), "Pat Okafor");
-    assert_eq!(focus(app.state()), Some(keys::MESSAGE_MEMBER));
+    assert!(!peer_detail(app.state()).saved);
+    assert_eq!(shown_name(app.state()), "Pat Okafor");
+    assert_eq!(focus(app.state()), Some(keys::PEER_MESSAGE));
     assert_eq!(app.state().peer_count(), peers - 1);
-    turn_to(&mut app, keys::SAVE_PEER);
+    turn_to(&mut app, keys::PEER_SAVE);
     run(&mut app, &[Input::Press]);
     assert_eq!(app.state().peer_count(), peers);
 }
@@ -5666,7 +5772,7 @@ fn a_known_repeater_on_a_route_opens_and_backspace_returns() {
     open_route_to(&mut app, "Jo Reyes");
     turn_to(&mut app, keys::path(0));
     run(&mut app, &[Input::Press]);
-    assert_eq!(&*shown_member(app.state()).0.sender.name, "Riverbend Camp");
+    assert_eq!(shown_name(app.state()), "Riverbend Camp");
     run(&mut app, &[Input::Backspace]);
     assert!(shown_route(app.state()).is_some());
     assert_eq!(focus(app.state()), Some(keys::path(0)));
@@ -6206,9 +6312,8 @@ fn open_riverbend(app: &mut impl Interface) {
     answer_details(app);
     scroll_to(app, keys::repeater(0));
     run(app, &[Input::Press]);
-    let (member, _) = shown_member(app.state());
-    assert_eq!(member.sender.name.as_str(), "Riverbend Camp");
-    assert!(member.forwards);
+    assert_eq!(shown_name(app.state()), "Riverbend Camp");
+    assert!(peer_detail(app.state()).forwards);
 }
 
 #[test]
@@ -6216,7 +6321,7 @@ fn neighbors_reads_nothing_until_refreshed_then_loads_more() {
     let store = store();
     let mut app = app!(store);
     open_riverbend(&mut app);
-    turn_to(&mut app, keys::MEMBER_NEIGHBORS);
+    turn_to(&mut app, keys::PEER_NEIGHBORS);
     run(&mut app, &[Input::Press]);
     // Opening asks for nothing.
     let (_, listing) = shown_listing(app.state());
@@ -6250,10 +6355,7 @@ fn neighbors_reads_nothing_until_refreshed_then_loads_more() {
     // A known row opens its node.
     turn_to(&mut app, keys::neighbor(1));
     run(&mut app, &[Input::Press]);
-    assert_eq!(
-        shown_member(app.state()).0.sender.name.as_str(),
-        "Ridge Runner"
-    );
+    assert_eq!(shown_name(app.state()), "Ridge Runner");
 }
 
 #[test]
@@ -6261,7 +6363,7 @@ fn a_bare_hint_among_neighbors_is_asked_who_it_is_and_its_own_go_unanswered() {
     let store = store();
     let mut app = app!(store);
     open_riverbend(&mut app);
-    turn_to(&mut app, keys::MEMBER_NEIGHBORS);
+    turn_to(&mut app, keys::PEER_NEIGHBORS);
     run(&mut app, &[Input::Press, Input::Press]);
     answer(&mut app, store);
     let (repeater, _) = shown_listing(app.state());
@@ -6278,8 +6380,8 @@ fn a_bare_hint_among_neighbors_is_asked_who_it_is_and_its_own_go_unanswered() {
 
     // Bald Knob forwards too, and does not answer.
     run(&mut app, &[Input::Press]);
-    assert_eq!(shown_member(app.state()).0.sender.name.as_str(), "Bald Knob");
-    turn_to(&mut app, keys::MEMBER_NEIGHBORS);
+    assert_eq!(shown_name(app.state()), "Bald Knob");
+    turn_to(&mut app, keys::PEER_NEIGHBORS);
     run(&mut app, &[Input::Press, Input::Press]);
     answer(&mut app, store);
     let listing = shown_listing(app.state()).1.unwrap();
@@ -6293,7 +6395,7 @@ fn a_walk_through_neighbors_past_the_stack_replaces_the_page_shown() {
     let store = store();
     let mut app = app!(store);
     open_riverbend(&mut app);
-    turn_to(&mut app, keys::MEMBER_NEIGHBORS);
+    turn_to(&mut app, keys::PEER_NEIGHBORS);
     run(&mut app, &[Input::Press, Input::Press]);
     answer(&mut app, store);
     let (riverbend, _) = shown_listing(app.state());
@@ -6302,12 +6404,12 @@ fn a_walk_through_neighbors_past_the_stack_replaces_the_page_shown() {
     run(&mut app, &[Input::Press]);
     answer(&mut app, store);
     run(&mut app, &[Input::Press]);
-    assert_eq!(shown_member(app.state()).0.sender.name.as_str(), "Bald Knob");
+    assert_eq!(shown_name(app.state()), "Bald Knob");
     let full = app.state().screens.len();
     assert_eq!(full, app.state().screens.capacity());
 
     // Its Neighbors takes the place of its page.
-    turn_to(&mut app, keys::MEMBER_NEIGHBORS);
+    turn_to(&mut app, keys::PEER_NEIGHBORS);
     run(&mut app, &[Input::Press]);
     assert_eq!(app.state().screens.len(), full);
     let (bald_knob, _) = shown_listing(app.state());
@@ -7392,7 +7494,7 @@ fn a_heard_node_opens_its_page_over_the_map_and_a_hint_its_listing() {
     run(&mut app, &typed("riv"));
     assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
     run(&mut app, &[Input::Press]);
-    assert!(matches!(app.state().screen(), Screen::Member { .. }));
+    assert_eq!(shown_name(app.state()), "Riverbend Camp");
     assert_eq!(app.state().screens.len(), 3);
     run(&mut app, &[Input::Backspace]);
     assert!(matches!(app.state().screen(), Screen::Map { .. }));
@@ -7706,4 +7808,212 @@ fn panning_by_hand_says_which_way_and_zooming_clears_it() {
     // Leaving movement mode frames it again: no way.
     run(&mut app, &[Input::Backspace]);
     assert_eq!(pan(&mut app), Some((0, 0)));
+}
+
+/// The Peers list, entered from the rail.
+fn open_peers(app: &mut impl Interface) {
+    run(app, &[Input::Backspace]);
+    turn_to(app, keys::rail(Section::Peers));
+    run(app, &[Input::Press]);
+}
+
+/// What is open over the Peers list.
+fn peers_menu(state: &State) -> Option<PeersMenu> {
+    match state.screen() {
+        Screen::Chats { peers_menu, .. } => *peers_menu,
+        _ => None,
+    }
+}
+
+/// The names of the Heard section's nodes, in list order.
+fn heard_names(state: &State) -> Vec<String> {
+    let node = state.node;
+    (0..node.heard_count())
+        .filter_map(|i| node.heard_at(i).and_then(|id| node.peer(id)))
+        .map(|peer| peer.name.to_string())
+        .collect()
+}
+
+/// The heard node called `name`.
+fn heard_called(state: &State, name: &str) -> umsh_ux_communicator::model::PeerId {
+    let node = state.node;
+    (0..node.heard_count())
+        .filter_map(|i| node.heard_at(i))
+        .find(|&id| node.peer(id).is_some_and(|peer| peer.name.as_str() == name))
+        .unwrap_or_else(|| panic!("{name} is not heard"))
+}
+
+#[test]
+fn the_heard_section_lists_unsaved_nodes_newest_first() {
+    let mut app = app!();
+    open_peers(&mut app);
+    assert_eq!(
+        heard_names(app.state()),
+        ["Riverbend Camp", "Basin Ridge", "Lena Marsh", "9Kd2"]
+    );
+    let saved = app.state().peer_count();
+    // The Heard section starts after the last saved peer, Discover nearby
+    // first.
+    let last = app.state().peer_at(saved - 1).unwrap().id;
+    turn_to(&mut app, keys::peer(last));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(focus(app.state()), Some(keys::DISCOVER));
+    run(&mut app, &[Input::Turn(1)]);
+    let first = heard_called(app.state(), "Riverbend Camp");
+    assert_eq!(focus(app.state()), Some(keys::peer(first)));
+}
+
+#[test]
+fn discover_asks_once_then_waits_out_its_turn() {
+    let store = store();
+    let mut app = app!(store);
+    open_peers(&mut app);
+    turn_to(&mut app, keys::DISCOVER);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Discover));
+    assert_eq!(focus(app.state()), Some(keys::discover_choice(0)));
+    // Backspace closes it, and nothing is sent.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::DISCOVER));
+    assert_eq!(app.state().node.discovery_wait(), None);
+    assert_eq!(store.next_deadline(), None);
+
+    // A second press asks everyone.
+    run(&mut app, &[Input::Press, Input::Press]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::DISCOVER));
+    assert_eq!(app.state().node.discovery_wait(), Some(40));
+    // While it waits, Discover nearby opens nothing.
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), None);
+    // And the list counts down.
+    assert!(app.state().next_deadline().is_some());
+
+    answer(&mut app, store);
+    answer(&mut app, store);
+    assert_eq!(&heard_names(app.state())[..2], ["Ana Kaye", "Creek Gauge"]);
+    let ana = heard_called(app.state(), "Ana Kaye");
+    assert!(app.state().node.peer(ana).unwrap().answered);
+    let riverbend = heard_called(app.state(), "Riverbend Camp");
+    assert!(!app.state().node.peer(riverbend).unwrap().answered);
+    assert_eq!(store.next_deadline(), None);
+
+    // Once the wait is over, it may ask again, and answers stand out no
+    // longer.
+    store.advance(40_000);
+    input::events(&mut app, tick(0));
+    assert_eq!(app.state().node.discovery_wait(), None);
+    assert!(!app.state().node.peer(ana).unwrap().answered);
+    turn_to(&mut app, keys::DISCOVER);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Discover));
+}
+
+#[test]
+fn a_role_narrows_who_answers_discover() {
+    let store = store();
+    let mut app = app!(store);
+    open_peers(&mut app);
+    turn_to(&mut app, keys::DISCOVER);
+    run(&mut app, &[Input::Press]);
+    let sensors = DiscoverFilter::EACH
+        .iter()
+        .position(|&filter| filter == DiscoverFilter::Sensors)
+        .unwrap();
+    turn_to(&mut app, keys::discover_choice(sensors));
+    run(&mut app, &[Input::Press]);
+    answer(&mut app, store);
+    assert_eq!(store.next_deadline(), None);
+    assert_eq!(heard_names(app.state())[0], "Creek Gauge");
+    assert!(!heard_names(app.state()).contains(&"Ana Kaye".to_string()));
+}
+
+#[test]
+fn a_heard_node_opens_its_unsaved_page() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let basin = heard_called(app.state(), "Basin Ridge");
+    turn_to(&mut app, keys::peer(basin));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(shown_name(app.state()), "Basin Ridge");
+    assert!(!peer_detail(app.state()).saved);
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::peer(basin)));
+}
+
+#[test]
+fn holding_a_heard_node_opens_its_menu_and_save_moves_it_up() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let saved = app.state().peer_count();
+    let basin = heard_called(app.state(), "Basin Ridge");
+    turn_to(&mut app, keys::peer(basin));
+    hold(&mut app);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Heard(basin)));
+    assert_eq!(focus(app.state()), Some(keys::HEARD_MESSAGE));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::peer(basin)));
+
+    hold(&mut app);
+    turn_to(&mut app, keys::HEARD_SAVE);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(peers_menu(app.state()), None);
+    assert_eq!(app.state().peer_count(), saved + 1);
+    assert!(!heard_names(app.state()).contains(&"Basin Ridge".to_string()));
+    // Focus goes up with it.
+    assert_eq!(focus(app.state()), Some(keys::peer(basin)));
+    assert!((0..app.state().peer_count())
+        .any(|i| app.state().peer_at(i).is_some_and(|p| p.id == basin)));
+}
+
+#[test]
+fn a_heard_node_let_go_with_its_menu_open_leaves_focus_on_the_row_after_it() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let basin = heard_called(app.state(), "Basin Ridge");
+    let lena = heard_called(app.state(), "Lena Marsh");
+    turn_to(&mut app, keys::peer(basin));
+    hold(&mut app);
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Heard(basin)));
+    app.state().node.forget_peer(basin);
+    input::events(&mut app, tick(0));
+    assert_eq!(peers_menu(app.state()), None);
+    assert!(!heard_names(app.state()).contains(&"Basin Ridge".to_string()));
+    assert_eq!(focus(app.state()), Some(keys::peer(lena)));
+}
+
+#[test]
+fn a_heard_nodes_menu_messages_it() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let lena = heard_called(app.state(), "Lena Marsh");
+    turn_to(&mut app, keys::peer(lena));
+    hold(&mut app);
+    run(&mut app, &[Input::Press]);
+    let chat = match app.state().screen() {
+        Screen::Conversation { chat, .. } => *chat,
+        other => panic!("expected a conversation, got {other:?}"),
+    };
+    assert_eq!(app.state().chat(chat).map(|c| c.name.as_str()), Some("Lena Marsh"));
+}
+
+#[test]
+fn show_on_map_is_offered_only_for_a_node_that_placed_itself() {
+    let mut app = app!();
+    open_peers(&mut app);
+    let riverbend = heard_called(app.state(), "Riverbend Camp");
+    turn_to(&mut app, keys::peer(riverbend));
+    hold(&mut app);
+    turn_to(&mut app, keys::HEARD_MAP);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+
+    run(&mut app, &[Input::Backspace]);
+    let basin = heard_called(app.state(), "Basin Ridge");
+    turn_to(&mut app, keys::peer(basin));
+    hold(&mut app);
+    assert!(!reachable(&mut app).contains(&keys::HEARD_MAP));
 }

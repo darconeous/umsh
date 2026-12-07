@@ -1,4 +1,5 @@
-# A group's member who is not saved, from its message in EMERGENCY.
+# A group's member who is not saved, from its message in EMERGENCY, and
+# their page through Open peer.
 turn 5
 press
 turn -1
@@ -6,3 +7,6 @@ press
 turn 1
 press
 shot member-unsaved
+turn 1
+press
+shot member-unsaved-page

@@ -21,13 +21,14 @@ use umsh_core::options::HopSignal;
 use umsh_core::{GroupKey, NodeHint, PayloadType, PublicKey, RepeaterHint};
 use umsh_mac::{CachedRoute, SendOptions};
 use umsh_node::{
-    IdentityUpdate, LocalNode, MacBackend, NodeIdentityPayload, PfsEndReason, PfsFailure,
-    SendProgressTicket, Subscription, identity_is_trustworthy,
+    IdentityUpdate, LocalNode, MacBackend, NodeCapabilities, NodeIdentityPayload, NodeRole,
+    PfsEndReason, PfsFailure, SendProgressTicket, Subscription, identity_is_trustworthy,
 };
 use umsh_text::node_adapter::{
     Inbound, InboundText, RxSummary, WellKnownGroups, inbound_text, payload_budget, transmit,
 };
 use umsh_ulcp_admin::LocalPort;
+use umsh_ux_communicator::model::DiscoverFilter;
 
 use crate::node::CommunicatorNode;
 use crate::store::ChatStore;
@@ -75,6 +76,9 @@ pub enum Arrival {
     },
     /// A ping went unanswered, or could not be sent.
     PingTimeout { peer: PublicKey },
+    /// Discover nearby could not ask: the ask whose wait ends at
+    /// `ready_at_ms` gives it back.
+    Undiscovered { ready_at_ms: u64 },
     /// The route the device node holds to a peer, how long ago a send on it
     /// was last acknowledged, and whether it is a route chosen by hand and
     /// held against learned ones. `changed` when it is read back after the
@@ -225,6 +229,12 @@ pub enum Command {
         hint: RepeaterHint,
         route: Vec<RepeaterHint>,
     },
+    /// Ask the nodes in direct range that `filter` admits for their
+    /// identities. `ready_at_ms` names the ask, should it not go.
+    Discover {
+        filter: DiscoverFilter,
+        ready_at_ms: u64,
+    },
     /// Read the route the device node holds to a peer.
     ReadRoute { peer: PublicKey },
     /// Read the session with forward secrecy the device node holds with a
@@ -283,6 +293,23 @@ pub enum Command {
 const _: () = assert!(size_of::<Arrival>() <= 208 && size_of::<Command>() <= 112);
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<Arrival>() <= 264 && size_of::<Command>() <= 128);
+
+/// What an Identity Request asks of the nodes Discover nearby asks under
+/// `filter`. Bridges forward too, so repeaters are asked by what they do.
+fn identity_filter(filter: DiscoverFilter) -> umsh_node::IdentityFilter<'static> {
+    let (role, capabilities) = match filter {
+        DiscoverFilter::All => (None, None),
+        DiscoverFilter::Repeaters => (None, Some(NodeCapabilities::REPEATER)),
+        DiscoverFilter::ChatDevices => (Some(NodeRole::Chat), None),
+        DiscoverFilter::Trackers => (Some(NodeRole::Tracker), None),
+        DiscoverFilter::Sensors => (Some(NodeRole::Sensor), None),
+    };
+    umsh_node::IdentityFilter {
+        role,
+        capabilities,
+        ..Default::default()
+    }
+}
 
 /// What a full [`Inbox`] has dropped since boot.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -663,6 +690,19 @@ async fn execute<P: LocalPort, S: ChatStore, M: MacBackend>(
             };
             _ = mesh.request_identities(&filter, &route).await;
         }
+        Command::Discover {
+            filter,
+            ready_at_ms,
+        } => {
+            // No route: only those in direct range hear it.
+            if mesh
+                .request_identities(&identity_filter(filter), &[])
+                .await
+                .is_err()
+            {
+                return Some(Arrival::Undiscovered { ready_at_ms });
+            }
+        }
         Command::ReadRoute { peer } => return Some(read_route(mesh, peer, false).await),
         Command::ResetRoute { peer } => {
             mesh.clear_peer_route(&peer).await;
@@ -886,5 +926,33 @@ mod tests {
             held += 1;
         }
         assert_eq!(held, INBOX_FRAMES);
+    }
+
+    /// Each Discover nearby choice asks the nodes it names, and never by
+    /// hint: one that names nobody asks everyone in range.
+    #[test]
+    fn each_discover_choice_asks_whom_it_names() {
+        let asked = |filter| {
+            let asked = identity_filter(filter);
+            assert_eq!(asked.hint_prefix, None);
+            (asked.role, asked.capabilities)
+        };
+        assert_eq!(asked(DiscoverFilter::All), (None, None));
+        assert_eq!(
+            asked(DiscoverFilter::Repeaters),
+            (None, Some(NodeCapabilities::REPEATER))
+        );
+        assert_eq!(
+            asked(DiscoverFilter::ChatDevices),
+            (Some(NodeRole::Chat), None)
+        );
+        assert_eq!(
+            asked(DiscoverFilter::Trackers),
+            (Some(NodeRole::Tracker), None)
+        );
+        assert_eq!(
+            asked(DiscoverFilter::Sensors),
+            (Some(NodeRole::Sensor), None)
+        );
     }
 }

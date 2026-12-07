@@ -23,7 +23,7 @@ use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope};
 use umsh_text::{ConversationKey, SenderScope};
 
 use crate::batch::{Batch, CommitStep, Committed, Subject};
-use crate::ids::{ChatId, MessageId};
+use crate::ids::{ChatId, MessageId, PeerId};
 use crate::reaction::{Cluster, Reacted, Reaction};
 use crate::record::{
     ChatChange, ChatRecord, GroupAccess, GroupChange, GroupRecord, LinkInfo, MessageMeta,
@@ -1370,11 +1370,27 @@ pub fn peers<H: Harness>(harness: &mut H) {
     assert_eq!(store.peer(&key(2)).unwrap(), None);
     assert!(store.update_peer(&key(2), heard(12)).unwrap() > first);
 
-    // Find keeps the newest 32 heard; the saved peer stays.
+    // Find keeps the newest 32 heard; the saved peer stays. Each one let
+    // go is reported, by the update that let it go.
+    let mut ids: Vec<(PeerId, PublicKey)> = [2u8, 3]
+        .into_iter()
+        .filter_map(|n| Some((store.peer(&key(n)).unwrap()?.id, key(n))))
+        .collect();
+    let mut evicted = Vec::new();
     for n in 10..50u8 {
-        store
+        let id = store
             .update_peer(&key(n), heard(100 + u32::from(n)))
             .unwrap();
+        ids.push((id, key(n)));
+        evicted.extend_from_slice(store.evicted_peers());
+    }
+    assert!(!evicted.is_empty());
+    for gone in &evicted {
+        let (_, key) = ids
+            .iter()
+            .find(|(id, _)| id == gone)
+            .expect("a peer it held");
+        assert_eq!(store.peer(key).unwrap(), None);
     }
     let found: Vec<PublicKey> = store
         .peers(PeerFilter::Heard)

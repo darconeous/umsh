@@ -60,13 +60,11 @@ user's signed public node identity with an explicit audience and flood scope.
 The confirmation shows the metadata included, especially location, and the
 airtime scope. Announcing must never include private key material.
 
-The current protocol provides identity payloads over broadcast, multicast, or
-unicast and provides an Identity Request for an already-addressable
-destination. It does not define a broadcast discovery request that requires
-unknown peers to answer. Therefore the first product can reliably implement
-**listen for peers**, **announce myself**, and **refresh this known node**. A
-button promising to query all unknown nearby peers requires a new, rate-limited
-discovery convention or protocol definition.
+The protocol provides identity payloads over broadcast, multicast, or unicast,
+an Identity Request for an already-addressable destination, and a broadcast
+Identity Request that any node in range may answer, narrowed by role or
+capability (UEP-0011 solicitations). An application asks that way at most once
+every 40 seconds, since every node in range answers it.
 
 Discovery sessions must be time-bounded and should use conservative flood
 defaults. They may continue to populate Recent/Observed after the visible sheet

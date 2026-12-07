@@ -7919,6 +7919,129 @@ mod tests {
         );
     }
 
+    /// Shuttle frames between `asker` and `answerer` until an identity from
+    /// `answerer_address` reaches `asker`.
+    fn shuttle_until_identity(
+        asker: &MobileMeshSession,
+        answerer: &MobileMeshSession,
+        answerer_address: &str,
+    ) -> MobileMeshAdvertisementRecord {
+        let deliver = |to: &MobileMeshSession, data: Vec<u8>| {
+            to.receive(MobileMeshRxRecord {
+                data,
+                rssi_dbm: Some(-40),
+                lqi: None,
+                snr_cb: Some(100),
+                was_buffered: false,
+                was_acknowledged: false,
+                age_seconds: 0,
+                rx_end_ms: Some(0),
+            })
+            .unwrap();
+        };
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let asker_update = asker.poll_update();
+            for frame in asker_update.outbound_frames {
+                asker.complete_outbound_frame(frame.id, true).unwrap();
+                deliver(answerer, frame.data);
+            }
+            if let Some(event) = asker_update
+                .advertisement_events
+                .into_iter()
+                .find(|event| event.peer_address == answerer_address)
+            {
+                return event;
+            }
+            let answerer_update = answerer.poll_update();
+            for frame in answerer_update.outbound_frames {
+                answerer.complete_outbound_frame(frame.id, true).unwrap();
+                deliver(asker, frame.data);
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no identity reply reached the asker"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A targeted Request identity reaches a peer that has never stored the
+    /// asker's key: the request names the asker in full, so the peer can
+    /// open it and answer.
+    #[tokio::test]
+    async fn a_stranger_answers_a_targeted_identity_request_end_to_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let alice_identity = identity(25);
+        let bob_identity = identity(27);
+        let alice = MobileMeshSession::new_with_virtual_time(
+            alice_identity,
+            MobileCounterStore::new(directory.path().join("alice").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        let bob = MobileMeshSession::new_with_virtual_time(
+            bob_identity.clone(),
+            MobileCounterStore::new(directory.path().join("bob").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        bob.set_discoverable(true, Some("Bob's phone".into()))
+            .await
+            .unwrap();
+
+        let bob_address = address(&bob_identity);
+        alice.request_identity(bob_address.clone()).await.unwrap();
+        let event = shuttle_until_identity(&alice, &bob, &bob_address);
+        assert!(event.source_authenticated);
+        let payload = umsh_node::NodeIdentityPayload::from_bytes(&event.payload).unwrap();
+        assert_eq!(payload.name.as_deref(), Some("Bob's phone"));
+    }
+
+    /// A group member answers an ask by its hint from a member that has
+    /// never stored its key: the answer names the member in full, so the
+    /// asker can open it.
+    #[tokio::test]
+    async fn a_group_identity_request_reaches_an_unknown_asker_end_to_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let alice_identity = identity(29);
+        let bob_identity = identity(31);
+        let alice = MobileMeshSession::new_with_virtual_time(
+            alice_identity,
+            MobileCounterStore::new(directory.path().join("alice").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        let bob = MobileMeshSession::new_with_virtual_time(
+            bob_identity.clone(),
+            MobileCounterStore::new(directory.path().join("bob").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        bob.set_discoverable(true, Some("Bob's phone".into()))
+            .await
+            .unwrap();
+        let key = vec![0x5Du8; 32];
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
+        alice
+            .register_groups(group_registrations(vec![key.clone()]))
+            .await
+            .unwrap();
+        bob.register_groups(group_registrations(vec![key]))
+            .await
+            .unwrap();
+
+        alice
+            .request_identity_by_hint(conversation, hint_of(&bob_identity))
+            .await
+            .unwrap();
+        let bob_address = address(&bob_identity);
+        let event = shuttle_until_identity(&alice, &bob, &bob_address);
+        assert!(event.source_authenticated);
+        let payload = umsh_node::NodeIdentityPayload::from_bytes(&event.payload).unwrap();
+        assert_eq!(payload.name.as_deref(), Some("Bob's phone"));
+    }
+
     /// The whole discover loop between two strangers: Alice's zero-hop
     /// broadcast ask reaches Bob, Bob's default-on responder answers with
     /// a jittered authenticated unicast carrying his full source key, and

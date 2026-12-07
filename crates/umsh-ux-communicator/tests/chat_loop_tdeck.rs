@@ -1074,3 +1074,23 @@ fn trackball_arrows_move_between_discs_and_reach_the_other_ways() {
     );
     assert_eq!(rolled(&mut app, Arrow::Left), Some(keys::nearby(3)));
 }
+
+#[test]
+fn holding_a_finger_on_a_heard_node_opens_its_menu() {
+    use input::TouchPhase::{Ended, Started};
+    let mut app = app!();
+    open_peers(&mut app);
+    let riverbend = heard_called(app.state(), "Riverbend Camp");
+    turn_to(&mut app, keys::peer(riverbend));
+    let at = middle_of(&mut app, keys::peer(riverbend));
+    apply_touch(&mut app, Started, at, tick(1000));
+    let due = app
+        .state()
+        .next_deadline()
+        .expect("a touch held has a deadline");
+    expire(&mut app, tick(due - tick(0)));
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Heard(riverbend)));
+    apply_touch(&mut app, Ended, at, tick(100));
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(peers_menu(app.state()), Some(PeersMenu::Heard(riverbend)));
+}

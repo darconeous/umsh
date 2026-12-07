@@ -1788,11 +1788,11 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     // capabilities start derived and are corrected by the first
     // device-domain sync; the name tracks the live device name via
     // `identity_profile_loop`. The default policy answers every request
-    // whose filters select us, including our full source key when the
-    // request wasn't authenticated to us. Replies are authenticated
-    // unicast—never signed, never a broadcast fallback: a request whose
-    // source can't be resolved to a key is dropped by the MAC before the
-    // responder runs.
+    // whose filters select us, naming us by hint only when the requester
+    // must already hold our key (an authenticated unicast or group
+    // unicast). Replies are authenticated unicast—never signed, never a
+    // broadcast fallback: a request whose source can't be resolved to a key
+    // is dropped by the node's receive path before the responder runs.
     {
         use umsh_crypto::NodeIdentity as _;
         let public_key = *SoftwareIdentity::from_secret_bytes(identity_secret).public_key();

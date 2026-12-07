@@ -1,8 +1,10 @@
-//! A saved peer, under a header that stays put and says who they are: their
-//! whole address, then one focusable list of actions and readouts that the wheel
-//! scrolls through. Their alias is edited in place; Forget is last and
-//! asks to confirm. Backspace, and the arrow, go back, keeping an alias
-//! being typed.
+//! A peer, saved or only heard, under a header that stays put and says who
+//! they are: their whole address, then one focusable list of actions and
+//! readouts that the wheel scrolls through. A peer not saved offers Save
+//! peer after Message, and has no forward secrecy and no Forget. Their alias
+//! is edited in place, and naming them saves them; Forget is last and asks
+//! to confirm. Backspace, and the arrow, go back, keeping an alias being
+//! typed.
 
 use super::removal;
 use crate::map::compass;
@@ -44,7 +46,11 @@ pub(super) fn view(
         .as_deref()
         .filter(|own| detail.alias.as_deref().is_some_and(|alias| alias != *own));
     let mut about: heapless::String<48> = heapless::String::new();
-    _ = about.push_str("Saved peer");
+    _ = about.push_str(if detail.saved {
+        "Saved peer"
+    } else {
+        "Unsaved peer"
+    });
     if let Some(hops) = summary.hops {
         _ = about.push_str(" \u{B7} ");
         _ = about.push_str(&hops_text(hops));
@@ -83,6 +89,11 @@ pub(super) fn view(
             .end(End::Chevron)
             .show(ui, m)
             .on_press(State::message_peer);
+        if !detail.saved {
+            row("Save peer", keys::PEER_SAVE)
+                .show(ui, m)
+                .on_press(State::save_shown_peer);
+        }
         row("View QR code", keys::PEER_CODE)
             .end(End::Chevron)
             .show(ui, m)
@@ -162,10 +173,12 @@ pub(super) fn view(
                 .show(ui, m)
                 .on_press(State::ask_clear_messages);
         }
-        row("Forget", keys::PEER_FORGET)
-            .danger()
-            .show(ui, m)
-            .on_press(State::ask_forget);
+        if detail.saved {
+            row("Forget", keys::PEER_FORGET)
+                .danger()
+                .show(ui, m)
+                .on_press(State::ask_forget);
+        }
     });
     if let Some(asked) = confirm {
         let forget = Removal::Named {

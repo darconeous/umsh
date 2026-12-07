@@ -26,7 +26,7 @@ use umsh_ux_communicator::text::SharedText;
 use super::places::advertised_at;
 use super::{Chats, FLOOD_HOPS, address, cut, unnamed_member};
 use crate::ids::{ChatId, MessageId, PeerId};
-use crate::record::{ChatChange, IDENTITY_MAX, PeerChange, PeerFilter, PeerRecord};
+use crate::record::{ChatChange, IDENTITY_MAX, PeerChange, PeerFilter, PeerRecord, StoreError};
 use crate::store::ChatStore;
 use crate::task::{Command, Secrecy, SecrecyRead};
 
@@ -48,6 +48,9 @@ const QUIET_MS: u64 = match model::Recency::Hour.minutes() {
     Some(minutes) => minutes as u64 * 60 * 1_000,
     None => 0,
 };
+
+/// How long a node heard but not saved stays in the Peers list.
+const HEARD_LISTED_S: u32 = 24 * 60 * 60;
 
 /// What a peer invitation starts with.
 const INVITATION: &str = "umsh:n:";
@@ -73,6 +76,14 @@ pub(crate) struct Bundle {
 pub(crate) enum Session {
     Asked,
     Held,
+}
+
+/// When Discover nearby last asked, on the board's clock, and when it may
+/// ask again.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Discovery {
+    asked_at_ms: u64,
+    ready_at_ms: u64,
 }
 
 /// How a node was last heard.
@@ -183,13 +194,11 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    /// What is shown of `key` changed: their row, when they are a saved
-    /// peer, and their chat.
+    /// What is shown of `key` changed: their row and page, when they are
+    /// kept, and their chat.
     fn shown_changed(&self, key: &PublicKey, events: &mut dyn FnMut(NodeEvent)) {
-        if let Ok(Some(kept)) = self.store.peer(key)
-            && kept.saved
-        {
-            events(NodeEvent::PeerChanged(kept.id.0));
+        if let Ok(Some(kept)) = self.store.peer(key) {
+            kept_changed(&kept, events);
         }
         if let Some(chat) = self.store.chat_for(&ConversationKey::Direct { peer: *key }) {
             events(NodeEvent::ChatChanged(chat.0));
@@ -245,12 +254,12 @@ impl<S: ChatStore> Chats<S> {
             linked,
             fill: update == IdentityUpdate::Fill,
         };
-        let Ok(id) = self.store.update_peer(&key, heard) else {
+        if self.changed_peer(&key, heard, events).is_err() {
             return;
-        };
+        }
         let after = self.store.peer(&key).ok().flatten();
-        if after.as_ref().is_some_and(|after| after.saved) {
-            events(NodeEvent::PeerChanged(id.0));
+        if let Some(after) = &after {
+            kept_changed(after, events);
         }
         let renamed =
             before.as_ref().map(|before| &before.name) != after.as_ref().map(|after| &after.name);
@@ -357,11 +366,12 @@ impl<S: ChatStore> Chats<S> {
             {
                 continue;
             }
-            if let Ok(id) = self
-                .store
-                .update_peer(&key, PeerChange::Save { name: None })
-            {
+            let heard = self.store.peer(&key).ok().flatten().is_some();
+            if let Ok(id) = self.changed_peer(&key, PeerChange::Save { name: None }, events) {
                 events(NodeEvent::PeerChanged(id.0));
+                if heard {
+                    events(NodeEvent::HeardChanged);
+                }
                 self.saved_changed(&key, events);
             }
         }
@@ -373,11 +383,11 @@ impl<S: ChatStore> Chats<S> {
             .collect();
         for kept in gone {
             if self
-                .store
-                .update_peer(&kept.key, PeerChange::Unsave)
+                .changed_peer(&kept.key, PeerChange::Unsave, events)
                 .is_ok()
             {
                 events(NodeEvent::PeerRemoved(kept.id.0));
+                events(NodeEvent::HeardChanged);
                 self.saved_changed(&kept.key, events);
             }
         }
@@ -391,11 +401,11 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    /// The saved peer `peer`, as the list shows them.
+    /// The peer `peer`, saved or heard, as a list shows them.
     pub fn peer(&self, peer: model::PeerId, now_ms: u64, wall: Option<u32>) -> Option<PeerSummary> {
-        let kept = self.saved_peer(peer)?;
+        let kept = self.kept_peer(peer)?;
         let ago = self.heard_ago(&kept.key, Some(&kept), now_ms, wall);
-        Some(self.peer_summary(&kept, ago))
+        Some(self.peer_summary(&kept, ago, now_ms))
     }
 
     /// The saved peers, most recently heard first.
@@ -409,12 +419,31 @@ impl<S: ChatStore> Chats<S> {
         saved.sort_by_key(|(ago, _)| ago.unwrap_or(u32::MAX));
         saved
             .iter()
-            .map(|(ago, kept)| self.peer_summary(kept, *ago))
+            .map(|(ago, kept)| self.peer_summary(kept, *ago, now_ms))
             .collect()
     }
 
-    fn peer_summary(&self, kept: &PeerRecord, ago: Option<u32>) -> PeerSummary {
+    /// The nodes heard but not saved in the past day, most recently heard
+    /// first.
+    pub fn heard_nodes(&self, now_ms: u64, wall: Option<u32>) -> alloc::vec::Vec<model::PeerId> {
+        let mut heard: alloc::vec::Vec<(u32, model::PeerId)> = self
+            .store
+            .peers(PeerFilter::Heard)
+            .flatten()
+            .filter_map(|kept| {
+                let ago = self.heard_ago(&kept.key, Some(&kept), now_ms, wall)?;
+                (ago <= HEARD_LISTED_S).then_some((ago, kept.id.0))
+            })
+            .collect();
+        heard.sort_by_key(|(ago, _)| *ago);
+        heard.into_iter().map(|(_, peer)| peer).collect()
+    }
+
+    fn peer_summary(&self, kept: &PeerRecord, ago: Option<u32>, now_ms: u64) -> PeerSummary {
         let link = self.links.get(&kept.key.0);
+        let answered = self.discovery.is_some_and(|asked| {
+            now_ms < asked.ready_at_ms && link.is_some_and(|link| link.at_ms > asked.asked_at_ms)
+        });
         PeerSummary {
             id: kept.id.0,
             avatar: avatar(&kept.key, Some(kept)),
@@ -425,15 +454,70 @@ impl<S: ChatStore> Chats<S> {
                 .and_then(|link| link.snr_centibels)
                 .map(bars),
             heard: ago.map(short_age).unwrap_or_default(),
+            saved: kept.saved,
+            answered,
         }
+    }
+
+    /// The peer `peer` this device keeps a record of, saved or heard.
+    pub(super) fn kept_peer(&self, peer: model::PeerId) -> Option<PeerRecord> {
+        self.store
+            .peers(PeerFilter::All)
+            .flatten()
+            .find(|kept| kept.id == PeerId(peer))
     }
 
     /// The saved peer `peer`.
     pub(super) fn saved_peer(&self, peer: model::PeerId) -> Option<PeerRecord> {
-        self.store
-            .peers(PeerFilter::Saved)
-            .flatten()
-            .find(|kept| kept.id == PeerId(peer))
+        self.kept_peer(peer).filter(|kept| kept.saved)
+    }
+
+    /// Writes `change` to what is kept of `key`, and tells the interface of
+    /// the heard peers the store let go of to make room.
+    fn changed_peer(
+        &mut self,
+        key: &PublicKey,
+        change: PeerChange<'_>,
+        events: &mut dyn FnMut(NodeEvent),
+    ) -> Result<PeerId, StoreError> {
+        let id = self.store.update_peer(key, change)?;
+        let evicted = self.store.evicted_peers();
+        for gone in evicted {
+            events(NodeEvent::PeerRemoved(gone.0));
+        }
+        if !evicted.is_empty() {
+            events(NodeEvent::HeardChanged);
+        }
+        Ok(id)
+    }
+
+    /// The peer at `address`, kept from now on as heard when nothing was
+    /// kept of them: a page shows only a kept peer. `None` for this
+    /// device's own address.
+    pub fn keep_peer_at(
+        &mut self,
+        address: &str,
+        events: &mut dyn FnMut(NodeEvent),
+    ) -> Option<model::PeerId> {
+        let key = PublicKey(base58::decode(address.trim().as_bytes()).ok()?);
+        if self.facade.as_ref().map(|facade| facade.local_key()) == Some(key) {
+            return None;
+        }
+        // Read, never written: hearing again would move them up among the
+        // nodes heard.
+        if let Some(kept) = self.store.peer(&key).ok().flatten() {
+            return Some(kept.id.0);
+        }
+        let heard = PeerChange::Heard {
+            at: None,
+            name: None,
+            identity: None,
+            linked: false,
+            fill: true,
+        };
+        let id = self.changed_peer(&key, heard, events).ok()?;
+        events(NodeEvent::HeardChanged);
+        Some(id.0)
     }
 
     pub fn peer_detail(
@@ -442,7 +526,7 @@ impl<S: ChatStore> Chats<S> {
         now_ms: u64,
         wall: Option<u32>,
     ) -> Option<PeerDetail> {
-        let kept = self.saved_peer(peer)?;
+        let kept = self.kept_peer(peer)?;
         Some(PeerDetail {
             address: address(&kept.key.0),
             route: self
@@ -453,7 +537,9 @@ impl<S: ChatStore> Chats<S> {
                 .map(long_age)
                 .unwrap_or_default(),
             forward_secrecy: kept.forward_secrecy,
-            secrecy: self.secrecy_status(&kept.key),
+            // Forward secrecy is a saved peer's.
+            secrecy: kept.saved.then(|| self.secrecy_status(&kept.key)).flatten(),
+            saved: kept.saved,
             forwards: forwards(&kept),
             alias: kept.alias.as_deref().map(cut),
             advertised: kept.name.as_deref().map(cut),
@@ -477,14 +563,49 @@ impl<S: ChatStore> Chats<S> {
         let name = (kept.as_ref().is_none_or(|kept| kept.name.is_none())
             && given != unnamed_member(lettering.get(..4).unwrap_or_default()).as_str())
         .then_some(given);
-        let id = self
+        self.save_key(key, name, now_ms, wall, events)
+    }
+
+    /// Keeps the heard peer `peer` among the saved peers. Returns their
+    /// key, for the device to keep too, and how the Peers list shows them.
+    pub fn save_kept(
+        &mut self,
+        peer: model::PeerId,
+        now_ms: u64,
+        wall: Option<u32>,
+        events: &mut dyn FnMut(NodeEvent),
+    ) -> Option<(PublicKey, PeerSummary)> {
+        let kept = self.kept_peer(peer)?;
+        self.save_key(kept.key, None, now_ms, wall, events)
+    }
+
+    /// Keeps `key` among the saved peers, called `name` when nothing else
+    /// names them.
+    fn save_key(
+        &mut self,
+        key: PublicKey,
+        name: Option<&str>,
+        now_ms: u64,
+        wall: Option<u32>,
+        events: &mut dyn FnMut(NodeEvent),
+    ) -> Option<(PublicKey, PeerSummary)> {
+        let heard = self
             .store
-            .update_peer(&key, PeerChange::Save { name })
+            .peer(&key)
+            .ok()
+            .flatten()
+            .is_some_and(|kept| !kept.saved);
+        let id = self
+            .changed_peer(&key, PeerChange::Save { name }, events)
             .ok()?;
         if !self.saved.contains(&key.0) {
             self.saved.push(key.0);
         }
         events(NodeEvent::PeerChanged(id.0));
+        // It leaves the nodes heard.
+        if heard {
+            events(NodeEvent::HeardChanged);
+        }
         // Saving takes up their chat, a request until now.
         if let Some(chat) = self.store.chat_for(&ConversationKey::Direct { peer: key }) {
             events(NodeEvent::ChatChanged(chat.0));
@@ -492,7 +613,7 @@ impl<S: ChatStore> Chats<S> {
         self.saved_changed(&key, events);
         let kept = self.store.peer(&key).ok().flatten()?;
         let ago = self.heard_ago(&key, Some(&kept), now_ms, wall);
-        Some((key, self.peer_summary(&kept, ago)))
+        Some((key, self.peer_summary(&kept, ago, now_ms)))
     }
 
     /// No longer keeps the saved peer `peer`. Returns their key, for the
@@ -503,21 +624,25 @@ impl<S: ChatStore> Chats<S> {
         events: &mut dyn FnMut(NodeEvent),
     ) -> Option<PublicKey> {
         let kept = self.saved_peer(peer)?;
-        self.store.update_peer(&kept.key, PeerChange::Unsave).ok()?;
+        self.changed_peer(&kept.key, PeerChange::Unsave, events)
+            .ok()?;
         self.saved.retain(|key| *key != kept.key.0);
         self.forget_way(&kept.key, events);
         events(NodeEvent::PeerRemoved(peer));
+        // It is among the nodes heard again.
+        events(NodeEvent::HeardChanged);
         self.saved_changed(&kept.key, events);
         Some(kept.key)
     }
 
-    /// The saved peer at the other end of the direct chat `chat`.
+    /// The kept peer, saved or heard, at the other end of the direct
+    /// chat `chat`.
     pub fn chat_peer(&self, chat: model::ChatId) -> Option<model::PeerId> {
         let ConversationKey::Direct { peer } = self.conversation(chat)? else {
             return None;
         };
         let kept = self.store.peer(&peer).ok().flatten()?;
-        kept.saved.then_some(kept.id.0)
+        Some(kept.id.0)
     }
 
     /// Keeps whether `peer` prefers forward secrecy. Turned off, any
@@ -535,8 +660,7 @@ impl<S: ChatStore> Chats<S> {
             return;
         };
         if self
-            .store
-            .update_peer(&kept.key, PeerChange::ForwardSecrecy(on))
+            .changed_peer(&kept.key, PeerChange::ForwardSecrecy(on), events)
             .is_ok()
         {
             events(NodeEvent::PeerChanged(peer));
@@ -561,7 +685,7 @@ impl<S: ChatStore> Chats<S> {
         self.shown_changed(&kept.key, events);
     }
 
-    /// Calls the saved peer `peer` `alias` here, or by its own name again
+    /// Calls the kept peer `peer` `alias` here, or by its own name again
     /// when `None`.
     pub fn set_peer_alias(
         &mut self,
@@ -569,17 +693,16 @@ impl<S: ChatStore> Chats<S> {
         alias: Option<&str>,
         events: &mut dyn FnMut(NodeEvent),
     ) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
         if self
-            .store
-            .update_peer(&kept.key, PeerChange::Alias(alias))
+            .changed_peer(&kept.key, PeerChange::Alias(alias), events)
             .is_err()
         {
             return;
         }
-        events(NodeEvent::PeerChanged(peer));
+        kept_changed(&kept, events);
         // Its chat and the members it may be are shown by it, and so is
         // its pin.
         events(NodeEvent::IdentitiesLearned);
@@ -852,7 +975,7 @@ impl<S: ChatStore> Chats<S> {
 
     /// Asks the device node to ping `peer`.
     pub fn ping(&mut self, peer: model::PeerId, now_ms: u64) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
         self.pinged(kept.key, now_ms);
@@ -876,7 +999,7 @@ impl<S: ChatStore> Chats<S> {
         flood_hops: u8,
         now_ms: u64,
     ) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
         let route: Vec<RepeaterHint, { model::MAX_PATH }> =
@@ -900,14 +1023,14 @@ impl<S: ChatStore> Chats<S> {
         });
     }
 
-    /// Asks the saved peer `peer` for their identity, which arrives as
-    /// any identity does.
+    /// Asks the kept peer `peer` for their identity, which arrives as any
+    /// identity does.
     pub fn request_peer_identity(&mut self, peer: model::PeerId) {
-        let Some(kept) = self.saved_peer(peer) else {
+        let Some(kept) = self.kept_peer(peer) else {
             return;
         };
-        // By full key, in case the peer has not registered us.
-        let options = with_flood_reach(SendOptions::default(), FLOOD_HOPS).with_full_source();
+        // The node names us by full key itself.
+        let options = with_flood_reach(SendOptions::default(), FLOOD_HOPS);
         self.commands.push_back(Command::AskPeer {
             peer: kept.key,
             options,
@@ -1176,10 +1299,10 @@ impl<S: ChatStore> Chats<S> {
         kept.saved.then_some(kept.id.0)
     }
 
-    /// The link that shares the saved peer `peer`: their address, and
+    /// The link that shares the kept peer `peer`: their address, and
     /// what is known of them as [`shared_identity`] gives it.
     pub fn contact_uri(&self, peer: model::PeerId) -> Option<ContactUri> {
-        let kept = self.saved_peer(peer)?;
+        let kept = self.kept_peer(peer)?;
         let mut uri = ContactUri::new();
         uri.push_str(INVITATION).ok()?;
         uri.push_str(&address(&kept.key.0)).ok()?;
@@ -1225,6 +1348,50 @@ impl<S: ChatStore> Chats<S> {
         found
     }
 
+    /// Asks the nodes in direct range that `filter` admits who they are,
+    /// unless the last ask is still waiting out its turn. Whether it asked.
+    pub fn discover(
+        &mut self,
+        filter: model::DiscoverFilter,
+        now_ms: u64,
+        events: &mut dyn FnMut(NodeEvent),
+    ) -> bool {
+        if self.discovery_wait(now_ms).is_some() {
+            return false;
+        }
+        let ready_at_ms = now_ms + umsh_node::DISCOVERY_COOLDOWN_MS;
+        self.discovery = Some(Discovery {
+            asked_at_ms: now_ms,
+            ready_at_ms,
+        });
+        self.commands.push_back(Command::Discover {
+            filter,
+            ready_at_ms,
+        });
+        // Rows that answered the last ask no longer stand out.
+        events(NodeEvent::HeardChanged);
+        true
+    }
+
+    /// Seconds until Discover nearby may ask again, rounded up; `None`
+    /// once it may.
+    pub fn discovery_wait(&self, now_ms: u64) -> Option<u16> {
+        let left = self.discovery?.ready_at_ms.checked_sub(now_ms)?;
+        (left > 0).then(|| u16::try_from(left.div_ceil(1_000)).unwrap_or(u16::MAX))
+    }
+
+    /// The ask whose wait ends at `ready_at_ms` could not be sent, so it
+    /// gives the wait back, unless another has asked since.
+    pub fn undiscovered(&mut self, ready_at_ms: u64, events: &mut dyn FnMut(NodeEvent)) {
+        if self
+            .discovery
+            .is_some_and(|asked| asked.ready_at_ms == ready_at_ms)
+        {
+            self.discovery = None;
+            events(NodeEvent::HeardChanged);
+        }
+    }
+
     /// Asks the repeater that forwards under `hint` who it is, by way of
     /// the repeaters `before` it: with none, only the nodes in earshot, as
     /// one heard carrying our own frame is.
@@ -1255,8 +1422,8 @@ impl<S: ChatStore> Chats<S> {
             return;
         };
         let reach = group_reach(groups, &self.policy.well_known, &group, FLOOD_HOPS);
-        // The full source, so the member can answer with a unicast.
-        let options = with_flood_reach(SendOptions::default(), reach).with_full_source();
+        // The node names us by full key itself, so the member can answer.
+        let options = with_flood_reach(SendOptions::default(), reach);
         self.commands.push_back(Command::AskGroup {
             group: key,
             hint,
@@ -1282,6 +1449,16 @@ pub(super) fn name(key: &PublicKey, kept: Option<&PeerRecord>) -> String<32> {
     match kept.and_then(PeerRecord::shown_name) {
         Some(name) => cut(name),
         None => cut(address(&key.0).get(..4).unwrap_or_default()),
+    }
+}
+
+/// What is shown of the kept peer `kept` changed: a saved peer's row
+/// and page, or what is shown of the nodes heard.
+fn kept_changed(kept: &PeerRecord, events: &mut dyn FnMut(NodeEvent)) {
+    if kept.saved {
+        events(NodeEvent::PeerChanged(kept.id.0));
+    } else {
+        events(NodeEvent::HeardChanged);
     }
 }
 
@@ -1437,10 +1614,9 @@ fn duration(ms: u64) -> String<12> {
     text
 }
 
-/// How a session with forward secrecy is asked for and ended: by full key,
-/// in case the peer has not registered us. A request also asks for an
-/// acknowledgment, as a message does, so it is retried and what waits on
-/// it can show who carried it.
+/// How a session with forward secrecy is asked for and ended. A request
+/// also asks for an acknowledgment, as a message does, so it is retried and
+/// what waits on it can show who carried it.
 fn secrecy_options() -> SendOptions {
-    with_flood_reach(SendOptions::default(), FLOOD_HOPS).with_full_source()
+    with_flood_reach(SendOptions::default(), FLOOD_HOPS)
 }

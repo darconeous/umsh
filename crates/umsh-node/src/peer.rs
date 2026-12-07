@@ -375,12 +375,15 @@ where
         Ok(ticket)
     }
 
-    /// Solicit this peer's current identity by sending a targeted MAC
-    /// Identity Request (command 1). Because the request is a unicast to a
-    /// specific peer, no filter options are needed—filters exist only to
-    /// narrow a broadcast solicitation. A random NONCE is included so the
-    /// peer echoes it in its identity response, matching the responder's
-    /// correlation contract.
+    /// Ask this peer for its current identity: a targeted Identity Request
+    /// (command 1), with a random NONCE for the answer to echo. A request
+    /// aimed at one peer needs no filter.
+    ///
+    /// The request always names this node by its full key, whatever
+    /// `options` say: a peer that has never stored it can neither open nor
+    /// answer a request that names it by hint. Under a session with forward
+    /// secrecy the session's own addresses are used instead, which both
+    /// ends already hold.
     ///
     /// The response arrives asynchronously as a `PayloadType::NodeIdentity`
     /// frame on the normal receive path, not as the return value here.
@@ -405,7 +408,8 @@ where
         buf[0] = umsh_core::PayloadType::MacCommand as u8;
         let n = crate::mac_command::encode(&cmd, &mut buf[1..])? + 1;
 
-        self.send(&buf[..n], options).await
+        self.send(&buf[..n], &options.clone().with_full_source())
+            .await
     }
 
     /// Ask this peer for one page of its known peer repeaters (command 10).
@@ -472,6 +476,8 @@ where
 /// session it establishes replaces the pairwise keys a unicast is sealed with.
 /// These stay on the plain-unicast transport.
 impl<M: crate::mac::MacBackend> PeerConnection<LocalNode<M>> {
+    /// Asks this peer for a session with forward secrecy: see
+    /// [`LocalNode::request_pfs`].
     #[cfg(feature = "software-crypto")]
     pub async fn request_pfs(
         &self,

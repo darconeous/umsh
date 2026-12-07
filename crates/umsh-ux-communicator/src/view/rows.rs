@@ -6,6 +6,8 @@ use core::fmt::Display;
 
 use umsh_embedded_gui::prelude::*;
 
+use umsh_embedded_gui::Mask;
+
 use super::{Node, Ui, avatar, icon, line, rule};
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
@@ -106,13 +108,41 @@ pub(crate) fn add_row<'a>(
     name: &str,
     key: FocusKey,
 ) -> Node<'a, kind::Button> {
+    action_row(ui, m, name, key, &icon::ADD, None)
+}
+
+/// A row heading a list or a section of one with what it does, saying
+/// `name` after `glyph` in the accent; dimmed, while `waiting` says what
+/// it waits for at its trailing edge.
+pub(crate) fn action_row<'a>(
+    ui: &'a mut Ui,
+    m: &'static Metrics,
+    name: &str,
+    key: FocusKey,
+    glyph: &'static Mask,
+    waiting: Option<&str>,
+) -> Node<'a, kind::Button> {
+    let color = if waiting.is_some() {
+        theme::TEXT_TERTIARY
+    } else {
+        theme::ACCENT
+    };
     list_row(ui, key, RowLook::default(), |ui, _| {
-        line(ui, name, &font::SEMIBOLD, m.body, theme::ACCENT)
-            .pad_left(TEXT_X)
-            .fill_width()
-            .height(ROW);
-        ui.mask(&icon::ADD)
-            .color(theme::ACCENT)
+        ui.row(|ui| {
+            line(ui, name, &font::SEMIBOLD, m.body, color);
+            ui.spacer();
+            if let Some(waiting) = waiting {
+                line(ui, waiting, &font::SEMIBOLD, m.small, theme::TEXT_TERTIARY).no_shrink();
+            }
+        })
+        .gap(4)
+        .align_children(Align::Center)
+        .pad_left(TEXT_X)
+        .pad_right(10)
+        .fill_width()
+        .height(ROW);
+        ui.mask(glyph)
+            .color(color)
             .width(TEXT_X)
             .align(Alignment::LEFT);
     })

@@ -80,9 +80,11 @@ middle, in its color for this visit, and around it the devices that also
 have Add peer open. Beside the radar, a caption says what to do, and below
 it are the other ways, **My code** and **Enter address**.
 
-- A device is discoverable only while Add peer is open.
-- **Nothing identifying is sent before both people agree.** A device on the
-  radar shows only its model and a color, never a name, address, hint or
+- A device shows on the radar only while Add peer is open. Discover nearby
+  is another matter: a device answers it with its identity unless an
+  attached phone turned that off.
+- **On the radar, nothing identifying is sent before both people agree.** A
+  device on the radar shows only its model and a color, never a name, address, hint or
   avatar. The color comes from a session key made fresh each time Add peer
   opens, so it identifies nothing afterward. The header shows this device's
   own color beside **You**, so two people holding the same model can tell
@@ -124,9 +126,9 @@ with both colors in the header. The codes match only if nobody is in the
 middle, and both people must press **Same**.
 
 - Each device sends its address and name when its holder presses Same.
-  Once both have, each shows the other on the ordinary sheet for a peer
-  who is not saved: it opens on Message, and Save peer is one turn down.
-  Nothing is saved until Save peer is pressed.
+  Once both have, each shows the other's page, unsaved: it opens on
+  Message, and Save peer is one turn down. Nothing is saved until Save
+  peer is pressed.
 - **Different** on either side ends it for both, and a device whose holder
   presses Different drops whatever it received. Nothing is saved. Backing
   out of the code ends it the same way and returns to the radar.
@@ -148,7 +150,7 @@ retries until it is opened again.
 
 **Tap.** On boards with NFC, holding two devices back to back while both
 have Add peer open exchanges contacts with no code: the touch is the
-agreement. Both land on the same unsaved-peer sheet. A tag carrying a
+agreement. Both land on the same unsaved peer's page. A tag carrying a
 group invitation opens Join group, naming the card in its warning. A
 phone tapping the device reads its link only while My code is open; the
 radar never serves it.
@@ -156,15 +158,21 @@ radar never serves it.
 ![Group card](../hardware/mockups/tlora-pager-native/30-group-card.png)
 
 **Introductions.** A message whose whole body is a `umsh:n:` link is a
-contact card, as an invitation is for a group. Pressing it opens the same
-unsaved-peer sheet. A saved peer's page has **Share contact**, which sends
+contact card, as an invitation is for a group. Pressing it opens that
+peer's page, saved or not. A peer's page has **Share contact**, which sends
 that contact to a chosen chat.
+
+**Unsaved peers.** A peer who is not saved has the same page as one who
+is, with **Save peer** under Message, and neither Automatic PFS nor Forget.
+A Group Chat sender opens on what the group says of them instead; once
+their address is known, **Open peer** there goes to their page.
 
 **Names.** A peer goes by the name its latest identity gives, which
 replaces whatever it was called before, the name it was saved by included.
-**Alias** on a saved peer's page is what it is called here, edited where it
+**Alias** on a peer's page is what it is called here, edited where it
 stands: it goes before the peer's own name everywhere, its chat and its
 Group Chat messages included, and nothing the peer advertises replaces it.
+Setting one on a peer not saved saves them.
 While an alias hides a different name, **Advertised name** shows that one.
 Emptied, the alias goes, and the peer's own name is back.
 
@@ -178,6 +186,21 @@ stay.
 
 **Enter address** takes a 44-character address or a `umsh:n:` invitation,
 for when nobody is nearby.
+
+**Heard.** Below the saved peers, under a **Heard** label, are the nodes
+heard in the past day that are not saved, most recently heard first, in the
+same rows. A press opens the peer's page; holding the wheel, or a finger,
+opens a menu with **Message**, **Save peer**, and **Show on map** for a node
+that placed itself. Saving moves the node up among the saved peers.
+
+**Discover nearby** heads the section. It asks All nodes, or one kind:
+Repeaters, Chat devices, Trackers or Sensors. One Identity Request goes
+out that no repeater carries, and the nodes in range answer over the next
+half minute, each landing at the top of the section with its time in the
+accent. The device then waits 40 seconds before it asks again; the row
+dims and counts down meanwhile. With nothing heard, the section holds
+Discover nearby and **Nothing heard yet**. The screens are in the
+[Discover mockups](../hardware/mockups/communicator-discover.svg).
 
 ## Route and ping
 

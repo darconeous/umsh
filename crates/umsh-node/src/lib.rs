@@ -184,8 +184,8 @@ pub use mac_command::{CommandId, MacCommand};
 #[cfg(feature = "software-crypto")]
 pub use node::BoundGroup;
 pub use node::{
-    ForwardLeg, IdentityFilter, LocalNode, NodeError, PfsEndReason, PfsFailure, PongMetadata,
-    Subscription,
+    DISCOVERY_COOLDOWN_MS, ForwardLeg, IdentityFilter, LocalNode, NodeError, PfsEndReason,
+    PfsFailure, PongMetadata, Subscription,
 };
 #[cfg(feature = "software-crypto")]
 pub use node::{PfsPhase, PfsStatus, PfsView, RetiredPfsView};
@@ -1198,7 +1198,7 @@ mod tests {
         assert_eq!(crate::PFS_MIC_SIZE.byte_len(), 4);
         assert!(
             sent.options.ack_requested,
-            "only the MIC size is overridden"
+            "only the MIC size and the source form are overridden"
         );
 
         // Sent outside the session, the same options keep their MIC.
@@ -1223,6 +1223,52 @@ mod tests {
         );
         assert!(ticket.was_acked());
         assert!(ticket.is_finished());
+    }
+
+    /// A send under a session names its source by hint, whatever the
+    /// caller's options say: both ends already hold the session's keys. So
+    /// do the handshake and its End, which only contacts exchange; a send
+    /// outside a session keeps the full source asked for.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_session_send_names_its_source_by_hint() {
+        let mac = FakeMac::new(vec![[7u8; 32], [9u8; 32]]);
+        let node = test_node(mac.clone());
+        let peer = PublicKey([0x55; 32]);
+        let peer_connection = block_on_ready(node.peer(peer)).unwrap();
+        let options = SendOptions::default()
+            .with_ack_requested(true)
+            .with_full_source();
+
+        block_on_ready(node.request_pfs(&peer, 60, &options)).unwrap();
+        let request = mac.take_unicasts().pop().expect("request send");
+        assert!(!request.options.full_source);
+        block_on_ready(node.handle_pfs_command(
+            &peer,
+            frame(),
+            &OwnedMacCommand::PfsSessionResponse {
+                ephemeral_key: PublicKey([0x44; 32]),
+                duration_minutes: 60,
+            },
+            &options,
+        ))
+        .unwrap();
+
+        let payload = encode_text_payload("hello over pfs");
+        block_on_ready(peer_connection.send(&payload, &options)).unwrap();
+        let sent = mac.take_unicasts().pop().expect("session send");
+        assert_eq!(sent.to, PublicKey([0x44; 32]));
+        assert!(!sent.options.full_source);
+
+        // Outside the session, the full source asked for stands.
+        block_on_ready(node.send_with_secrecy(&peer, &payload, &options, false)).unwrap();
+        let long_term = mac.take_unicasts().pop().expect("long-term send");
+        assert!(long_term.options.full_source);
+
+        block_on_ready(node.end_pfs(&peer, &options)).unwrap();
+        let end = mac.take_unicasts().pop().expect("end send");
+        assert_eq!(end.from, LocalIdentityId(1));
+        assert!(!end.options.full_source);
     }
 
     /// A send in flight under a session that ends fails then and there: the
@@ -1837,6 +1883,33 @@ mod tests {
         }
         assert!(node.state().borrow().pfs.sessions().is_empty());
         assert_eq!(mac.state.borrow().removed_ephemerals.len(), 20);
+    }
+
+    /// A session holds its peer's long-term key while it lasts, so a peer
+    /// forgotten as a contact meanwhile can still end it by hint; the key
+    /// goes with the session.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_session_holds_its_peers_key_past_a_forgotten_contact() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        let node = test_node(mac.clone());
+        let options = SendOptions::default();
+        let peer = PublicKey([0x55; 32]);
+        let registered = |mac: &FakeMac| mac.state.borrow().peers.iter().any(|(k, _)| *k == peer);
+        block_on_ready(node.peer(peer)).unwrap();
+        let request = OwnedMacCommand::PfsSessionRequest {
+            ephemeral_key: PublicKey([0x44; 32]),
+            duration_minutes: 60,
+        };
+        let opened = block_on_ready(node.handle_pfs_command(&peer, frame(), &request, &options));
+        assert!(opened.unwrap().is_some());
+
+        block_on_ready(node.remove_peer(&peer));
+        assert!(registered(&mac));
+        let end = OwnedMacCommand::EndPfsSession;
+        block_on_ready(node.handle_pfs_command(&peer, frame(), &end, &options)).unwrap();
+        assert!(node.state().borrow().pfs.sessions().is_empty());
+        assert!(!registered(&mac));
     }
 
     /// A contact the application adds under a session's peer ephemeral key
@@ -3003,6 +3076,88 @@ mod tests {
         assert_eq!(changes.get(), 2);
     }
 
+    /// A retired session holds its peer's key for its life without making
+    /// the peer a contact: closing it sends to the peer, and the key goes
+    /// with the retired session.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_retired_session_holds_its_peer_without_making_it_a_contact() {
+        let mac = FakeMac::new(vec![]);
+        let record = retired_record(3_600, None);
+        let (node, _) = rebooted_node(&mac, record);
+        let registered = |mac: &FakeMac| {
+            mac.state
+                .borrow()
+                .peers
+                .iter()
+                .any(|(k, _)| *k == record.peer)
+        };
+        assert!(registered(&mac));
+
+        let options = SendOptions::default();
+        block_on_ready(node.close_retired_pfs(&record.local_ephemeral, &options));
+        assert_eq!(mac.take_unicasts().len(), 1);
+        assert!(!block_on_ready(mac.is_application_peer(&record.peer)));
+
+        node.settle_pfs_close(SendToken::new(LocalIdentityId(1), SendReceipt(42)), true);
+        assert_eq!(block_on_ready(node.settle_retired_pfs()), [record.peer]);
+        assert!(!registered(&mac));
+    }
+
+    /// A response, the End a late response earns, and a retired session's
+    /// close name this node by hint, whatever the options say: only a
+    /// contact opens a session, and it holds this node's key.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_commands_name_this_node_by_hint() {
+        use crate::node::LocalNodeState;
+        let full = SendOptions::default().with_full_source();
+        let peer = PublicKey([0x55; 32]);
+
+        let mac = FakeMac::new(vec![[3u8; 32]]);
+        let state = RefCell::new(LocalNodeState::new());
+        block_on_ready(mac.add_peer(peer)).unwrap();
+        block_on_ready(crate::pfs::accept_request(
+            &state,
+            &mac,
+            LocalIdentityId(1),
+            peer,
+            PublicKey([0x44; 32]),
+            60,
+            frame(),
+            &full,
+        ))
+        .unwrap();
+        let response = mac.take_unicasts();
+        assert!(matches!(
+            parse_owned_mac_command(&response[0].payload),
+            OwnedMacCommand::PfsSessionResponse { .. }
+        ));
+        assert!(!response[0].options.full_source);
+
+        let mac = FakeMac::new(vec![[7u8; 32], [8u8; 32]]);
+        let node = test_node(mac.clone());
+        let late = OwnedMacCommand::PfsSessionResponse {
+            ephemeral_key: PublicKey([0x44; 32]),
+            duration_minutes: 60,
+        };
+        block_on_ready(node.handle_pfs_command(&peer, frame(), &late, &full)).unwrap();
+        let end = mac.take_unicasts();
+        assert_eq!(
+            parse_owned_mac_command(&end[0].payload),
+            OwnedMacCommand::EndPfsSession
+        );
+        assert!(!end[0].options.full_source);
+
+        let mac = FakeMac::new(vec![]);
+        let record = retired_record(3_600, None);
+        let (node, _) = rebooted_node(&mac, record);
+        block_on_ready(node.close_retired_pfs(&record.local_ephemeral, &full));
+        let close = mac.take_unicasts();
+        assert_eq!(close[0].to, record.peer);
+        assert!(!close[0].options.full_source);
+    }
+
     #[cfg(feature = "software-crypto")]
     #[test]
     fn pfs_retired_close_that_goes_unanswered_is_tried_again() {
@@ -3449,6 +3604,7 @@ mod tests {
         now_ms: u64,
         unicasts: Vec<SentUnicast>,
         broadcasts: Vec<(Vec<u8>, SendOptions)>,
+        multicasts: Vec<(GroupKey, Vec<u8>, SendOptions)>,
         removed_ephemerals: Vec<LocalIdentityId>,
         peers: Vec<(PublicKey, PeerId)>,
         /// The peers the application holds, once each.
@@ -3509,6 +3665,10 @@ mod tests {
 
         fn take_broadcasts(&self) -> Vec<(Vec<u8>, SendOptions)> {
             core::mem::take(&mut self.state.borrow_mut().broadcasts)
+        }
+
+        fn take_multicasts(&self) -> Vec<(GroupKey, Vec<u8>, SendOptions)> {
+            core::mem::take(&mut self.state.borrow_mut().multicasts)
         }
 
         fn holds_group(&self, key: &umsh_core::GroupKey) -> bool {
@@ -3685,10 +3845,14 @@ mod tests {
         async fn send_multicast(
             &self,
             _from: LocalIdentityId,
-            _group: &GroupKey,
-            _payload: &[u8],
-            _options: &SendOptions,
+            group: &GroupKey,
+            payload: &[u8],
+            options: &SendOptions,
         ) -> Result<SendReceipt, MacBackendError<Self::SendError, Self::CapacityError>> {
+            self.state
+                .borrow_mut()
+                .multicasts
+                .push((*group, payload.to_vec(), options.clone()));
             Ok(SendReceipt(99))
         }
 
@@ -3950,7 +4114,7 @@ mod tests {
         let requester = PublicKey([0x41; 32]);
         node.enable_identity_responder_default(test_profile(our_key));
 
-        // Broadcast-style request that filters on our hint and carries a nonce.
+        // A request that filters on our hint and carries a nonce.
         let options = crate::mac_command::IdentityRequestBuilder::new()
             .nonce(0xCAFE_F00D)
             .unwrap()
@@ -3968,8 +4132,8 @@ mod tests {
         assert_eq!(unicasts.len(), 1, "exactly one unicast reply");
         let reply = &unicasts[0];
         assert_eq!(reply.to, requester, "reply is addressed to the requester");
-        // test_unicast_packet is source_authenticated → requester already has
-        // our key → hint source suffices.
+        // An authenticated unicast came from a requester that holds our
+        // key, so our hint suffices.
         assert!(!reply.options.full_source);
         // A targeted request gets an immediate reply; only broadcast and
         // multicast solicitations are jittered.
@@ -4057,6 +4221,37 @@ mod tests {
         let sent = mac.take_unicasts();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].group, None);
+        // A group MIC shows only that the requester holds the group key, not
+        // ours: the reply names us in full.
+        assert!(sent[0].options.full_source);
+    }
+
+    /// No respond policy can answer a broadcast by hint: the requester may
+    /// never have stored our key, and could not open the reply.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_hint_only_policy_still_answers_a_broadcast_in_full() {
+        let mac = FakeMac::new(vec![[0x12; 32]]);
+        let node = responder_node(&mac);
+        let our_key = PublicKey([0x11; 32]);
+        let requester = PublicKey([0x41; 32]);
+        node.enable_identity_responder(test_profile(our_key), |_| {
+            crate::RespondDecision::Respond { full_source: false }
+        });
+
+        let options = crate::mac_command::IdentityRequestBuilder::new()
+            .filter_hint(&our_key.hint())
+            .unwrap()
+            .build();
+        let packet = test_broadcast_packet(requester, None, None);
+        let plan = node
+            .evaluate_identity_request(&packet, requester, &options, 0)
+            .expect("a selected broadcast is answered");
+        block_on_ready(node.send_identity_response(plan));
+
+        let sent = mac.take_unicasts();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].options.full_source);
     }
 
     #[cfg(feature = "software-crypto")]
@@ -4265,6 +4460,56 @@ mod tests {
         assert_eq!(options.source_route.as_deref(), Some(&route[..]));
         assert!(options.trace);
         assert_eq!(options.flood_hops, None, "a route lends no flood budget");
+    }
+
+    /// A request aimed at one peer names us by our full key, whatever the
+    /// caller's options say: a peer that never stored it would drop a
+    /// request it cannot open.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_targeted_identity_request_names_us_in_full() {
+        let mac = FakeMac::new(vec![[0x12; 32]]);
+        let node = responder_node(&mac);
+        let peer = block_on_ready(node.peer(PublicKey([0x55; 32]))).unwrap();
+
+        block_on_ready(peer.request_identity(&SendOptions::default())).unwrap();
+        let sent = mac.take_unicasts();
+        let [request] = &sent[..] else {
+            panic!("one request");
+        };
+        let Ok(crate::MacCommand::IdentityRequest { options: body }) =
+            crate::mac_command::parse(&request.payload[1..])
+        else {
+            panic!("an identity request");
+        };
+        let filters = crate::mac_command::IdentityRequestFilters::new(body);
+        assert!(filters.nonce().unwrap().is_some());
+        assert!(request.options.full_source);
+    }
+
+    /// A group ask names us by our full key, whatever the caller's options
+    /// say: the member it finds may not know us, and could not seal its
+    /// answer to a hint.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_group_identity_request_names_us_in_full() {
+        let mac = FakeMac::new(vec![[0x12; 32]]);
+        let node = test_node(mac.clone());
+        let group = crate::Group::private(umsh_core::GroupKey([0x66; 32]), "trail");
+        let bound = block_on_ready(node.join(&group)).unwrap();
+
+        let hint = PublicKey([0x55; 32]).hint();
+        block_on_ready(bound.request_identity(&hint, &SendOptions::default())).unwrap();
+        let sent = mac.take_multicasts();
+        let [(key, payload, options)] = &sent[..] else {
+            panic!("one request");
+        };
+        assert_eq!(key, group.key());
+        assert!(matches!(
+            crate::mac_command::parse(&payload[1..]),
+            Ok(crate::MacCommand::IdentityRequest { .. })
+        ));
+        assert!(options.full_source);
     }
 
     /// One solicitation gets one reply, however many copies of it arrive.
@@ -4777,36 +5022,45 @@ mod tests {
         );
     }
 
+    /// The default policy names us by hint only to a requester that must
+    /// already hold our key: one whose unicast or group unicast opened under
+    /// the pairwise keys. A group MIC on a multicast, or a broadcast, proves
+    /// nothing of the kind.
     #[cfg(feature = "software-crypto")]
     #[test]
     fn default_policy_full_source_tracks_authentication() {
+        use crate::PacketFamily::{Broadcast, GroupUnicast, Multicast, Unicast};
         use crate::identity_responder::{IdentityRequestContext, default_respond_policy};
         use crate::mac_command::IdentityRequestFilters;
 
-        let base = |source_authenticated: bool| IdentityRequestContext {
-            from_key: PublicKey([0x41; 32]),
-            from_hint: None,
-            source_authenticated,
-            sender_authenticated: source_authenticated,
-            has_full_source: false,
-            group: None,
-            family: crate::PacketFamily::Unicast,
-            filters: IdentityRequestFilters::new(&[]),
-            rssi: None,
-            snr: None,
-            trace: None,
+        let full_source = |family: crate::PacketFamily, source_authenticated: bool| {
+            let ctx = IdentityRequestContext {
+                from_key: PublicKey([0x41; 32]),
+                from_hint: None,
+                source_authenticated,
+                sender_authenticated: source_authenticated,
+                has_full_source: false,
+                group: None,
+                family,
+                filters: IdentityRequestFilters::new(&[]),
+                rssi: None,
+                snr: None,
+                trace: None,
+            };
+            match default_respond_policy(&ctx) {
+                crate::RespondDecision::Respond { full_source } => full_source,
+                crate::RespondDecision::Ignore => panic!("the default policy answers"),
+            }
         };
 
-        // Authenticated request → sender already holds our key → hint reply.
-        assert_eq!(
-            default_respond_policy(&base(true)),
-            crate::RespondDecision::Respond { full_source: false }
-        );
-        // Unauthenticated request → sender may lack our key → include it.
-        assert_eq!(
-            default_respond_policy(&base(false)),
-            crate::RespondDecision::Respond { full_source: true }
-        );
+        assert!(!full_source(Unicast, true));
+        assert!(!full_source(GroupUnicast, true));
+        assert!(full_source(Unicast, false));
+        assert!(full_source(GroupUnicast, false));
+        assert!(full_source(Multicast, true));
+        assert!(full_source(Multicast, false));
+        assert!(full_source(Broadcast, true));
+        assert!(full_source(Broadcast, false));
     }
 
     // --- Peer Repeaters responder ---

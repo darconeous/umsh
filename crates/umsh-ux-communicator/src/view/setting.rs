@@ -686,6 +686,17 @@ pub(crate) fn card_beside<'u, R>(
         .on_back(cancel)
 }
 
+/// A card's title, over its choices.
+pub(crate) fn card_title(ui: &mut Ui, m: &'static Metrics, title: &'static str) {
+    ui.text_static(title)
+        .font(&font::BOLD, m.small)
+        .color(theme::TEXT_SECONDARY)
+        .lines(1)
+        .pad_left(16)
+        .pad_y(6)
+        .fill_width();
+}
+
 /// One of a card's choices, saying `text` in `color`. `checked` marks the
 /// current one of choices that show which is current, each keeping the
 /// mark's column; `None` leaves no room for it. What pressing it does is
