@@ -389,6 +389,31 @@ Once both holders have tapped, the code screen is pushed onto Add Peer
 stack once both identities have arrived. Waiting and endings stay on the
 radar, so boards 1, 4, and 5 no longer apply.
 
+## D11. Two-way Ping
+
+[![Two-way Ping mockups: the same path both ways, different paths out and back, waiting, the way out not reported, answered on retry, a trace without signal with a bridged hop, and a truncated way out](mockups/two-way-ping.svg)](mockups/two-way-ping.svg)
+
+Proposed: the Ping sheet of [D](#d-peer-page-ping-and-route) (boards 5 to 7),
+showing the way out as well as the way back. Ping asks for a Route Report, so
+a reply says how the ping went out; a node that sends a plain ack instead
+leaves the way out a dotted rail with a question mark (board 4).
+
+The way out runs down the left rail and the way back up the right, and the
+rails never bend. Each stop is a dot. A repeater both ways crossed is one row,
+tied to both rails; any other repeater gets a row of its own (board 2). Rows
+pair by the longest common run of hints, so two repeaters never share a row.
+
+Each hop is a triangle pointing the way it was sent, numbered from its sender,
+in the gap just before the stop that heard it, with that reading beside it.
+The hop counts and **Earlier** use the same triangles. A hop with no signal is
+a bare triangle, and a hop over a link that is not radio reads **Bridged**
+(board 6). A stretch a truncated trace lost is dotted and counts its unnamed
+repeaters (board 7). Answered only on retry, the retry arrows replace the
+check, and the way out is the retry's (board 5).
+
+A named repeater's row opens its page; the magnifier looks up an unmatched
+hint. VoiceOver reads one element per hop.
+
 ## E. Scanned private group preview
 
 ```text

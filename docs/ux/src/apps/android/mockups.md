@@ -62,6 +62,7 @@ built app shows something its board does not draw.
 | 4 | [T. Peers list](#t-peers-list) | Approved 2026-11-18 |
 | 4 | [U. Peer page](#u-peer-page) | Approved 2026-11-18; changed and approved 2026-11-24 |
 | 4 | [V. Ping and Route](#v-ping-and-route) | Approved 2026-11-18 |
+| 4 | [AR. Two-way Ping](#ar-two-way-ping) | Proposed 2026-12-08 |
 | 4 | [W. Manual path](#w-manual-path) | Approved 2026-11-18 |
 | 4 | [X. Repeaters and Discover](#x-repeaters-and-discover) | Approved 2026-11-18 |
 | 4 | [Y. Add peer and import](#y-add-peer-and-import) | Approved 2026-11-18; changed and approved 2026-11-24; boards 1 and 2 superseded by the radar |
@@ -442,6 +443,29 @@ departs from it, the board's notes say so and
   near this node**, and Reset route or **Clear manual path**.
 - An unmatched repeater hint has the lookup button; a named repeater opens its
   page.
+
+## AR. Two-way Ping
+
+[![Two-way Ping mockups: the same path both ways, different paths out and back, waiting, the way out not reported, answered on retry, a trace without signal with a bridged hop, and a truncated way out](mockups/two-way-ping.svg)](mockups/two-way-ping.svg)
+
+Proposed: the Ping sheet of [V](#v-ping-and-route), showing the way out as
+well as the way back.
+
+- Ping asks for a Route Report, so a reply says how the ping went out. A node
+  that sends a plain ack instead leaves the way out a dotted rail with a
+  question mark.
+- The way out runs down the left rail and the way back up the right; the rails
+  never bend. Each stop is a dot. A repeater both ways crossed is one row, tied
+  to both rails; any other repeater gets a row of its own. Rows pair by the
+  longest common run of hints, so two repeaters never share a row.
+- Each hop is a triangle pointing the way it was sent, numbered from its
+  sender, in the gap just before the stop that heard it, with that reading
+  beside it. The hop counts and earlier pings use the same triangles.
+- A hop with no signal is a bare triangle; a hop over a link that is not radio
+  reads **Bridged**; a stretch a truncated trace lost is dotted and counts its
+  unnamed repeaters.
+- Answered only on retry, the retry arrows replace the check, and the way out
+  is the retry's.
 
 ## W. Manual path
 
