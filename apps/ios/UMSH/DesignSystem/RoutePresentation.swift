@@ -81,13 +81,6 @@ enum RoutePresentation {
         }
     }
 
-    /// The hops a ping reply crossed: "Direct", "3 hops". `nil` when the
-    /// reply did not say.
-    static func replyHopsText(_ hopCount: UInt8?, locale: Locale = .current) -> String? {
-        guard let hopCount else { return nil }
-        return hopCount == 1 ? directWord(locale) : hopsText(Int(hopCount), locale: locale)
-    }
-
     private static func directWord(_ locale: Locale) -> String {
         String(localized: "Direct", locale: locale, comment: "Route kind: in radio range, no repeaters.")
     }

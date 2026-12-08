@@ -776,12 +776,6 @@ struct PeerPingReply: Equatable, Sendable {
     /// phone's radio: a direct reply is one hop. `nil` when the reply came
     /// source-routed without a trace route—hops it took went unrecorded.
     let hopCount: UInt8?
-    /// The repeaters the reply crossed, the one nearest this phone first,
-    /// already rendered by the Rust core. The two endpoints are not included.
-    let routeHints: [MeshRepeaterHint]
-    /// How each repeater in `routeHints` heard the node one step farther
-    /// out, entry for entry. Empty when the reply carried no such readings.
-    let traceSignal: [MeshLegSignal]
     /// How this phone's radio heard the last hop.
     let rssiDBm: Int16?
     let signalToNoiseCentibels: Int16?
@@ -789,9 +783,163 @@ struct PeerPingReply: Equatable, Sendable {
     /// The reply answered the ping's Route Retry: the first attempt, or
     /// its acknowledgment, was lost along the route it took.
     let viaRouteRetry: Bool
-    /// Repeaters the reply crossed that `routeHints` does not name, as the
-    /// core counts them; `nil` when the hop count is unknown.
-    let unnamedHops: UInt8?
+    /// Both ways the ping crossed, laid out by the core.
+    var path: PingRoute = .unreported
+}
+
+/// Both ways a ping crossed, as the core lays them out: one row per stop,
+/// top to bottom from this phone to the peer, with the way out traveling
+/// down one rail and the way back up the other.
+struct PingRoute: Equatable, Sendable {
+    enum Direction: Equatable, Sendable {
+        case out
+        case back
+    }
+
+    enum Stop: Equatable, Sendable {
+        case phone
+        case repeater(MeshRepeaterHint)
+        case peer
+    }
+
+    struct Row: Equatable, Sendable {
+        let stop: Stop
+        /// Whether the way out passes this stop.
+        let out: Bool
+        /// Whether the way back passes this stop.
+        let back: Bool
+        /// The repeaters a lookup of this row's repeater is steered through,
+        /// nearest this phone first; `nil` when the route to it is unknown.
+        let lookupRoute: [MeshRepeaterHint]?
+
+        func isTied(_ direction: Direction) -> Bool {
+            direction == .out ? out : back
+        }
+    }
+
+    enum Reading: Equatable, Sendable {
+        case heard(MeshLegSignal)
+        /// Crossed a link that is not radio.
+        case bridged
+        /// The trace named the hop without its signal.
+        case none
+    }
+
+    struct Hop: Equatable, Sendable {
+        let direction: Direction
+        /// Counted from the leg's sender; `nil` when the leg's length is
+        /// unknown.
+        let number: Int?
+        /// The row of the stop that heard it.
+        let heardBy: Int
+        /// The gap it is drawn in: gap `n` lies between rows `n - 1` and `n`.
+        let gap: Int
+        let reading: Reading
+    }
+
+    /// A stretch of a leg its trace lost.
+    struct Lost: Equatable, Sendable {
+        let fromRow: Int
+        let toRow: Int
+        /// Repeaters it crossed that nothing names; `nil` when unknown.
+        let unnamed: Int?
+    }
+
+    /// Whether an answer is in.
+    enum Answer: Equatable, Sendable {
+        case answered
+        case waiting
+        /// Nothing came back.
+        case timedOut
+    }
+
+    /// How a stretch of rail is drawn.
+    enum RailStyle: Equatable, Sendable {
+        case solid
+        /// A stretch its trace lost: dotted, in the leg's color.
+        case lost
+        /// Nothing known about it: dotted and faint.
+        case unknown
+    }
+
+    var rows: [Row]
+    var hops: [Hop]
+    var outLost: Lost?
+    var backLost: Lost?
+    var outReported: Bool
+    var outHops: Int?
+    var backHops: Int?
+    var answer: Answer = .answered
+
+    /// A reply that says nothing of either way: the phone and the peer.
+    static let unreported = PingRoute(
+        rows: endpoints,
+        hops: [],
+        outLost: nil,
+        backLost: nil,
+        outReported: false,
+        outHops: nil,
+        backHops: nil
+    )
+
+    /// Before an answer: both rails dotted.
+    static func waiting() -> PingRoute {
+        var route = unreported
+        route.answer = .waiting
+        return route
+    }
+
+    /// Nothing came back: both rails dotted and broken.
+    static func timedOut() -> PingRoute {
+        var route = unreported
+        route.answer = .timedOut
+        return route
+    }
+
+    private static let endpoints = [
+        Row(stop: .phone, out: true, back: true, lookupRoute: nil),
+        Row(stop: .peer, out: true, back: true, lookupRoute: nil),
+    ]
+
+    func lost(_ direction: Direction) -> Lost? {
+        direction == .out ? outLost : backLost
+    }
+
+    /// How the rail of `direction` is drawn through gap `gap`.
+    func railStyle(_ direction: Direction, gap: Int) -> RailStyle {
+        guard answer == .answered, direction == .back || outReported else { return .unknown }
+        if let lost = lost(direction), gap > lost.fromRow, gap <= lost.toRow {
+            return .lost
+        }
+        return .solid
+    }
+
+    /// The gap a lost stretch's label sits in: at the end nearest what the
+    /// trace kept.
+    func lostLabelGap(_ direction: Direction) -> Int? {
+        guard let lost = lost(direction), lost.toRow > lost.fromRow else { return nil }
+        return direction == .out ? lost.toRow : lost.fromRow + 1
+    }
+
+    /// The gap holding the way out's question mark, when it was not
+    /// reported: midway down.
+    var unreportedMarkGap: Int? {
+        guard answer == .answered, !outReported, rows.count > 1 else { return nil }
+        return max(1, rows.count / 2)
+    }
+
+    /// Every repeater hint either way, for the ambiguity footer.
+    var hints: [MeshRepeaterHint] {
+        rows.compactMap {
+            if case let .repeater(hint) = $0.stop { hint } else { nil }
+        }
+    }
+
+    /// The hop of `direction` drawn in gap `gap`. Each leg has at most one
+    /// hop per gap: the one into the stop just below or above it.
+    func hop(_ direction: Direction, inGap gap: Int) -> Hop? {
+        hops.first { $0.direction == direction && $0.gap == gap }
+    }
 }
 
 /// What this phone's MAC has learned about how to reach a peer. It is the

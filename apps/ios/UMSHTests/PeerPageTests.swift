@@ -90,79 +90,226 @@ struct PeerVerbTests {
 }
 
 @Suite
-struct PingPathTests {
-    private func reply(
-        hopCount: UInt8?,
-        unnamed: UInt8?,
-        hints: [MeshRepeaterHint] = [],
-        trace: [MeshLegSignal] = [],
-        rssi: Int16? = -97,
-        snr: Int16? = 65
-    ) -> PeerPingReply {
-        PeerPingReply(
-            roundTripMilliseconds: 1_400,
+struct PingRouteTests {
+    // The mockup's repeaters, as the core renders their hints.
+    private static let spencer = Data([0x9A, 0x01])
+    private static let sevenN = Data([0x7E, 0x02])
+    private static let gillespie = Data([0x6B, 0x03])
+    private static let pisgah = Data([0x5C, 0x04])
+    private static let baldHill = Data([0x4D, 0x05])
+
+    private func signal(_ rssi: Int16?, _ snr: Int16?) -> MobileTraceSignalRecord {
+        MobileTraceSignalRecord(rssiDbm: rssi, snrCentibels: snr)
+    }
+
+    private func leg(
+        _ hopCount: UInt8?,
+        _ hints: [Data],
+        _ trace: [MobileTraceSignalRecord] = [],
+        truncated: Bool = false,
+        last: (Int16?, Int16?) = (-97, 65)
+    ) -> MobileMeshPingLegRecord {
+        MobileMeshPingLegRecord(
             hopCount: hopCount,
             routeHints: hints,
             traceSignal: trace,
-            rssiDBm: rssi,
-            signalToNoiseCentibels: snr,
-            linkQuality: nil,
-            viaRouteRetry: false,
-            unnamedHops: unnamed
+            truncated: truncated,
+            rssiDbm: last.0,
+            snrCentibels: last.1
         )
     }
 
-    @Test func aDirectReplyIsOneLegWithThePhonesReading() {
-        let path = PingPath(reply: reply(hopCount: 1, unnamed: 0))
-        #expect(path.stops == [.phone, .peer])
-        #expect(path.legs == [.reading(MeshLegSignal(rssiDBm: -97, signalToNoiseCentibels: 65))])
+    /// Lay out both legs with the core's own algorithm.
+    private func route(back: MobileMeshPingLegRecord, out: MobileMeshPingLegRecord?) -> PingRoute {
+        PingRoute(pingPath(back: back, out: out))
     }
 
-    @Test func eachLegAfterTheFirstIsTheNearRepeatersReading() {
-        let near = hint("BtC", 0x01, 0x02)
-        let far = hint("7N*", 0x03, 0x04)
-        let first = MeshLegSignal(rssiDBm: -108, signalToNoiseCentibels: -25)
-        let second = MeshLegSignal(rssiDBm: -92, signalToNoiseCentibels: 80)
-        let path = PingPath(reply: reply(hopCount: 3, unnamed: 0, hints: [near, far], trace: [first, second]))
-        #expect(path.stops == [.phone, .repeater(near, preceding: []), .repeater(far, preceding: [near]), .peer])
-        #expect(path.legs == [
-            .reading(MeshLegSignal(rssiDBm: -97, signalToNoiseCentibels: 65)),
-            .reading(first),
-            .reading(second),
+    /// The way back over Spencer Butte and 7N, as boards 1, 4 and 5 draw it.
+    private var backOverTwo: MobileMeshPingLegRecord {
+        leg(3, [Self.spencer, Self.sevenN], [signal(-108, -25), signal(-101, 80)])
+    }
+
+    private func repeaterBytes(_ route: PingRoute) -> [Data?] {
+        route.rows.map {
+            if case let .repeater(hint) = $0.stop { hint.bytes } else { nil }
+        }
+    }
+
+    private func ties(_ route: PingRoute) -> [String] {
+        route.rows.map { ($0.out ? "o" : "-") + ($0.back ? "b" : "-") }
+    }
+
+    private func reply(_ path: PingRoute, milliseconds: UInt64? = 1_400, viaRouteRetry: Bool = false) -> PeerPingReply {
+        PeerPingReply(
+            roundTripMilliseconds: milliseconds,
+            hopCount: path.backHops.map(UInt8.init),
+            rssiDBm: -97,
+            signalToNoiseCentibels: 65,
+            linkQuality: nil,
+            viaRouteRetry: viaRouteRetry,
+            path: path
+        )
+    }
+
+    @Test func board1TheSamePathBothWaysSharesEveryRow() {
+        let path = route(
+            back: backOverTwo,
+            out: leg(3, [Self.spencer, Self.sevenN], [signal(-104, 35), signal(-110, -40)], last: (-99, 70))
+        )
+        #expect(repeaterBytes(path) == [nil, Self.spencer, Self.sevenN, nil])
+        #expect(ties(path) == ["ob", "ob", "ob", "ob"])
+        #expect(path.outReported)
+        #expect(path.outHops == 3 && path.backHops == 3)
+        #expect(path.hops.map { TwoWayPathRail.hopIdentifier($0) } == [
+            "ping.hop.out.1", "ping.hop.out.2", "ping.hop.out.3",
+            "ping.hop.back.1", "ping.hop.back.2", "ping.hop.back.3",
         ])
+        // Each hop sits in the gap just before the stop that heard it.
+        #expect(path.hop(.out, inGap: 1)?.number == 1)
+        #expect(path.hop(.back, inGap: 1)?.number == 3)
+        #expect(path.hop(.out, inGap: 3)?.reading == .heard(MeshLegSignal(rssiDBm: -99, signalToNoiseCentibels: 70)))
+        #expect(path.hop(.back, inGap: 1)?.reading == .heard(MeshLegSignal(rssiDBm: -97, signalToNoiseCentibels: 65)))
+        for gap in 1...3 {
+            #expect(path.railStyle(.out, gap: gap) == .solid)
+            #expect(path.railStyle(.back, gap: gap) == .solid)
+        }
+        #expect(path.unreportedMarkGap == nil)
+        #expect(path.lostLabelGap(.out) == nil && path.lostLabelGap(.back) == nil)
     }
 
-    @Test func aBridgedHopKeepsItsEmptyReading() {
-        let bridge = hint("Br1", 0x05, 0x06)
-        let bridged = MeshLegSignal(rssiDBm: nil, signalToNoiseCentibels: nil)
-        let path = PingPath(reply: reply(hopCount: 2, unnamed: 0, hints: [bridge], trace: [bridged]))
-        #expect(path.legs.last == .reading(bridged))
+    @Test func board2DifferentPathsGetRowsOfTheirOwn() {
+        let path = route(
+            back: leg(5, [Self.spencer, Self.pisgah, Self.baldHill, Self.sevenN]),
+            out: leg(4, [Self.spencer, Self.gillespie, Self.sevenN], last: (-99, 70))
+        )
+        #expect(repeaterBytes(path) == [nil, Self.spencer, Self.gillespie, Self.pisgah, Self.baldHill, Self.sevenN, nil])
+        #expect(ties(path) == ["ob", "ob", "o-", "-b", "-b", "ob", "ob"])
+        // Back hop 4 was heard by Spencer Butte, so it sits just under it,
+        // not beside Gillespie Butte, which the way back never crossed.
+        let four = path.hops.first { $0.direction == .back && $0.number == 4 }
+        #expect(four?.heardBy == 1 && four?.gap == 2)
+        // The footer's hints cover both legs.
+        #expect(path.hints.map(\.bytes) == [Self.spencer, Self.gillespie, Self.pisgah, Self.baldHill, Self.sevenN])
     }
 
-    @Test func repeatersCountedButNotNamedAreOneDashedStretch() {
-        let path = PingPath(reply: reply(hopCount: 3, unnamed: 2))
-        #expect(path.stops == [.phone, .peer])
-        #expect(path.legs == [.unnamed(count: 2)])
+    @Test func board3WaitingDotsBothRails() {
+        let path = PingRoute.waiting()
+        #expect(path.rows.map(\.stop) == [.phone, .peer])
+        #expect(path.hops.isEmpty)
+        #expect(path.railStyle(.out, gap: 1) == .unknown)
+        #expect(path.railStyle(.back, gap: 1) == .unknown)
+        #expect(path.unreportedMarkGap == nil)
+        #expect(PingRoute.timedOut().answer == .timedOut)
+        #expect(PingRoute.timedOut().railStyle(.back, gap: 1) == .unknown)
     }
 
-    @Test func aReplyWithNoHopCountEndsInAnUnknownStretch() {
-        let path = PingPath(reply: reply(hopCount: nil, unnamed: nil))
-        #expect(path.stops == [.phone, .peer])
-        #expect(path.legs == [.unknown])
+    @Test func board4APlainAckLeavesTheWayOutUnreported() {
+        let path = route(back: backOverTwo, out: nil)
+        #expect(!path.outReported)
+        #expect(ties(path) == ["ob", "-b", "-b", "ob"])
+        #expect(path.hops.allSatisfy { $0.direction == .back })
+        #expect((1...3).allSatisfy { path.railStyle(.out, gap: $0) == .unknown })
+        #expect((1...3).allSatisfy { path.railStyle(.back, gap: $0) == .solid })
+        #expect(path.unreportedMarkGap == 2)
 
-        let near = hint("BtC", 0x01, 0x02)
-        let first = MeshLegSignal(rssiDBm: -108, signalToNoiseCentibels: -25)
-        let partial = PingPath(reply: reply(hopCount: nil, unnamed: nil, hints: [near], trace: [first]))
-        #expect(partial.stops == [.phone, .repeater(near, preceding: []), .peer])
-        #expect(partial.legs == [
-            .reading(MeshLegSignal(rssiDBm: -97, signalToNoiseCentibels: 65)),
-            .unknown,
-        ])
+        let ack = reply(path)
+        #expect(PingSheet.earlierSpoken(ack, locale: english) == "1.4 sec, 3 hops back")
     }
 
-    @Test func noAnswerBreaksTheLine() {
-        #expect(PingPath(unanswered: true).legs == [.broken])
-        #expect(PingPath(unanswered: false).legs == [.pending])
+    @Test func board5TheRetrysWayOutGetsItsOwnRow() {
+        let path = route(
+            back: backOverTwo,
+            out: leg(4, [Self.spencer, Self.baldHill, Self.sevenN], last: (-99, 70))
+        )
+        #expect(repeaterBytes(path) == [nil, Self.spencer, Self.baldHill, Self.sevenN, nil])
+        #expect(ties(path)[2] == "o-")
+        // Back hop 1, from the peer into 7N, crosses Bald Hill's row to the
+        // gap just under 7N's.
+        #expect(path.hop(.back, inGap: 4)?.number == 1)
+        #expect(path.outHops == 4 && path.backHops == 3)
+    }
+
+    @Test func board6HintsOnlyAndABridgedHop() {
+        let path = route(
+            back: leg(3, [Self.spencer, Self.sevenN], [signal(nil, nil), signal(-101, 80)]),
+            out: leg(3, [Self.spencer, Self.sevenN], last: (-99, 70))
+        )
+        let out = path.hops.filter { $0.direction == .out }.map(\.reading)
+        #expect(out == [.none, .none, .heard(MeshLegSignal(rssiDBm: -99, signalToNoiseCentibels: 70))])
+        let intoSpencer = path.hops.first { $0.direction == .back && $0.heardBy == 1 }
+        #expect(intoSpencer?.reading == .bridged)
+    }
+
+    @Test func board7ATruncatedWayOutCountsItsLostRepeaters() {
+        let path = route(
+            back: leg(4, [Self.spencer, Self.pisgah, Self.sevenN], [signal(-103, 20), signal(-98, 55), signal(-101, 80)]),
+            out: leg(4, [Self.sevenN], [signal(-110, -10)], truncated: true, last: (-99, 70))
+        )
+        #expect(path.outLost == PingRoute.Lost(fromRow: 0, toRow: 3, unnamed: 2))
+        #expect(path.backLost == nil)
+        #expect((1...3).allSatisfy { path.railStyle(.out, gap: $0) == .lost })
+        #expect(path.railStyle(.out, gap: 4) == .solid)
+        #expect(path.lostLabelGap(.out) == 3)
+        // The hop into 7N came from a repeater nobody named.
+        #expect(path.hops.filter { $0.direction == .out }.map(\.number) == [4])
+    }
+
+    @Test func aTruncatedWayBackLosesThePeerEnd() throws {
+        let path = route(back: leg(4, [Self.spencer], [signal(-108, -25)], truncated: true), out: nil)
+        let lost = try #require(path.backLost)
+        #expect(lost.toRow == path.rows.count - 1)
+        #expect(path.lostLabelGap(.back) == lost.fromRow + 1)
+        #expect(path.railStyle(.back, gap: path.rows.count - 1) == .lost)
+    }
+
+    @Test func theResultAndEarlierRowsGiveBothCounts() {
+        let path = route(
+            back: backOverTwo,
+            out: leg(3, [Self.spencer, Self.sevenN], last: (-99, 70))
+        )
+        let answered = reply(path, milliseconds: 1_310)
+        #expect(PingSheet.earlierSpoken(answered, locale: english) == "1.3 sec, 3 hops out, 3 hops back")
+        #expect(PingSheet.hopsSpoken(1, .out, locale: english) == "1 hop out")
+        #expect(PingSheet.hopsSpoken(3, .back, locale: english) == "3 hops back")
+    }
+
+    @Test func aRetryIsSpokenInAnEarlierRow() {
+        let path = route(
+            back: backOverTwo,
+            out: leg(4, [Self.spencer, Self.baldHill, Self.sevenN], last: (-99, 70))
+        )
+        let retried = reply(path, milliseconds: 2_100, viaRouteRetry: true)
+        #expect(PingSheet.earlierSpoken(retried, locale: english) == "Answered on retry, 2.1 sec, 4 hops out, 3 hops back")
+    }
+
+    @MainActor @Test func aKnownWayOutStandsWithoutTheWayBack() {
+        var path = route(
+            back: backOverTwo,
+            out: leg(3, [Self.spencer, Self.sevenN], last: (-99, 70))
+        )
+        path.backHops = nil
+        let answered = reply(path, milliseconds: nil)
+        #expect(PingSheet.legHops(answered) == (out: 3, back: nil))
+        #expect(PingSheet.earlierText(answered) != nil)
+        #expect(PingSheet.earlierSpoken(answered, locale: english) == "3 hops out")
+
+        path.outHops = nil
+        #expect(PingSheet.earlierText(reply(path, milliseconds: nil)) == nil)
+    }
+
+    @Test func eachHopIsSpokenWithWhatHeardIt() {
+        let heard = PingRoute.Hop(
+            direction: .out, number: 2, heardBy: 2, gap: 2,
+            reading: .heard(MeshLegSignal(rssiDBm: -110, signalToNoiseCentibels: -40))
+        )
+        #expect(
+            TwoWayPathRail.spokenHop(heard, heardBy: "Spencer Butte", locale: english)
+                == "Out, hop 2, heard by Spencer Butte. -110 dBm · SNR -4.0 dB"
+        )
+        let bridged = PingRoute.Hop(direction: .back, number: 2, heardBy: 1, gap: 2, reading: .bridged)
+        #expect(TwoWayPathRail.spokenHop(bridged, heardBy: "9v*", locale: english) == "Back, hop 2, heard by 9v*. Bridged")
+        let bare = PingRoute.Hop(direction: .back, number: nil, heardBy: 1, gap: 2, reading: .none)
+        #expect(TwoWayPathRail.spokenHop(bare, heardBy: "9v*", locale: english) == "Back, heard by 9v*. No reading")
     }
 }
 
@@ -289,8 +436,6 @@ struct PresentationTests {
     @Test func hopCountsArePluralized() {
         #expect(RoutePresentation.hopsText(1, locale: english) == "1 hop")
         #expect(RoutePresentation.hopsText(3, locale: english) == "3 hops")
-        #expect(RoutePresentation.replyHopsText(1, locale: english) == "Direct")
-        #expect(RoutePresentation.replyHopsText(nil, locale: english) == nil)
     }
 
     @Test func routeBriefsStayShort() {

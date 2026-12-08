@@ -7,64 +7,6 @@ struct PingRecord: Identifiable, Equatable {
     let result: PeerPingResult
 }
 
-/// The path a ping reply drew, as a rail: the stops it names and what is
-/// known about each leg between them.
-struct PingPath: Equatable {
-    let stops: [Stop]
-    let legs: [PathRailLeg]
-
-    enum Stop: Equatable {
-        case phone
-        case repeater(MeshRepeaterHint, preceding: [MeshRepeaterHint])
-        case peer
-    }
-
-    /// Lay out a reply.
-    ///
-    /// The reply's repeaters run nearest this phone first. The leg from the
-    /// phone to the first of them is the phone's own reading of the reply;
-    /// every leg after that is how the repeater at its near end heard the
-    /// node at its far end, entry for entry. A reading with neither figure
-    /// crossed a link that is not radio and is drawn as bridged.
-    ///
-    /// A flooded reply counts the repeaters it crossed without naming them;
-    /// the unnamed ones, as the core counts them, are drawn as one dashed
-    /// stretch before the peer, rather than letting them read as a direct
-    /// link. A reply with no hop count crossed a stretch nobody traced or
-    /// counted, drawn the same way but unknown.
-    init(reply: PeerPingReply) {
-        let hints = reply.routeHints
-        var stops: [Stop] = [.phone]
-        for (index, hint) in hints.enumerated() {
-            stops.append(.repeater(hint, preceding: Array(hints.prefix(index))))
-        }
-        stops.append(.peer)
-
-        let own = MeshLegSignal(rssiDBm: reply.rssiDBm, signalToNoiseCentibels: reply.signalToNoiseCentibels)
-        var legs: [PathRailLeg] = [own.rssiDBm == nil && own.signalToNoiseCentibels == nil ? .plain : .reading(own)]
-        for index in hints.indices {
-            legs.append(index < reply.traceSignal.count ? .reading(reply.traceSignal[index]) : .plain)
-        }
-        switch reply.unnamedHops {
-        case nil:
-            legs[legs.count - 1] = .unknown
-        case let unnamed? where unnamed > 0:
-            legs[legs.count - 1] = .unnamed(count: Int(unnamed))
-        default:
-            break
-        }
-        self.stops = stops
-        self.legs = legs
-    }
-
-    /// Before an answer, or without one: the phone and the peer, and a
-    /// dashed leg between them.
-    init(unanswered broken: Bool) {
-        stops = [.phone, .peer]
-        legs = [broken ? .broken : .pending]
-    }
-}
-
 /// Ping a node and show what came back, the way the communicator does: a
 /// sheet that sends on open, then the round trip, the path the reply took,
 /// and how each leg of it was heard.
@@ -111,20 +53,20 @@ struct PingSheet: View {
                     .cardListRow()
                 }
                 Section {
-                    PathRail(
-                        stops: path.stops.enumerated().map { PathRailStop(id: $0.offset, kind: railKind($0.element)) },
-                        legs: path.legs,
-                        isTentative: latestReply == nil,
+                    TwoWayPathRail(
+                        route: path,
+                        peer: peer,
+                        knownPeers: actions.knownPeers,
                         open: { openedPeer = $0 },
                         identifyRepeater: actions.identifyRepeater
                     )
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("ping.path")
                 } header: {
-                    if latestReply != nil {
-                        Text("Reply Path", comment: "Section header: the route a ping reply took.")
-                    }
+                    Text("Path", comment: "Section header: the way a ping went out and its reply came back.")
                 } footer: {
-                    if let reply = latestReply, hasGuessedNames(reply) {
+                    if hasGuessedNames {
                         Text(RepeaterHintNaming.ambiguityNote)
                     }
                 }
@@ -212,11 +154,18 @@ struct PingSheet: View {
                             .font(.largeTitle.bold().monospacedDigit())
                     }
                     Spacer()
-                    if let hops = RoutePresentation.replyHopsText(reply.hopCount) {
-                        Text(verbatim: hops)
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let hops = Self.legHops(reply).out {
+                            Self.hopCount(hops, .out)
+                                .accessibilityIdentifier("ping.hops.out")
+                        }
+                        if let hops = reply.path.backHops {
+                            Self.hopCount(hops, .back)
+                                .accessibilityIdentifier("ping.hops.back")
+                        }
                     }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 case .canceled:
                     EmptyView()
                 case .timedOut:
@@ -243,7 +192,7 @@ struct PingSheet: View {
             Color(uiColor: .secondarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ping.result")
     }
 
@@ -251,18 +200,16 @@ struct PingSheet: View {
         Group {
             switch result {
             case let .reply(reply):
-                let time = reply.roundTripMilliseconds.map { Self.secondsText(Double($0) / 1_000) }
-                let hops = RoutePresentation.replyHopsText(reply.hopCount)
                 HStack(spacing: 6) {
                     if reply.viaRouteRetry {
                         Self.replyMark(reply)
                     }
-                    if let time, let hops {
-                        Text("\(time) · \(hops)", comment: "An earlier ping: its round trip, then how many hops it took.")
-                    } else if let text = time ?? hops {
-                        Text(verbatim: text)
+                    if let text = Self.earlierText(reply) {
+                        text
                     }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.earlierSpoken(reply))
             case .timedOut:
                 Text("No reply", comment: "Ping result: nothing came back.")
                     .foregroundStyle(.orange)
@@ -298,6 +245,108 @@ struct PingSheet: View {
         )
     }
 
+    /// One leg's hop count on the result card: a triangle the way it
+    /// traveled, then "3 hops".
+    static func hopCount(_ hops: Int, _ direction: PingRoute.Direction) -> some View {
+        HStack(spacing: 4) {
+            HopTriangle(direction: direction)
+                .fill(TwoWayPathRail.color(direction))
+                .frame(width: 11, height: 9)
+            Text(verbatim: RoutePresentation.hopsText(hops))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(hopsSpoken(hops, direction))
+    }
+
+    /// A leg's hop count as VoiceOver reads it: "3 hops out".
+    static func hopsSpoken(_ hops: Int, _ direction: PingRoute.Direction, locale: Locale = .current) -> String {
+        switch direction {
+        case .out:
+            String(
+                localized: "\(hops) hops out",
+                locale: locale,
+                comment: "VoiceOver: how many radio hops a ping took on its way to the node. Has plural variants."
+            )
+        case .back:
+            String(
+                localized: "\(hops) hops back",
+                locale: locale,
+                comment: "VoiceOver: how many radio hops a ping's reply took on its way back. Has plural variants."
+            )
+        }
+    }
+
+    /// The hops each leg took, as far as they are known: the way out only
+    /// when it was reported.
+    static func legHops(_ reply: PeerPingReply) -> (out: Int?, back: Int?) {
+        (reply.path.outReported ? reply.path.outHops : nil, reply.path.backHops)
+    }
+
+    /// An earlier reply: its round trip, then each known leg's hops beside
+    /// its triangle. `nil` when there is nothing to show.
+    static func earlierText(_ reply: PeerPingReply) -> Text? {
+        let time = reply.roundTripMilliseconds.map { secondsText(Double($0) / 1_000) }
+        let legs = legHops(reply)
+        let outLeg = legs.out.map { (mark: legMark(.out), hops: $0) }
+        let backLeg = legs.back.map { (mark: legMark(.back), hops: $0) }
+        switch (time, outLeg, backLeg) {
+        case let (time?, out?, back?):
+            return Text(
+                "\(time) \(out.mark)\(out.hops) \(back.mark)\(back.hops)",
+                comment: "An earlier ping: its round trip, then the hops out beside a down triangle and the hops back beside an up triangle."
+            )
+        case let (nil, out?, back?):
+            return Text(
+                "\(out.mark)\(out.hops) \(back.mark)\(back.hops)",
+                comment: "An earlier ping with no round trip: the hops out beside a down triangle, then the hops back beside an up triangle."
+            )
+        case let (time?, nil, leg?), let (time?, leg?, nil):
+            return Text(
+                "\(time) \(leg.mark)\(leg.hops)",
+                comment: "An earlier ping with one leg's count: its round trip, then that leg's hops beside its triangle (down for the way out, up for the way back)."
+            )
+        case let (nil, nil, leg?), let (nil, leg?, nil):
+            return Text(
+                "\(leg.mark)\(leg.hops)",
+                comment: "An earlier ping with only one leg's count and no round trip: that leg's hops beside its triangle (down for the way out, up for the way back)."
+            )
+        case let (time?, nil, nil):
+            return Text(verbatim: time)
+        case (nil, nil, nil):
+            return nil
+        }
+    }
+
+    /// A leg's triangle, inline in text.
+    private static func legMark(_ direction: PingRoute.Direction) -> Text {
+        let symbol = direction == .out ? "arrowtriangle.down.fill" : "arrowtriangle.up.fill"
+        return Text(Image(systemName: symbol)).foregroundStyle(TwoWayPathRail.color(direction))
+    }
+
+    /// An earlier reply as VoiceOver reads it: "1.3 sec, 3 hops out, 3 hops
+    /// back", led by "Answered on retry" when only the retry was answered.
+    static func earlierSpoken(_ reply: PeerPingReply, locale: Locale = .current) -> String {
+        var parts: [String] = []
+        if reply.viaRouteRetry {
+            parts.append(String(
+                localized: "Answered on retry",
+                locale: locale,
+                comment: "Accessibility: a ping's first attempt failed and its retry was answered."
+            ))
+        }
+        if let milliseconds = reply.roundTripMilliseconds {
+            parts.append(secondsText(Double(milliseconds) / 1_000, locale: locale))
+        }
+        let legs = legHops(reply)
+        if let out = legs.out {
+            parts.append(hopsSpoken(out, .out, locale: locale))
+        }
+        if let back = legs.back {
+            parts.append(hopsSpoken(back, .back, locale: locale))
+        }
+        return parts.formatted(.list(type: .and, width: .narrow).locale(locale))
+    }
+
     // MARK: Path
 
     private var latestReply: PeerPingReply? {
@@ -305,28 +354,19 @@ struct PingSheet: View {
         return reply
     }
 
-    private var path: PingPath {
-        if outstanding != nil { return PingPath(unanswered: false) }
+    private var path: PingRoute {
+        if outstanding != nil { return .waiting() }
         switch latest?.result {
-        case let .reply(reply): return PingPath(reply: reply)
-        case .timedOut: return PingPath(unanswered: true)
-        case .canceled, .unavailable, nil: return PingPath(unanswered: false)
+        case let .reply(reply): return reply.path
+        case .timedOut: return .timedOut()
+        case .canceled, .unavailable, nil: return .waiting()
         }
     }
 
-    private func railKind(_ stop: PingPath.Stop) -> PathRailStop.Kind {
-        switch stop {
-        case .phone:
-            .phone(radioName: nil)
-        case let .repeater(hint, preceding):
-            .repeater(hint, named: RepeaterHintNaming.match(hint, among: actions.knownPeers), preceding: preceding)
-        case .peer:
-            .peer(peer)
-        }
-    }
-
-    private func hasGuessedNames(_ reply: PeerPingReply) -> Bool {
-        reply.routeHints.contains { RepeaterHintNaming.match($0, among: actions.knownPeers) != nil }
+    /// Whether any repeater either way was named by a guess from its hint.
+    private var hasGuessedNames: Bool {
+        guard let reply = latestReply else { return false }
+        return reply.path.hints.contains { RepeaterHintNaming.match($0, among: actions.knownPeers) != nil }
     }
 
     /// Everything before the result on show.

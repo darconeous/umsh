@@ -38,7 +38,7 @@
       }
     },
     "%@ · %@" : {
-      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA battery reading from an earlier connection to the radio, then its age, such as “78% · 12 min. ago”.\nA radio reading: signal strength, then signal-to-noise ratio.\nA radio's frequency and transmit power, such as “910.525 MHz · 22 dBm”.\nA radio's status, then its battery level, such as “Connected · 78%”.\nAn earlier ping: its round trip, then how many hops it took.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.",
+      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA battery reading from an earlier connection to the radio, then its age, such as “78% · 12 min. ago”.\nA radio reading: signal strength, then signal-to-noise ratio.\nA radio's frequency and transmit power, such as “910.525 MHz · 22 dBm”.\nA radio's status, then its battery level, such as “Connected · 78%”.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -91,6 +91,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@%lld" : {
+      "comment" : "An earlier ping with one leg's count: its round trip, then that leg's hops beside its triangle (down for the way out, up for the way back).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@%3$lld"
+          }
+        }
+      }
+    },
+    "%@ %@%lld %@%lld" : {
+      "comment" : "An earlier ping: its round trip, then the hops out beside a down triangle and the hops back beside an up triangle.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@%3$lld %4$@%5$lld"
           }
         }
       }
@@ -165,6 +187,28 @@
         }
       }
     },
+    "%@%lld" : {
+      "comment" : "An earlier ping with only one leg's count and no round trip: that leg's hops beside its triangle (down for the way out, up for the way back).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$lld"
+          }
+        }
+      }
+    },
+    "%@%lld %@%lld" : {
+      "comment" : "An earlier ping with no round trip: the hops out beside a down triangle, then the hops back beside an up triangle.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$lld %3$@%4$lld"
+          }
+        }
+      }
+    },
     "%d dBm" : {
 
     },
@@ -213,6 +257,52 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld hops"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld hops back" : {
+      "comment" : "VoiceOver: how many radio hops a ping's reply took on its way back. Has plural variants.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hop back"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hops back"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld hops out" : {
+      "comment" : "VoiceOver: how many radio hops a ping took on its way to the node. Has plural variants.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hop out"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hops out"
                 }
               }
             }
@@ -715,6 +805,28 @@
     },
     "Back, %lld unread elsewhere" : {
 
+    },
+    "Back, heard by %@. %@" : {
+      "comment" : "VoiceOver: one hop of a ping's reply on its way back, its number unknown. The placeholders are the stop that heard it, then how it was heard.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back, heard by %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "Back, hop %lld, heard by %@. %@" : {
+      "comment" : "VoiceOver: one hop of a ping's reply on its way back. The placeholders are the hop's number, the stop that heard it, then how it was heard.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back, hop %1$lld, heard by %2$@. %3$@"
+          }
+        }
+      }
     },
     "Bandwidth" : {
 
@@ -2493,6 +2605,9 @@
     "No radio to send through." : {
       "comment" : "Managing a node: no radio link is there to carry the request."
     },
+    "No reading" : {
+      "comment" : "VoiceOver: a hop on a ping's path whose signal was not recorded."
+    },
     "No recent locations" : {
 
     },
@@ -2681,6 +2796,28 @@
     "Other ways" : {
       "comment" : "Add Peer section header: ways to add a peer besides meeting in person."
     },
+    "Out, heard by %@. %@" : {
+      "comment" : "VoiceOver: one hop of a ping on its way to the node, its number unknown. The placeholders are the stop that heard it, then how it was heard.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Out, heard by %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "Out, hop %lld, heard by %@. %@" : {
+      "comment" : "VoiceOver: one hop of a ping on its way to the node. The placeholders are the hop's number, the stop that heard it, then how it was heard.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Out, hop %1$lld, heard by %2$@. %3$@"
+          }
+        }
+      }
+    },
     "Paired phones" : {
 
     },
@@ -2700,7 +2837,7 @@
 
     },
     "Path" : {
-      "comment" : "Section header: the repeaters a route goes through."
+      "comment" : "Section header: the repeaters a route goes through.\nSection header: the way a ping went out and its reply came back."
     },
     "Peer keys" : {
       "comment" : "Row label: how many peer keys the radio holds for this phone."
@@ -2731,6 +2868,28 @@
     },
     "Ping Along Path" : {
       "comment" : "Button: test a manual path before saving it."
+    },
+    "ping.path.column.back" : {
+      "comment" : "Column label on a ping's path: the way the reply traveled back. A direction of travel, not a navigation button.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "ping.path.column.out" : {
+      "comment" : "Column label on a ping's path: the way the ping traveled to the node. A direction of travel.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Out"
+          }
+        }
+      }
     },
     "pink" : {
       "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, pink”."
@@ -3056,9 +3215,6 @@
     },
     "Reply" : {
       "comment" : "Notification action that answers a message. A verb."
-    },
-    "Reply Path" : {
-      "comment" : "Section header: the route a ping reply took."
     },
     "Reply to an unknown message" : {
       "comment" : "The quote at the top of a reply whose original this phone does not have or could not identify."
@@ -4560,6 +4716,9 @@
     },
     "Watchdog" : {
       "comment" : "Reset cause: the device's watchdog timer restarted it because its software stopped responding."
+    },
+    "Way out not reported" : {
+      "comment" : "VoiceOver label for the question mark on a ping's path: the node did not say how the ping reached it."
     },
     "Website" : {
       "comment" : "About row: opens the UMSH website."

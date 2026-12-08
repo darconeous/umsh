@@ -373,16 +373,75 @@ extension PeerPingReply {
         self.init(
             roundTripMilliseconds: record.roundTripMs,
             hopCount: record.hopCount,
-            routeHints: record.routeHints.map(MeshRepeaterHint.init),
-            traceSignal: record.traceSignal.map {
-                MeshLegSignal(rssiDBm: $0.rssiDbm, signalToNoiseCentibels: $0.snrCentibels)
-            },
             rssiDBm: record.rssiDbm,
             signalToNoiseCentibels: record.snrCentibels,
             linkQuality: record.lqi,
             viaRouteRetry: record.viaRouteRetry,
-            unnamedHops: record.unnamedHops
+            path: PingRoute(record.path)
         )
+    }
+}
+
+extension PingRoute {
+    init(_ record: MobileAppPingPathRecord) {
+        self.init(
+            rows: record.rows.map(Row.init),
+            hops: record.hops.map(Hop.init),
+            outLost: record.outLost.map(Lost.init),
+            backLost: record.backLost.map(Lost.init),
+            outReported: record.outReported,
+            outHops: record.outHops.map(Int.init),
+            backHops: record.backHops.map(Int.init)
+        )
+    }
+}
+
+extension PingRoute.Direction {
+    init(_ direction: MobileAppPingDirection) {
+        self = switch direction {
+        case .out: .out
+        case .back: .back
+        }
+    }
+}
+
+extension PingRoute.Row {
+    init(_ record: MobileAppPingRowRecord) {
+        let stop: PingRoute.Stop = switch record.stop {
+        case .thisPhone: .phone
+        case let .repeater(hint): .repeater(MeshRepeaterHint(hint))
+        case .peer: .peer
+        }
+        self.init(
+            stop: stop,
+            out: record.out,
+            back: record.back,
+            lookupRoute: record.lookupRoute?.map(MeshRepeaterHint.init)
+        )
+    }
+}
+
+extension PingRoute.Hop {
+    init(_ record: MobileAppPingHopRecord) {
+        let reading: PingRoute.Reading = switch record.reading {
+        case let .heard(rssiDbm, snrCentibels):
+            .heard(MeshLegSignal(rssiDBm: rssiDbm, signalToNoiseCentibels: snrCentibels))
+        case .bridged: .bridged
+        case .noReading: .none
+        }
+        self.init(
+            direction: PingRoute.Direction(record.direction),
+            number: record.number.map(Int.init),
+            heardBy: Int(record.heardBy),
+            gap: Int(record.gap),
+            reading: reading
+        )
+    }
+}
+
+extension PingRoute.Lost {
+    init(_ record: MobileAppPingLostRecord) {
+        self.init(fromRow: Int(record.fromRow), toRow: Int(record.toRow), unnamed: record.unnamed.map(Int.init))
     }
 }
 

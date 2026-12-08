@@ -21,6 +21,7 @@
 		2FEFE6A5D2C710D1F5F8562F /* UMSH/InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F4B4A2E6F40D4584D5C6F094 /* UMSH/InfoPlist.xcstrings */; };
 		51D078690570621D5F426979 /* UMSH/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B95B981F9DEC554A8463F411 /* UMSH/Localizable.xcstrings */; };
 		6EB1EFD0E160254543E5AC39 /* UMSH/DesignSystem/PathRail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46DDCC32288B58B71D5666AB /* UMSH/DesignSystem/PathRail.swift */; };
+		7A1C0E5B2F3D4A6B8C9D0E11 /* UMSH/DesignSystem/TwoWayPathRail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0E5B2F3D4A6B8C9D0E12 /* UMSH/DesignSystem/TwoWayPathRail.swift */; };
 		3D0497E83A963F525A8460B3 /* UMSH/DesignSystem/TransientNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0FF0AEB323F3C41A3541888 /* UMSH/DesignSystem/TransientNotice.swift */; };
 		1BC0BDC33F9498A34FFA179D /* UMSH/DesignSystem/ActionTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32A86109E03B6474DB7BF4E5 /* UMSH/DesignSystem/ActionTile.swift */; };
 		B647174D4D0D40FD1D1B07CF /* UMSH/DesignSystem/RoutePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2945B1C18B5AC499267B708 /* UMSH/DesignSystem/RoutePresentation.swift */; };
@@ -225,6 +226,7 @@
 		F4B4A2E6F40D4584D5C6F094 /* UMSH/InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = UMSH/InfoPlist.xcstrings; sourceTree = "<group>"; };
 		B95B981F9DEC554A8463F411 /* UMSH/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = UMSH/Localizable.xcstrings; sourceTree = "<group>"; };
 		46DDCC32288B58B71D5666AB /* UMSH/DesignSystem/PathRail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/PathRail.swift; sourceTree = "<group>"; };
+		7A1C0E5B2F3D4A6B8C9D0E12 /* UMSH/DesignSystem/TwoWayPathRail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/TwoWayPathRail.swift; sourceTree = "<group>"; };
 		A0FF0AEB323F3C41A3541888 /* UMSH/DesignSystem/TransientNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/TransientNotice.swift; sourceTree = "<group>"; };
 		32A86109E03B6474DB7BF4E5 /* UMSH/DesignSystem/ActionTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/ActionTile.swift; sourceTree = "<group>"; };
 		F2945B1C18B5AC499267B708 /* UMSH/DesignSystem/RoutePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/RoutePresentation.swift; sourceTree = "<group>"; };
@@ -603,6 +605,7 @@
 				32A86109E03B6474DB7BF4E5 /* UMSH/DesignSystem/ActionTile.swift */,
 				A0FF0AEB323F3C41A3541888 /* UMSH/DesignSystem/TransientNotice.swift */,
 				46DDCC32288B58B71D5666AB /* UMSH/DesignSystem/PathRail.swift */,
+				7A1C0E5B2F3D4A6B8C9D0E12 /* UMSH/DesignSystem/TwoWayPathRail.swift */,
 				B95B981F9DEC554A8463F411 /* UMSH/Localizable.xcstrings */,
 				F4B4A2E6F40D4584D5C6F094 /* UMSH/InfoPlist.xcstrings */,
 				94CDB361EFA1CB37730EDC9C /* UMSH/Features/Peers/PeerPage/PeerVerbs.swift */,
@@ -819,6 +822,7 @@
 				C2C9BDF80FDA7F9ED5202E96 /* UMSH/Features/Peers/PeerPage/PeerGlanceStrip.swift in Sources */,
 				ED651452D7DDAD14202627A7 /* UMSH/Features/Peers/PeerPage/PeerVerbs.swift in Sources */,
 				6EB1EFD0E160254543E5AC39 /* UMSH/DesignSystem/PathRail.swift in Sources */,
+				7A1C0E5B2F3D4A6B8C9D0E11 /* UMSH/DesignSystem/TwoWayPathRail.swift in Sources */,
 				3D0497E83A963F525A8460B3 /* UMSH/DesignSystem/TransientNotice.swift in Sources */,
 				1BC0BDC33F9498A34FFA179D /* UMSH/DesignSystem/ActionTile.swift in Sources */,
 				B647174D4D0D40FD1D1B07CF /* UMSH/DesignSystem/RoutePresentation.swift in Sources */,
