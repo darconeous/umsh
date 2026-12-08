@@ -162,6 +162,7 @@ mod peer;
 pub mod peer_repeaters;
 #[cfg(feature = "software-crypto")]
 mod pfs;
+pub mod ping_path;
 mod receive;
 mod ticket;
 mod transport;
