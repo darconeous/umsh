@@ -126,7 +126,7 @@ You don't need to build anything to try UMSH:
   good for.
 - **Pair it with the app.** The betas are on
   [TestFlight](https://testflight.apple.com/join/4xsdZ8pg) for iOS and
-  [Google Play](https://play.google.com/apps/testing/com.voria.umsh) for Android.
+  [Google Play](https://play.google.com/store/apps/details?id=com.voria.umsh) for Android.
 - **Or skip the phone.** The LilyGO T-Deck and T-LoRa Pager are communicators: keyboard
   handhelds that send and receive messages on their own.
 
