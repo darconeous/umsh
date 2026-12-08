@@ -82,8 +82,8 @@ pub struct ReplayWindow {
 pub enum ReplayVerdict {
     /// The packet is acceptable.
     Accept,
-    /// The counter is already spent: accepted before, or behind the
-    /// baseline the window was established at.
+    /// The counter is already spent: accepted before, or behind a
+    /// resynchronized or restored baseline.
     Replay,
     /// The counter is in neither the forward nor the backward window.
     OutOfWindow,
@@ -220,8 +220,10 @@ impl ReplayWindow {
     }
 
     /// Record an accepted `counter` and `mic` at `now_ms`. The first
-    /// counter a window accepts becomes its baseline, as with
-    /// [`reset`](Self::reset).
+    /// counter a window accepts becomes its baseline. Unlike the baseline
+    /// a [`reset`](Self::reset) or [`raise_floor`](Self::raise_floor) sets,
+    /// it leaves the backward window open: frames the sender sealed just
+    /// before it may still arrive behind it.
     ///
     /// Returns how the counter stood against the window beforehand, which
     /// cannot be recovered once the window has moved.
@@ -238,7 +240,10 @@ impl ReplayWindow {
             RxAcceptance::Backfilled
         };
         if !self.established {
-            self.establish(counter, now_ms);
+            self.last_accepted = counter;
+            self.last_accepted_time_ms = now_ms;
+            self.backward_bitmap = 0;
+            self.established = true;
         } else if ahead == 0 {
             self.last_accepted_time_ms = now_ms;
         } else if ahead <= REPLAY_FORWARD_WINDOW {
@@ -301,7 +306,7 @@ impl ReplayWindow {
 
     /// Make `baseline` the highest accepted counter. Every counter behind
     /// it counts as spent, backward window included: nothing older than a
-    /// baseline is accepted.
+    /// resynchronized or restored baseline is accepted.
     fn establish(&mut self, baseline: u32, now_ms: u64) {
         self.last_accepted = baseline;
         self.last_accepted_time_ms = now_ms;
@@ -395,19 +400,30 @@ mod tests {
     }
 
     #[test]
-    fn nothing_behind_a_baseline_is_accepted() {
+    fn first_contact_leaves_the_backward_window_open() {
         // The first accepted counter, at any clock reading.
         for now_ms in [0, 1_000] {
             let mut window = ReplayWindow::new();
             window.accept(10, &[1; 8], now_ms);
-            assert_eq!(window.check(9, &[2; 8], now_ms), ReplayVerdict::Replay);
-            assert_eq!(window.check(2, &[2; 8], now_ms), ReplayVerdict::Replay);
+            // A frame sealed just before it, sent after it, still lands.
+            assert_eq!(window.check(9, &[2; 8], now_ms), ReplayVerdict::Accept);
+            assert_eq!(window.check(2, &[2; 8], now_ms), ReplayVerdict::Accept);
             assert_eq!(window.check(1, &[2; 8], now_ms), ReplayVerdict::OutOfWindow);
-            // Reordering after the baseline is still tolerated.
-            window.accept(13, &[3; 8], now_ms);
-            assert_eq!(window.check(11, &[4; 8], now_ms), ReplayVerdict::Accept);
-            assert_eq!(window.check(10, &[4; 8], now_ms), ReplayVerdict::Replay);
+            assert_eq!(window.check(10, &[2; 8], now_ms), ReplayVerdict::Replay);
+            assert_eq!(window.accept(9, &[2; 8], now_ms), RxAcceptance::Backfilled);
+            assert_eq!(window.check(9, &[3; 8], now_ms), ReplayVerdict::Replay);
         }
+        // Only within the time bound.
+        let mut window = ReplayWindow::new();
+        window.accept(10, &[1; 8], 1_000);
+        assert_eq!(
+            window.check(9, &[2; 8], 1_000 + REPLAY_STALE_MS + 1),
+            ReplayVerdict::Stale
+        );
+    }
+
+    #[test]
+    fn nothing_behind_a_resynchronized_or_restored_baseline_is_accepted() {
         // A reset baseline, as after a counter resynchronization.
         for now_ms in [0, 1_000] {
             let mut window = ReplayWindow::new();
@@ -418,7 +434,23 @@ mod tests {
                 ReplayVerdict::OutOfWindow
             );
             assert_eq!(window.check(101, &[2; 8], now_ms), ReplayVerdict::Accept);
+            // Reordering after the baseline is still tolerated.
+            window.accept(103, &[3; 8], now_ms);
+            assert_eq!(window.check(101, &[4; 8], now_ms), ReplayVerdict::Accept);
+            assert_eq!(window.check(100, &[4; 8], now_ms), ReplayVerdict::Replay);
         }
+        // A baseline restored from storage before anything was heard.
+        let mut window = ReplayWindow::new();
+        window.raise_floor(100, 1);
+        assert_eq!(window.check(99, &[2; 8], 1), ReplayVerdict::Replay);
+        assert_eq!(window.check(101, &[2; 8], 1), ReplayVerdict::Accept);
+        // A restored baseline spends the slots a first contact left open
+        // at or before it.
+        let mut window = ReplayWindow::new();
+        window.accept(10, &[1; 8], 1);
+        window.raise_floor(8, 1);
+        assert_eq!(window.check(9, &[2; 8], 1), ReplayVerdict::Accept);
+        assert_eq!(window.check(8, &[2; 8], 1), ReplayVerdict::Replay);
     }
 
     #[test]

@@ -4756,8 +4756,8 @@ fn receive_one_resynchronizes_peer_counter_after_out_of_window_restart() {
         .unwrap()
     );
     // The frame that provoked the probe stays dropped: its counter is
-    // behind the baseline the response set, and nothing behind a baseline
-    // is accepted.
+    // behind the baseline the response set, and nothing behind a
+    // resynchronized baseline is accepted.
     assert_eq!(delivered, [response.to_vec()]);
     mac.radio_mut().queue_received_unicast_with_counter(
         &remote,
