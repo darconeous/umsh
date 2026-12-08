@@ -990,16 +990,3 @@ fn an_ask_is_steered_by_the_route_and_what_the_peer_said() {
     assert_eq!(fourteen.0.len(), 15);
     assert!(fourteen.1);
 }
-
-#[test]
-fn a_reply_counts_the_repeaters_its_route_does_not_name() {
-    use super::commands::unnamed_hops;
-    // No count, direct, traced in full, truncated, and a count below the
-    // hints named.
-    assert_eq!(unnamed_hops(None, 0), None);
-    assert_eq!(unnamed_hops(Some(1), 0), Some(0));
-    assert_eq!(unnamed_hops(Some(3), 2), Some(0));
-    assert_eq!(unnamed_hops(Some(5), 2), Some(2));
-    assert_eq!(unnamed_hops(Some(2), 3), Some(0));
-    assert_eq!(unnamed_hops(Some(0), 0), Some(0));
-}

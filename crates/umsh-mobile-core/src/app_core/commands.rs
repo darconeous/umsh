@@ -13,14 +13,13 @@ use super::ping_path::{MobileAppPingPathRecord, ping_path};
 use super::pipeline::carries_this_phone;
 use super::policy::MANAGEMENT_BACKSTOP_MS;
 use super::records::MobileAppRepeaterListingRecord;
-use super::routes::{checked_address, rendered_hints};
+use super::routes::checked_address;
 use super::worker::Worker;
 use super::{MobileAppCore, MobileAppError, mesh_error};
-use crate::RepeaterHintRecord;
 use crate::meet::MobileMeetExchange;
 use crate::mobile_mesh::{
     MobileMeshExplicitPath, MobileMeshPeerRepeatersPageRecord, MobileMeshPingOutcome,
-    MobileMeshSession, MobileTraceSignalRecord,
+    MobileMeshSession,
 };
 use crate::radio_driver::MobileRadioPhase;
 use crate::store::{MobileStoredPeerRepeaterEntryRecord, MobileStoredPeerRepeaterListingRecord};
@@ -41,28 +40,13 @@ pub enum MobileAppPingResult {
 pub struct MobileAppPingReplyRecord {
     pub round_trip_ms: Option<u64>,
     pub hop_count: Option<u8>,
-    /// The path the reply took, rendered. A hint that does not render is
-    /// left out.
-    pub route_hints: Vec<RepeaterHintRecord>,
-    pub trace_signal: Vec<MobileTraceSignalRecord>,
     pub rssi_dbm: Option<i16>,
     pub snr_centibels: Option<i16>,
     pub lqi: Option<u8>,
     /// Only the ping's Route Retry was answered: the route it held failed.
     pub via_route_retry: bool,
-    /// Repeaters the reply crossed that `route_hints` does not name:
-    /// `None` when the hop count is unknown.
-    #[uniffi(default)]
-    pub unnamed_hops: Option<u8>,
     /// Both ways the ping crossed, laid out.
     pub path: MobileAppPingPathRecord,
-}
-
-/// Repeaters a reply crossed beyond those its route names: a hop count of
-/// one is the peer itself.
-pub(super) fn unnamed_hops(hop_count: Option<u8>, named: usize) -> Option<u8> {
-    let named = u8::try_from(named).unwrap_or(u8::MAX);
-    hop_count.map(|hops| hops.saturating_sub(1).saturating_sub(named))
 }
 
 impl Worker {
@@ -134,21 +118,10 @@ impl Worker {
             MobileMeshPingOutcome::Reply => {
                 self.answered(&address);
                 let path = ping_path(event.back_leg(), event.forward.clone());
-                // A trace that lost hops in transit names only part of the
-                // way back, which these fields have no way to say.
-                let traced = !event.trace_truncated;
-                let route_hints = rendered_hints(&event.route_hints)
-                    .into_iter()
-                    .filter(|_| traced)
-                    .collect::<Vec<_>>();
-                let trace_signal = event.trace_signal.into_iter().filter(|_| traced).collect();
                 Ok(MobileAppPingResult::Reply {
                     reply: MobileAppPingReplyRecord {
                         round_trip_ms: event.round_trip_milliseconds,
                         hop_count: event.hop_count,
-                        unnamed_hops: unnamed_hops(event.hop_count, route_hints.len()),
-                        route_hints,
-                        trace_signal,
                         rssi_dbm: event.rssi_dbm,
                         snr_centibels: event.snr_centibels,
                         lqi: event.lqi,

@@ -184,11 +184,8 @@ object RecordMapping {
     fun pingReply(record: MobileAppPingReplyRecord) = PingReply(
         roundTripMs = record.roundTripMs?.toLong(),
         hopCount = record.hopCount?.toInt(),
-        routeHints = record.routeHints.map(::repeaterHint),
-        traceSignal = record.traceSignal.map { LegSignal(it.rssiDbm?.toInt(), it.snrCentibels?.toInt()) },
         ownSignal = LegSignal(record.rssiDbm?.toInt(), record.snrCentibels?.toInt()),
         viaRouteRetry = record.viaRouteRetry,
-        unnamedHops = record.unnamedHops?.toInt(),
         path = pingRoute(record.path),
     )
 

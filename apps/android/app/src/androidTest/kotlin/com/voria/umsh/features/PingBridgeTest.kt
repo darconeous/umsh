@@ -20,6 +20,7 @@ import com.voria.umsh.app.MainActivity
 import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.models.PingOutcome
+import com.voria.umsh.models.PingStop
 import com.voria.umsh.services.preferences.OnboardingStep
 import com.voria.umsh.services.radio.BoundRadio
 import com.voria.umsh.services.radio.RadioKind
@@ -94,7 +95,7 @@ class PingBridgeTest {
         assertTrue("a reply: $outcome", outcome is PingOutcome.Reply)
         val reply = (outcome as PingOutcome.Reply).reply
         assertEquals(1, reply.hopCount)
-        assertTrue("no repeaters named: ${reply.routeHints}", reply.routeHints.isEmpty())
+        assertTrue("no repeaters named: ${reply.path.rows}", reply.path.rows.none { it.stop is PingStop.Repeater })
         assertTrue("the phone radio's reading: ${reply.ownSignal}", !reply.ownSignal.isBridged)
 
         waitForTag(Tags.NAV_PEERS)

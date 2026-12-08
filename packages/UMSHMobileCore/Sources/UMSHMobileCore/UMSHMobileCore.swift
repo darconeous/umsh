@@ -16272,12 +16272,6 @@ public func FfiConverterTypeMobileAppPingPathRecord_lower(_ value: MobileAppPing
 public struct MobileAppPingReplyRecord: Equatable, Hashable {
     public var roundTripMs: UInt64?
     public var hopCount: UInt8?
-    /**
-     * The path the reply took, rendered. A hint that does not render is
-     * left out.
-     */
-    public var routeHints: [RepeaterHintRecord]
-    public var traceSignal: [MobileTraceSignalRecord]
     public var rssiDbm: Int16?
     public var snrCentibels: Int16?
     public var lqi: UInt8?
@@ -16286,41 +16280,25 @@ public struct MobileAppPingReplyRecord: Equatable, Hashable {
      */
     public var viaRouteRetry: Bool
     /**
-     * Repeaters the reply crossed that `route_hints` does not name:
-     * `None` when the hop count is unknown.
-     */
-    public var unnamedHops: UInt8?
-    /**
      * Both ways the ping crossed, laid out.
      */
     public var path: MobileAppPingPathRecord
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(roundTripMs: UInt64?, hopCount: UInt8?,
-        /**
-         * The path the reply took, rendered. A hint that does not render is
-         * left out.
-         */routeHints: [RepeaterHintRecord], traceSignal: [MobileTraceSignalRecord], rssiDbm: Int16?, snrCentibels: Int16?, lqi: UInt8?,
+    public init(roundTripMs: UInt64?, hopCount: UInt8?, rssiDbm: Int16?, snrCentibels: Int16?, lqi: UInt8?,
         /**
          * Only the ping's Route Retry was answered: the route it held failed.
          */viaRouteRetry: Bool,
-        /**
-         * Repeaters the reply crossed that `route_hints` does not name:
-         * `None` when the hop count is unknown.
-         */unnamedHops: UInt8? = nil,
         /**
          * Both ways the ping crossed, laid out.
          */path: MobileAppPingPathRecord) {
         self.roundTripMs = roundTripMs
         self.hopCount = hopCount
-        self.routeHints = routeHints
-        self.traceSignal = traceSignal
         self.rssiDbm = rssiDbm
         self.snrCentibels = snrCentibels
         self.lqi = lqi
         self.viaRouteRetry = viaRouteRetry
-        self.unnamedHops = unnamedHops
         self.path = path
     }
 
@@ -16342,13 +16320,10 @@ public struct FfiConverterTypeMobileAppPingReplyRecord: FfiConverterRustBuffer {
             try MobileAppPingReplyRecord(
                 roundTripMs: FfiConverterOptionUInt64.read(from: &buf),
                 hopCount: FfiConverterOptionUInt8.read(from: &buf),
-                routeHints: FfiConverterSequenceTypeRepeaterHintRecord.read(from: &buf),
-                traceSignal: FfiConverterSequenceTypeMobileTraceSignalRecord.read(from: &buf),
                 rssiDbm: FfiConverterOptionInt16.read(from: &buf),
                 snrCentibels: FfiConverterOptionInt16.read(from: &buf),
                 lqi: FfiConverterOptionUInt8.read(from: &buf),
                 viaRouteRetry: FfiConverterBool.read(from: &buf),
-                unnamedHops: FfiConverterOptionUInt8.read(from: &buf),
                 path: FfiConverterTypeMobileAppPingPathRecord.read(from: &buf)
         )
     }
@@ -16356,13 +16331,10 @@ public struct FfiConverterTypeMobileAppPingReplyRecord: FfiConverterRustBuffer {
     public static func write(_ value: MobileAppPingReplyRecord, into buf: inout [UInt8]) {
         FfiConverterOptionUInt64.write(value.roundTripMs, into: &buf)
         FfiConverterOptionUInt8.write(value.hopCount, into: &buf)
-        FfiConverterSequenceTypeRepeaterHintRecord.write(value.routeHints, into: &buf)
-        FfiConverterSequenceTypeMobileTraceSignalRecord.write(value.traceSignal, into: &buf)
         FfiConverterOptionInt16.write(value.rssiDbm, into: &buf)
         FfiConverterOptionInt16.write(value.snrCentibels, into: &buf)
         FfiConverterOptionUInt8.write(value.lqi, into: &buf)
         FfiConverterBool.write(value.viaRouteRetry, into: &buf)
-        FfiConverterOptionUInt8.write(value.unnamedHops, into: &buf)
         FfiConverterTypeMobileAppPingPathRecord.write(value.path, into: &buf)
     }
 }

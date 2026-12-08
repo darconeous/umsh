@@ -225,11 +225,8 @@ class TwoWayPingShots {
     private fun reply(roundTripMs: Long, back: MobileMeshPingLegRecord, out: MobileMeshPingLegRecord?, retry: Boolean = false) = PingReply(
         roundTripMs = roundTripMs,
         hopCount = back.hopCount?.toInt(),
-        routeHints = emptyList(),
-        traceSignal = emptyList(),
         ownSignal = LegSignal(back.rssiDbm?.toInt(), back.snrCentibels?.toInt()),
         viaRouteRetry = retry,
-        unnamedHops = null,
         path = RecordMapping.pingRoute(pingPath(back, out)),
     )
 

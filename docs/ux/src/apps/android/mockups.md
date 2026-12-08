@@ -457,7 +457,7 @@ well as the way back.
 - The way out runs down the left rail and the way back up the right; the rails
   never bend. Each stop is a dot. A repeater both ways crossed is one row, tied
   to both rails; any other repeater gets a row of its own. Rows pair by the
-  longest common run of hints, so two repeaters never share a row.
+  longest common sequence of hints, kept in order, so two repeaters never share a row.
 - Each hop is a triangle pointing the way it was sent, numbered from its
   sender, in the gap just before the stop that heard it, with that reading
   beside it. The hop counts and earlier pings use the same triangles.

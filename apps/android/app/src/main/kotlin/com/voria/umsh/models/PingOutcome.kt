@@ -13,16 +13,10 @@ data class PingReply(
     val roundTripMs: Long?,
     /** Radio links the reply crossed, the last one into this phone among them: a direct reply is one. */
     val hopCount: Int?,
-    /** The repeaters it named, nearest this phone first. */
-    val routeHints: List<RepeaterHint>,
-    /** How each of [routeHints] heard the node one step farther from this phone, entry for entry. */
-    val traceSignal: List<LegSignal>,
     /** This phone's radio's reading of the last leg. */
     val ownSignal: LegSignal,
     /** Only the ping's retry was answered: the first attempt or its answer was lost. */
     val viaRouteRetry: Boolean,
-    /** Repeaters crossed that [routeHints] does not name; null when the hop count is unknown. */
-    val unnamedHops: Int?,
     /** Both ways the ping crossed, as the core laid them out. */
     val path: PingRoute = PingRoute.Unreported,
 )
