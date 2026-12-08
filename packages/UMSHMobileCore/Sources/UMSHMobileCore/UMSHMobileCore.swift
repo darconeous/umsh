@@ -7705,9 +7705,10 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
     func peerRoute(peerAddress: String) async throws  -> MobileMeshRouteRecord
 
     /**
-     * Send one traced ping to `peer`: a No-Op whose acknowledgment is the
-     * answer. Without a `path` it pings the usual way; with one it sends
-     * the ping down exactly that path, to test it without installing it.
+     * Send one traced ping to `peer`, whose acknowledgment is the answer.
+     * Without a `path` it pings the usual way, with a Route Report Request
+     * that asks the peer how the ping went out; with one it sends a No-Op
+     * down exactly that path, to test it without installing it.
      *
      * The ping ends with `Reply` when it is acknowledged and `TimedOut`
      * when the MAC gives up on it, which is after its retries and its
@@ -8717,9 +8718,10 @@ open func peerRoute(peerAddress: String)async throws  -> MobileMeshRouteRecord  
 }
 
     /**
-     * Send one traced ping to `peer`: a No-Op whose acknowledgment is the
-     * answer. Without a `path` it pings the usual way; with one it sends
-     * the ping down exactly that path, to test it without installing it.
+     * Send one traced ping to `peer`, whose acknowledgment is the answer.
+     * Without a `path` it pings the usual way, with a Route Report Request
+     * that asks the peer how the ping went out; with one it sends a No-Op
+     * down exactly that path, to test it without installing it.
      *
      * The ping ends with `Reply` when it is acknowledged and `TimedOut`
      * when the MAC gives up on it, which is after its retries and its
@@ -16000,6 +16002,273 @@ public func FfiConverterTypeMobileAppPeerRecord_lower(_ value: MobileAppPeerReco
 }
 
 
+/**
+ * One transmission of either leg.
+ */
+public struct MobileAppPingHopRecord: Equatable, Hashable {
+    public var direction: MobileAppPingDirection
+    /**
+     * The hop's place in its leg, counted from the leg's sender: the first
+     * hop is 1. Absent when the leg's length is unknown.
+     */
+    public var number: UInt8?
+    /**
+     * The row of the stop that heard it.
+     */
+    public var heardBy: UInt32
+    /**
+     * The gap it is drawn in, just before the stop that heard it: gap `n`
+     * lies between rows `n - 1` and `n`.
+     */
+    public var gap: UInt32
+    public var reading: MobileAppPingReading
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(direction: MobileAppPingDirection,
+        /**
+         * The hop's place in its leg, counted from the leg's sender: the first
+         * hop is 1. Absent when the leg's length is unknown.
+         */number: UInt8?,
+        /**
+         * The row of the stop that heard it.
+         */heardBy: UInt32,
+        /**
+         * The gap it is drawn in, just before the stop that heard it: gap `n`
+         * lies between rows `n - 1` and `n`.
+         */gap: UInt32, reading: MobileAppPingReading) {
+        self.direction = direction
+        self.number = number
+        self.heardBy = heardBy
+        self.gap = gap
+        self.reading = reading
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppPingHopRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppPingHopRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppPingHopRecord {
+        return
+            try MobileAppPingHopRecord(
+                direction: FfiConverterTypeMobileAppPingDirection.read(from: &buf),
+                number: FfiConverterOptionUInt8.read(from: &buf),
+                heardBy: FfiConverterUInt32.read(from: &buf),
+                gap: FfiConverterUInt32.read(from: &buf),
+                reading: FfiConverterTypeMobileAppPingReading.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppPingHopRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeMobileAppPingDirection.write(value.direction, into: &buf)
+        FfiConverterOptionUInt8.write(value.number, into: &buf)
+        FfiConverterUInt32.write(value.heardBy, into: &buf)
+        FfiConverterUInt32.write(value.gap, into: &buf)
+        FfiConverterTypeMobileAppPingReading.write(value.reading, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingHopRecord_lift(_ buf: RustBuffer) throws -> MobileAppPingHopRecord {
+    return try FfiConverterTypeMobileAppPingHopRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingHopRecord_lower(_ value: MobileAppPingHopRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppPingHopRecord.lower(value)
+}
+
+
+/**
+ * The stretch of a leg its trace lost.
+ */
+public struct MobileAppPingLostRecord: Equatable, Hashable {
+    public var fromRow: UInt32
+    public var toRow: UInt32
+    /**
+     * Repeaters it crossed that no trace names, when the hop count says.
+     */
+    public var unnamed: UInt8?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fromRow: UInt32, toRow: UInt32,
+        /**
+         * Repeaters it crossed that no trace names, when the hop count says.
+         */unnamed: UInt8?) {
+        self.fromRow = fromRow
+        self.toRow = toRow
+        self.unnamed = unnamed
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppPingLostRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppPingLostRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppPingLostRecord {
+        return
+            try MobileAppPingLostRecord(
+                fromRow: FfiConverterUInt32.read(from: &buf),
+                toRow: FfiConverterUInt32.read(from: &buf),
+                unnamed: FfiConverterOptionUInt8.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppPingLostRecord, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.fromRow, into: &buf)
+        FfiConverterUInt32.write(value.toRow, into: &buf)
+        FfiConverterOptionUInt8.write(value.unnamed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingLostRecord_lift(_ buf: RustBuffer) throws -> MobileAppPingLostRecord {
+    return try FfiConverterTypeMobileAppPingLostRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingLostRecord_lower(_ value: MobileAppPingLostRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppPingLostRecord.lower(value)
+}
+
+
+/**
+ * Both ways a ping crossed.
+ */
+public struct MobileAppPingPathRecord: Equatable, Hashable {
+    /**
+     * Top to bottom: this phone, the repeaters, then the peer.
+     */
+    public var rows: [MobileAppPingRowRecord]
+    /**
+     * The way out's hops in the order they were sent, then the way back's.
+     * A hop whose sender lies in a lost stretch is left out.
+     */
+    public var hops: [MobileAppPingHopRecord]
+    public var outLost: MobileAppPingLostRecord?
+    public var backLost: MobileAppPingLostRecord?
+    /**
+     * Whether the peer reported the way out.
+     */
+    public var outReported: Bool
+    /**
+     * Hops the way out took, when known.
+     */
+    public var outHops: UInt8?
+    /**
+     * Hops the way back took, when known.
+     */
+    public var backHops: UInt8?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Top to bottom: this phone, the repeaters, then the peer.
+         */rows: [MobileAppPingRowRecord],
+        /**
+         * The way out's hops in the order they were sent, then the way back's.
+         * A hop whose sender lies in a lost stretch is left out.
+         */hops: [MobileAppPingHopRecord], outLost: MobileAppPingLostRecord?, backLost: MobileAppPingLostRecord?,
+        /**
+         * Whether the peer reported the way out.
+         */outReported: Bool,
+        /**
+         * Hops the way out took, when known.
+         */outHops: UInt8?,
+        /**
+         * Hops the way back took, when known.
+         */backHops: UInt8?) {
+        self.rows = rows
+        self.hops = hops
+        self.outLost = outLost
+        self.backLost = backLost
+        self.outReported = outReported
+        self.outHops = outHops
+        self.backHops = backHops
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppPingPathRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppPingPathRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppPingPathRecord {
+        return
+            try MobileAppPingPathRecord(
+                rows: FfiConverterSequenceTypeMobileAppPingRowRecord.read(from: &buf),
+                hops: FfiConverterSequenceTypeMobileAppPingHopRecord.read(from: &buf),
+                outLost: FfiConverterOptionTypeMobileAppPingLostRecord.read(from: &buf),
+                backLost: FfiConverterOptionTypeMobileAppPingLostRecord.read(from: &buf),
+                outReported: FfiConverterBool.read(from: &buf),
+                outHops: FfiConverterOptionUInt8.read(from: &buf),
+                backHops: FfiConverterOptionUInt8.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppPingPathRecord, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeMobileAppPingRowRecord.write(value.rows, into: &buf)
+        FfiConverterSequenceTypeMobileAppPingHopRecord.write(value.hops, into: &buf)
+        FfiConverterOptionTypeMobileAppPingLostRecord.write(value.outLost, into: &buf)
+        FfiConverterOptionTypeMobileAppPingLostRecord.write(value.backLost, into: &buf)
+        FfiConverterBool.write(value.outReported, into: &buf)
+        FfiConverterOptionUInt8.write(value.outHops, into: &buf)
+        FfiConverterOptionUInt8.write(value.backHops, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingPathRecord_lift(_ buf: RustBuffer) throws -> MobileAppPingPathRecord {
+    return try FfiConverterTypeMobileAppPingPathRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingPathRecord_lower(_ value: MobileAppPingPathRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppPingPathRecord.lower(value)
+}
+
+
 public struct MobileAppPingReplyRecord: Equatable, Hashable {
     public var roundTripMs: UInt64?
     public var hopCount: UInt8?
@@ -16021,6 +16290,10 @@ public struct MobileAppPingReplyRecord: Equatable, Hashable {
      * `None` when the hop count is unknown.
      */
     public var unnamedHops: UInt8?
+    /**
+     * Both ways the ping crossed, laid out.
+     */
+    public var path: MobileAppPingPathRecord
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -16035,7 +16308,10 @@ public struct MobileAppPingReplyRecord: Equatable, Hashable {
         /**
          * Repeaters the reply crossed that `route_hints` does not name:
          * `None` when the hop count is unknown.
-         */unnamedHops: UInt8? = nil) {
+         */unnamedHops: UInt8? = nil,
+        /**
+         * Both ways the ping crossed, laid out.
+         */path: MobileAppPingPathRecord) {
         self.roundTripMs = roundTripMs
         self.hopCount = hopCount
         self.routeHints = routeHints
@@ -16045,6 +16321,7 @@ public struct MobileAppPingReplyRecord: Equatable, Hashable {
         self.lqi = lqi
         self.viaRouteRetry = viaRouteRetry
         self.unnamedHops = unnamedHops
+        self.path = path
     }
 
 
@@ -16071,7 +16348,8 @@ public struct FfiConverterTypeMobileAppPingReplyRecord: FfiConverterRustBuffer {
                 snrCentibels: FfiConverterOptionInt16.read(from: &buf),
                 lqi: FfiConverterOptionUInt8.read(from: &buf),
                 viaRouteRetry: FfiConverterBool.read(from: &buf),
-                unnamedHops: FfiConverterOptionUInt8.read(from: &buf)
+                unnamedHops: FfiConverterOptionUInt8.read(from: &buf),
+                path: FfiConverterTypeMobileAppPingPathRecord.read(from: &buf)
         )
     }
 
@@ -16085,6 +16363,7 @@ public struct FfiConverterTypeMobileAppPingReplyRecord: FfiConverterRustBuffer {
         FfiConverterOptionUInt8.write(value.lqi, into: &buf)
         FfiConverterBool.write(value.viaRouteRetry, into: &buf)
         FfiConverterOptionUInt8.write(value.unnamedHops, into: &buf)
+        FfiConverterTypeMobileAppPingPathRecord.write(value.path, into: &buf)
     }
 }
 
@@ -16101,6 +16380,93 @@ public func FfiConverterTypeMobileAppPingReplyRecord_lift(_ buf: RustBuffer) thr
 #endif
 public func FfiConverterTypeMobileAppPingReplyRecord_lower(_ value: MobileAppPingReplyRecord) -> RustBuffer {
     return FfiConverterTypeMobileAppPingReplyRecord.lower(value)
+}
+
+
+/**
+ * One row of a ping's path: a stop, and the legs tied to it.
+ */
+public struct MobileAppPingRowRecord: Equatable, Hashable {
+    public var stop: MobileAppPingStop
+    /**
+     * Whether the way out passes this stop.
+     */
+    public var out: Bool
+    /**
+     * Whether the way back passes this stop.
+     */
+    public var back: Bool
+    /**
+     * The repeaters a lookup of this row's repeater can be steered
+     * through, nearest this phone first. Absent when the route to it is
+     * unknown, and on a row that is not a repeater.
+     */
+    public var lookupRoute: [RepeaterHintRecord]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(stop: MobileAppPingStop,
+        /**
+         * Whether the way out passes this stop.
+         */out: Bool,
+        /**
+         * Whether the way back passes this stop.
+         */back: Bool,
+        /**
+         * The repeaters a lookup of this row's repeater can be steered
+         * through, nearest this phone first. Absent when the route to it is
+         * unknown, and on a row that is not a repeater.
+         */lookupRoute: [RepeaterHintRecord]?) {
+        self.stop = stop
+        self.out = out
+        self.back = back
+        self.lookupRoute = lookupRoute
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppPingRowRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppPingRowRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppPingRowRecord {
+        return
+            try MobileAppPingRowRecord(
+                stop: FfiConverterTypeMobileAppPingStop.read(from: &buf),
+                out: FfiConverterBool.read(from: &buf),
+                back: FfiConverterBool.read(from: &buf),
+                lookupRoute: FfiConverterOptionSequenceTypeRepeaterHintRecord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppPingRowRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeMobileAppPingStop.write(value.stop, into: &buf)
+        FfiConverterBool.write(value.out, into: &buf)
+        FfiConverterBool.write(value.back, into: &buf)
+        FfiConverterOptionSequenceTypeRepeaterHintRecord.write(value.lookupRoute, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingRowRecord_lift(_ buf: RustBuffer) throws -> MobileAppPingRowRecord {
+    return try FfiConverterTypeMobileAppPingRowRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingRowRecord_lower(_ value: MobileAppPingRowRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppPingRowRecord.lower(value)
 }
 
 
@@ -20950,9 +21316,9 @@ public struct MobileMeshPingEventRecord: Equatable, Hashable {
     public var hopCount: UInt8?
     /**
      * Authenticated intermediate-repeater hints, the repeater nearest this
-     * device first. The two endpoints are not included. Empty when the
-     * response's trace lost hops in transit, since it would name only part
-     * of the path.
+     * device first. The two endpoints are not included. When the
+     * response's trace lost hops in transit, only the nearest ones, and
+     * `trace_truncated` says so.
      */
     public var routeHints: [Data]
     /**
@@ -20973,6 +21339,17 @@ public struct MobileMeshPingEventRecord: Equatable, Hashable {
      * way back.
      */
     public var viaRouteRetry: Bool
+    /**
+     * Whether the response's trace lost the hops nearest the peer in
+     * transit, so `route_hints` is not the whole path.
+     */
+    public var traceTruncated: Bool
+    /**
+     * The way the ping went out, as the peer reported hearing it. Absent
+     * when the peer answered with a bare acknowledgment, and on a ping
+     * down an explicit path, which asks for no report.
+     */
+    public var forward: MobileMeshPingLegRecord?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -20985,9 +21362,9 @@ public struct MobileMeshPingEventRecord: Equatable, Hashable {
          */hopCount: UInt8?,
         /**
          * Authenticated intermediate-repeater hints, the repeater nearest this
-         * device first. The two endpoints are not included. Empty when the
-         * response's trace lost hops in transit, since it would name only part
-         * of the path.
+         * device first. The two endpoints are not included. When the
+         * response's trace lost hops in transit, only the nearest ones, and
+         * `trace_truncated` says so.
          */routeHints: [Data],
         /**
          * How each repeater in `route_hints` heard the node one step farther
@@ -21001,7 +21378,16 @@ public struct MobileMeshPingEventRecord: Equatable, Hashable {
          * The reply answered the ping's Route Retry, not its first send: the
          * first attempt was lost on the way out or its acknowledgment on the
          * way back.
-         */viaRouteRetry: Bool) {
+         */viaRouteRetry: Bool,
+        /**
+         * Whether the response's trace lost the hops nearest the peer in
+         * transit, so `route_hints` is not the whole path.
+         */traceTruncated: Bool = false,
+        /**
+         * The way the ping went out, as the peer reported hearing it. Absent
+         * when the peer answered with a bare acknowledgment, and on a ping
+         * down an explicit path, which asks for no report.
+         */forward: MobileMeshPingLegRecord? = nil) {
         self.operationId = operationId
         self.outcome = outcome
         self.roundTripMilliseconds = roundTripMilliseconds
@@ -21012,6 +21398,8 @@ public struct MobileMeshPingEventRecord: Equatable, Hashable {
         self.snrCentibels = snrCentibels
         self.lqi = lqi
         self.viaRouteRetry = viaRouteRetry
+        self.traceTruncated = traceTruncated
+        self.forward = forward
     }
 
 
@@ -21039,7 +21427,9 @@ public struct FfiConverterTypeMobileMeshPingEventRecord: FfiConverterRustBuffer 
                 rssiDbm: FfiConverterOptionInt16.read(from: &buf),
                 snrCentibels: FfiConverterOptionInt16.read(from: &buf),
                 lqi: FfiConverterOptionUInt8.read(from: &buf),
-                viaRouteRetry: FfiConverterBool.read(from: &buf)
+                viaRouteRetry: FfiConverterBool.read(from: &buf),
+                traceTruncated: FfiConverterBool.read(from: &buf),
+                forward: FfiConverterOptionTypeMobileMeshPingLegRecord.read(from: &buf)
         )
     }
 
@@ -21054,6 +21444,8 @@ public struct FfiConverterTypeMobileMeshPingEventRecord: FfiConverterRustBuffer 
         FfiConverterOptionInt16.write(value.snrCentibels, into: &buf)
         FfiConverterOptionUInt8.write(value.lqi, into: &buf)
         FfiConverterBool.write(value.viaRouteRetry, into: &buf)
+        FfiConverterBool.write(value.traceTruncated, into: &buf)
+        FfiConverterOptionTypeMobileMeshPingLegRecord.write(value.forward, into: &buf)
     }
 }
 
@@ -21070,6 +21462,119 @@ public func FfiConverterTypeMobileMeshPingEventRecord_lift(_ buf: RustBuffer) th
 #endif
 public func FfiConverterTypeMobileMeshPingEventRecord_lower(_ value: MobileMeshPingEventRecord) -> RustBuffer {
     return FfiConverterTypeMobileMeshPingEventRecord.lower(value)
+}
+
+
+/**
+ * One way a ping crossed, as its trace recorded it.
+ */
+public struct MobileMeshPingLegRecord: Equatable, Hashable {
+    /**
+     * Radio links the leg crossed, counting the final one: a direct leg is
+     * one hop. Absent when it was source-routed without a complete trace.
+     */
+    public var hopCount: UInt8?
+    /**
+     * The repeaters the trace names, nearest this device first. When the
+     * trace lost hops in transit, only the ones nearest this device on the
+     * way back, and the ones nearest the peer on the way out.
+     */
+    public var routeHints: [Data]
+    /**
+     * How each repeater in `route_hints` heard the hop into it, entry for
+     * entry, or empty when the trace carried no signal.
+     */
+    public var traceSignal: [MobileTraceSignalRecord]
+    /**
+     * Whether the trace lost the hops nearest the leg's sender in transit.
+     */
+    public var truncated: Bool
+    /**
+     * How the final hop's receiver heard it. Both are absent when it came
+     * over a point-to-point link.
+     */
+    public var rssiDbm: Int16?
+    public var snrCentibels: Int16?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Radio links the leg crossed, counting the final one: a direct leg is
+         * one hop. Absent when it was source-routed without a complete trace.
+         */hopCount: UInt8?,
+        /**
+         * The repeaters the trace names, nearest this device first. When the
+         * trace lost hops in transit, only the ones nearest this device on the
+         * way back, and the ones nearest the peer on the way out.
+         */routeHints: [Data],
+        /**
+         * How each repeater in `route_hints` heard the hop into it, entry for
+         * entry, or empty when the trace carried no signal.
+         */traceSignal: [MobileTraceSignalRecord],
+        /**
+         * Whether the trace lost the hops nearest the leg's sender in transit.
+         */truncated: Bool,
+        /**
+         * How the final hop's receiver heard it. Both are absent when it came
+         * over a point-to-point link.
+         */rssiDbm: Int16?, snrCentibels: Int16?) {
+        self.hopCount = hopCount
+        self.routeHints = routeHints
+        self.traceSignal = traceSignal
+        self.truncated = truncated
+        self.rssiDbm = rssiDbm
+        self.snrCentibels = snrCentibels
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileMeshPingLegRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileMeshPingLegRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileMeshPingLegRecord {
+        return
+            try MobileMeshPingLegRecord(
+                hopCount: FfiConverterOptionUInt8.read(from: &buf),
+                routeHints: FfiConverterSequenceData.read(from: &buf),
+                traceSignal: FfiConverterSequenceTypeMobileTraceSignalRecord.read(from: &buf),
+                truncated: FfiConverterBool.read(from: &buf),
+                rssiDbm: FfiConverterOptionInt16.read(from: &buf),
+                snrCentibels: FfiConverterOptionInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileMeshPingLegRecord, into buf: inout [UInt8]) {
+        FfiConverterOptionUInt8.write(value.hopCount, into: &buf)
+        FfiConverterSequenceData.write(value.routeHints, into: &buf)
+        FfiConverterSequenceTypeMobileTraceSignalRecord.write(value.traceSignal, into: &buf)
+        FfiConverterBool.write(value.truncated, into: &buf)
+        FfiConverterOptionInt16.write(value.rssiDbm, into: &buf)
+        FfiConverterOptionInt16.write(value.snrCentibels, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMeshPingLegRecord_lift(_ buf: RustBuffer) throws -> MobileMeshPingLegRecord {
+    return try FfiConverterTypeMobileMeshPingLegRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMeshPingLegRecord_lower(_ value: MobileMeshPingLegRecord) -> RustBuffer {
+    return FfiConverterTypeMobileMeshPingLegRecord.lower(value)
 }
 
 
@@ -34746,6 +35251,164 @@ public func FfiConverterTypeMobileAppLifecycle_lower(_ value: MobileAppLifecycle
 
 
 /**
+ * Which way a hop was sent.
+ */
+
+public enum MobileAppPingDirection: Equatable, Hashable {
+
+    case out
+    case back
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppPingDirection: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppPingDirection: FfiConverterRustBuffer {
+    typealias SwiftType = MobileAppPingDirection
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppPingDirection {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .out
+
+        case 2: return .back
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobileAppPingDirection, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .out:
+            writeInt(&buf, Int32(1))
+
+
+        case .back:
+            writeInt(&buf, Int32(2))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingDirection_lift(_ buf: RustBuffer) throws -> MobileAppPingDirection {
+    return try FfiConverterTypeMobileAppPingDirection.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingDirection_lower(_ value: MobileAppPingDirection) -> RustBuffer {
+    return FfiConverterTypeMobileAppPingDirection.lower(value)
+}
+
+
+
+/**
+ * How a hop's receiver heard it.
+ */
+
+public enum MobileAppPingReading: Equatable, Hashable {
+
+    /**
+     * Measured off the air: at least one of the two is present.
+     */
+    case heard(rssiDbm: Int16?, snrCentibels: Int16?
+    )
+    /**
+     * Received over a point-to-point link, which measures nothing.
+     */
+    case bridged
+    /**
+     * The trace named the hop without its signal.
+     */
+    case noReading
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppPingReading: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppPingReading: FfiConverterRustBuffer {
+    typealias SwiftType = MobileAppPingReading
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppPingReading {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .heard(rssiDbm: try FfiConverterOptionInt16.read(from: &buf), snrCentibels: try FfiConverterOptionInt16.read(from: &buf)
+        )
+
+        case 2: return .bridged
+
+        case 3: return .noReading
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobileAppPingReading, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case let .heard(rssiDbm,snrCentibels):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionInt16.write(rssiDbm, into: &buf)
+            FfiConverterOptionInt16.write(snrCentibels, into: &buf)
+
+
+        case .bridged:
+            writeInt(&buf, Int32(2))
+
+
+        case .noReading:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingReading_lift(_ buf: RustBuffer) throws -> MobileAppPingReading {
+    return try FfiConverterTypeMobileAppPingReading.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingReading_lower(_ value: MobileAppPingReading) -> RustBuffer {
+    return FfiConverterTypeMobileAppPingReading.lower(value)
+}
+
+
+
+/**
  * How a ping ended.
  */
 
@@ -34823,6 +35486,85 @@ public func FfiConverterTypeMobileAppPingResult_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypeMobileAppPingResult_lower(_ value: MobileAppPingResult) -> RustBuffer {
     return FfiConverterTypeMobileAppPingResult.lower(value)
+}
+
+
+
+/**
+ * What a row stands for.
+ */
+
+public enum MobileAppPingStop: Equatable, Hashable {
+
+    case thisPhone
+    case repeater(hint: RepeaterHintRecord
+    )
+    case peer
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppPingStop: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppPingStop: FfiConverterRustBuffer {
+    typealias SwiftType = MobileAppPingStop
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppPingStop {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .thisPhone
+
+        case 2: return .repeater(hint: try FfiConverterTypeRepeaterHintRecord.read(from: &buf)
+        )
+
+        case 3: return .peer
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobileAppPingStop, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .thisPhone:
+            writeInt(&buf, Int32(1))
+
+
+        case let .repeater(hint):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeRepeaterHintRecord.write(hint, into: &buf)
+
+
+        case .peer:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingStop_lift(_ buf: RustBuffer) throws -> MobileAppPingStop {
+    return try FfiConverterTypeMobileAppPingStop.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppPingStop_lower(_ value: MobileAppPingStop) -> RustBuffer {
+    return FfiConverterTypeMobileAppPingStop.lower(value)
 }
 
 
@@ -45131,6 +45873,30 @@ fileprivate struct FfiConverterOptionTypeMobileAppDiscoveryVantageRecord: FfiCon
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMobileAppPingLostRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileAppPingLostRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobileAppPingLostRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobileAppPingLostRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMobileAppPreviewRecord: FfiConverterRustBuffer {
     typealias SwiftType = MobileAppPreviewRecord?
 
@@ -45387,6 +46153,30 @@ fileprivate struct FfiConverterOptionTypeMobileMeshExplicitPath: FfiConverterRus
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeMobileMeshExplicitPath.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeMobileMeshPingLegRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileMeshPingLegRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobileMeshPingLegRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobileMeshPingLegRecord.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -47195,6 +47985,30 @@ fileprivate struct FfiConverterOptionSequenceTypeMobileStoredChatMessageRefRecor
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceTypeRepeaterHintRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [RepeaterHintRecord]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeRepeaterHintRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeRepeaterHintRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceTypeUlcpIpv6ItemRecord: FfiConverterRustBuffer {
     typealias SwiftType = [UlcpIpv6ItemRecord]?
 
@@ -47683,6 +48497,56 @@ fileprivate struct FfiConverterSequenceTypeMobileAppPeerRecord: FfiConverterRust
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMobileAppPeerRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileAppPingHopRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileAppPingHopRecord]
+
+    public static func write(_ value: [MobileAppPingHopRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileAppPingHopRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileAppPingHopRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileAppPingHopRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileAppPingHopRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileAppPingRowRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileAppPingRowRecord]
+
+    public static func write(_ value: [MobileAppPingRowRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileAppPingRowRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileAppPingRowRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileAppPingRowRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileAppPingRowRecord.read(from: &buf))
         }
         return seq
     }
@@ -49922,6 +50786,19 @@ public func wifiOfferedModes(offered: UInt16) -> Data  {
 })
 }
 /**
+ * Lays out a ping's way back and, when the peer reported it, its way out.
+ * A hint that does not render is left out, with its reading.
+ */
+public func pingPath(back: MobileMeshPingLegRecord, out: MobileMeshPingLegRecord?) -> MobileAppPingPathRecord  {
+    return try!  FfiConverterTypeMobileAppPingPathRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_func_ping_path(
+        FfiConverterTypeMobileMeshPingLegRecord_lower(back),
+        FfiConverterOptionTypeMobileMeshPingLegRecord.lower(out),uniffiCallStatus
+    )
+})
+}
+/**
  * Sends the core's log records to `logger` from now on, at `level` and
  * more severe. A later call replaces both.
  */
@@ -50702,6 +51579,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_func_wifi_offered_modes() != 47226) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_umsh_mobile_core_checksum_func_ping_path() != 47781) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_umsh_mobile_core_checksum_func_set_logger() != 36786) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -51359,7 +52239,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_peer_route() != 15956) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_ping() != 50575) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_ping() != 31468) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_poll_update() != 42422) {

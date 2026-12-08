@@ -195,9 +195,9 @@ pub struct MobileMeshPingEventRecord {
     /// recorded, so no count is claimed.
     pub hop_count: Option<u8>,
     /// Authenticated intermediate-repeater hints, the repeater nearest this
-    /// device first. The two endpoints are not included. Empty when the
-    /// response's trace lost hops in transit, since it would name only part
-    /// of the path.
+    /// device first. The two endpoints are not included. When the
+    /// response's trace lost hops in transit, only the nearest ones, and
+    /// `trace_truncated` says so.
     pub route_hints: Vec<Vec<u8>>,
     /// How each repeater in `route_hints` heard the node one step farther
     /// from this device, entry for entry. Empty unless the response carried
@@ -211,13 +211,72 @@ pub struct MobileMeshPingEventRecord {
     /// first attempt was lost on the way out or its acknowledgment on the
     /// way back.
     pub via_route_retry: bool,
+    /// Whether the response's trace lost the hops nearest the peer in
+    /// transit, so `route_hints` is not the whole path.
+    #[uniffi(default)]
+    pub trace_truncated: bool,
+    /// The way the ping went out, as the peer reported hearing it. Absent
+    /// when the peer answered with a bare acknowledgment, and on a ping
+    /// down an explicit path, which asks for no report.
+    #[uniffi(default)]
+    pub forward: Option<MobileMeshPingLegRecord>,
 }
 
-/// The record of a ping answered as `metadata` says. The record has no way
-/// to say its path is partial, so a trace that lost hops in transit is
-/// withheld rather than shown whole.
+/// One way a ping crossed, as its trace recorded it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MobileMeshPingLegRecord {
+    /// Radio links the leg crossed, counting the final one: a direct leg is
+    /// one hop. Absent when it was source-routed without a complete trace.
+    pub hop_count: Option<u8>,
+    /// The repeaters the trace names, nearest this device first. When the
+    /// trace lost hops in transit, only the ones nearest this device on the
+    /// way back, and the ones nearest the peer on the way out.
+    pub route_hints: Vec<Vec<u8>>,
+    /// How each repeater in `route_hints` heard the hop into it, entry for
+    /// entry, or empty when the trace carried no signal.
+    pub trace_signal: Vec<MobileTraceSignalRecord>,
+    /// Whether the trace lost the hops nearest the leg's sender in transit.
+    pub truncated: bool,
+    /// How the final hop's receiver heard it. Both are absent when it came
+    /// over a point-to-point link.
+    pub rssi_dbm: Option<i16>,
+    pub snr_centibels: Option<i16>,
+}
+
+impl From<&umsh_node::ForwardLeg> for MobileMeshPingLegRecord {
+    fn from(leg: &umsh_node::ForwardLeg) -> Self {
+        Self {
+            hop_count: leg.hop_count,
+            route_hints: leg.route_hints.iter().map(|hint| hint.0.to_vec()).collect(),
+            trace_signal: leg
+                .trace_signal
+                .iter()
+                .copied()
+                .map(MobileTraceSignalRecord::from)
+                .collect(),
+            truncated: leg.trace_truncated,
+            rssi_dbm: leg.rssi_dbm,
+            snr_centibels: leg.snr_centibels,
+        }
+    }
+}
+
+impl MobileMeshPingEventRecord {
+    /// The way back, as a leg.
+    pub(crate) fn back_leg(&self) -> MobileMeshPingLegRecord {
+        MobileMeshPingLegRecord {
+            hop_count: self.hop_count,
+            route_hints: self.route_hints.clone(),
+            trace_signal: self.trace_signal.clone(),
+            truncated: self.trace_truncated,
+            rssi_dbm: self.rssi_dbm,
+            snr_centibels: self.snr_centibels,
+        }
+    }
+}
+
+/// The record of a ping answered as `metadata` says.
 fn ping_reply_record(operation_id: u64, metadata: &PongMetadata) -> MobileMeshPingEventRecord {
-    let traced = !metadata.trace_truncated;
     MobileMeshPingEventRecord {
         operation_id,
         outcome: MobileMeshPingOutcome::Reply,
@@ -226,13 +285,11 @@ fn ping_reply_record(operation_id: u64, metadata: &PongMetadata) -> MobileMeshPi
         route_hints: metadata
             .route_hints
             .iter()
-            .filter(|_| traced)
             .map(|hint| hint.0.to_vec())
             .collect(),
         trace_signal: metadata
             .trace_signal
             .iter()
-            .filter(|_| traced)
             .copied()
             .map(MobileTraceSignalRecord::from)
             .collect(),
@@ -240,6 +297,8 @@ fn ping_reply_record(operation_id: u64, metadata: &PongMetadata) -> MobileMeshPi
         snr_centibels: metadata.snr_centibels,
         lqi: metadata.lqi,
         via_route_retry: metadata.via_route_retry,
+        trace_truncated: metadata.trace_truncated,
+        forward: metadata.forward.as_ref().map(MobileMeshPingLegRecord::from),
     }
 }
 
@@ -1967,9 +2026,10 @@ impl MobileMeshSession {
         .await
     }
 
-    /// Send one traced ping to `peer`: a No-Op whose acknowledgment is the
-    /// answer. Without a `path` it pings the usual way; with one it sends
-    /// the ping down exactly that path, to test it without installing it.
+    /// Send one traced ping to `peer`, whose acknowledgment is the answer.
+    /// Without a `path` it pings the usual way, with a Route Report Request
+    /// that asks the peer how the ping went out; with one it sends a No-Op
+    /// down exactly that path, to test it without installing it.
     ///
     /// The ping ends with `Reply` when it is acknowledged and `TimedOut`
     /// when the MAC gives up on it, which is after its retries and its
@@ -4663,6 +4723,8 @@ async fn run_worker(
                 snr_centibels: None,
                 lqi: None,
                 via_route_retry: false,
+                trace_truncated: false,
+                forward: None,
             });
         }
     });
@@ -4902,12 +4964,17 @@ async fn run_worker(
                                     .with_trace()
                                     .with_mic_size(umsh_node::PING_MIC_SIZE)
                             });
+                            // The usual ping asks the peer how it went out.
+                            // A ping down an explicit path does not: a report
+                            // would teach the route it only tests.
                             let result = match (options, node.peer(peer).await) {
-                                (Ok(options), Ok(connection)) => connection
-                                    .ping(6, &options)
-                                    .await
-                                    .map(|_| ())
-                                    .map_err(|_| MobileMeshError::SendFailed),
+                                (Ok(options), Ok(connection)) => if path.is_none() {
+                                    connection.ping_with_report(6, &options).await
+                                } else {
+                                    connection.ping(6, &options).await
+                                }
+                                .map(|_| ())
+                                .map_err(|_| MobileMeshError::SendFailed),
                                 _ => Err(MobileMeshError::SendFailed),
                             };
                             if result.is_ok() {
@@ -6425,6 +6492,8 @@ fn emit_ping_outcome(
         snr_centibels: None,
         lqi: None,
         via_route_retry: false,
+        trace_truncated: false,
+        forward: None,
     });
 }
 
@@ -6455,11 +6524,11 @@ mod tests {
         PongMetadata::from_path(0, &Default::default(), None, None, false)
     }
 
-    /// A complete trace is reported hop for hop; one that lost hops in
-    /// transit is withheld, keeping the hop count, so it is never drawn as
-    /// the whole path.
+    /// A trace that lost hops in transit keeps the hops it has and says
+    /// it lost the rest, with the hop count, so it is never drawn as the
+    /// whole path.
     #[test]
-    fn a_truncated_ping_trace_is_withheld() {
+    fn a_truncated_ping_trace_keeps_its_nearest_hints_and_says_so() {
         let metadata = |trace_truncated, hop_count| PongMetadata {
             round_trip_ms: 900,
             hop_count,
@@ -6474,13 +6543,63 @@ mod tests {
         let whole = ping_reply_record(7, &metadata(false, Some(2)));
         assert_eq!(whole.route_hints, [vec![0xA1, 0x01]]);
         assert_eq!(whole.trace_signal.len(), 1);
+        assert!(!whole.trace_truncated);
         for hop_count in [Some(5), None] {
             let partial = ping_reply_record(7, &metadata(true, hop_count));
-            assert!(partial.route_hints.is_empty());
-            assert!(partial.trace_signal.is_empty());
+            assert_eq!(partial.route_hints, [vec![0xA1, 0x01]]);
+            assert_eq!(partial.trace_signal.len(), 1);
+            assert!(partial.trace_truncated);
             assert_eq!(partial.hop_count, hop_count);
             assert_eq!(partial.rssi_dbm, Some(-90));
         }
+    }
+
+    /// The way out a Route Report carried rides the record whole: the
+    /// hints in the order the ping crossed them, and how the peer heard it.
+    #[test]
+    fn a_reported_way_out_rides_the_ping_record() {
+        let pong = PongMetadata {
+            round_trip_ms: 900,
+            hop_count: Some(1),
+            forward: Some(umsh_node::ForwardLeg {
+                hop_count: Some(3),
+                route_hints: vec![
+                    umsh_core::RepeaterHint([0xA1, 0x01]),
+                    umsh_core::RepeaterHint([0xB2, 0x02]),
+                ],
+                trace_signal: vec![
+                    umsh_core::options::HopSignal::new(-104, 35),
+                    umsh_core::options::HopSignal::POINT_TO_POINT,
+                ],
+                trace_truncated: true,
+                rssi_dbm: Some(-99),
+                snr_centibels: Some(70),
+                accepted: true,
+            }),
+            ..unanswered_pong()
+        };
+        let forward = ping_reply_record(7, &pong).forward.unwrap();
+        assert_eq!(forward.hop_count, Some(3));
+        assert_eq!(forward.route_hints, [vec![0xA1, 0x01], vec![0xB2, 0x02]]);
+        assert_eq!(
+            forward.trace_signal,
+            [
+                MobileTraceSignalRecord {
+                    rssi_dbm: Some(-104),
+                    snr_centibels: Some(35),
+                },
+                MobileTraceSignalRecord {
+                    rssi_dbm: None,
+                    snr_centibels: None,
+                },
+            ]
+        );
+        assert!(forward.truncated);
+        assert_eq!(
+            (forward.rssi_dbm, forward.snr_centibels),
+            (Some(-99), Some(70))
+        );
+        assert_eq!(ping_reply_record(7, &unanswered_pong()).forward, None);
     }
 
     /// A reply that answered only the Route Retry says so: the first
@@ -7346,6 +7465,18 @@ mod tests {
                 assert_eq!(event.rssi_dbm, Some(-42));
                 assert_eq!(event.snr_centibels, Some(90));
                 assert_eq!(event.lqi, None);
+                // Bob answered with a Route Report: how it heard the ping.
+                assert_eq!(
+                    event.forward,
+                    Some(MobileMeshPingLegRecord {
+                        hop_count: Some(1),
+                        route_hints: Vec::new(),
+                        trace_signal: Vec::new(),
+                        truncated: false,
+                        rssi_dbm: Some(-40),
+                        snr_centibels: Some(100),
+                    })
+                );
                 break;
             }
 
@@ -7377,7 +7508,18 @@ mod tests {
     /// Drive one authenticated ping between the two sessions to completion,
     /// shuttling frames both ways.
     async fn complete_ping(alice: &MobileMeshSession, bob: &MobileMeshSession, target: String) {
-        let operation = alice.ping(target, None).unwrap();
+        ping_along(alice, bob, target, None).await;
+    }
+
+    /// Drive one authenticated ping, along `path` when one is given, to its
+    /// answer.
+    async fn ping_along(
+        alice: &MobileMeshSession,
+        bob: &MobileMeshSession,
+        target: String,
+        path: Option<MobileMeshExplicitPath>,
+    ) -> MobileMeshPingEventRecord {
+        let operation = alice.ping(target, path).unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let alice_update = alice.poll_update();
@@ -7398,7 +7540,7 @@ mod tests {
             if let Some(event) = alice_update.ping_events.into_iter().next() {
                 assert_eq!(event.operation_id, operation);
                 assert_eq!(event.outcome, MobileMeshPingOutcome::Reply);
-                break;
+                return event;
             }
             let bob_update = bob.poll_update();
             for frame in bob_update.outbound_frames {
@@ -7419,6 +7561,52 @@ mod tests {
             assert!(Instant::now() < deadline, "ping did not complete");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// The usual ping asks how it went out; a ping down an explicit path
+    /// is a plain No-Op, whose answer teaches nothing about the path it
+    /// tests.
+    #[tokio::test]
+    async fn a_ping_reads_the_way_out_and_a_path_ping_does_not() {
+        let directory = tempfile::tempdir().unwrap();
+        let alice_identity = identity(25);
+        let bob_identity = identity(27);
+        let alice_store =
+            MobileCounterStore::new(directory.path().join("alice").display().to_string()).unwrap();
+        let bob_store =
+            MobileCounterStore::new(directory.path().join("bob").display().to_string()).unwrap();
+        let alice = MobileMeshSession::start(alice_identity.clone(), alice_store)
+            .await
+            .unwrap();
+        let bob = MobileMeshSession::start(bob_identity.clone(), bob_store)
+            .await
+            .unwrap();
+        alice
+            .register_peers(vec![stationary(address(&bob_identity))])
+            .await
+            .unwrap();
+        bob.register_peers(vec![stationary(address(&alice_identity))])
+            .await
+            .unwrap();
+        // A peer that has sent nothing holds no counter reservation to
+        // seal a report with, and answers with a bare ack instead. Bob
+        // sends first, as a peer on the air has.
+        complete_ping(&bob, &alice, address(&alice_identity)).await;
+
+        let usual = ping_along(&alice, &bob, address(&bob_identity), None).await;
+        let forward = usual.forward.expect("the usual ping asks for a report");
+        assert_eq!(forward.hop_count, Some(1));
+        assert_eq!(
+            (forward.rssi_dbm, forward.snr_centibels),
+            (Some(-40), Some(100))
+        );
+
+        let direct = MobileMeshExplicitPath {
+            hints: Vec::new(),
+            flood_hops: 0,
+        };
+        let tested = ping_along(&alice, &bob, address(&bob_identity), Some(direct)).await;
+        assert_eq!(tested.forward, None);
     }
 
     #[tokio::test]

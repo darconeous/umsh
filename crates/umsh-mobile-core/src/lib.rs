@@ -64,13 +64,15 @@ pub use app_core::{
     MobileAppGroupRecord, MobileAppJoinedGroupRecord, MobileAppLearnedPathOffer,
     MobileAppLifecycle, MobileAppMessageRecord, MobileAppMessageRepeaterRecord,
     MobileAppMessageRequestRecord, MobileAppNeighborReportRecord, MobileAppPeerRecord,
-    MobileAppPingReplyRecord, MobileAppPingResult, MobileAppPolicyRecord, MobileAppPositionReading,
+    MobileAppPingDirection, MobileAppPingHopRecord, MobileAppPingLostRecord,
+    MobileAppPingPathRecord, MobileAppPingReading, MobileAppPingReplyRecord, MobileAppPingResult,
+    MobileAppPingRowRecord, MobileAppPingStop, MobileAppPolicyRecord, MobileAppPositionReading,
     MobileAppPreviewRecord, MobileAppRepeaterListingRecord, MobileAppRepeaterNeighborRecord,
     MobileAppResent, MobileAppRouteCandidateRecord, MobileAppRouteRecord, MobileAppStartFailure,
     MobileAppStateRecord, MobileAppStatusRecord, MobileAppTranscriptPageRecord, MobileLimitsRecord,
     MobileMapNodeRecord, MobileMapPinKind, MobileMessageActionsRecord,
     MobileNotificationEventRecord, MobileNotificationReactionRecord, MobilePositionRecord,
-    MobileReaction, MobileRepeaterEvidence, mobile_limits, radio_carries_this_phone,
+    MobileReaction, MobileRepeaterEvidence, mobile_limits, ping_path, radio_carries_this_phone,
 };
 pub use counter_store::{CounterStoreError, MobileCounterStore};
 pub use logging::{MobileLogField, MobileLogLevel, MobileLogRecord, MobileLogger, set_logger};
@@ -87,9 +89,9 @@ pub use mobile_chat::{
 pub use mobile_mesh::{
     MobileChatSendError, MobileChatSendRequest, MobileMeshAdvertisementRecord, MobileMeshError,
     MobileMeshOutboundFrameRecord, MobileMeshPeerHeardRecord, MobileMeshPingEventRecord,
-    MobileMeshPingOutcome, MobileMeshRouteKind, MobileMeshRouteRecord, MobileMeshRxRecord,
-    MobileMeshSession, MobileMeshSessionUpdateRecord, MobilePfsOutcome, MobilePfsPhase,
-    MobilePfsSessionRecord,
+    MobileMeshPingLegRecord, MobileMeshPingOutcome, MobileMeshRouteKind, MobileMeshRouteRecord,
+    MobileMeshRxRecord, MobileMeshSession, MobileMeshSessionUpdateRecord, MobilePfsOutcome,
+    MobilePfsPhase, MobilePfsSessionRecord,
 };
 pub use radio_driver::{
     MobileRadioClockRecord, MobileRadioDriver, MobileRadioDriverListener,

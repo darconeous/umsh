@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::mapping::{self, PeerIndex};
+use super::ping_path::{MobileAppPingPathRecord, ping_path};
 use super::pipeline::carries_this_phone;
 use super::policy::MANAGEMENT_BACKSTOP_MS;
 use super::records::MobileAppRepeaterListingRecord;
@@ -53,6 +54,8 @@ pub struct MobileAppPingReplyRecord {
     /// `None` when the hop count is unknown.
     #[uniffi(default)]
     pub unnamed_hops: Option<u8>,
+    /// Both ways the ping crossed, laid out.
+    pub path: MobileAppPingPathRecord,
 }
 
 /// Repeaters a reply crossed beyond those its route names: a hop count of
@@ -130,18 +133,27 @@ impl Worker {
         match event.outcome {
             MobileMeshPingOutcome::Reply => {
                 self.answered(&address);
-                let route_hints = rendered_hints(&event.route_hints);
+                let path = ping_path(event.back_leg(), event.forward.clone());
+                // A trace that lost hops in transit names only part of the
+                // way back, which these fields have no way to say.
+                let traced = !event.trace_truncated;
+                let route_hints = rendered_hints(&event.route_hints)
+                    .into_iter()
+                    .filter(|_| traced)
+                    .collect::<Vec<_>>();
+                let trace_signal = event.trace_signal.into_iter().filter(|_| traced).collect();
                 Ok(MobileAppPingResult::Reply {
                     reply: MobileAppPingReplyRecord {
                         round_trip_ms: event.round_trip_milliseconds,
                         hop_count: event.hop_count,
                         unnamed_hops: unnamed_hops(event.hop_count, route_hints.len()),
                         route_hints,
-                        trace_signal: event.trace_signal,
+                        trace_signal,
                         rssi_dbm: event.rssi_dbm,
                         snr_centibels: event.snr_centibels,
                         lqi: event.lqi,
                         via_route_retry: event.via_route_retry,
+                        path,
                     },
                 })
             }

@@ -44,6 +44,7 @@ mod mapping;
 #[cfg(test)]
 mod parity;
 mod peers;
+mod ping_path;
 mod pipeline;
 mod policy;
 mod queries;
@@ -90,6 +91,11 @@ pub use manage::{
     draft_adopt_regions, draft_choice_lists, draft_clear_position, draft_place,
     draft_place_from_phone, draft_set_precision, setup_adopt_preset, setup_set_radio_parameter,
     wifi_edit_plan, wifi_entry_check, wifi_join_plan, wifi_offered_modes,
+};
+pub use ping_path::{
+    MobileAppPingDirection, MobileAppPingHopRecord, MobileAppPingLostRecord,
+    MobileAppPingPathRecord, MobileAppPingReading, MobileAppPingRowRecord, MobileAppPingStop,
+    ping_path,
 };
 pub use records::{
     MobileAppChangesRecord, MobileAppConfigRecord, MobileAppDirectConversationRecord,

@@ -19,7 +19,8 @@ umsh-uri = { path = "../umsh-uri" }
 # Sender admission: the phone declines strangers' acknowledgment-requested
 # frames while the user refuses them.
 umsh-mac = { path = "../umsh-mac", features = ["std", "software-crypto", "sender-admission"] }
-umsh-node = { path = "../umsh-node", features = ["std", "software-crypto", "sender-admission"] }
+# Route Report Requests: a ping asks the peer how it went out.
+umsh-node = { path = "../umsh-node", features = ["std", "software-crypto", "sender-admission", "route-report-requester"] }
 # Managing another node over the mesh: the phone drives the administrator
 # half of the binding from its own worker.
 umsh-node-mgmt = { path = "../umsh-node-mgmt" }

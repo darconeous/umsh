@@ -471,6 +471,21 @@ async fn a_peer_behind_a_repeater_is_reached_in_two_hops() {
         1,
         "the repeater says how it heard"
     );
+    // Sam has sent nothing yet, so it holds no counter reservation to seal
+    // a Route Report with: it answers with a bare ack, and reserves.
+    assert_eq!(reply.forward, None);
+    // Its next answer is a report, which says the ping went out by way of
+    // Glen as well.
+    let reply = phone.ping(SAM, None, Duration::from_secs(20)).await;
+    let forward = reply.forward.expect("Sam reports the way out");
+    assert_eq!(forward.hop_count, Some(2));
+    assert_eq!(forward.route_hints, vec![repeater_hint(GLEN)]);
+    assert_eq!(
+        forward.trace_signal.len(),
+        1,
+        "the repeater says how it heard"
+    );
+    assert!(forward.rssi_dbm.is_some(), "Sam says how it heard");
 }
 
 #[tokio::test]
@@ -651,8 +666,12 @@ async fn a_reset_rebuilds_the_repeaters() {
         },
     )
     .await;
+    // The phone kept its identity, so it refuses the repeater's restarted
+    // counters until it resynchronizes them, and the Route Report that
+    // answers the ping is sealed with one: the ping is answered only once
+    // the resync has run and the ping been sent again.
     let reply = phone
-        .ping(MANAGED_SEED, None, Duration::from_secs(20))
+        .ping(MANAGED_SEED, None, Duration::from_secs(60))
         .await;
     assert_eq!(reply.outcome, MobileMeshPingOutcome::Reply);
 }
