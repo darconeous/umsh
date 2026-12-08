@@ -24,13 +24,35 @@ make flash-xiao-nrf52
 Double-tap RESET to enter the bootloader first. `make flash-ble-xiao-nrf52`
 updates the firmware over BLE instead.
 
-- **The UF2 is packed with the generic family `0xADA52840`.** Retail kits
-  ship the *Sense* bootloader configuration on plain hardware (the volume
-  is `XIAO-SENSE`). A UF2 of the wrong family is copied without error and
-  silently not written: if a flash succeeds and the old image still runs,
-  check the family first.
+- **The UF2 is packed with the generic family `0xADA52840`.** The original
+  and updated bootloaders both accept it. A UF2 of the wrong family is
+  copied without error and silently not written: if a flash succeeds and
+  the old image still runs, check the family first.
 - The application starts at `0x27000`, and the writable window ends at
   `0xEA000`, not `0xED000`.
+
+## Updating the bootloader
+
+Retail kits ship Seeed's UF2 bootloader 0.6.1, in its *Sense*
+configuration on plain hardware; its volume is `XIAO-SENSE`. Replace it
+with the
+[OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX/releases/tag/0.9.2-OTAFIX2.3-BP1.4),
+whose volume is `XIAO-BOOT`. `make flash-xiao-nrf52` finds either, and
+warns while the old one is still installed.
+
+Download
+[`xiao_nrf52840_ble_bootloader-0.9.2-OTAFIX2.3-BP1.4_s140_7.3.0.zip`](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX/releases/download/0.9.2-OTAFIX2.3-BP1.4/xiao_nrf52840_ble_bootloader-0.9.2-OTAFIX2.3-BP1.4_s140_7.3.0.zip),
+double-tap RESET, and send it over the bootloader's serial port:
+
+```sh
+adafruit-nrfutil --verbose dfu serial \
+  --package xiao_nrf52840_ble_bootloader-0.9.2-OTAFIX2.3-BP1.4_s140_7.3.0.zip \
+  -p /dev/tty.usbmodem<N> -b 115200
+```
+
+The port is the bootloader's, not the one the application enumerates. Use
+the `xiao_nrf52840_ble` package, not `xiao_nrf52840_ble_sense`. The
+SoftDevice stays S140 7.3.0, so the application base does not move.
 
 ## Features
 

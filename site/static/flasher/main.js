@@ -12,7 +12,7 @@
  * keep a strict Content-Security-Policy.
  */
 
-import { loadBoards, boardFromQuery, imagesFor, isNrf, isEsp, warningsFor, updateModeFor } from "./boards.js";
+import { loadBoards, boardFromQuery, imagesFor, isNrf, isEsp, warningsFor, updateModeFor, volumeFor } from "./boards.js";
 import { SerialLink, SerialLostError, describePort, touch1200, findNewPort, sleep } from "./serial.js";
 import { NrfDfu, parseDfuPackage, DfuPackageError } from "./nrf-dfu.js";
 import { flashEsp, EspPortChangedError, isUsbSerialJtag, ESPRESSIF_PORT_FILTERS } from "./esp-flash.js";
@@ -254,7 +254,7 @@ function renderFlashStep() {
       ? "Firmware downloads are unavailable right now."
       : isEsp(board)
         ? "To flash by hand, write the downloaded image to the board at address 0x0 with esptool or espflash."
-        : `To flash by hand: put the radio in update mode (${updateModeFor(board)})—a small USB drive named ${board.flash.volume} appears. Copy the downloaded UF2 onto it, and the radio restarts with the new firmware.`;
+        : `To flash by hand: put the radio in update mode (${updateModeFor(board)})—a small USB drive named ${volumeFor(board)} appears. Copy the downloaded UF2 onto it, and the radio restarts with the new firmware.`;
     return;
   }
 

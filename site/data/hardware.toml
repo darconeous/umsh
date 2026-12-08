@@ -263,7 +263,7 @@ family_id = "0xADA52840"
 bootloader_usb = ["2886:0045", "2886:0044"]
 app_base = "0x27000"
 softdevice = "S140 7.3.0"
-volume = "XIAO-SENSE"
+volume = ["XIAO-BOOT", "XIAO-SENSE"]  # OTAFIX bootloader, Seeed's original
 dfu_entry = "Double-tap the reset button on the module."
 quirks = []
 

@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-import { imagesFor, warningsFor } from "../../static/flasher/boards.js";
+import { imagesFor, warningsFor, volumeFor } from "../../static/flasher/boards.js";
 import { manifestBoard, flashableFile } from "../../static/flasher/releases.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,6 +70,14 @@ test("an image's cautions come before its board's, which still apply", () => {
   assert.equal(bridge.length, standard.length + 1);
   assert.match(bridge[0], /Bluetooth/);
   assert.deepEqual(bridge.slice(1), standard);
+});
+
+test("a drive with two possible names is offered as either", () => {
+  assert.equal(volumeFor({ flash: { volume: "TECHOBOOT" } }), "TECHOBOOT");
+  assert.equal(
+    volumeFor({ flash: { volume: ["XIAO-BOOT", "XIAO-SENSE"] } }),
+    "XIAO-BOOT or XIAO-SENSE",
+  );
 });
 
 test("every image the site lists is one the release script builds", () => {

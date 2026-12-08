@@ -210,13 +210,12 @@ flash-sensecap-solar: build-sensecap-solar
 	scripts/flash.py --board sensecap-solar --copy-default \
 		$(TARGET_DIR)/firmware-sensecap-solar.uf2
 
-# Seeed XIAO nRF52840 + Wio-SX1262 Kit. Retail units mount their DFU
-# volume as XIAO-SENSE (Seeed ships the *Sense* bootloader config on plain
-# hardware); a re-bootloadered unit may present XIAO-BOOT instead, so
-# --copy-default can miss. Override with `--copy-to` or drag the .uf2
-# across by hand if it does. The image is packed with the generic
-# 0xADA52840 family, which both configs accept—a wrong-family UF2 is
-# copied with no error and silently not written.
+# Seeed XIAO nRF52840 + Wio-SX1262 Kit. The OTAFIX bootloader mounts its
+# DFU volume as XIAO-BOOT; retail units on Seeed's original bootloader
+# mount as XIAO-SENSE. --copy-default takes either, and warns on the old
+# one. The image is packed with the generic 0xADA52840 family, which both
+# accept—a wrong-family UF2 is copied with no error and silently not
+# written.
 build-xiao-nrf52:
 	cd firmware/xiao-nrf52 && cargo build --release $(NRF_CARGO_FLAGS)
 	scripts/mkimage.py --board xiao-nrf52 --hex $(TARGET_DIR)/firmware-xiao-nrf52

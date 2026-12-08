@@ -82,6 +82,26 @@ def copy_to_volume(uf2_path: str, copy_to: str) -> int:
     return 0
 
 
+def default_mount(preset: dict) -> str:
+    """The preset's bootloader volume, falling back to a legacy name.
+
+    A board whose bootloader update renamed its volume lists the old
+    names in `legacy_mounts`. The current name wins whenever it is
+    mounted; a legacy one is used only when it alone is, with its note
+    printed. With nothing mounted, the current name is returned so the
+    error names the volume an up-to-date board would show.
+    """
+    mount = preset["mount"]
+    if os.path.exists(mount):
+        return mount
+    for legacy, note in preset.get("legacy_mounts", {}).items():
+        if os.path.exists(legacy):
+            print(f"flash.py: warning: found {legacy}, not {mount}: {note}",
+                  file=sys.stderr)
+            return legacy
+    return mount
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Copy a built UF2 onto a mounted bootloader volume.",
@@ -106,13 +126,10 @@ def main(argv: list[str]) -> int:
 
     preset = BOARDS.get(args.board) if args.board else None
 
-    copy_to = args.copy_to
-    if copy_to is None and args.copy_default:
-        if preset is None:
-            parser.error("--copy-default requires --board")
-        copy_to = preset["mount"]
-    if copy_to is None:
+    if args.copy_to is None and not args.copy_default:
         parser.error("nothing to do: pass --copy-to or --copy-default")
+    if args.copy_to is None and preset is None:
+        parser.error("--copy-default requires --board")
 
     if not args.uf2.endswith(".uf2"):
         parser.error(
@@ -124,6 +141,13 @@ def main(argv: list[str]) -> int:
         print("flash.py: build it first with `make build-<board>`.",
               file=sys.stderr)
         return 1
+
+    copy_to = args.copy_to
+    if copy_to is None:
+        copy_to = default_mount(preset)
+        if not os.path.exists(copy_to) and preset.get("legacy_mounts"):
+            names = ", ".join(preset["legacy_mounts"])
+            print(f"flash.py: also looked for {names}", file=sys.stderr)
 
     return copy_to_volume(args.uf2, copy_to)
 

@@ -30,6 +30,9 @@ UF2_BLOCK_BYTES = 512
 # Board presets. Each entry has the flash base address (where the app
 # starts, after MBR + SoftDevice), the UF2 family ID the bootloader
 # accepts, and the typical macOS mount path for the bootloader volume.
+# A board whose volume name changed with a bootloader update may also
+# list `legacy_mounts`, each mapped to a one-line note that
+# `flash.py --copy-default` prints when it falls back to that path.
 #
 # When changing these, also update:
 #   * docs/firmware-plan-<board>.md (Phase 0 section)
@@ -94,11 +97,16 @@ BOARDS = {
         # the family before anything else.
         "base":   0x00027000,        # S140 v7.3.0 reserves 156 KiB (confirmed)
         "family": 0xADA52840,        # generic nRF52840—tolerates XIAO-BOOT and XIAO-SENSE
-        # Retail units mount as XIAO-SENSE; a re-bootloadered unit may
-        # mount as XIAO-BOOT instead, so --copy-default is less reliable
-        # here than on the other boards. Use --copy-to with the volume you
-        # actually see, or drag and drop.
-        "mount":  "/Volumes/XIAO-SENSE",
+        # The OTAFIX bootloader (0.9.2-OTAFIX2.3-BP1.4) mounts as
+        # XIAO-BOOT; retail units still on Seeed's 0.6.1 mount as
+        # XIAO-SENSE. --copy-default takes either, and nags about the old
+        # one. Update procedure: firmware/xiao-nrf52/README.md.
+        "mount":  "/Volumes/XIAO-BOOT",
+        "legacy_mounts": {
+            "/Volumes/XIAO-SENSE": "this XIAO still runs Seeed's original "
+            "bootloader; update it when convenient (see "
+            "firmware/xiao-nrf52/README.md)",
+        },
         "description": "Seeed XIAO nRF52840 + Wio-SX1262 Kit",
     },
 }
