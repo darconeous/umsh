@@ -1,33 +1,29 @@
 package com.voria.umsh.features.peers
 
+import com.voria.umsh.core.MobileMeshPingLegRecord
+import com.voria.umsh.core.MobileTraceSignalRecord
+import com.voria.umsh.core.pingPath
 import com.voria.umsh.designsystem.RailLeg
 import com.voria.umsh.designsystem.RailStop
 import com.voria.umsh.features.conversations.ListFixtures
-import com.voria.umsh.models.LegSignal
 import com.voria.umsh.models.Octets
-import com.voria.umsh.models.PingReply
+import com.voria.umsh.models.PeerRole
+import com.voria.umsh.models.PingDirection
+import com.voria.umsh.models.PingStop
 import com.voria.umsh.models.RepeaterHint
 import com.voria.umsh.models.RouteKind
 import com.voria.umsh.models.RouteState
 import com.voria.umsh.models.RouteSummary
+import com.voria.umsh.services.mobilecore.RecordMapping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A ping reply's rail (iOS `PingPath.init(reply:)`) and a route's (iOS `RouteScreen.legs`). */
+/** A ping's two ways (iOS `PingRouteTests`), laid out by the core, and a route's rail (iOS `RouteScreen.legs`). */
 class PathLayoutsTest {
     private val spencer = RepeaterHint(Octets(byteArrayOf(0x11, 0x22)), "9v*")
     private val seven = RepeaterHint(Octets(byteArrayOf(0x33, 0x44)), "7N*")
-    private val own = LegSignal(-97, 65)
-
-    private fun reply(
-        hints: List<RepeaterHint> = listOf(spencer, seven),
-        trace: List<LegSignal> = listOf(LegSignal(-108, -25), LegSignal(-101, 80)),
-        ownSignal: LegSignal = own,
-        unnamed: Int? = 0,
-        hops: Int? = 3,
-    ) = PingReply(800, hops, hints, trace, ownSignal, viaRouteRetry = false, unnamedHops = unnamed)
 
     private fun route(kind: RouteKind, hints: List<RepeaterHint> = emptyList(), flood: Int? = null, held: Boolean = false, heldFlood: Int? = null) =
         RouteSummary(
@@ -40,69 +36,102 @@ class PathLayoutsTest {
             confirmedAgeMs = null,
         )
 
-    // --- Ping -----------------------------------------------------------
+    // --- Two-way Ping (two-way-ping.svg) ----------------------------------
 
-    /** `ping-route.svg` 1: the phone's own reading first, then each repeater's, entry for entry. */
-    @Test
-    fun aTracedReplyReadsEachLegFromItsNearEnd() {
-        val layout = PingPath.of(reply())
-        assertEquals(4, layout.stops.size)
-        assertTrue(layout.stops.first() is RailStop.Phone)
-        assertEquals(RailStop.Peer, layout.stops.last())
-        val first = layout.stops[1] as RailStop.Repeater
-        val second = layout.stops[2] as RailStop.Repeater
-        assertEquals(spencer, first.hint)
-        assertEquals(emptyList<Octets>(), first.preceding)
-        assertEquals(listOf(spencer.octets), second.preceding)
-        assertEquals(
-            listOf(RailLeg.Reading(own), RailLeg.Reading(LegSignal(-108, -25)), RailLeg.Reading(LegSignal(-101, 80))),
-            layout.legs,
+    private val sb = byteArrayOf(0x11, 0x22)
+    private val gb = byteArrayOf(0x21, 0x32)
+    private val mp = byteArrayOf(0x41, 0x52)
+    private val bh = byteArrayOf(0x51, 0x62)
+    private val n7 = byteArrayOf(0x33, 0x44)
+
+    private fun leg(hops: Int?, hints: List<ByteArray>, readings: List<Pair<Int, Int>> = hints.map { -100 to 40 }, truncated: Boolean = false) =
+        MobileMeshPingLegRecord(
+            hopCount = hops?.toUByte(),
+            routeHints = hints,
+            traceSignal = readings.map { (rssi, snr) -> MobileTraceSignalRecord(rssi.toShort(), snr.toShort()) },
+            truncated = truncated,
+            rssiDbm = (-97).toShort(),
+            snrCentibels = 65.toShort(),
         )
+
+    /** The core's layout, as the app maps it. */
+    private fun twoWay(back: MobileMeshPingLegRecord, out: MobileMeshPingLegRecord?) =
+        TwoWayLayout.of(RecordMapping.pingRoute(pingPath(back, out)))
+
+    private fun TwoWayLayout.styles(direction: PingDirection) = (1..rows.lastIndex).map { railStyle(direction, it) }
+
+    /** Board 1: one row per repeater, tied to both rails; both rails solid; out 1 and back 3 share the first gap. */
+    @Test
+    fun theSamePathBothWaysSharesEveryRow() {
+        val layout = twoWay(leg(3, listOf(sb, n7)), leg(3, listOf(sb, n7)))
+        assertEquals(listOf(Octets(sb), Octets(n7)), layout.hints.map { it.octets })
+        assertTrue(layout.rows.all { it.out && it.back })
+        assertEquals(List(3) { RailStyle.Solid }, layout.styles(PingDirection.Out))
+        assertEquals(List(3) { RailStyle.Solid }, layout.styles(PingDirection.Back))
+        assertEquals(listOf(PingDirection.Out to 1, PingDirection.Back to 3), layout.hops(1).map { it.direction to it.number })
     }
 
+    /** Board 2: a repeater only one way crossed is a row of its own, and named with the rest. */
     @Test
-    fun aMissingReadingIsAPlainLegAndNoReadingIntoThePhoneToo() {
-        val layout = PingPath.of(reply(trace = listOf(LegSignal(-108, -25)), ownSignal = LegSignal(null, null)))
-        assertEquals(listOf(RailLeg.Plain, RailLeg.Reading(LegSignal(-108, -25)), RailLeg.Plain), layout.legs)
-    }
-
-    /** A bridge's entry measures nothing: still a reading, drawn "Bridged". */
-    @Test
-    fun aBridgedTraceEntryStaysAReading() {
-        val bridged = LegSignal(null, null)
-        val layout = PingPath.of(reply(trace = listOf(bridged, LegSignal(-101, 80))))
-        assertEquals(RailLeg.Reading(bridged), layout.legs[1])
-        assertTrue(bridged.isBridged)
-    }
-
-    @Test
-    fun repeatersCountedButNotNamedAreOneDashedStretchBeforeThePeer() {
-        val layout = PingPath.of(reply(hints = emptyList(), trace = emptyList(), unnamed = 2, hops = 3))
-        assertEquals(listOf(RailStop.Phone(null), RailStop.Peer), layout.stops)
-        assertEquals(listOf(RailLeg.Unnamed(2)), layout.legs)
-    }
-
-    @Test
-    fun noHopCountIsAnUnknownStretch() {
-        val layout = PingPath.of(reply(hints = listOf(spencer), trace = listOf(LegSignal(-108, -25)), unnamed = null, hops = null))
-        assertEquals(listOf(RailLeg.Reading(own), RailLeg.Unknown), layout.legs)
-    }
-
-    @Test
-    fun waitingIsPendingAndNoReplyIsBroken() {
-        assertEquals(listOf(RailLeg.Pending), PingPath.unanswered(broken = false).legs)
-        assertEquals(listOf(RailLeg.Broken), PingPath.unanswered(broken = true).legs)
-    }
-
-    @Test
-    fun namesFillTheRepeatersInOrderAndCueTheFooter() {
-        val tallac = ListFixtures.peer("Tr4d", "Spencer Butte", role = com.voria.umsh.models.PeerRole.Repeater)
-        val layout = PingPath.of(reply())
-        assertFalse(layout.hasGuessedNames)
-        val named = layout.named(listOf(tallac, null))
-        assertEquals(tallac, (named.stops[1] as RailStop.Repeater).named)
-        assertEquals(null, (named.stops[2] as RailStop.Repeater).named)
+    fun differentPathsNameEveryRepeaterOfBothWays() {
+        val layout = twoWay(leg(5, listOf(sb, mp, bh, n7)), leg(4, listOf(sb, gb, n7)))
+        assertEquals(setOf(sb, gb, mp, bh, n7).map(::Octets).toSet(), layout.hints.map { it.octets }.toSet())
+        assertEquals(5, layout.hints.size)
+        val gillespie = ListFixtures.peer("Gb4d", "Gillespie Butte", role = PeerRole.Repeater)
+        val index = layout.hints.indexOfFirst { it.octets == Octets(gb) }
+        val named = layout.named(layout.hints.map { if (it.octets == Octets(gb)) gillespie else null })
         assertTrue(named.hasGuessedNames)
+        val row = named.rows.indexOfFirst { (it.stop as? PingStop.Repeater)?.hint?.octets == Octets(gb) }
+        assertEquals(gillespie, named.name(row))
+        assertTrue(named.rows[row].out && !named.rows[row].back)
+        assertEquals(index + 1, row)
+        assertFalse(layout.hasGuessedNames)
+    }
+
+    /** Board 4: a plain ack: the way out is dotted end to end and has no hops. */
+    @Test
+    fun aPlainAckLeavesTheWayOutDotted() {
+        val layout = twoWay(leg(3, listOf(sb, n7)), null)
+        assertFalse(layout.route.outReported)
+        assertEquals(List(3) { RailStyle.Dotted }, layout.styles(PingDirection.Out))
+        assertEquals(List(3) { RailStyle.Solid }, layout.styles(PingDirection.Back))
+        assertTrue(layout.route.hops.all { it.direction == PingDirection.Back })
+    }
+
+    /** Board 7: the way out's lost stretch is dotted from this phone to its first named repeater. */
+    @Test
+    fun aTruncatedWayOutDotsItsLostStretch() {
+        val layout = twoWay(leg(4, listOf(sb, mp, n7)), leg(4, listOf(n7), truncated = true))
+        val lost = checkNotNull(layout.route.outLost)
+        assertEquals(0, lost.fromRow)
+        assertEquals(2, lost.unnamed)
+        val styles = layout.styles(PingDirection.Out)
+        assertEquals(List(lost.toRow) { RailStyle.Dotted }, styles.take(lost.toRow))
+        assertTrue(styles.drop(lost.toRow).all { it == RailStyle.Solid })
+        assertEquals(List(4) { RailStyle.Solid }, layout.styles(PingDirection.Back))
+    }
+
+    /** A truncated way back loses the peer's end: dotted from its last named repeater down to the peer. */
+    @Test
+    fun aTruncatedWayBackDotsThePeersEnd() {
+        val layout = twoWay(leg(4, listOf(sb), truncated = true), leg(4, listOf(sb, mp, n7)))
+        val lost = checkNotNull(layout.route.backLost)
+        assertEquals(layout.rows.lastIndex, lost.toRow)
+        val styles = layout.styles(PingDirection.Back)
+        assertTrue(styles.take(lost.fromRow).all { it == RailStyle.Solid })
+        assertTrue(styles.drop(lost.fromRow).all { it == RailStyle.Dotted })
+    }
+
+    /** Board 3 and no reply: this phone and the peer, both rails dotted, no hops; no reply breaks them. */
+    @Test
+    fun waitingIsDottedAndNoReplyIsBroken() {
+        val waiting = TwoWayLayout.waiting()
+        assertEquals(listOf(PingStop.ThisPhone, PingStop.Peer), waiting.rows.map { it.stop })
+        assertEquals(RailStyle.Dotted, waiting.railStyle(PingDirection.Out, 1))
+        assertEquals(RailStyle.Dotted, waiting.railStyle(PingDirection.Back, 1))
+        assertTrue(waiting.route.hops.isEmpty())
+        assertFalse(waiting.broken)
+        assertTrue(TwoWayLayout.timedOut().broken)
     }
 
     // --- Route ----------------------------------------------------------

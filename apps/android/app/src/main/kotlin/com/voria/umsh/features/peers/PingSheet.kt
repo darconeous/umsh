@@ -1,6 +1,7 @@
 package com.voria.umsh.features.peers
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +34,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
@@ -49,7 +52,6 @@ import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.LocalCopyNotice
 import com.voria.umsh.designsystem.MeasurePresentation
 import com.voria.umsh.designsystem.NoticeHost
-import com.voria.umsh.designsystem.PathRail
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.UmshColors
@@ -58,7 +60,10 @@ import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.PingOutcome
+import com.voria.umsh.models.PingDirection
 import com.voria.umsh.models.PingReply
+import com.voria.umsh.models.Octets
+import kotlinx.coroutines.Deferred
 import java.time.Instant
 
 /**
@@ -120,20 +125,55 @@ private fun PingContent(
     val canPingAgain by viewModel.canPingAgain.collectAsStateWithLifecycle()
     val resetting by viewModel.resetting.collectAsStateWithLifecycle()
     val replyNames by viewModel.replyNames.collectAsStateWithLifecycle()
+    PingSheetBody(
+        PingSheetState(outstanding, latest, history, canPingAgain, resetting, replyNames),
+        peer,
+        names,
+        now,
+        onPingAgain = viewModel::pingAgain,
+        onResetRoute = viewModel::resetRoute,
+        onOpenPeer = onOpenPeer,
+        lookUp = { hint, route -> runtime.lookUpRepeaterHint(hint, route) },
+    )
+}
 
-    val waiting = outstanding
+/** What the sheet shows: the ping out, the latest that ended, this visit's, and the reply's names. */
+internal data class PingSheetState(
+    val outstanding: OutstandingPing?,
+    val latest: PingRecord?,
+    val history: List<PingRecord>,
+    val canPingAgain: Boolean,
+    val resetting: Boolean,
+    val replyNames: NamedHops,
+)
+
+/** The sheet's content, drawn from [state] alone (`two-way-ping.svg`). */
+@Composable
+internal fun PingSheetBody(
+    state: PingSheetState,
+    peer: PeerSummary,
+    names: DisplayNames,
+    now: Instant,
+    onPingAgain: () -> Unit,
+    onResetRoute: () -> Unit,
+    onOpenPeer: (PeerSummary) -> Unit,
+    lookUp: ((Octets, List<Octets>) -> Deferred<Unit>)?,
+    modifier: Modifier = Modifier,
+) {
+    val waiting = state.outstanding
+    val latest = state.latest
     val reply = (latest?.outcome as? PingOutcome.Reply)?.reply?.takeIf { waiting == null }
     val layout = when {
-        waiting != null -> PingPath.unanswered(broken = false)
-        reply != null -> PingPath.of(reply).named(replyNames.forHints(reply.routeHints.map { it.octets }))
-        latest?.outcome == PingOutcome.TimedOut -> PingPath.unanswered(broken = true)
-        else -> PingPath.unanswered(broken = false)
+        waiting != null -> TwoWayLayout.waiting()
+        reply != null -> TwoWayLayout.of(reply.path).let { it.named(state.replyNames.forHints(it.hints.map { hint -> hint.octets })) }
+        latest?.outcome == PingOutcome.TimedOut -> TwoWayLayout.timedOut()
+        else -> TwoWayLayout.waiting()
     }
     // Everything before the result on show.
-    val earlier = history.filter { waiting != null || it.id != latest?.id }
+    val earlier = state.history.filter { waiting != null || it.id != latest?.id }
 
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(bottom = 16.dp)
@@ -141,21 +181,19 @@ private fun PingContent(
     ) {
         ResultRow(waiting, latest, Modifier.padding(horizontal = 24.dp))
         Button(
-            onClick = viewModel::pingAgain,
-            enabled = canPingAgain,
+            onClick = onPingAgain,
+            enabled = state.canPingAgain,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).testTag(Tags.PING_AGAIN),
         ) {
             Text(stringResource(R.string.ping_again))
         }
-        if (reply != null) SectionHeader(stringResource(R.string.ping_reply_path))
-        PathRail(
-            stops = layout.stops,
-            legs = layout.legs,
+        SectionHeader(stringResource(R.string.ping_path))
+        TwoWayPathRail(
+            layout = layout,
             peer = peer,
             names = names,
-            tentative = reply == null,
             onOpen = onOpenPeer,
-            lookUp = { hint, preceding -> runtime.lookUpRepeaterHint(hint, preceding) },
+            lookUp = lookUp,
             modifier = Modifier.padding(horizontal = 16.dp).testTag(Tags.PING_PATH),
         )
         if (reply != null && layout.hasGuessedNames) {
@@ -167,8 +205,8 @@ private fun PingContent(
             )
         }
         TextButton(
-            onClick = viewModel::resetRoute,
-            enabled = !resetting,
+            onClick = onResetRoute,
+            enabled = !state.resetting,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag(Tags.PING_RESET_ROUTE),
         ) {
             Text(stringResource(R.string.reset_route), color = MaterialTheme.colorScheme.error)
@@ -232,13 +270,13 @@ private fun ResultRow(waiting: OutstandingPing?, latest: PingRecord?, modifier: 
                 }
                 reply != null -> {
                     ReplyMark(reply)
-                    reply.roundTripMs?.let {
-                        Text(MeasurePresentation.seconds(it, locale), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Medium)
+                    // At large text the round trip and the hop counts share the row, each wrapping in its half.
+                    Box(Modifier.weight(1f)) {
+                        reply.roundTripMs?.let {
+                            Text(MeasurePresentation.seconds(it, locale), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Medium)
+                        }
                     }
-                    Spacer(Modifier.weight(1f))
-                    RouteKindText.replyHops(reply.hopCount)?.let {
-                        Text(it.resolve(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    HopCounts(reply, Modifier.weight(1f))
                 }
                 outcome == PingOutcome.TimedOut -> {
                     Icon(painterResource(R.drawable.ic_error), contentDescription = null, tint = caution, modifier = Modifier.size(32.dp))
@@ -271,12 +309,58 @@ private fun ReplyMark(reply: PingReply) {
     }
 }
 
-/** "Reply in 1.4 seconds, 3 hops", and the retry when it was only the retry. */
+/** The way out's hop count, when the peer reported the way out and its length is known. */
+private val PingReply.outHops: Int? get() = path.outHops?.takeIf { path.outReported }
+
+/** The way back's hop count, when known. */
+private val PingReply.backHops: Int? get() = path.backHops ?: hopCount
+
+/** "▼ 3 hops" over "▲ 3 hops", the way out's left out when it is not known. */
+@Composable
+private fun HopCounts(reply: PingReply, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.End) {
+        reply.outHops?.let { HopCount(PingDirection.Out, it, Tags.PING_HOPS_OUT) }
+        reply.backHops?.let { HopCount(PingDirection.Back, it, Tags.PING_HOPS_BACK) }
+    }
+}
+
+@Composable
+private fun HopCount(direction: PingDirection, hops: Int, tag: String) {
+    Row(Modifier.testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        HopTriangle(direction, directionColor(direction), side = 12.dp)
+        Text(
+            pluralStringResource(R.plurals.route_hops, hops, hops),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+}
+
+/** The way out in the theme's primary, the way back in its fixed teal, as the rails draw them. */
+@Composable
+private fun directionColor(direction: PingDirection): Color =
+    if (direction == PingDirection.Out) MaterialTheme.colorScheme.primary else UmshColors.fixed.pingBack
+
+/** "3 hops out, 3 hops back", or "3 hops back" when the way out is not known; null with neither. */
+@Composable
+private fun hopsSpoken(reply: PingReply): String? {
+    // Always a counted phrase, "1 hop" included: the strings take nothing else.
+    val out = reply.outHops?.let { pluralStringResource(R.plurals.route_hops, it, it) }
+    val back = reply.backHops?.let { pluralStringResource(R.plurals.route_hops, it, it) }
+    return when {
+        out != null && back != null -> stringResource(R.string.ping_reply_spoken_both_legs, out, back)
+        back != null -> stringResource(R.string.ping_reply_spoken_back_leg, back)
+        else -> null
+    }
+}
+
+/** "Reply in 1.4 seconds, 3 hops out, 3 hops back", and the retry when it was only the retry. */
 @Composable
 private fun replySpoken(reply: PingReply): String {
     val locale = LocalConfiguration.current.locales[0]
     val time = reply.roundTripMs?.let { MeasurePresentation.secondsSpoken(it, locale) }
-    val hops = RouteKindText.replyHops(reply.hopCount)?.resolve()
+    val hops = hopsSpoken(reply)
     val base = when {
         time != null && hops != null -> stringResource(R.string.ping_reply_spoken, time, hops)
         time != null -> stringResource(R.string.ping_reply_spoken_time, time)
@@ -286,24 +370,12 @@ private fun replySpoken(reply: PingReply): String {
     return if (reply.viaRouteRetry) stringResource(R.string.ping_spoken_with_retry, base, stringResource(R.string.ping_answered_on_retry)) else base
 }
 
-/** One earlier ping: "1.3 s · 3 hops" or "No reply", and how long ago. */
+/** One earlier ping: "1.3 s ▼3 ▲3" or "No reply", and how long ago. */
 @Composable
 private fun EarlierRow(record: PingRecord, now: Instant) {
     val locale = LocalConfiguration.current.locales[0]
-    val (text, color) = when (val outcome = record.outcome) {
-        is PingOutcome.Reply -> {
-            val time = outcome.reply.roundTripMs?.let { MeasurePresentation.seconds(it, locale) }
-            val hops = RouteKindText.replyHops(outcome.reply.hopCount)?.resolve()
-            val line = when {
-                time != null && hops != null -> stringResource(R.string.ping_earlier_reply, time, hops)
-                else -> time ?: hops ?: stringResource(R.string.ping_reply_spoken_bare)
-            }
-            line to Color.Unspecified
-        }
-        PingOutcome.TimedOut -> stringResource(R.string.ping_no_reply) to UmshColors.fixed.caution
-        is PingOutcome.Unavailable -> reasonText(outcome.reason) to MaterialTheme.colorScheme.onSurfaceVariant
-        PingOutcome.Canceled -> return
-    }
+    val outcome = record.outcome
+    if (outcome == PingOutcome.Canceled) return
     Row(
         Modifier
             .fillMaxWidth()
@@ -313,9 +385,44 @@ private fun EarlierRow(record: PingRecord, now: Instant) {
             .testTag(Tags.PING_EARLIER_ROW),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color, modifier = Modifier.weight(1f))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val style = MaterialTheme.typography.bodyLarge
+            when (outcome) {
+                is PingOutcome.Reply -> {
+                    val reply = outcome.reply
+                    val time = reply.roundTripMs?.let { MeasurePresentation.seconds(it, locale) }
+                    val spoken = hopsSpoken(reply)
+                    time?.let { Text(it, style = style) }
+                    if (spoken != null) {
+                        Row(
+                            Modifier.clearAndSetSemantics { contentDescription = spoken },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            reply.outHops?.let { EarlierCount(PingDirection.Out, it) }
+                            reply.backHops?.let { EarlierCount(PingDirection.Back, it) }
+                        }
+                    } else if (time == null) {
+                        Text(stringResource(R.string.ping_reply_spoken_bare), style = style)
+                    }
+                }
+                PingOutcome.TimedOut -> Text(stringResource(R.string.ping_no_reply), style = style, color = UmshColors.fixed.caution)
+                is PingOutcome.Unavailable -> Text(reasonText(outcome.reason), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PingOutcome.Canceled -> Unit
+            }
+        }
         Spacer(Modifier.width(16.dp))
         Text(ageText(record.sentAt, maxOf(now, record.sentAt)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A small triangle and a bare count: "▼3". */
+@Composable
+private fun EarlierCount(direction: PingDirection, hops: Int) {
+    val locale = LocalConfiguration.current.locales[0]
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        HopTriangle(direction, directionColor(direction), side = 12.dp)
+        Text(android.icu.text.NumberFormat.getIntegerInstance(locale).format(hops.toLong()), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

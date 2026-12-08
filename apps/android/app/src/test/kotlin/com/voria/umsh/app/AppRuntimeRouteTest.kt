@@ -6,8 +6,9 @@ import com.voria.umsh.core.MobileIdentity
 import com.voria.umsh.core.MobileMeshRouteKind
 import com.voria.umsh.core.MobileAppRouteRecord
 import com.voria.umsh.core.inspectPublicIdentity
-import com.voria.umsh.designsystem.RailLeg
-import com.voria.umsh.features.peers.PingPath
+import com.voria.umsh.models.PingDirection
+import com.voria.umsh.models.PingReading
+import com.voria.umsh.features.peers.TwoWayLayout
 import com.voria.umsh.models.ManualPath
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PingOutcome
@@ -169,11 +170,11 @@ class AppRuntimeRouteTest {
     }
 
     /**
-     * `ping-route.svg` 1 over the staged air: Sam Ihara answers through Glen
-     * Alpine Relay. The reply names the relay, carries the phone's reading
-     * and the relay's, so the rail reads both legs, and the relay's hint is
-     * named by the core. It teaches a route, which Reset route then forgets
-     * (and a second reset finds none).
+     * `two-way-ping.svg` 1 over the staged air: Sam Ihara answers through
+     * Glen Alpine Relay, and reports that the ping went out through it too.
+     * One row for the relay, tied to both rails, each hop read; the relay's
+     * hint is named by the core. It teaches a route, which Reset route then
+     * forgets (and a second reset finds none).
      */
     @Test
     fun aPingThroughTheRelayDrawsBothLegsAndTeachesARoute() = runBlocking<Unit> {
@@ -181,19 +182,33 @@ class AppRuntimeRouteTest {
         val runtime = staged.start()
         val sam = address(0x66)
         val relay = address(0x77)
-        val outcome = withTimeout(PING_BUDGET_MS) { runtime.ping(sam).await() }
-        val reply = (outcome as PingOutcome.Reply).reply
+        var reply = ((withTimeout(PING_BUDGET_MS) { runtime.ping(sam).await() }) as PingOutcome.Reply).reply
+        if (!reply.path.outReported) {
+            // A staged peer that has sent this phone nothing yet answers its
+            // first ping with a plain ack, which says nothing of the way out
+            // (`two-way-ping.svg` 4); the next one is answered with a report.
+            reply = ((withTimeout(PING_BUDGET_MS) { runtime.ping(sam).await() }) as PingOutcome.Reply).reply
+        }
         assertEquals(2, reply.hopCount)
-        assertEquals(1, reply.routeHints.size)
-        assertEquals(0, reply.unnamedHops)
-        assertNotNull("the phone's own reading", reply.ownSignal.rssiDbm)
-        val layout = PingPath.of(reply)
-        assertTrue(layout.legs.toString(), layout.legs.all { it is RailLeg.Reading })
-        assertEquals(listOf(relay), runtime.hopNames.names(layout.repeaters.map { it.octets }))
+        val path = reply.path
+        assertTrue("the way out reported", path.outReported)
+        assertEquals(2, path.outHops)
+        assertEquals(2, path.backHops)
+        assertNull(path.outLost)
+        assertNull(path.backLost)
+        val layout = TwoWayLayout.of(path)
+        assertEquals(3, layout.rows.size)
+        assertTrue("one row for the relay, both ways", layout.rows.all { it.out && it.back })
+        assertEquals(listOf(relay), runtime.hopNames.names(layout.hints.map { it.octets }))
+        assertEquals(
+            listOf(PingDirection.Out to 1, PingDirection.Out to 2, PingDirection.Back to 1, PingDirection.Back to 2),
+            path.hops.map { it.direction to it.number },
+        )
+        assertTrue(path.hops.toString(), path.hops.all { it.reading is PingReading.Heard })
 
         val learned = runtime.peerRoute(sam).await()
         assertEquals(RouteKind.Source, learned.kind)
-        assertEquals(listOf(reply.routeHints.single()), learned.hints)
+        assertEquals(layout.hints, learned.hints)
         assertTrue("reset forgets it", runtime.clearRoute(sam).await())
         assertEquals(RouteKind.Unknown, runtime.peerRoute(sam).await().kind)
         assertFalse("nothing left to reset", runtime.clearRoute(sam).await())

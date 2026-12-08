@@ -8,7 +8,12 @@ import com.voria.umsh.core.MobileAppDirectConversationRecord
 import com.voria.umsh.core.MobileAppMessageRecord
 import com.voria.umsh.core.MobileAppMessageRequestRecord
 import com.voria.umsh.core.MobileAppPeerRecord
+import com.voria.umsh.core.MobileAppPingDirection
+import com.voria.umsh.core.MobileAppPingLostRecord
+import com.voria.umsh.core.MobileAppPingPathRecord
+import com.voria.umsh.core.MobileAppPingReading
 import com.voria.umsh.core.MobileAppPingReplyRecord
+import com.voria.umsh.core.MobileAppPingStop
 import com.voria.umsh.core.MobileAppPingResult
 import com.voria.umsh.core.MobileAppRouteRecord
 import com.voria.umsh.core.MobileMeshExplicitPath
@@ -76,7 +81,14 @@ import com.voria.umsh.models.Reception
 import com.voria.umsh.models.RepeaterEvidence
 import com.voria.umsh.models.LegSignal
 import com.voria.umsh.models.PingOutcome
+import com.voria.umsh.models.PingDirection
+import com.voria.umsh.models.PingHop
+import com.voria.umsh.models.PingLost
+import com.voria.umsh.models.PingReading
 import com.voria.umsh.models.PingReply
+import com.voria.umsh.models.PingRoute
+import com.voria.umsh.models.PingRow
+import com.voria.umsh.models.PingStop
 import com.voria.umsh.models.RepeaterHint
 import com.voria.umsh.models.RepeaterListing
 import com.voria.umsh.models.RepeaterNeighbor
@@ -177,7 +189,48 @@ object RecordMapping {
         ownSignal = LegSignal(record.rssiDbm?.toInt(), record.snrCentibels?.toInt()),
         viaRouteRetry = record.viaRouteRetry,
         unnamedHops = record.unnamedHops?.toInt(),
+        path = pingRoute(record.path),
     )
+
+    /** Both ways a ping crossed, as the core laid them out. */
+    fun pingRoute(record: MobileAppPingPathRecord) = PingRoute(
+        rows = record.rows.map { row ->
+            PingRow(
+                stop = when (val stop = row.stop) {
+                    MobileAppPingStop.ThisPhone -> PingStop.ThisPhone
+                    is MobileAppPingStop.Repeater -> PingStop.Repeater(repeaterHint(stop.hint))
+                    MobileAppPingStop.Peer -> PingStop.Peer
+                },
+                out = row.out,
+                back = row.back,
+                lookupRoute = row.lookupRoute?.map(::repeaterHint),
+            )
+        },
+        hops = record.hops.map { hop ->
+            PingHop(
+                direction = when (hop.direction) {
+                    MobileAppPingDirection.OUT -> PingDirection.Out
+                    MobileAppPingDirection.BACK -> PingDirection.Back
+                },
+                number = hop.number?.toInt(),
+                heardBy = hop.heardBy.toInt(),
+                gap = hop.gap.toInt(),
+                reading = when (val reading = hop.reading) {
+                    is MobileAppPingReading.Heard -> PingReading.Heard(reading.rssiDbm?.toInt(), reading.snrCentibels?.toInt())
+                    MobileAppPingReading.Bridged -> PingReading.Bridged
+                    MobileAppPingReading.NoReading -> PingReading.NoReading
+                },
+            )
+        },
+        outLost = record.outLost?.let(::pingLost),
+        backLost = record.backLost?.let(::pingLost),
+        outReported = record.outReported,
+        outHops = record.outHops?.toInt(),
+        backHops = record.backHops?.toInt(),
+    )
+
+    private fun pingLost(record: MobileAppPingLostRecord) =
+        PingLost(record.fromRow.toInt(), record.toRow.toInt(), record.unnamed?.toInt())
 
     fun repeaterHint(record: RepeaterHintRecord) = RepeaterHint(Octets(record.bytes), record.text)
 

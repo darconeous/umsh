@@ -2,6 +2,7 @@ package com.voria.umsh.app
 
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import com.voria.umsh.models.PingDirection
 
 /** Test tags. UI tests find nodes by these, never by their text. */
 object Tags {
@@ -260,6 +261,15 @@ object Tags {
     const val RAIL_PEER = "rail_peer"
     const val RAIL_LEG = "rail_leg"
     fun railRepeater(hex: String) = "rail_repeater/$hex"
+
+    // Two-way Ping (two-way-ping.svg)
+    /** A hop of the way out or back; [number] null for a way whose length is unknown. */
+    fun pingHop(direction: PingDirection, number: Int?) = "ping_hop/${direction.name.lowercase()}/${number ?: "unnumbered"}"
+    const val PING_LOST_OUT = "ping_lost_out"
+    const val PING_LOST_BACK = "ping_lost_back"
+    const val PING_OUT_UNREPORTED = "ping_out_unreported"
+    const val PING_HOPS_OUT = "ping_hops_out"
+    const val PING_HOPS_BACK = "ping_hops_back"
     const val ROUTE_PAGE = "route_page"
     const val ROUTE_PATH = "route_path"
     const val ROUTE_HOPS = "route_hops"

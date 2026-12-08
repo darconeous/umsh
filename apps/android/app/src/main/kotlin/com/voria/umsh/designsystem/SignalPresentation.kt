@@ -23,6 +23,14 @@ object SignalPresentation {
     fun readingText(resources: Resources, rssiDbm: Int?, snrCentibels: Int?, locale: Locale): String? =
         reading(resources, rssiDbm, snrCentibels?.let { it / 10.0 }, locale)
 
+    /** Strength alone, for a reading drawn on two lines: "−97 dBm". */
+    fun rssiText(resources: Resources, rssiDbm: Int, locale: Locale): String =
+        resources.getString(R.string.signal_dbm, integer(rssiDbm, locale))
+
+    /** Signal-to-noise alone, the reading's second line: "SNR 6.5 dB". */
+    fun snrText(resources: Resources, snrCentibels: Int, locale: Locale): String =
+        resources.getString(R.string.signal_snr, decibels(snrCentibels / 10.0, locale))
+
     /**
      * The same for a Peer Repeaters listing, whose signal-to-noise comes in
      * quarter-decibel steps rather than a ping's centibels.

@@ -1655,22 +1655,42 @@
     <string name="glance_open_route">Open route</string>
     <!-- Ping sheet button: sends another ping, replacing one still waiting. -->
     <string name="ping_again">Ping again</string>
-    <!-- Ping sheet section header: the path the ping's reply came back along. -->
-    <string name="ping_reply_path">Reply path</string>
+    <!-- Ping sheet section header: the way the ping went to the node and the way its answer came back. A noun. -->
+    <string name="ping_path">Path</string>
+    <!-- Ping path column label, a direction of travel: the way the ping went from this phone to the node. -->
+    <string name="ping_out">Out</string>
+    <!-- Ping path column label, a direction of travel: the way the node's answer came back to this phone. -->
+    <string name="ping_back">Back</string>
+    <!-- TalkBack: the question mark on a ping's path when the node did not say how the ping reached it. -->
+    <string name="ping_out_not_reported">Way out not reported</string>
+    <!-- A question mark drawn on a ping's path where the node did not say how the ping reached it; the language's own question mark. -->
+    <string name="ping_out_unreported_mark">\?</string>
+    <!-- TalkBack: a hop of a ping's path whose trace named it without saying how it was heard. -->
+    <string name="ping_no_reading">No reading</string>
+    <!-- TalkBack: one hop of the way out; its place counted from this phone, the node that heard it, and how it was heard. -->
+    <string name="ping_hop_out_spoken">Out, hop <xliff:g id="number" example="2">%1$d</xliff:g>, heard by <xliff:g id="receiver" example="Spencer Butte">%2$s</xliff:g>. <xliff:g id="reading" example="−110 decibel-milliwatts, signal-to-noise ratio −4.0 decibels">%3$s</xliff:g></string>
+    <!-- TalkBack: one hop of the way out when the way's length is unknown; the node that heard it, and how it was heard. -->
+    <string name="ping_hop_out_spoken_unnumbered">Out, heard by <xliff:g id="receiver" example="Spencer Butte">%1$s</xliff:g>. <xliff:g id="reading" example="−110 decibel-milliwatts, signal-to-noise ratio −4.0 decibels">%2$s</xliff:g></string>
+    <!-- TalkBack: one hop of the way back; its place counted from the node, the node that heard it, and how it was heard. -->
+    <string name="ping_hop_back_spoken">Back, hop <xliff:g id="number" example="2">%1$d</xliff:g>, heard by <xliff:g id="receiver" example="Spencer Butte">%2$s</xliff:g>. <xliff:g id="reading" example="−108 decibel-milliwatts, signal-to-noise ratio −2.5 decibels">%3$s</xliff:g></string>
+    <!-- TalkBack: one hop of the way back when the way's length is unknown; the node that heard it, and how it was heard. -->
+    <string name="ping_hop_back_spoken_unnumbered">Back, heard by <xliff:g id="receiver" example="Spencer Butte">%1$s</xliff:g>. <xliff:g id="reading" example="−108 decibel-milliwatts, signal-to-noise ratio −2.5 decibels">%2$s</xliff:g></string>
+    <!-- TalkBack: how far a ping went out and how far its answer came back, such as "3 hops out, 4 hops back". -->
+    <string name="ping_reply_spoken_both_legs"><xliff:g id="out" example="3 hops">%1$s</xliff:g> out, <xliff:g id="back" example="4 hops">%2$s</xliff:g> back</string>
+    <!-- TalkBack: how far a ping's answer came back, when the node did not say how far the ping went out, such as "3 hops back". -->
+    <string name="ping_reply_spoken_back_leg"><xliff:g id="back" example="3 hops">%1$s</xliff:g> back</string>
     <!-- Ping sheet section header: pings sent before the one shown, during this visit to the page. -->
     <string name="ping_earlier">Earlier</string>
     <!-- Ping result: nothing came back. -->
     <string name="ping_no_reply">No reply</string>
     <!-- Under a ping's result: the first attempt (or its answer) was lost, and the automatic retry was answered. -->
     <string name="ping_answered_on_retry">Answered on retry</string>
-    <!-- An earlier ping: its round trip, then how far its reply came, such as "1.3 s · 3 hops". -->
-    <string name="ping_earlier_reply"><xliff:g id="time" example="1.3 s">%1$s</xliff:g> · <xliff:g id="hops" example="3 hops">%2$s</xliff:g></string>
-    <!-- TalkBack: a ping's result, its round trip then how far its reply came. -->
-    <string name="ping_reply_spoken">Reply in <xliff:g id="time" example="1.4 seconds">%1$s</xliff:g>, <xliff:g id="hops" example="3 hops">%2$s</xliff:g></string>
+    <!-- TalkBack: a ping's result, its round trip then how far it went and came back. -->
+    <string name="ping_reply_spoken">Reply in <xliff:g id="time" example="1.4 seconds">%1$s</xliff:g>, <xliff:g id="hops" example="3 hops out, 4 hops back">%2$s</xliff:g></string>
     <!-- TalkBack: a ping's result when its round trip is known and its hops are not. -->
     <string name="ping_reply_spoken_time">Reply in <xliff:g id="time" example="1.4 seconds">%1$s</xliff:g></string>
-    <!-- TalkBack: a ping's result when its hops are known and its round trip is not, such as "Reply, 3 hops" or "Reply, Direct". -->
-    <string name="ping_reply_spoken_hops">Reply, <xliff:g id="hops" example="3 hops">%1$s</xliff:g></string>
+    <!-- TalkBack: a ping's result when its hops are known and its round trip is not, such as "Reply, 3 hops out, 4 hops back". -->
+    <string name="ping_reply_spoken_hops">Reply, <xliff:g id="hops" example="3 hops out, 4 hops back">%1$s</xliff:g></string>
     <!-- TalkBack: a ping's result when the reply said neither its round trip nor its hops. -->
     <string name="ping_reply_spoken_bare">Reply</string>
     <!-- TalkBack: a ping's result, then that only its retry was answered. -->

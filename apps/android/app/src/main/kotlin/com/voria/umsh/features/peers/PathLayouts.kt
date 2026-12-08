@@ -3,7 +3,11 @@ package com.voria.umsh.features.peers
 import com.voria.umsh.designsystem.RailLeg
 import com.voria.umsh.designsystem.RailStop
 import com.voria.umsh.models.PeerSummary
-import com.voria.umsh.models.PingReply
+import com.voria.umsh.models.PingDirection
+import com.voria.umsh.models.PingHop
+import com.voria.umsh.models.PingRoute
+import com.voria.umsh.models.PingRow
+import com.voria.umsh.models.PingStop
 import com.voria.umsh.models.RepeaterHint
 import com.voria.umsh.models.RouteKind
 import com.voria.umsh.models.RouteState
@@ -33,36 +37,6 @@ private fun repeaterStops(hints: List<RepeaterHint>, enteredByHand: Boolean = fa
         RailStop.Repeater(hint, preceding = hints.take(index).map { it.octets }, enteredByHand = enteredByHand)
     }
 
-/** A ping reply's path (iOS `PingPath`). */
-object PingPath {
-    /**
-     * The reply's repeaters run nearest this phone first. The leg into this
-     * phone is its own radio's reading; each leg after is how the repeater
-     * at its near end heard the node at its far end, entry for entry. A
-     * flooded reply counts repeaters it does not name: as the core counts
-     * them, one dashed stretch before the peer, rather than a direct link.
-     * A reply with no hop count crossed a stretch nobody traced or counted.
-     */
-    fun of(reply: PingReply): PathLayout {
-        val hints = reply.routeHints
-        val stops = listOf(RailStop.Phone(null)) + repeaterStops(hints) + RailStop.Peer
-        val legs = mutableListOf<RailLeg>(if (reply.ownSignal.isBridged) RailLeg.Plain else RailLeg.Reading(reply.ownSignal))
-        hints.indices.forEach { index ->
-            legs += reply.traceSignal.getOrNull(index)?.let { RailLeg.Reading(it) } ?: RailLeg.Plain
-        }
-        when (val unnamed = reply.unnamedHops) {
-            null -> legs[legs.lastIndex] = RailLeg.Unknown
-            0 -> Unit
-            else -> legs[legs.lastIndex] = RailLeg.Unnamed(unnamed)
-        }
-        return PathLayout(stops, legs)
-    }
-
-    /** Before an answer, or with none: the phone and the peer, a dashed leg between, [broken] when nothing came. */
-    fun unanswered(broken: Boolean): PathLayout =
-        PathLayout(listOf(RailStop.Phone(null), RailStop.Peer), listOf(if (broken) RailLeg.Broken else RailLeg.Pending))
-}
-
 /** A cached route's path (iOS `RouteScreen.legs`). */
 object RouteLegs {
     fun of(route: RouteState, radioName: String?): PathLayout = when (route) {
@@ -86,5 +60,69 @@ object RouteLegs {
             else -> (1..route.hints.size + 1).map { RailLeg.Numbered(it) }
         }
         return PathLayout(stops, legs, tentative = route.kind == RouteKind.Unknown && !route.isHeld)
+    }
+}
+
+/** How a stretch of one of a ping's rails is drawn. */
+enum class RailStyle {
+    /** The way is known here. */
+    Solid,
+
+    /** Not reported, lost from its trace, or not answered yet. */
+    Dotted,
+}
+
+/**
+ * A ping's two ways to draw (iOS `PingRoute`'s helpers): the core's rows
+ * and hops, the way out down the start rail and the way back up the end
+ * one, with the node each repeater row most likely is once names are in.
+ */
+data class TwoWayLayout(
+    val route: PingRoute,
+    /** One entry per row: the node a repeater row's hint most likely names. */
+    val names: List<PeerSummary?> = emptyList(),
+    /** Nothing known of either way yet: both rails dotted, no hops. */
+    val pending: Boolean = false,
+    /** Nothing came back: the pending rails, broken. */
+    val broken: Boolean = false,
+) {
+    val rows: List<PingRow> get() = route.rows
+
+    /** The node row [row] most likely is, when it is a repeater that names one. */
+    fun name(row: Int): PeerSummary? = names.getOrNull(row)
+
+    /** The repeater rows' hints, top to bottom: both ways' repeaters, each once. */
+    val hints: List<RepeaterHint> get() = rows.mapNotNull { (it.stop as? PingStop.Repeater)?.hint }
+
+    /** The same path, each repeater row named by [named] (one entry per repeater row, in order). */
+    fun named(named: List<PeerSummary?>): TwoWayLayout {
+        var index = 0
+        return copy(names = rows.map { if (it.stop is PingStop.Repeater) named.getOrNull(index++) else null })
+    }
+
+    /** Whether any repeater's name was guessed from its hint: the ambiguity footer's cue. */
+    val hasGuessedNames: Boolean get() = names.any { it != null }
+
+    /** How [direction]'s rail is drawn through [gap], between rows `gap − 1` and `gap`. */
+    fun railStyle(direction: PingDirection, gap: Int): RailStyle {
+        if (pending) return RailStyle.Dotted
+        val lost = when (direction) {
+            PingDirection.Out -> if (!route.outReported) return RailStyle.Dotted else route.outLost
+            PingDirection.Back -> route.backLost
+        }
+        return if (lost != null && gap > lost.fromRow && gap <= lost.toRow) RailStyle.Dotted else RailStyle.Solid
+    }
+
+    /** The hops drawn in [gap], the way out's first. */
+    fun hops(gap: Int): List<PingHop> = route.hops.filter { it.gap == gap }
+
+    companion object {
+        fun of(route: PingRoute) = TwoWayLayout(route)
+
+        /** Before an answer: this phone and the peer, both rails dotted. */
+        fun waiting() = TwoWayLayout(PingRoute.Unreported, pending = true)
+
+        /** No answer came: the waiting rails, broken. */
+        fun timedOut() = TwoWayLayout(PingRoute.Unreported, pending = true, broken = true)
     }
 }

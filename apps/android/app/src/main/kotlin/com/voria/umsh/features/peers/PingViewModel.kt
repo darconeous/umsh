@@ -84,15 +84,12 @@ class PingViewModel(
     private var nextId = 0L
     private var againJob: Job? = null
 
-    /** The reply's repeaters, named (one entry per repeater, in order), with the hints they answer. */
+    /** The repeaters of both ways, named (one entry per repeater row, in order), with the hints they answer. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val replyNames: StateFlow<NamedHops> = _latest.flatMapLatest { record ->
         val reply = (record?.outcome as? PingOutcome.Reply)?.reply
-        if (reply == null || reply.routeHints.isEmpty()) {
-            flowOf(NamedHops.NONE)
-        } else {
-            runtime.hopNames.peers(reply.routeHints.map { it.octets }, runtime.appState)
-        }
+        val hints = reply?.let { TwoWayLayout.of(it.path).hints.map { hint -> hint.octets } }.orEmpty()
+        if (hints.isEmpty()) flowOf(NamedHops.NONE) else runtime.hopNames.peers(hints, runtime.appState)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), NamedHops.NONE)
 
     /** The page's Ping: the sheet opens on the ping this sends. */

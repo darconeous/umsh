@@ -119,6 +119,8 @@ data class FixedColors(
     val connected: Color,
     /** Text and marks that call for attention without being an error: a ping's "No reply" (`ping-route.svg` 3). */
     val caution: Color,
+    /** A ping's way back: its rail, stops and hops (`two-way-ping.svg`); the way out is the theme's primary. */
+    val pingBack: Color,
 ) {
     /** A sent bubble, the send button and the composer's cursor, by who can read the message. */
     fun sent(security: MessageSecurity): Color = when (security) {
@@ -158,12 +160,14 @@ val FixedLight = FixedColors(
     emergencyGroup = Color(0xFFFF3B30),
     connected = Color(0xFF1E7B45),
     caution = Color(0xFF8A5A00),
+    pingBack = Color(0xFF00796B),
 )
 val FixedDark = FixedColors(
     publicGroup = Color(0xFF0A84FF),
     emergencyGroup = Color(0xFFFF453A),
     connected = Color(0xFF5BC57F),
     caution = Color(0xFFF5B544),
+    pingBack = Color(0xFF4FD1C0),
 )
 
 val LocalWarningColors = staticCompositionLocalOf { WarningLight }

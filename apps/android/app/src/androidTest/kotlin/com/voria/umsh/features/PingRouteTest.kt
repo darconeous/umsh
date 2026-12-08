@@ -49,6 +49,7 @@ import com.voria.umsh.designsystem.UiTimings
 import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.models.ManualPath
 import com.voria.umsh.models.Octets
+import com.voria.umsh.models.PingDirection
 import com.voria.umsh.models.PingOutcome
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -159,9 +160,10 @@ class PingRouteTest {
     // --- Ping -----------------------------------------------------------
 
     /**
-     * Board 1: the round trip and hops, the reply's path with the relay
-     * named by its hint (so the footer) and both legs read, Earlier after
-     * a second ping; the named relay opens its page on the same stack.
+     * `two-way-ping.svg` 1: the round trip and both hop counts, both ways
+     * through the relay, named by its hint (so the footer), each hop read,
+     * Earlier after the second ping; the named relay opens its page on the
+     * same stack.
      */
     @Test
     fun aReplyShowsItsPathAndANamedRepeaterOpensItsPage() {
@@ -170,19 +172,25 @@ class PingRouteTest {
         openPage(SAM)
         ping()
         waitForReply()
-        val hops = context.resources.getQuantityString(R.plurals.route_hops, 2, 2)
-        assertTrue(description(Tags.PING_RESULT), description(Tags.PING_RESULT).endsWith(hops))
-        val relayRow = Tags.railRepeater(RELAY_HINT.toHex())
-        waitFor { compose.onAllNodes(hasTestTag(relayRow) and hasText("Glen Alpine Relay", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(text(R.string.repeater_hint_footer)).assertExists()
-        // Two legs, each read: the phone's own, and how the relay heard Sam.
-        val readings = compose.onAllNodesWithTag(Tags.RAIL_LEG).fetchSemanticsNodes()
-            .map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
-        assertEquals(readings.toString(), 2, readings.count { "decibel-milliwatts" in it })
-
+        // A staged peer that has sent this phone nothing yet answers its first
+        // ping with a plain ack, which says nothing of the way out
+        // (`two-way-ping.svg` 4): the second is answered with a report.
         compose.onNodeWithTag(Tags.PING_AGAIN).performClick()
         waitFor { compose.onAllNodesWithTag(Tags.PING_EARLIER_ROW).fetchSemanticsNodes().isNotEmpty() }
         waitForReply()
+        val hops = context.resources.getQuantityString(R.plurals.route_hops, 2, 2)
+        val both = text(R.string.ping_reply_spoken_both_legs, hops, hops)
+        waitFor { description(Tags.PING_RESULT).endsWith(both) }
+        val relayRow = Tags.railRepeater(RELAY_HINT.toHex())
+        waitFor { compose.onAllNodes(hasTestTag(relayRow) and hasText("Glen Alpine Relay", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.repeater_hint_footer)).assertExists()
+        // Two hops each way, each read: into the relay and on, out and back.
+        for (direction in PingDirection.entries) {
+            for (number in 1..2) {
+                val spoken = description(Tags.pingHop(direction, number))
+                assertTrue("$direction $number: $spoken", "decibel-milliwatts" in spoken)
+            }
+        }
 
         compose.onNodeWithTag(relayRow).performScrollTo().performClick()
         waitFor { !present(Tags.PING_SHEET) }
@@ -374,9 +382,17 @@ class PingRouteTest {
             val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
             assertTrue("$tag merged", node.config.isMergingSemanticsOfDescendants)
         }
-        compose.onAllNodesWithTag(Tags.RAIL_LEG).fetchSemanticsNodes().forEach { leg ->
-            assertTrue(leg.children.isEmpty())
+        // Each hop is one node, read whole: which way, its number, who heard it, how.
+        val hops = compose.onAllNodes(SemanticsMatcher("a hop") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("ping_hop/") == true })
+            .fetchSemanticsNodes()
+        assertTrue("the way back's hops", hops.size >= 2)
+        hops.forEach { hop ->
+            assertTrue(hop.children.isEmpty())
+            val spoken = hop.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
+            assertTrue(spoken, "decibel-milliwatts" in spoken)
         }
+        val back = description(Tags.pingHop(PingDirection.Back, 2))
+        assertTrue(back, back.startsWith(text(R.string.ping_hop_back_spoken, 2, text(R.string.path_this_phone), "").trimEnd()))
         val again = compose.onNodeWithTag(Tags.PING_AGAIN).fetchSemanticsNode().touchBoundsInRoot
         assertTrue("$again", again.height >= minTouch())
     }
