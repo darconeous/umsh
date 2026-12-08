@@ -231,6 +231,16 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
+    /// Asks the repeater that forwards under `hint` who it is, of the nodes
+    /// in earshot of the repeater at `address`, by way of the route held to
+    /// that repeater.
+    pub fn identify_neighbor(&mut self, address: &str, hint: RepeaterHint) {
+        if let Some(repeater) = key_at(address) {
+            self.commands
+                .push_back(Command::AskPastRepeater { hint, repeater });
+        }
+    }
+
     /// Gives up on asks that have waited past [`ANSWER_MS`].
     pub(super) fn lapse_listings(&mut self, now_ms: u64, events: &mut dyn FnMut(NodeEvent)) {
         let mut lapsed = false;
@@ -266,7 +276,6 @@ impl<S: ChatStore> Chats<S> {
                 }
             }),
             no_answer: repeater.no_answer,
-            hint: [key.0[0], key.0[1]],
         })
     }
 

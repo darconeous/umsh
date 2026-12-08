@@ -3857,6 +3857,25 @@ fn a_repeater_is_asked_by_way_of_those_before_it() {
     assert_eq!(route, [RepeaterHint([0xA1, 0x01])]);
 }
 
+/// A node a repeater lists is asked who it is past that repeater, by the
+/// route held to it when the ask goes.
+#[test]
+fn a_listed_node_is_asked_past_the_repeater_that_lists_it() {
+    let sim = device();
+    let (node, _) = started(&sim);
+    let repeater = PublicKey([0x52; 32]);
+    node.identify_neighbor(&address_of(&repeater), [0xB2, 0x02]);
+    let Some(Command::AskPastRepeater {
+        hint,
+        repeater: past,
+    }) = node.command()
+    else {
+        panic!("nothing asked");
+    };
+    assert_eq!(hint, RepeaterHint([0xB2, 0x02]));
+    assert_eq!(past, repeater);
+}
+
 /// A repeater's listing is asked for a page at a time. A page answers only
 /// the ask waiting, a later page adds what the listing does not already
 /// hold, and an ask left unanswered says so and keeps what was read.

@@ -229,6 +229,14 @@ pub enum Command {
         hint: RepeaterHint,
         route: Vec<RepeaterHint>,
     },
+    /// Ask the nodes whose hint starts with a repeater hint for their
+    /// identity, of those in earshot of `repeater`: by way of the route the
+    /// device node holds to it, then `repeater` itself. Nothing goes when
+    /// that route names no repeaters to steer by.
+    AskPastRepeater {
+        hint: RepeaterHint,
+        repeater: PublicKey,
+    },
     /// Ask the nodes in direct range that `filter` admits for their
     /// identities. `ready_at_ms` names the ask, should it not go.
     Discover {
@@ -690,6 +698,15 @@ async fn execute<P: LocalPort, S: ChatStore, M: MacBackend>(
             };
             _ = mesh.request_identities(&filter, &route).await;
         }
+        Command::AskPastRepeater { hint, repeater } => {
+            if let Some(route) = route_past(mesh, &repeater).await {
+                let filter = umsh_node::IdentityFilter {
+                    hint_prefix: Some(&hint.0),
+                    ..Default::default()
+                };
+                _ = mesh.request_identities(&filter, &route).await;
+            }
+        }
         Command::Discover {
             filter,
             ready_at_ms,
@@ -788,6 +805,28 @@ async fn own_neighbors<M: MacBackend>(
         repeater: own,
         body,
     })
+}
+
+/// The route an ask goes down to be heard by the nodes in earshot of
+/// `repeater`: the repeaters the device node's next send to it would take,
+/// then `repeater` itself, which forwards the ask one hop on. `None` when
+/// that route names no repeaters to steer by, a flood past direct range or
+/// none at all, or has no room for one more.
+async fn route_past<M: MacBackend>(
+    mesh: &LocalNode<M>,
+    repeater: &PublicKey,
+) -> Option<Vec<RepeaterHint>> {
+    let mut route: Vec<RepeaterHint> = match mesh.peer_route_status(repeater).await?.route? {
+        // A flood that spent no budget came straight off its transmitter.
+        CachedRoute::Direct | CachedRoute::Flood { flood_hops: 0, .. } => Vec::new(),
+        CachedRoute::Source(hints) => hints.iter().copied().collect(),
+        CachedRoute::Flood { .. } => return None,
+    };
+    if route.len() >= CachedRoute::MAX_HINTS {
+        return None;
+    }
+    route.push(repeater.repeater_hint());
+    Some(route)
 }
 
 /// The route the device node holds to `peer`, read back after a change to

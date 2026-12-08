@@ -1179,6 +1179,9 @@ pub struct Store {
     repeater_identified: Cell<bool>,
     /// The repeaters the last repeater asked who it is was asked by way of.
     repeater_route: RefCell<Vec<[u8; 2], MAX_PATH>>,
+    /// The repeater past which the last repeater asked who it is was asked,
+    /// when it was asked from that repeater's listing.
+    neighbor_of: RefCell<Option<String<44>>>,
     /// What repeaters were asked to list, and what they answered.
     listings: RefCell<Vec<FixtureListing, LISTINGS>>,
     /// The repeaters the last repeater asked to list was asked by way of,
@@ -1450,6 +1453,7 @@ impl Store {
             repeater_at: Cell::new(None),
             repeater_identified: Cell::new(false),
             repeater_route: RefCell::new(Vec::new()),
+            neighbor_of: RefCell::new(None),
             listings: RefCell::new(Vec::new()),
             listing_route: RefCell::new(None),
             known: RefCell::new(Vec::new()),
@@ -2641,6 +2645,24 @@ impl Store {
     #[must_use]
     pub fn repeater_route(&self) -> Vec<[u8; 2], MAX_PATH> {
         self.repeater_route.borrow().clone()
+    }
+
+    /// The repeater whose listing the last repeater asked who it is came
+    /// from, when it was asked by way of the route to that repeater.
+    #[must_use]
+    pub fn neighbor_of(&self) -> Option<String<44>> {
+        self.neighbor_of.borrow().clone()
+    }
+
+    /// Answers an ask who the repeater that forwards under `hint` is, in
+    /// time. Only the one repeater not known has an identity to come.
+    fn identify(&self, hint: [u8; 2]) {
+        if !self.repeater_identified.get()
+            && self.repeater_at.get().is_none()
+            && repeater_hint(BALD_KNOB.address).is_some_and(|(known, _)| known == hint)
+        {
+            self.repeater_at.set(Some(self.now.get() + IDENTITY_DELAY));
+        }
     }
 
     /// The answer to a ping to `peer`: from Pat directly, from Jo by way of
@@ -4008,13 +4030,14 @@ impl Node for Store {
 
     fn identify_repeater(&self, hint: [u8; 2], before: &[[u8; 2]]) {
         *self.repeater_route.borrow_mut() = before.iter().copied().collect();
-        // Only the one repeater not known has an identity to come.
-        if !self.repeater_identified.get()
-            && self.repeater_at.get().is_none()
-            && repeater_hint(BALD_KNOB.address).is_some_and(|(known, _)| known == hint)
-        {
-            self.repeater_at.set(Some(self.now.get() + IDENTITY_DELAY));
-        }
+        *self.neighbor_of.borrow_mut() = None;
+        self.identify(hint);
+    }
+
+    fn identify_neighbor(&self, repeater: &str, hint: [u8; 2]) {
+        self.repeater_route.borrow_mut().clear();
+        *self.neighbor_of.borrow_mut() = String::try_from(repeater).ok();
+        self.identify(hint);
     }
 
     fn find_direct_chat(&self, address: &str) -> Option<ChatId> {
@@ -4205,7 +4228,6 @@ impl Node for Store {
                 }
             }),
             no_answer: listing.no_answer,
-            hint: repeater_hint(address).map_or([0; 2], |(hint, _)| hint),
         })
     }
 

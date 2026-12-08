@@ -6373,6 +6373,8 @@ fn a_bare_hint_among_neighbors_is_asked_who_it_is_and_its_own_go_unanswered() {
     turn_to(&mut app, keys::neighbor(0));
     run(&mut app, &[Input::Press]);
     assert_eq!(app.state().identifying().as_slice(), [bare.hint]);
+    // Asked past the repeater that lists it, by the route held to that one.
+    assert_eq!(store.neighbor_of().as_deref(), Some(repeater.as_str()));
     answer(&mut app, store);
     let named = app.state().node.listed(&repeater, 0).unwrap();
     assert_eq!(named.name.as_str(), "Bald Knob");

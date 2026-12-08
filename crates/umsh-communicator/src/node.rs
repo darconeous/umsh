@@ -885,6 +885,13 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.wake();
     }
 
+    fn identify_neighbor(&self, repeater: &str, hint: [u8; 2]) {
+        self.chats
+            .borrow_mut()
+            .identify_neighbor(repeater, RepeaterHint(hint));
+        self.wake();
+    }
+
     fn listing(&self, address: &str) -> Option<Listing> {
         self.chats.borrow().listing(address, self.clock.now_ms())
     }

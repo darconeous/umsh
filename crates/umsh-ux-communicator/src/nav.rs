@@ -5284,9 +5284,6 @@ impl State {
             }
             return;
         }
-        let Some(listing) = node.listing(repeater) else {
-            return;
-        };
         let hint = listed.hint;
         if asked
             .iter()
@@ -5296,7 +5293,7 @@ impl State {
         }
         asked.retain(|&(asked, until)| asked != hint && until > uptime);
         if asked.push((hint, uptime + IDENTIFY_WAIT_MS)).is_ok() {
-            node.identify_repeater(hint, &[listing.hint]);
+            node.identify_neighbor(repeater, hint);
         }
     }
 

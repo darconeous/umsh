@@ -1317,6 +1317,111 @@ async fn a_direct_message_names_the_repeater_that_carried_it() {
         .await;
 }
 
+/// Makes `board` answer who it is, as a device node does, under `name`.
+fn answering(board: &Board, name: &str) {
+    board.mesh.enable_identity_responder_default(
+        umsh::node::NodeIdentityProfile::new(
+            board.key,
+            NodeRole::Chat,
+            NodeCapabilities::TEXT_MESSAGES,
+        )
+        .with_name(name),
+    );
+}
+
+/// Whether `board` has heard who `peer` is, by the name `name`.
+fn knows(board: &Board, peer: &Board, name: &str) -> bool {
+    board
+        .node
+        .known_member(&address(&peer.key))
+        .is_some_and(|member| member.sender.name.as_str() == name)
+}
+
+/// Holds `route` to `peer` on `board`'s device node, registering `peer`.
+async fn hold(board: &Board, peer: &PublicKey, route: umsh_mac::CachedRoute) {
+    assert!(board.mesh.peer(*peer).await.is_ok());
+    assert!(board.mesh.hold_peer_route(peer, route, 0, 60_000).await);
+}
+
+/// A node a distant repeater lists is asked who it is down the route held
+/// to that repeater, then on through it, never flooded: with a flood held
+/// to the repeater nothing is asked, and with a source route the node
+/// answers.
+#[tokio::test(flavor = "current_thread")]
+async fn a_node_a_distant_repeater_lists_is_asked_by_way_of_the_route_to_it() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let radios: Vec<_> = (0..5)
+                .map(|_| network.add_radio_with_config(255, 20))
+                .collect();
+            for pair in radios.windows(2) {
+                network.connect_bidirectional(pair[0].id(), pair[1].id());
+            }
+            let mut radios = radios.into_iter();
+            let alice = board(radios.next().unwrap(), [0x11; 32]).await;
+            let ridge = repeater(radios.next().unwrap(), [0x33; 32]).await;
+            let saddle = repeater(radios.next().unwrap(), [0x44; 32]).await;
+            let summit = repeater(radios.next().unwrap(), [0x55; 32]).await;
+            let bob = board(radios.next().unwrap(), [0x22; 32]).await;
+            answering(&bob, "Bob");
+            let bob_hint = bob.key.repeater_hint().0;
+
+            // A flood names no repeaters to steer by.
+            let flood = umsh_mac::CachedRoute::Flood {
+                flood_hops: 2,
+                regions: umsh_core::RegionList::new(),
+            };
+            hold(&alice, &summit, flood).await;
+            alice.node.identify_neighbor(&address(&summit), bob_hint);
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            assert!(!knows(&alice, &bob, "Bob"), "asked by flood");
+
+            let source = [ridge.repeater_hint(), saddle.repeater_hint()];
+            let source = umsh_mac::CachedRoute::Source(source.into_iter().collect());
+            hold(&alice, &summit, source).await;
+            alice.node.identify_neighbor(&address(&summit), bob_hint);
+            until("the node past the repeater never answered", || {
+                knows(&alice, &bob, "Bob")
+            })
+            .await;
+        })
+        .await;
+}
+
+/// A repeater heard off its own transmitter, its flood having spent no
+/// budget, is in direct range: a node it lists is asked through it alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_node_a_repeater_in_range_lists_is_asked_through_it_alone() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let near = network.add_radio_with_config(255, 20);
+            let middle = network.add_radio_with_config(255, 20);
+            let far = network.add_radio_with_config(255, 20);
+            network.connect_bidirectional(near.id(), middle.id());
+            network.connect_bidirectional(middle.id(), far.id());
+            let alice = board(near, [0x11; 32]).await;
+            let ridge = repeater(middle, [0x33; 32]).await;
+            let bob = board(far, [0x22; 32]).await;
+            answering(&bob, "Bob");
+
+            let heard = umsh_mac::CachedRoute::Flood {
+                flood_hops: 0,
+                regions: umsh_core::RegionList::new(),
+            };
+            hold(&alice, &ridge, heard).await;
+            alice
+                .node
+                .identify_neighbor(&address(&ridge), bob.key.repeater_hint().0);
+            until("the node past the repeater never answered", || {
+                knows(&alice, &bob, "Bob")
+            })
+            .await;
+        })
+        .await;
+}
+
 /// A message to a peer no one hears goes on naming the repeater that
 /// carried it until that goes quiet, then waits on its acknowledgment.
 #[tokio::test(flavor = "current_thread")]

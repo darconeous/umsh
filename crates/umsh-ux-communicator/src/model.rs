@@ -1762,9 +1762,6 @@ pub struct Listing {
     pub asking: Option<ListingAsk>,
     /// The last ask went unanswered.
     pub no_answer: bool,
-    /// The repeater's own repeater hint: an ask about a repeater it hears goes
-    /// by way of it.
-    pub hint: [u8; 2],
 }
 
 /// What a repeater is asked for.
@@ -2513,6 +2510,13 @@ pub trait Node {
     /// repeater hints in the order they forward, or of this device when there
     /// are none, the ones whose hint it is.
     fn identify_repeater(&self, hint: [u8; 2], before: &[[u8; 2]]);
+
+    /// Asks the repeater that forwards under `hint`, a repeater hint, who it
+    /// is: of the nodes in earshot of the repeater at `repeater`, which lists
+    /// it, by way of the route this device holds to that repeater. Nothing
+    /// is asked when that route is a flood beyond direct range, or there is
+    /// none: the ask is never flooded.
+    fn identify_neighbor(&self, repeater: &str, hint: [u8; 2]);
 
     /// The direct chat with the peer at `address`, made if there is none yet,
     /// named `name` and drawn as `avatar`. `None` when there is no room for it.
