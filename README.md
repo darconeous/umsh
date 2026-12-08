@@ -11,7 +11,7 @@
 
 *Replying to a message on a T-Deck communicator.*
 
-Originally intended as a proposal for a "[MeshCore](https://github.com/meshcore-dev/MeshCore) 2.0", UMSH grew out of a simple question: what would a cryptographically addressed LoRa mesh protocol look like with proper security and clean architecture as primary design goals? Inspired by [MeshCore](https://github.com/meshcore-dev/MeshCore), it started as a thought experiment addressing the [critical shortcomings](https://darconeous.github.io/umsh/docs/protocol/meshcore-comparison.html#cryptography) in that protocol that would practically require backward-incompatible changes to fix. What began as a toy protocol has since been developed into a [comprehensive specification](https://darconeous.github.io/umsh/docs/protocol/), a reference implementation, firmware for a range of nRF52840 and ESP32-S3 boards (including handheld communicators that need no phone), and an iOS app.
+Originally intended as a proposal for a "[MeshCore](https://github.com/meshcore-dev/MeshCore) 2.0", UMSH grew out of a simple question: what would a cryptographically addressed LoRa mesh protocol look like with proper security and clean architecture as primary design goals? Inspired by [MeshCore](https://github.com/meshcore-dev/MeshCore), it started as a thought experiment addressing the [critical shortcomings](https://darconeous.github.io/umsh/docs/protocol/meshcore-comparison.html#cryptography) in that protocol that would practically require backward-incompatible changes to fix. What began as a toy protocol has since been developed into a [comprehensive specification](https://darconeous.github.io/umsh/docs/protocol/), a reference implementation, firmware for a range of nRF52840 and ESP32-S3 boards (including handheld communicators that need no phone), and apps for iOS and Android.
 
 > [!NOTE]
 > Practically all of the content in this repository was written with the assistance of an LLM.
@@ -92,7 +92,8 @@ traffic.
 | [`firmware/`](firmware/) | nRF52840 device firmware—one shipping image per board—and the simulator communicator |
 | [`firmware-esp32/`](firmware-esp32/) | Separate workspace for Espressif boards, which need the Xtensa toolchain |
 | [`apps/ios/`](apps/ios/) | SwiftUI iOS application |
-| [`packages/UMSHMobileCore`](packages/) | UniFFI Swift package wrapping the Rust core for the app |
+| [`apps/android/`](apps/android/) | Kotlin and Jetpack Compose Android application |
+| [`packages/UMSHMobileCore`](packages/) | UniFFI Swift package wrapping the Rust core for the iOS app |
 | [`tools/`](tools/) | Host tools—the `umshctl` radio tool, the browser-based ULCP debugger, the region-database compiler, and the UniFFI binding generator |
 | [`regions/`](regions/) | Source data for the geographic region database |
 | [`dissectors/`](dissectors/) | Wireshark Lua dissector, fixtures, and dissector-specific tests |
@@ -123,8 +124,9 @@ You don't need to build anything to try UMSH:
   the latest [firmware release](https://github.com/darconeous/umsh/releases) over USB.
   [umsh.dev/hardware](https://umsh.dev/hardware/) lists the supported boards and what each is
   good for.
-- **Pair it with the iOS app.** The public beta is on
-  [TestFlight](https://testflight.apple.com/join/4xsdZ8pg).
+- **Pair it with the app.** The betas are on
+  [TestFlight](https://testflight.apple.com/join/4xsdZ8pg) for iOS and
+  [Google Play](https://play.google.com/apps/testing/com.voria.umsh) for Android.
 - **Or skip the phone.** The LilyGO T-Deck and T-LoRa Pager are communicators: keyboard
   handhelds that send and receive messages on their own.
 
@@ -280,6 +282,16 @@ for direct messaging, chat rooms, mapping, and network inspection. It talks to t
 implementation through [`packages/UMSHMobileCore`](packages/), a UniFFI-generated Swift
 package that `make ios-mobile-core` builds. See [apps/ios/README.md](apps/ios/README.md).
 
+### Run the Android app
+
+[`apps/android/`](apps/android/) is the same app for Android, in Kotlin and Jetpack Compose. It
+uses the same Rust core: its Gradle build compiles the core with `cargo-ndk` for arm64-v8a and
+x86_64 and generates the Kotlin bindings from it. It needs a JDK 17, the Android SDK and NDK,
+`cargo-ndk`, and the `aarch64-linux-android` and `x86_64-linux-android` Rust targets; the
+Android section of the [Makefile](Makefile) has the details. `make android-debug` builds it,
+`make android-install` installs it on a connected phone or emulator, and `make android-emulator`
+starts one. Signing and publishing are in [docs/android-releases.md](docs/android-releases.md).
+
 ### Build the documentation
 
 ```sh
@@ -329,7 +341,7 @@ lua dissectors/tests/run_tests.lua
 ## Region database
 
 A repeater can be told which regions it accepts traffic for. The region database turns a
-latitude and longitude into that list, so the iOS app can configure a repeater from where it
+latitude and longitude into that list, so the app can configure a repeater from where it
 stands. Its sources live in [`regions/`](regions/) (see [regions/README.md](regions/README.md)),
 and [umsh.dev/regions](https://umsh.dev/regions/) shows the compiled database on a map.
 

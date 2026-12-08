@@ -1,6 +1,6 @@
 +++
 title = "The app"
-description = "UMSH for iPhone—how it works, what it does, and how to get into the beta."
+description = "UMSH for iPhone and Android—how it works, what it does, and how to get into the beta."
 weight = 3
 +++
 
@@ -66,29 +66,23 @@ and install it on the new radio in order to not start over from scratch.
 
 ## Requirements
 
-You need an iPhone running iOS 18 or later, and a radio to pair with. The app
-does not work on its own—it is a companion to hardware, not a replacement
-for it. See [supported hardware](/hardware/) for what to buy.
+You need a phone and a radio to pair with: an iPhone running iOS 18 or later,
+or an Android phone running Android 12 or later. The app does not work on its
+own—it is a companion to hardware, not a replacement for it. See
+[supported hardware](/hardware/) for what to buy.
 
-The app never needs an internet connection to do its job. Messages go over
-radio, not over the network.
+The app never needs an internet connection to do its job—only the map does.
+Messages go over radio, not over the network.
 
 ## Getting the beta
 
 <div class="notice">
-<p><strong>The public beta is open.</strong>
-<a href="https://testflight.apple.com/join/4xsdZ8pg">Join it on TestFlight</a>.
-The protocol it depends on is still moving, so expect breaking changes and
+<p><strong>The betas are open.</strong>
+For iPhone, <a href="{{ config.extra.ios_beta_url }}">join on TestFlight</a>.
+For Android, <a href="{{ config.extra.android_beta_url }}">join on Google Play</a>.
+The protocol they depend on is still moving, so expect breaking changes and
 expect to reflash your radio when they land.</p>
 <p>Feedback is most welcome, and the
 <a href="https://github.com/darconeous/umsh">project's GitHub page</a> is the
 place for it.</p>
 </div>
-
-## Android
-
-An Android app is planned. Work has not started on it.
-
-The groundwork is in place: the protocol logic lives in a Rust core that the
-iOS app already talks to through a generated interface, and the same core is
-meant to serve an Android app when someone builds one.

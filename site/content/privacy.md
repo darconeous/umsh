@@ -4,7 +4,7 @@ description = "What this website and the UMSH software collect about you. The sh
 weight = 8
 +++
 
-*Last updated 9 November 2026.*
+*Last updated 8 December 2026.*
 
 ## This website
 
@@ -37,17 +37,20 @@ device at all, and that permission covers only the one device you pick.
 Nothing about your device is uploaded anywhere. There is no server side to
 this—the page has nowhere to send anything even if it wanted to.
 
-## The iPhone app
+## The apps
 
-The app collects no analytics and contains no third-party software
-development kits. It has no account system, so there is nothing to sign up
+The iPhone and Android apps collect no analytics and contain no advertising
+or tracking code. They have no account system, so there is nothing to sign up
 for and nothing to sign in to.
 
-Your identity is an encryption key generated on your phone. It is stored in
-the iOS keychain, marked as belonging to that device alone, which means it is
-excluded from backups and never syncs to iCloud or to another device. Nobody
-else—including us—ever holds a copy. If you lose the phone, that identity
-is gone, and a new one takes its place.
+Your identity is an encryption key generated on your phone. On iPhone, it is
+stored in the iOS keychain, marked as belonging to that device alone, which
+means it is excluded from backups and never syncs to iCloud or to another
+device. On Android, it is encrypted under a key held in the Android Keystore
+that cannot be exported, and the app opts out of Android's backups and
+device-to-device transfers. Nobody else—including us—ever holds a copy. If
+you lose the phone, that identity is gone, and a new one takes its place. On
+Android, so does uninstalling the app.
 
 Messages travel over radio, directly between devices, encrypted to the
 recipient's key. They do not pass through any server we operate, because there
@@ -56,6 +59,12 @@ is no server we operate.
 Location sharing is off until you switch it on. When you do turn it on, your
 identity announcements carry the area you are in, at the precision you choose,
 and anyone who receives an announcement can read it.
+
+The map comes from the internet. On iPhone, it is Apple's map, covered by
+[Apple's privacy policy](https://www.apple.com/legal/privacy/). On Android,
+the app downloads map tiles from [OpenFreeMap](https://openfreemap.org), which,
+like any web server, sees your phone's IP address and which areas the app
+shows. The app sends it nothing else.
 
 ## The protocol itself
 

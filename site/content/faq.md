@@ -115,14 +115,16 @@ authentication-only mode.
 Additionally, operator and station callsigns have their own compact encoding,
 and repeaters update the station callsign as they pass a packet along.
 
-Note, this mode isn't yet exposed in the iOS app but it will be soon.
+Note, this mode isn't yet exposed in the app but it will be soon.
 
 </div>
 <div class="faq-item">
 
 ### Is there an Android app?
 
-Not yet, but hopefully there will be at some point.
+Yes. It is in beta alongside the iPhone app, and you can
+[join the beta on Google Play]({{ config.extra.android_beta_url }}).
+It needs Android 12 or later.
 
 </div>
 <div class="faq-item">

@@ -16,8 +16,8 @@ specification.
 
 ## What you need
 
-- **An iPhone** running iOS 18 or later, with the [UMSH app](/app/) from the
-  TestFlight beta. There's no Android app yet. A communicator (the
+- **A phone**: an iPhone running iOS 18 or later, or an Android phone running
+  Android 12 or later, with the [UMSH app](/app/) beta. A communicator (the
   [T-Deck or T-LoRa Pager](/hardware/)) works without a phone.
 - **A supported radio.** Several boards MeshCore runs on are supported, but not
   all of them. The [hardware page](/hardware/) has the list, and the
@@ -326,10 +326,9 @@ message each other. MeshCore forwarding has had little testing.
 
 - **Room servers.** UMSH defines a spec for room servers, but these have not
   been implemented yet.
-- **Maturity.** MeshCore has a large deployed network, more apps, an Android
-  app, support for more boards, and far more real-world testing. UMSH is a
-  technology preview; expect breaking changes and expect to reflash your radios
-  when they land.
+- **Maturity.** MeshCore has a large deployed network, more apps, support for
+  more boards, and far more real-world testing. UMSH is a technology preview;
+  expect breaking changes and expect to reflash your radios when they land.
 - **Slightly smaller packets.** The protocol doesn't require it, but the way
   UMSH is used today makes its packets slightly larger than MeshCore's,
   mostly in exchange for much better protection against tampering.

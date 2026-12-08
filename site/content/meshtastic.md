@@ -23,10 +23,10 @@ specification.
 
 ## What you need
 
-- **An iPhone** running iOS 18 or later, with the [UMSH app](/app/) from the
-  TestFlight beta. There's no Android app yet. A communicator, a radio with
-  its own screen and keyboard (the [T-Deck or T-LoRa Pager](/hardware/)),
-  works without a phone.
+- **A phone**: an iPhone running iOS 18 or later, or an Android phone running
+  Android 12 or later, with the [UMSH app](/app/) beta. A communicator, a
+  radio with its own screen and keyboard (the
+  [T-Deck or T-LoRa Pager](/hardware/)), works without a phone.
 - **A supported radio.** Every board UMSH supports also runs Meshtastic, but
   most boards that run Meshtastic aren't supported yet. The
   [hardware page](/hardware/) has the list, and the [web flasher](/flasher/)

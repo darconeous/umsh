@@ -25,10 +25,12 @@ UMSH is an experimental mesh networking protocol for long-range text messaging \
 without relying on cellular connectivity or internet access—designed from the ground up \
 for strong security and ease of use."""
 
-# The first button points at TestFlight once `ios_beta_url` is set in
-# config.toml, and at the app page until then—hence the two labels.
-hero_cta_beta = "Join the iOS beta"
-hero_cta_beta_pending = "Get the iOS beta"
+# Each beta button points at its store once `ios_beta_url` or
+# `android_beta_url` is set in config.toml. With neither set, one button points
+# at the app page instead—hence the pending label.
+hero_cta_beta_ios = "iOS beta"
+hero_cta_beta_android = "Android beta"
+hero_cta_beta_pending = "Get the app beta"
 hero_cta_spec = "Read the specification"
 hero_note = "Open source, and open to anyone who wants to build on it."
 
@@ -45,7 +47,8 @@ While UMSH works today, it is not finalized. The protocol will continue to evolv
 over the next several months. Expect breaking changes, and expect to reflash your
 radios when they land.
 
-You can take part right now: flash a supported board, and [join the iOS beta](/app/).
+You can take part right now: flash a supported board, and join the
+[app beta](/app/) for iPhone or Android.
 
 Much of this project was written with the help of LLMs (large language models).
 You can learn more about this project's LLM use [here](https://github.com/darconeous/umsh/blob/main/docs/AI.md).
@@ -97,7 +100,7 @@ To anyone without the group key the traffic is unreadable and unalterable. \
 You can easily invite others to a private group by sharing a QR code in person \
 or with a simple UMSH text message."""
 disclaimer = """
-Group unicast support is implemented in the stack and will be exposed in the iOS app soon."""
+Group unicast support is implemented in the stack and will be exposed in the app soon."""
 link = "/docs/protocol/groups.html"
 link_text = "Groups"
 
@@ -245,7 +248,7 @@ link_text = "Open the flasher"
 [[extra.steps]]
 title = "Pair your phone"
 body = """
-The iPhone app connects to your radio over Bluetooth and gives you \
+The app, on iPhone or Android, connects to your radio over Bluetooth and gives you \
 conversations, contacts, and a map. It is in beta. A \
 [communicator](/hardware/#communicator) needs no phone at all."""
 link = "@/app.md"

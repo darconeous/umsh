@@ -101,7 +101,9 @@ Play generates its own app signing key, and the choice is gone.
 4. **Roll out.** Internal testing (up to 100 testers, no review) is available
    at once. Closed testing goes through review; a personal developer account
    needs 12 testers in a closed test for 14 days before production. Testers
-   join through the track's opt-in link.
+   join through the track's opt-in link. The beta's is `android_beta_url` in
+   `site/config.toml`, which every page of the site reads; README.md keeps its
+   own copy.
 
 ## GitHub Releases
 

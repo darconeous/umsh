@@ -22,8 +22,13 @@
             {% if x.lede %}<p class="hero__lede">{{ x.lede | trim | markdown(inline=true) | safe }}</p>{% endif %}
 
             <div class="hero__actions">
+                {% if config.extra.ios_beta_url or config.extra.android_beta_url %}
                 {% if config.extra.ios_beta_url %}
-                <a class="btn btn--primary" href="{{ config.extra.ios_beta_url }}">{{ x.hero_cta_beta }}</a>
+                <a class="btn btn--primary" href="{{ config.extra.ios_beta_url }}">{{ x.hero_cta_beta_ios }}</a>
+                {% endif %}
+                {% if config.extra.android_beta_url %}
+                <a class="btn btn--primary" href="{{ config.extra.android_beta_url }}">{{ x.hero_cta_beta_android }}</a>
+                {% endif %}
                 {% else %}
                 <a class="btn btn--primary" href="{{ get_url(path='@/app.md') }}">{{ x.hero_cta_beta_pending }}</a>
                 {% endif %}

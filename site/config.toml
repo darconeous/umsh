@@ -50,6 +50,10 @@ protocol_url = "/docs/protocol/"
 rustdoc_url = "/docs/rust/"
 voria_url = "https://voria.com/"
 
-# The public TestFlight link. Empty it again to put the templates back to the
-# "coming soon" call to action; set, they link the join button straight here.
+# The public beta links, read by the home page, the app page and the FAQ. Each
+# one that is set gets its own join button on the home page; with neither set,
+# the home page goes back to the "coming soon" call to action. The app page
+# and the FAQ link them unconditionally, so emptying one means rewriting their
+# copy too. README.md keeps its own copy.
 ios_beta_url = "https://testflight.apple.com/join/4xsdZ8pg"
+android_beta_url = "https://play.google.com/apps/testing/com.voria.umsh"

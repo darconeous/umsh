@@ -6,7 +6,7 @@ endpoints are identified by Ed25519 public keys, multicast uses shared symmetric
 group keys, and the MAC layer is timestamp-free (monotonic frame counters for
 replay protection) with AES-SIV (RFC 5297) nonce-misuse-resistant encryption. The repo
 holds the protocol **spec**, a Rust **reference implementation**, embedded
-**firmware** for several LoRa boards, an **iOS app**, and a **Wireshark dissector**.
+**firmware** for several LoRa boards, **iOS and Android apps**, and a **Wireshark dissector**.
 
 Spec: `docs/protocol-legacy/` (mdBook), being reorganized into numbered UMSH Extension Protocols
 (UEPs) in `docs/protocol/`—UEP-0001 is the process, and the index there is the road map. Everything here was written with heavy LLM
@@ -25,6 +25,7 @@ costs of migration before considering implementing it.
 - `firmware/`—nRF52840 firmware (thumbv7em, UF2/DFU). **One shipping image per board** (t1000e / techo / sensecap-solar / wio-tracker-l1 / xiao-nrf52)—there is no separate repeater build; role is configuration. All five are thin manifests over the shared `firmware/nrf52-tracker/src/main.rs`, differing only by their `board-*` feature.
 - `firmware-esp32/`—**separate cargo workspace** for Xtensa boards (Heltec LoRa32 V2 and V3, LILYGO T-Beam Supreme and T-LoRa Pager, Seeed XIAO ESP32S3 kit). See `firmware-esp32/CLAUDE.md` for its toolchain. The device images are thin manifests over `firmware/esp32-tracker/src/main.rs` that each carry a copy of one feature table; `scripts/check_esp32_manifests.py` holds the copies in step. The Heltec V3 alone has a second image, `heltec-v3-bridge` (Wi-Fi + bridge client, no BLE): the two do not fit in its RAM together. It is one board with two images, never two boards—on the site it is a firmware choice under the V3's entry.
 - `apps/ios/`—SwiftUI app; `packages/UMSHMobileCore`—UniFFI Swift package.
+- `apps/android/`—Kotlin/Compose app over the same Rust core (UniFFI Kotlin bindings, built by its Gradle `:core` module).
 - `tools/`—host binaries and dev tooling (`crates/` is reserved for library crates):
   - `umshctl`—the radio tool (clap + rustyline; capture is a subcommand)
   - `umsh-bridge`—the internet bridge daemon (`docs/protocol-legacy/src/internet-bridging.md`); lib+bin split so the integration tests can stand a whole bridge up in one process. TOML config + `tracing`, its own dependency table
@@ -92,7 +93,7 @@ The Android app's keys, Play App Signing, `make android-sign-bundle` and the Git
 - **Em dashes are unspaced**: Do not ever use a *spaced* em dash in prose. Use *unspaced* em dashes instead. This is a strict rule across all documentation, comments, or any other prose. Title/tab separators (`{{ page.title }} — UMSH`) and aligned definition lists in comments are delimiters, not prose, and keep their spaces.
 - **Spec tone**: no historical/changelog framing, no over-clarifying, no prescriptive unimplemented features. UMSH is more than a MAC layer—avoid "strictly/only the MAC layer".
 - **UI copy is terse**: a section footer or explanatory label is one line, two at most, and only when the control is not self-explanatory. Never explain mechanism, rationale, or current defaults in UI text—it bakes in assumptions that change. This has been a recurring problem.
-- **iOS strings are localizable**: follow `apps/ios/LOCALIZATION.md` for every user-visible string—literal keys, whole-sentence format strings, catalog plurals, Foundation units, no display text from Rust.
+- **iOS strings are localizable**: follow `apps/ios/LOCALIZATION.md` for every user-visible string—literal keys, whole-sentence format strings, catalog plurals, Foundation units, no display text from Rust. Android strings follow `apps/android/LOCALIZATION.md`.
 - **Git**: commit only when asked; batch changes. Board bringup status, storage decisions, and many hardware gotchas live in the persistent memory index (`memory/MEMORY.md`)—consult it for board-specific detail.
 - **Questions are not calls to action**: Do not assume that the user asking a question implies that you should take action. Answer the question. Do not make code changes unless that was explicitly requested by the user.
 - **Reply buttons say only their label**: When offering the user answer buttons, a button sends only what its label says. Never add an instruction or next step to its message that the user didn't choose; ask about the next step separately.
