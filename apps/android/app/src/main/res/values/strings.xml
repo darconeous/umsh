@@ -1679,6 +1679,8 @@
     <string name="ping_reply_spoken_both_legs"><xliff:g id="out" example="3 hops">%1$s</xliff:g> out, <xliff:g id="back" example="4 hops">%2$s</xliff:g> back</string>
     <!-- TalkBack: how far a ping's answer came back, when the node did not say how far the ping went out, such as "3 hops back". -->
     <string name="ping_reply_spoken_back_leg"><xliff:g id="back" example="3 hops">%1$s</xliff:g> back</string>
+    <!-- TalkBack: how far a ping went out, when how far its answer came back is not known, such as "3 hops out". -->
+    <string name="ping_reply_spoken_out_leg"><xliff:g id="out" example="3 hops">%1$s</xliff:g> out</string>
     <!-- Ping sheet section header: pings sent before the one shown, during this visit to the page. -->
     <string name="ping_earlier">Earlier</string>
     <!-- Ping result: nothing came back. -->

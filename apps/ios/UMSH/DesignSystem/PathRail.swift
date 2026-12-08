@@ -20,21 +20,13 @@ struct PathRailStop: Identifiable {
 
 /// What lies between two stops.
 enum PathRailLeg: Equatable {
-    /// A plain stretch of rail.
-    case plain
     /// The leg's place in the path, drawn on the rail: the Route screen's
     /// numbering.
     case numbered(Int)
-    /// How the far node of the leg was heard.
-    case reading(MeshLegSignal)
     /// Repeaters counted without being named, as a dashed stretch.
     case unnamed(count: Int)
-    /// A stretch nobody traced or counted, as a dashed stretch.
-    case unknown
     /// Nothing known yet: a dashed stretch.
     case pending
-    /// Nothing came back: a dashed stretch broken by an X.
-    case broken
 }
 
 /// A path drawn top to bottom, the phone first: one row per node, joined by
@@ -170,17 +162,16 @@ private struct PathRailLegView: View {
 
     private var isDashed: Bool {
         switch leg {
-        case .unnamed, .unknown, .pending, .broken: true
-        case .plain, .numbered, .reading: isTentative
+        case .unnamed, .pending: true
+        case .numbered: isTentative
         }
     }
 
     private var minHeight: CGFloat {
         switch leg {
-        case .plain: 10
         case .numbered: 24
-        case .reading, .unnamed, .unknown: 26
-        case .pending, .broken: 40
+        case .unnamed: 26
+        case .pending: 40
         }
     }
 
@@ -195,14 +186,7 @@ private struct PathRailLegView: View {
                 .background(Circle().fill(Color(uiColor: .secondarySystemGroupedBackground)))
                 .overlay(Circle().strokeBorder(Color(uiColor: .separator), lineWidth: 1.5))
                 .accessibilityHidden(true)
-        case .broken:
-            Image(systemName: "xmark")
-                .font(.body.weight(.bold))
-                .foregroundStyle(.red)
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(Color(uiColor: .secondarySystemGroupedBackground)))
-                .accessibilityLabel(Text("No path", comment: "VoiceOver label for the X on a ping that got no reply."))
-        default:
+        case .unnamed, .pending:
             EmptyView()
         }
     }
@@ -210,32 +194,9 @@ private struct PathRailLegView: View {
     @ViewBuilder
     private var caption: some View {
         switch leg {
-        case let .reading(signal):
-            if let text = SignalPresentation.readingText(
-                rssiDBm: signal.rssiDBm,
-                snrCentibels: signal.signalToNoiseCentibels
-            ) {
-                HStack(spacing: 6) {
-                    if let bars = SignalPresentation.bars(
-                        rssiDBm: signal.rssiDBm,
-                        snrDecibels: signal.signalToNoiseCentibels.map(SignalPresentation.decibels(centibels:))
-                    ) {
-                        Image(systemName: "cellularbars", variableValue: Double(bars) / 4)
-                            .foregroundStyle(.green)
-                            .accessibilityHidden(true)
-                    }
-                    Text(verbatim: text)
-                }
-            } else {
-                // A leg with no reading crossed a link that is not radio: a
-                // bridge's backhaul.
-                Text("Bridged", comment: "A path leg that crossed a non-radio link, so it has no signal reading.")
-            }
         case let .unnamed(count):
             Text(verbatim: RoutePresentation.unnamedRepeatersText(count))
-        case .unknown:
-            Text("Unknown path", comment: "A stretch of a reply's path that nobody traced or counted.")
-        default:
+        case .numbered, .pending:
             EmptyView()
         }
     }

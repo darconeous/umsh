@@ -76,10 +76,7 @@ class RouteKindTextTest {
     }
 
     @Test
-    fun replyHopsAndFlood() {
-        assertEquals(RouteText.Plain(R.string.route_brief_direct), RouteKindText.replyHops(1))
-        assertEquals(RouteText.Counted(R.plurals.route_hops, 3), RouteKindText.replyHops(3))
-        assertNull(RouteKindText.replyHops(null))
+    fun flood() {
         assertEquals(RouteText.Plain(R.string.route_flood_off), RouteKindText.flood(0))
         assertEquals(RouteText.Counted(R.plurals.route_hops, 1), RouteKindText.flood(1))
     }

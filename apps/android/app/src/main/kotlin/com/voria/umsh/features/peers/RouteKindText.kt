@@ -62,13 +62,6 @@ object RouteKindText {
         }
     }
 
-    /** The hops a ping reply crossed: "Direct" for one, else "3 hops"; null when it did not say. */
-    fun replyHops(hopCount: Int?): RouteText? = when (hopCount) {
-        null -> null
-        1 -> RouteText.Plain(R.string.route_brief_direct)
-        else -> RouteText.Counted(R.plurals.route_hops, hopCount)
-    }
-
     /** A flood allowance: "Off", or "1 hop". */
     fun flood(hops: Int): RouteText =
         if (hops == 0) RouteText.Plain(R.string.route_flood_off) else RouteText.Counted(R.plurals.route_hops, hops)

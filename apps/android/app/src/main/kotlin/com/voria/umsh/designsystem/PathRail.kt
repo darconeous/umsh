@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -28,7 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -42,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.models.DisplayNames
-import com.voria.umsh.models.LegSignal
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.RepeaterHint
@@ -72,26 +69,14 @@ sealed interface RailStop {
 
 /** What lies between two stops. */
 sealed interface RailLeg {
-    /** A plain stretch. */
-    data object Plain : RailLeg
-
     /** The leg's place in the path, drawn on the rail (Route's numbering). */
     data class Numbered(val number: Int) : RailLeg
-
-    /** How the far node of the leg was heard; a reading of nothing crossed a bridge. */
-    data class Reading(val signal: LegSignal) : RailLeg
 
     /** Repeaters counted without being named, as a dashed stretch. */
     data class Unnamed(val count: Int) : RailLeg
 
-    /** A stretch nobody traced or counted, dashed. */
-    data object Unknown : RailLeg
-
     /** Nothing known yet: dashed. */
     data object Pending : RailLeg
-
-    /** Nothing came back: dashed, broken by an X. */
-    data object Broken : RailLeg
 }
 
 /**
@@ -226,23 +211,20 @@ internal fun PhoneBadge() {
 @Composable
 private fun LegRow(leg: RailLeg, tentative: Boolean, line: Color) {
     val dashed = when (leg) {
-        is RailLeg.Unnamed, RailLeg.Unknown, RailLeg.Pending, RailLeg.Broken -> true
-        RailLeg.Plain, is RailLeg.Numbered, is RailLeg.Reading -> tentative
+        is RailLeg.Unnamed, RailLeg.Pending -> true
+        is RailLeg.Numbered -> tentative
     }
     val minHeight: Dp = when (leg) {
-        RailLeg.Plain -> 12.dp
         is RailLeg.Numbered -> 28.dp
-        is RailLeg.Reading, is RailLeg.Unnamed, RailLeg.Unknown -> 32.dp
-        RailLeg.Pending, RailLeg.Broken -> 44.dp
+        is RailLeg.Unnamed -> 32.dp
+        RailLeg.Pending -> 44.dp
     }
     val caption = legCaption(leg)
-    val spoken = legSpoken(leg) ?: caption
-    val noPath = stringResource(R.string.path_no_path)
-    // Decoration only (the line, a number) has nothing to read; a caption is read as it stands, a reading in words.
-    val semantics = when {
-        spoken != null -> Modifier.clearAndSetSemantics { contentDescription = spoken }
-        leg == RailLeg.Broken -> Modifier.clearAndSetSemantics { contentDescription = noPath }
-        else -> Modifier.clearAndSetSemantics {}
+    // Decoration only (the line, a number) has nothing to read; a caption is read as it stands.
+    val semantics = if (caption != null) {
+        Modifier.clearAndSetSemantics { contentDescription = caption }
+    } else {
+        Modifier.clearAndSetSemantics {}
     }
     Row(
         // The tag first: what follows clearAndSetSemantics is cleared with the children.
@@ -253,49 +235,24 @@ private fun LegRow(leg: RailLeg, tentative: Boolean, line: Color) {
             Modifier.width(COLUMN).fillMaxHeight().drawBehind { rail(line, top = true, bottom = true, dashed = dashed) },
             contentAlignment = Alignment.Center,
         ) {
-            when (leg) {
-                is RailLeg.Numbered -> LegNumber(leg.number)
-                RailLeg.Broken -> Icon(
-                    painterResource(R.drawable.ic_cancel),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(20.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
-                )
-                else -> Unit
-            }
+            if (leg is RailLeg.Numbered) LegNumber(leg.number)
         }
         if (caption != null) {
-            Row(
-                Modifier.weight(1f).padding(start = GAP),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (leg is RailLeg.Reading) {
-                    SignalBars(SignalPresentation.bars(leg.signal.rssiDbm, leg.signal.snrCentibels))
-                }
-                Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(
+                caption,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(start = GAP),
+            )
         }
     }
 }
 
-/** What a leg says beside the rail: its reading, "Bridged", "2 unnamed repeaters", "Unknown path"; null for none. */
+/** What a leg says beside the rail: "2 unnamed repeaters"; null for none. */
 @Composable
 private fun legCaption(leg: RailLeg): String? = when (leg) {
-    is RailLeg.Reading -> {
-        val locale = LocalConfiguration.current.locales[0]
-        SignalPresentation.readingText(LocalResources.current, leg.signal.rssiDbm, leg.signal.snrCentibels, locale)
-            ?: stringResource(R.string.path_bridged)
-    }
     is RailLeg.Unnamed -> pluralStringResource(R.plurals.path_unnamed_repeaters, leg.count, leg.count)
-    RailLeg.Unknown -> stringResource(R.string.path_unknown)
-    else -> null
-}
-
-/** A reading leg's caption in words for TalkBack; null where [legCaption] reads as it stands. */
-@Composable
-private fun legSpoken(leg: RailLeg): String? = (leg as? RailLeg.Reading)?.let {
-    SignalPresentation.readingSpoken(LocalResources.current, it.signal.rssiDbm, it.signal.snrCentibels, LocalConfiguration.current.locales[0])
+    is RailLeg.Numbered, RailLeg.Pending -> null
 }
 
 @Composable

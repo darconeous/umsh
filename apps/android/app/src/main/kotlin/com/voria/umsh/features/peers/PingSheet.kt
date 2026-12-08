@@ -342,7 +342,7 @@ private fun HopCount(direction: PingDirection, hops: Int, tag: String) {
 private fun directionColor(direction: PingDirection): Color =
     if (direction == PingDirection.Out) MaterialTheme.colorScheme.primary else UmshColors.fixed.pingBack
 
-/** "3 hops out, 3 hops back", or "3 hops back" when the way out is not known; null with neither. */
+/** "3 hops out, 3 hops back", or whichever way alone is known; null with neither. */
 @Composable
 private fun hopsSpoken(reply: PingReply): String? {
     // Always a counted phrase, "1 hop" included: the strings take nothing else.
@@ -351,6 +351,7 @@ private fun hopsSpoken(reply: PingReply): String? {
     return when {
         out != null && back != null -> stringResource(R.string.ping_reply_spoken_both_legs, out, back)
         back != null -> stringResource(R.string.ping_reply_spoken_back_leg, back)
+        out != null -> stringResource(R.string.ping_reply_spoken_out_leg, out)
         else -> null
     }
 }

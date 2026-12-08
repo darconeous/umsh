@@ -72,13 +72,16 @@ struct TwoWayPathRail: View {
     private func row(_ index: Int) -> some View {
         let row = route.rows[index]
         let named = namedPeer(row)
+        // Until an answer is in, the dots stand bare: nothing says which way
+        // passed which stop.
+        let answered = route.answer == .answered
         let content = VStack(spacing: 0) {
             HStack(spacing: 0) {
                 railCell(.out, row: index)
-                tie(row.out)
+                tie(answered && row.out)
                 stopTitle(row, named: named)
                     .layoutPriority(1)
-                tie(row.back)
+                tie(answered && row.back)
                 railCell(.back, row: index)
             }
             .fixedSize(horizontal: false, vertical: true)
