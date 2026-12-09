@@ -4946,8 +4946,9 @@ impl<
                     }
                     match self.unicast_replay_verdict(peer_id, header, frame) {
                         Some(ReplayVerdict::Accept) => {
-                            acceptance = self.accept_unicast_replay(peer_id, header, frame);
-                            self.settle_counter_resync_response(local_id, peer_id, payload);
+                            acceptance = self.accept_counter_resync_response(
+                                local_id, peer_id, header, frame, payload,
+                            );
                         }
                         // A session key answers nothing, so a frame its
                         // window refuses is just dropped.
@@ -5481,8 +5482,9 @@ impl<
                             }
                             match self.unicast_replay_verdict(peer_id, header, frame) {
                                 Some(ReplayVerdict::Accept) => {
-                                    acceptance = self.accept_unicast_replay(peer_id, header, frame);
-                                    self.settle_counter_resync_response(local_id, peer_id, payload);
+                                    acceptance = self.accept_counter_resync_response(
+                                        local_id, peer_id, header, frame, payload,
+                                    );
                                 }
                                 // As on the unicast path.
                                 Some(ReplayVerdict::OutOfWindow | ReplayVerdict::Stale)
@@ -7619,17 +7621,44 @@ impl<
         queued
     }
 
-    /// Clear our counter-resync probe if `payload` is the Echo Response
-    /// that answers it, accepted within the window as usual. Returns
-    /// whether it was.
-    fn settle_counter_resync_response(
+    /// Accept a frame the window admits, and settle our counter-resync
+    /// probe if it is the Echo Response that answers it.
+    ///
+    /// An answer within the window sets the peer's baseline as one outside
+    /// it does: every counter at or before the answer's is spent from here
+    /// on, so the frame that prompted the probe stays dropped. As outside
+    /// the window, an answer that comes after something accepted from the
+    /// peer has put the window in step settles the probe and moves nothing.
+    fn accept_counter_resync_response(
         &mut self,
         local_id: LocalIdentityId,
         peer_id: PeerId,
+        header: &PacketHeader,
+        frame: &[u8],
         payload: &[u8],
-    ) -> bool {
-        self.take_counter_resync_probe(local_id, peer_id, payload)
-            .is_some()
+    ) -> Option<RxAcceptance> {
+        let seen = self
+            .rx_window(peer_id)
+            .map(|entry| entry.replay_window.last_accepted);
+        let acceptance = self.accept_unicast_replay(peer_id, header, frame);
+        let probe = self.take_counter_resync_probe(local_id, peer_id, payload);
+        if let Some(probe) = probe
+            && acceptance.is_some()
+            && seen == Some(probe.seen_last_accepted)
+            && let Some((counter, _)) = Self::replay_metadata(header, frame)
+        {
+            self.close_rx_window_behind(peer_id, counter);
+        }
+        acceptance
+    }
+
+    /// Spend every counter at or before `counter`, accepted within the
+    /// window, as the baseline a counter resynchronization sets.
+    fn close_rx_window_behind(&mut self, peer_id: PeerId, counter: u32) {
+        let now_ms = self.clock.now_ms();
+        if let Some(entry) = self.judging_rx_window(peer_id, now_ms) {
+            entry.close_behind(counter, now_ms);
+        }
     }
 
     /// Adopt the counter of an Echo Response outside the window that
@@ -7930,7 +7959,11 @@ impl<
         };
         let accepted = match self.unicast_replay_verdict(peer_id, header, frame) {
             Some(ReplayVerdict::Accept) => {
-                self.accept_unicast_replay(peer_id, header, frame).is_some()
+                let accepted = self.accept_unicast_replay(peer_id, header, frame).is_some();
+                if accepted {
+                    self.close_rx_window_behind(peer_id, counter);
+                }
+                accepted
             }
             Some(_) => self.adopt_rx_baseline(peer_id, counter, Some(mic)),
             None => false,

@@ -125,6 +125,16 @@ impl RxWindow {
         self.write_now = true;
     }
 
+    /// Make `counter`, already accepted within the window, the baseline a
+    /// counter resynchronization sets: every counter at or before it is
+    /// spent from here on, and whatever the window knows above it is kept
+    /// ([`ReplayWindow::raise_floor`]). Written at the next pass.
+    pub fn close_behind(&mut self, counter: u32, now_ms: u64) {
+        self.last_used_ms = now_ms;
+        self.replay_window.raise_floor(counter, now_ms);
+        self.write_now = true;
+    }
+
     /// Merge baseline `stored` read from the store, zero meaning no record,
     /// and mark the entry restored.
     ///

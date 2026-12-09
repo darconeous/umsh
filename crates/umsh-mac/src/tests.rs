@@ -4989,6 +4989,176 @@ fn far_behind_ack_frame_is_held_and_verified() {
     );
 }
 
+/// A peer first heard at counter 100, then not again for longer than the
+/// backward window's time bound: what arrives behind 100 is stale.
+fn stale_since_first_contact() -> (TestMac, DummyIdentity, PairwiseKeys, umsh_core::NodeHint) {
+    let mut mac = make_mac();
+    let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
+    let remote = DummyIdentity::new([0xAB; 32]);
+    let peer_id = mac.add_peer(*remote.public_key()).unwrap();
+    let keys = PairwiseKeys {
+        k_enc: [1; 32],
+        k_mic: [2; 32],
+    };
+    mac.install_pairwise_keys(local_id, peer_id, keys.clone())
+        .unwrap();
+    let dst_hint = mac
+        .identity(local_id)
+        .unwrap()
+        .identity()
+        .public_key()
+        .hint();
+    mac.radio_mut().queue_received_unicast_with_counter(
+        &remote,
+        &keys,
+        &dst_hint,
+        b"first contact",
+        false,
+        100,
+    );
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"first contact".to_vec()]);
+    mac.clock().advance_ms(crate::REPLAY_STALE_MS + 1_000);
+    (mac, remote, keys, dst_hint)
+}
+
+/// An Echo Response that answers our probe from within the window sets
+/// the baseline as one from outside it does: the stale frame that prompted
+/// the probe, and every other counter behind the answer, stay refused.
+#[test]
+fn an_in_window_probe_answer_closes_the_window_behind_it() {
+    let (mut mac, remote, keys, dst_hint) = stale_since_first_contact();
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, b"late", false, 97);
+    let mut delivered = false;
+    let _ = block_on(mac.receive_one(|_, event| {
+        delivered |= matches!(event, MacEventRef::Received(_));
+    }))
+    .unwrap();
+    assert!(!delivered);
+    let queued = mac
+        .tx_queue_mut()
+        .pop_next()
+        .expect("a stale frame prompts an echo request");
+    let request = decrypt_unicast_payload(queued.frame.as_slice(), &keys);
+    let nonce = match request.as_slice() {
+        [payload_type, 4, a, b, c, d] if *payload_type == PayloadType::MacCommand as u8 => {
+            u32::from_be_bytes([*a, *b, *c, *d])
+        }
+        other => panic!("unexpected echo request payload: {other:?}"),
+    };
+
+    let response = encode_echo_command_payload(5, &nonce.to_be_bytes());
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, &response, false, 101);
+    let _ = receive_and_collect(&mut mac);
+
+    for (body, counter) in [(&b"late"[..], 97), (&b"also late"[..], 99)] {
+        mac.radio_mut()
+            .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, body, false, counter);
+        let (delivered, _) = receive_and_collect(&mut mac);
+        assert!(
+            delivered.is_empty(),
+            "counter {counter} is behind the answer"
+        );
+    }
+    mac.radio_mut().queue_received_unicast_with_counter(
+        &remote,
+        &keys,
+        &dst_hint,
+        b"works again",
+        false,
+        102,
+    );
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"works again".to_vec()]);
+}
+
+/// A probe answer that comes after something accepted from the peer has
+/// put the window in step settles the probe and moves nothing: the slots
+/// that frame left open stay open.
+#[test]
+fn an_in_window_probe_answer_after_the_window_moved_closes_nothing() {
+    let (mut mac, remote, keys, dst_hint) = stale_since_first_contact();
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, b"late", false, 97);
+    let _ = block_on(mac.receive_one(|_, _| {})).unwrap();
+    let queued = mac
+        .tx_queue_mut()
+        .pop_next()
+        .expect("a stale frame prompts an echo request");
+    let request = decrypt_unicast_payload(queued.frame.as_slice(), &keys);
+    let nonce = match request.as_slice() {
+        [payload_type, 4, a, b, c, d] if *payload_type == PayloadType::MacCommand as u8 => {
+            u32::from_be_bytes([*a, *b, *c, *d])
+        }
+        other => panic!("unexpected echo request payload: {other:?}"),
+    };
+
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, b"newer", false, 101);
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"newer".to_vec()]);
+    let response = encode_echo_command_payload(5, &nonce.to_be_bytes());
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, &response, false, 102);
+    let _ = receive_and_collect(&mut mac);
+
+    mac.radio_mut().queue_received_unicast_with_counter(
+        &remote,
+        &keys,
+        &dst_hint,
+        b"reordered",
+        false,
+        99,
+    );
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"reordered".to_vec()]);
+}
+
+/// A Frame Verified within the window sets the baseline too: the held
+/// frame it vouches for is delivered, and nothing else behind it is.
+#[test]
+fn an_in_window_frame_verified_closes_the_window_behind_it() {
+    let (mut mac, remote, keys, dst_hint) = stale_since_first_contact();
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&remote, &keys, &dst_hint, b"held", true, 97);
+    let _ = block_on(mac.receive_one(|_, _| {})).unwrap();
+    let (nonce, _) = pop_verify_frame(&mut mac, &keys);
+
+    mac.radio_mut().queue_received_unicast_with_counter(
+        &remote,
+        &keys,
+        &dst_hint,
+        &frame_verified_payload(nonce),
+        true,
+        101,
+    );
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"held".to_vec()]);
+
+    mac.radio_mut().queue_received_unicast_with_counter(
+        &remote,
+        &keys,
+        &dst_hint,
+        b"also late",
+        false,
+        99,
+    );
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert!(delivered.is_empty());
+    mac.radio_mut().queue_received_unicast_with_counter(
+        &remote,
+        &keys,
+        &dst_hint,
+        b"works again",
+        false,
+        102,
+    );
+    let (delivered, _) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"works again".to_vec()]);
+}
+
 #[test]
 fn frame_verified_delivers_the_held_frame_and_adopts_its_counter() {
     let (mut mac, _, remote, _, keys, dst_hint) = desynchronized_peer();
