@@ -399,9 +399,11 @@ a reply says how the ping went out; a node that sends a plain ack instead
 leaves the way out a dotted rail with a question mark (board 4).
 
 The way out runs down the left rail and the way back up the right, and the
-rails never bend. Each stop is a dot. A repeater both ways crossed is one row,
-tied to both rails; any other repeater gets a row of its own (board 2). Rows
-pair by the longest common sequence of hints, kept in order, so two repeaters never share a row.
+rails never bend. Each stop is a dot. Hints both ways crossed in the same
+order share a row, tied to both rails; any other hint gets a row of its own,
+tied to one rail (board 2). The pairing is the longest common sequence of
+hints, kept in order, so a row never holds two different hints. A shared row
+may still be two repeaters that share a hint.
 
 Each hop is a triangle pointing the way it was sent, numbered from its sender,
 in the gap just before the stop that heard it, with that reading beside it.

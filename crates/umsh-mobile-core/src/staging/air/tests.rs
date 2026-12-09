@@ -407,9 +407,10 @@ async fn a_reset_starts_the_peers_over() {
     // An old session ending late may recreate its directory, but never
     // what was in it.
     assert!(!marker.exists(), "the old generation was removed");
-    // The peers stand again, knowing the phone, and speak. The phone, which
-    // kept its identity, rightly refuses their restarted counters: a reset
-    // is for a phone that starts over too.
+    // The peers stand again, knowing the phone, and speak. The new
+    // generation's counter store is empty, so each takes a fresh random
+    // counter, which the phone, having kept its identity and its baselines,
+    // may refuse until it resynchronizes with that peer.
     phone.knows_the_phone().await;
     phone
         .air
@@ -666,10 +667,11 @@ async fn a_reset_rebuilds_the_repeaters() {
         },
     )
     .await;
-    // The phone kept its identity, so it refuses the repeater's restarted
-    // counters until it resynchronizes them, and the Route Report that
-    // answers the ping is sealed with one: the ping is answered only once
-    // the resync has run and the ping been sent again.
+    // The new generation's counter store is empty, so the repeater takes a
+    // fresh random counter, which the phone, having kept its baseline, may
+    // refuse until it resynchronizes. A Route Report that arrives before
+    // that resync has run is refused, and the ping is sent again: it may be
+    // answered late, but it is answered.
     let reply = phone
         .ping(MANAGED_SEED, None, Duration::from_secs(60))
         .await;

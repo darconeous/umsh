@@ -184,9 +184,10 @@ class AppRuntimeRouteTest {
         val relay = address(0x77)
         var reply = ((withTimeout(PING_BUDGET_MS) { runtime.ping(sam).await() }) as PingOutcome.Reply).reply
         if (!reply.path.outReported) {
-            // A staged peer that has sent this phone nothing yet answers its
-            // first ping with a plain ack, which says nothing of the way out
-            // (`two-way-ping.svg` 4); the next one is answered with a report.
+            // Sam has sent nothing yet, so it holds no counter reservation to
+            // seal a Route Report with: it answers its first ping with a plain
+            // ack, which says nothing of the way out (`two-way-ping.svg` 4),
+            // and reserves. The next one is answered with a report.
             reply = ((withTimeout(PING_BUDGET_MS) { runtime.ping(sam).await() }) as PingOutcome.Reply).reply
         }
         assertEquals(2, reply.hopCount)

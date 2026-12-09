@@ -6,9 +6,10 @@
 //! destination: a monotonic baseline, a small backward bitmap for
 //! out-of-order delivery, and a bounded cache of recently accepted MICs
 //! used both to reject backward-window replays and to recognize
-//! duplicates eligible for an idempotent re-acknowledgment. It is used
-//! by the host MAC per peer and per identity, and by the device
-//! per provisioned host peer for detached acknowledgment delegation.
+//! duplicates eligible for an idempotent re-acknowledgment. The host MAC
+//! keeps one per remote public key, shared by all its local identities,
+//! and the device one per provisioned host peer for detached
+//! acknowledgment delegation.
 //!
 //! Counters compare modulo 2^32, so a sender's counter may wrap.
 

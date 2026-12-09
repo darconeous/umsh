@@ -172,9 +172,10 @@ class PingRouteTest {
         openPage(SAM)
         ping()
         waitForReply()
-        // A staged peer that has sent this phone nothing yet answers its first
-        // ping with a plain ack, which says nothing of the way out
-        // (`two-way-ping.svg` 4): the second is answered with a report.
+        // Sam has sent nothing yet, so it holds no counter reservation to seal
+        // a Route Report with: it answers its first ping with a plain ack,
+        // which says nothing of the way out (`two-way-ping.svg` 4), and
+        // reserves. The second is answered with a report.
         compose.onNodeWithTag(Tags.PING_AGAIN).performClick()
         waitFor { compose.onAllNodesWithTag(Tags.PING_EARLIER_ROW).fetchSemanticsNodes().isNotEmpty() }
         waitForReply()

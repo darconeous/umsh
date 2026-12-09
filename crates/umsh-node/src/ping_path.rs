@@ -3,10 +3,13 @@
 //! A ping that asked for a Route Report comes back with two traces: the way
 //! out, as the peer reported hearing it, and the way back, as the answer
 //! carried it. [`PingPath`] lays them out as two rails beside one column of
-//! stops. The way out runs down one rail and the way back up the other; a
-//! repeater both ways crossed is one row, tied to both rails, and any other
-//! gets a row of its own, tied to one. Each hop is a transmission: it sits in
-//! the gap just before the stop that heard it, numbered from its sender.
+//! stops. The way out runs down one rail and the way back up the other.
+//! Hints both ways crossed in the same order share a row, tied to both
+//! rails, and any other gets a row of its own, tied to one: the pairing is
+//! the longest common sequence of hints, kept in order. A row never holds
+//! two different hints, but one hint may be two repeaters. Each hop is a
+//! transmission: it sits in the gap just before the stop that heard it,
+//! numbered from its sender.
 //!
 //! The layout is plain data with no display text, so every front end draws
 //! the same thing. It allocates nothing: a path is a fixed-capacity value of

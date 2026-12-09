@@ -38,7 +38,7 @@
 //! │  │ TxQueue  (priority-ordered outbound frame buffer)        │  │
 //! │  └──────────────────────────────────────────────────────────┘  │
 //! │  ┌──────────────────────────────────────────────────────────┐  │
-//! │  │ DuplicateCache  │  ReplayWindow (per peer, per identity) │  │
+//! │  │ DuplicateCache  │  ReplayWindow (per remote key)         │  │
 //! │  └──────────────────────────────────────────────────────────┘  │
 //! └──────────────────────────┬─────────────────────────────────────┘
 //!                            │  async next_event()
@@ -104,10 +104,12 @@
 //! - [`DupCacheKey`]—keyed on the truncated MIC for authenticated packets (unforgeable
 //!   and compact) or a 32-bit hash of the frame body for unauthenticated ones (broadcast).
 //! - [`ReplayWindow`]—sliding window over one sender's frame counters. Rejects
-//!   exact counter replays and frames older than the backtrack window, while tolerating
-//!   a small amount of out-of-order delivery. Backed by a [`RecentMic`] ring for
+//!   counter replays, frames behind the backward window or past its time bound,
+//!   and frames too far ahead, while tolerating a small amount of out-of-order
+//!   delivery. Backed by a [`RecentMic`] ring for
 //!   backward-window disambiguation.
-//! - [`ReplayVerdict`]—outcome of a replay check: `Accept`, `Duplicate`, or `Replay`.
+//! - [`ReplayVerdict`]—outcome of a replay check: `Accept`, `Replay`, `OutOfWindow`, or
+//!   `Stale`.
 //!
 //! ## [`peers`]—remote peer and group registries
 //!

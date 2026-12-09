@@ -131,7 +131,7 @@ A frame whose [frame signature](#frame-signatures) verifies is judged by the rul
 - **Stranger.** A frame that verifies against a key that is not a known peer's is first contact: it is accepted at face value, as [Counter Resynchronization](#counter-resynchronization) describes for any new peer. Later frames from that key are judged by the same rules, in a window the receiver keeps for that signing key. A frame that window refuses is dropped, with no resynchronization, since there is no pairwise relationship to run one over.
   - A receiver MAY discard a stranger's window when it is idle or under memory pressure.
   - A key costs nothing to mint, so a burst of first contacts could otherwise discard every stranger's window on demand. A receiver SHOULD bound how many strangers' windows new signers displace; the suggested bound is **4** every **10 minutes**. No window is kept for a new signer whose frame arrives once the bound is spent; its frames are judged as an [unsigned multicast](#unsigned-multicast) is, by duplicate suppression alone.
-  - After a discard, or after the receiver restarts, the stranger's next frame is first contact again, so a replay of one of its earlier frames is accepted as first contact, and replays of the frames in the backward window behind it for 5 minutes after. With no prior knowledge of the sender, a receiver cannot tell that replay from a new frame.
+  - After a discard, or after the receiver restarts, the stranger's next frame is first contact again, so a replay of one of its earlier frames is accepted as first contact, and replays of the frames in the backward window behind it while the 5-minute bound of [Replay Detection](#replay-detection) allows. With no prior knowledge of the sender, a receiver cannot tell that replay from a new frame.
 
 ##### Unsigned Multicast {#unsigned-multicast}
 
@@ -145,7 +145,7 @@ Once a receiver's duplicate-suppression entry for a multicast ages out or is dis
 
 How a node persists and recovers its own frame counter across reboots is implementation-specific. Possible strategies include writing the counter to non-volatile storage periodically or advancing the counter by a large margin on startup to avoid replaying previously used values. A node MUST advance its counter on startup by less than the suggested forward window: a larger jump puts its next frame outside every peer's window, and each peer must resynchronize before accepting it.
 
-A node MUST also persist each known peer's receive baseline and restore it at startup. A node that lost a peer's baseline would treat that peer's next frame as first contact and accept a replay of any earlier one.
+A node MUST also persist each known peer's receive baseline and restore it at startup. A node that lost a peer's baseline would treat that peer's next frame as first contact and accept a replay of any earlier one, and replays of the frames in the backward window behind it.
 
 - The persisted baseline MAY lag the live one, so that writes can be batched. A node SHOULD write a peer's baseline once it has accepted 16 frames from that peer since the last write, however far those frames moved the counter. The frames accepted since the last successful write are what an unexpected restart leaves replayable.
 - Before a deliberate restart, a node SHOULD write every baseline that has changed since its last write.
