@@ -457,7 +457,7 @@ well as the way back.
 - The way out runs down the left rail and the way back up the right; the rails
   never bend. Each stop is a dot. Hints both ways crossed in the same order
   share a row, tied to both rails; any other hint gets a row of its own, tied
-  to one rail. The pairing is the longest common sequence of hints, kept in
+  to one rail, its name beside that rail. The pairing is the longest common sequence of hints, kept in
   order, so a row never holds two different hints. A shared row may still be
   two repeaters that share a hint.
 - Each hop is a triangle pointing the way it was sent, numbered from its
