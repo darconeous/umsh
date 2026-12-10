@@ -86,6 +86,9 @@ class PathLayoutsTest {
         assertTrue(named.rows[row].out && !named.rows[row].back)
         assertEquals(index + 1, row)
         assertFalse(layout.hasGuessedNames)
+        // A row one way crossed is set beside that way's rail.
+        val oneWay = layout.rows.map { it.oneWay }
+        assertEquals(listOf(null, null, PingDirection.Out, PingDirection.Back, PingDirection.Back, null, null), oneWay)
     }
 
     /** Board 4: a plain ack: the way out is dotted end to end and has no hops. */
@@ -96,6 +99,8 @@ class PathLayoutsTest {
         assertEquals(List(3) { RailStyle.Dotted }, layout.styles(PingDirection.Out))
         assertEquals(List(3) { RailStyle.Solid }, layout.styles(PingDirection.Back))
         assertTrue(layout.route.hops.all { it.direction == PingDirection.Back })
+        // Every repeater stands beside the way back's rail; the path's ends never leave the middle.
+        assertEquals(listOf(null, PingDirection.Back, PingDirection.Back, null), layout.rows.map { it.oneWay })
     }
 
     /** Board 7: the way out's lost stretch is dotted from this phone to its first named repeater. */

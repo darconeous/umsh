@@ -815,6 +815,13 @@ struct PingRoute: Equatable, Sendable {
         func isTied(_ direction: Direction) -> Bool {
             direction == .out ? out : back
         }
+
+        /// The one way a repeater is tied to; `nil` for the path's ends and
+        /// for a repeater tied to both ways or neither.
+        var oneWay: Direction? {
+            guard case .repeater = stop, out != back else { return nil }
+            return out ? .out : .back
+        }
     }
 
     enum Reading: Equatable, Sendable {

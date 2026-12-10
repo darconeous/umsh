@@ -190,6 +190,8 @@ struct PingRouteTests {
         #expect(four?.heardBy == 1 && four?.gap == 2)
         // The footer's hints cover both legs.
         #expect(path.hints.map(\.bytes) == [Self.spencer, Self.gillespie, Self.pisgah, Self.baldHill, Self.sevenN])
+        // A row one way crossed is set beside that way's rail.
+        #expect(path.rows.map(\.oneWay) == [nil, nil, .out, .back, .back, nil, nil])
     }
 
     @Test func board3WaitingDotsBothRails() {
@@ -211,6 +213,9 @@ struct PingRouteTests {
         #expect((1...3).allSatisfy { path.railStyle(.out, gap: $0) == .unknown })
         #expect((1...3).allSatisfy { path.railStyle(.back, gap: $0) == .solid })
         #expect(path.unreportedMarkGap == 2)
+        // With the way out unreported, every repeater stands beside the way
+        // back's rail; the path's ends never leave the middle.
+        #expect(path.rows.map(\.oneWay) == [nil, .back, .back, nil])
 
         let ack = reply(path)
         #expect(PingSheet.earlierSpoken(ack, locale: english) == "1.4 sec, 3 hops back")

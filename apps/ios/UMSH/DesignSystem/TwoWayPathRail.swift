@@ -2,9 +2,10 @@ import SwiftUI
 
 /// Both ways a ping crossed, drawn on two fixed rails: the way out travels
 /// down the leading one and the way back up the trailing one. Each stop is a
-/// row, its name centered and tied to the rail of each way that passed it;
-/// each hop is a triangle pointing the way it traveled, in the gap just
-/// before the stop that heard it, with that reading beside it.
+/// row, its name tied to the rail of each way that passed it: centered when
+/// both did, beside the one rail when only one way did. Each hop is a
+/// triangle pointing the way it traveled, in the gap just before the stop
+/// that heard it, with that reading beside it.
 ///
 /// A repeater named by a guess opens that node's page; one that names no
 /// known node offers to ask who it is, when the route to it is known.
@@ -20,6 +21,8 @@ struct TwoWayPathRail: View {
     var identifyRepeater: ((Data, [Data]) async throws -> Void)? = nil
 
     @ScaledMetric(relativeTo: .caption) private var railWidth: CGFloat = 24
+    /// The tie between a one-way row's dot and its name.
+    @ScaledMetric(relativeTo: .caption) private var oneWayTie: CGFloat = 14
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,17 +78,36 @@ struct TwoWayPathRail: View {
         // Until an answer is in, the dots stand bare: nothing says which way
         // passed which stop.
         let answered = route.answer == .answered
+        let side = answered ? row.oneWay : nil
         let content = VStack(spacing: 0) {
             HStack(spacing: 0) {
                 railCell(.out, row: index)
-                tie(answered && row.out)
-                stopTitle(row, named: named)
-                    .layoutPriority(1)
-                tie(answered && row.back)
+                switch side {
+                case .out:
+                    tie(true, inset: 0)
+                        .frame(width: oneWayTie)
+                    stopTitle(row, named: named, beside: .out)
+                        .padding(.leading, 6)
+                        .layoutPriority(1)
+                    Spacer(minLength: 8)
+                case .back:
+                    Spacer(minLength: 8)
+                    stopTitle(row, named: named, beside: .back)
+                        .padding(.trailing, 6)
+                        .layoutPriority(1)
+                    tie(true, inset: 0)
+                        .frame(width: oneWayTie)
+                case nil:
+                    tie(answered && row.out)
+                    stopTitle(row, named: named)
+                        .layoutPriority(1)
+                    tie(answered && row.back)
+                }
                 railCell(.back, row: index)
             }
             .fixedSize(horizontal: false, vertical: true)
-            if case let .repeater(hint) = row.stop, named != nil {
+            // Beside a rail the hint rides on the name's line instead.
+            if side == nil, case let .repeater(hint) = row.stop, named != nil {
                 HStack(spacing: 0) {
                     railThrough(.out, gap: index + 1)
                     Text(verbatim: hint.text)
@@ -110,8 +132,14 @@ struct TwoWayPathRail: View {
         }
     }
 
+    /// A stop's name. `beside` marks a one-way repeater's: its text aligned
+    /// toward that way's rail, its hint on the name's line.
     @ViewBuilder
-    private func stopTitle(_ row: PingRoute.Row, named: PeerSummary?) -> some View {
+    private func stopTitle(
+        _ row: PingRoute.Row,
+        named: PeerSummary?,
+        beside: PingRoute.Direction? = nil
+    ) -> some View {
         switch row.stop {
         case .phone:
             Text("This phone", comment: "The first node on a drawn path: the phone the user holds.")
@@ -124,10 +152,15 @@ struct TwoWayPathRail: View {
                 .multilineTextAlignment(.center)
                 .padding(.vertical, 4)
         case let .repeater(hint):
-            HStack(spacing: 4) {
+            HStack(alignment: beside != nil && named != nil ? .firstTextBaseline : .center, spacing: 4) {
                 if let named {
                     Text(verbatim: named.displayName)
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(Self.alignment(beside))
+                    if beside != nil {
+                        Text(verbatim: hint.text)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                     if open != nil {
                         Image(systemName: "chevron.forward")
                             .font(.footnote.weight(.semibold))
@@ -152,15 +185,23 @@ struct TwoWayPathRail: View {
         }
     }
 
+    private static func alignment(_ beside: PingRoute.Direction?) -> TextAlignment {
+        switch beside {
+        case nil: .center
+        case .out: .leading
+        case .back: .trailing
+        }
+    }
+
     /// The faint line from a rail's dot to the name, when that way passed
-    /// the stop.
-    private func tie(_ tied: Bool) -> some View {
+    /// the stop, `inset` short of each end.
+    private func tie(_ tied: Bool, inset: CGFloat = 6) -> some View {
         Canvas { context, size in
-            guard tied, size.width > 12 else { return }
+            guard tied, size.width > inset * 2 else { return }
             let y = size.height / 2
             var path = Path()
-            path.move(to: CGPoint(x: 6, y: y))
-            path.addLine(to: CGPoint(x: size.width - 6, y: y))
+            path.move(to: CGPoint(x: inset, y: y))
+            path.addLine(to: CGPoint(x: size.width - inset, y: y))
             context.stroke(path, with: .color(Color(uiColor: .separator)), lineWidth: 1)
         }
         .frame(minWidth: 12, maxWidth: .infinity, maxHeight: .infinity)

@@ -42,7 +42,15 @@ data class PingRow(
     val back: Boolean,
     /** The repeaters a lookup of this row's repeater goes through, nearest this phone first; null when unknown. */
     val lookupRoute: List<RepeaterHint>?,
-)
+) {
+    /** The one way a repeater is tied to; null when both ways passed it or it is one of the path's ends. */
+    val oneWay: PingDirection?
+        get() = when {
+            stop !is PingStop.Repeater || out == back -> null
+            out -> PingDirection.Out
+            else -> PingDirection.Back
+        }
+}
 
 /** How a hop's receiver heard it (`MobileAppPingReading`). */
 sealed interface PingReading {

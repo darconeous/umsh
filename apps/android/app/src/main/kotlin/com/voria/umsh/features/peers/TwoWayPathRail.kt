@@ -67,7 +67,8 @@ import kotlinx.coroutines.Deferred
  * Both ways a ping crossed (`two-way-ping.svg`, iOS `TwoWayPathRail`):
  * the way out down a rail at the start edge, the way back up one at the
  * end edge, and one row per stop between them. A stop is a dot on each
- * rail its way passed, tied to its name in the middle. Each hop is a
+ * rail its way passed, tied to its name: in the middle when both ways
+ * passed it, beside the one rail when only one did. Each hop is a
  * triangle on its rail, pointing the way it was sent and numbered from its
  * sender, in the gap just before the stop that heard it, with that reading
  * beside it. The rails follow the layout direction; the triangles point
@@ -113,6 +114,9 @@ private val STROKE = 2.dp
 /** The least length of a tie between a rail and a stop's name. */
 private val MIN_TIE = 16.dp
 
+/** A one-way row's name stands this far past [MIN_TIE] from its rail. */
+private val ONE_WAY_TIE = 4.dp
+
 /** "▼ Out" over the start rail, "Back ▲" over the end one. */
 @Composable
 private fun RailHeader() {
@@ -134,8 +138,9 @@ private fun RailHeader() {
 }
 
 /**
- * One stop: a dot on each rail its way passed, tied to the name in the
- * middle by a faint line. The rails pass through above and below it in the
+ * One stop: a dot on each rail its way passed, tied to the name by a faint
+ * line. The name sits in the middle, or beside the rail of the one way that
+ * passed a repeater. The rails pass through above and below it in the
  * style of the gaps on either side.
  */
 @Composable
@@ -154,6 +159,7 @@ private fun StopRow(
     val open = named?.let { node -> onOpen?.let { { it(node) } } }
     val openLabel = stringResource(R.string.open_peer_page)
     val ties = !layout.pending
+    val side = if (layout.pending) null else row.oneWay
     Box(
         Modifier
             .fillMaxWidth()
@@ -181,10 +187,26 @@ private fun StopRow(
         contentAlignment = Alignment.Center,
     ) {
         // The name stays out of the ties' least length, so a long or wrapped name still has its ties.
-        Row(Modifier.fillMaxWidth().padding(horizontal = RAIL + MIN_TIE), verticalAlignment = Alignment.CenterVertically) {
-            Tie(ties && row.out, colors.tie, PingDirection.Out, Modifier.weight(1f))
-            StopName(layout, index, peer, names, open != null, lookUp)
-            Tie(ties && row.back, colors.tie, PingDirection.Back, Modifier.weight(1f))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = RAIL + MIN_TIE),
+            horizontalArrangement = if (side == PingDirection.Back) Arrangement.End else Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (side) {
+                PingDirection.Out -> {
+                    Tie(true, colors.tie, PingDirection.Out, Modifier.width(ONE_WAY_TIE))
+                    StopName(layout, index, peer, names, open != null, lookUp, side, Modifier.weight(1f, fill = false))
+                }
+                PingDirection.Back -> {
+                    StopName(layout, index, peer, names, open != null, lookUp, side, Modifier.weight(1f, fill = false))
+                    Tie(true, colors.tie, PingDirection.Back, Modifier.width(ONE_WAY_TIE))
+                }
+                null -> {
+                    Tie(ties && row.out, colors.tie, PingDirection.Out, Modifier.weight(1f))
+                    StopName(layout, index, peer, names, open != null, lookUp)
+                    Tie(ties && row.back, colors.tie, PingDirection.Back, Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -216,16 +238,43 @@ private fun StopName(
     names: DisplayNames,
     opens: Boolean,
     lookUp: ((Octets, List<Octets>) -> Deferred<Unit>)?,
+    beside: PingDirection? = null,
+    modifier: Modifier = Modifier,
 ) {
     val row = layout.rows[index]
     val named = layout.name(index)
-    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         // Weighted, so the chevron or the lookup button is measured first and keeps its size when the name wraps.
-        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.weight(1f, fill = false),
+            horizontalAlignment = when (beside) {
+                null -> Alignment.CenterHorizontally
+                PingDirection.Out -> Alignment.Start
+                PingDirection.Back -> Alignment.End
+            },
+        ) {
             when (val stop = row.stop) {
                 PingStop.ThisPhone -> EndName(stringResource(R.string.path_this_phone))
                 PingStop.Peer -> EndName(peerTitle(peer, names))
-                is PingStop.Repeater -> if (named != null) {
+                is PingStop.Repeater -> if (named != null && beside != null) {
+                    // Beside a rail the hint rides on the name's line. Left and Right, not
+                    // Start and End: those follow the name's own script, not the layout.
+                    val railOnLeft = (beside == PingDirection.Out) == (LocalLayoutDirection.current == LayoutDirection.Ltr)
+                    Row {
+                        Text(
+                            names.peer(named),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = if (railOnLeft) TextAlign.Left else TextAlign.Right,
+                            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                        )
+                        Text(
+                            isolated(stop.hint.text),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp).alignByBaseline(),
+                        )
+                    }
+                } else if (named != null) {
                     Text(names.peer(named), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                     Text(
                         isolated(stop.hint.text),
