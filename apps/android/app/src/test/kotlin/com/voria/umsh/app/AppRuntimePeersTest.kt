@@ -104,14 +104,15 @@ class AppRuntimePeersTest {
         assertTrue(after.directConversations.none { it.peer.address == maya })
     }
 
+    /* A silent node: a repeater's advertisement could land after the delete and list it again. */
     @Test
     fun deletingOneWithNoConversation() = runBlocking<Unit> {
         val runtime = start()
         val state = runtime.appState.value!!
-        val tallac = state.address("Tallac Ridge")
-        assertTrue(state.directConversations.none { it.peer.address == tallac })
-        runtime.deletePeer(tallac, withConversation = false).await()
-        assertNull(runtime.appState.value!!.named("Tallac Ridge"))
+        val sam = state.address("Sam Ihara")
+        assertTrue(state.directConversations.none { it.peer.address == sam })
+        runtime.deletePeer(sam, withConversation = false).await()
+        assertNull(runtime.appState.value!!.named("Sam Ihara"))
     }
 
     @Test
