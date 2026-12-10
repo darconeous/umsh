@@ -3,6 +3,7 @@ package com.voria.umsh.features.peers.manualpath
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voria.umsh.core.MobileAppException
+import com.voria.umsh.features.peers.NeighborRenames
 import com.voria.umsh.features.peers.NeighborSource
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.RepeaterListing
@@ -11,6 +12,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** Why an ask for the previous hop's neighbors came to nothing, for its inline line. */
@@ -30,9 +32,10 @@ data class Vantage(val address: String, val route: List<Octets>)
  * hearing. Opens on what the store holds and puts nothing on the air until
  * Refresh; each ask goes down the path chosen so far. Choosing a hop moves
  * the page on to the next ([ask] about a new [Vantage]), and an answer for
- * the hop before is dropped.
+ * the hop before is dropped. Its neighbors are named again whenever the
+ * stored peers change ([peersRevision]).
  */
-class AddHopViewModel(private val source: NeighborSource) : ViewModel() {
+class AddHopViewModel(private val source: NeighborSource, peersRevision: StateFlow<Long>) : ViewModel() {
     private var vantage: Vantage? = null
 
     /** Bumped for each vantage, so an answer about an earlier one lands nowhere. */
@@ -54,12 +57,36 @@ class AddHopViewModel(private val source: NeighborSource) : ViewModel() {
     private val _problem = MutableStateFlow<AddHopProblem?>(null)
     val problem: StateFlow<AddHopProblem?> = _problem.asStateFlow()
 
+    private val renames = NeighborRenames(
+        viewModelScope,
+        read = {
+            vantage?.let { about ->
+                try {
+                    source.storedNeighbors(about.address)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    AppLog.d(TAG, "neighbors not renamed: ${error.javaClass.simpleName}")
+                    null
+                }
+            }
+        },
+        show = { _listing.value = it },
+    )
+
+    init {
+        viewModelScope.launch {
+            peersRevision.drop(1).collect { renames.peersChanged() }
+        }
+    }
+
     /** The node to ask, or null when the previous hop is known only by its hint, which is not an address to ask. */
     fun ask(about: Vantage?) {
         if (about == vantage) return
         vantage = about
         val at = ++generation
         _listing.value = null
+        renames.replaced()
         _fresh.value = false
         _busy.value = false
         _problem.value = null
@@ -73,7 +100,10 @@ class AddHopViewModel(private val source: NeighborSource) : ViewModel() {
                 AppLog.d(TAG, "neighbors unread: ${error.javaClass.simpleName}")
                 null
             }
-            if (at == generation && _listing.value == null) _listing.value = stored
+            if (at == generation && _listing.value == null) {
+                _listing.value = stored
+                renames.replaced()
+            }
         }
     }
 
@@ -92,11 +122,13 @@ class AddHopViewModel(private val source: NeighborSource) : ViewModel() {
         _busy.value = true
         _problem.value = null
         val asked = source.requestNeighbors(about.address, cursor, about.route)
+        renames.asked()
         viewModelScope.launch {
             val problem = try {
                 val listing = asked.await()
                 if (at == generation) {
                     _listing.value = listing
+                    renames.replaced()
                     _fresh.value = true
                 }
                 null
@@ -112,6 +144,7 @@ class AddHopViewModel(private val source: NeighborSource) : ViewModel() {
                 _problem.value = problem
                 _busy.value = false
             }
+            renames.settled()
         }
     }
 

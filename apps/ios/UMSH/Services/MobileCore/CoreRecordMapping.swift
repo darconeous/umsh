@@ -7,7 +7,9 @@ import UMSHMobileCore
 //
 // Every initializer here is a pure function of the record and, where a name
 // has to be found, the peers already mapped: the core resolves which peer a
-// hint names, and this side only looks the address up.
+// hint names, and this side only looks the address up. Hints a screen holds
+// while peers are learned, such as a repeater's neighbors, are instead named
+// when drawn (`RepeaterHintNaming`).
 
 private let logger = Logger(subsystem: "com.voria.umsh.ios", category: "AppRoot")
 
@@ -144,8 +146,7 @@ extension PeerRepeaterNeighbor {
             longitude: stored.longitude,
             locationPrecision: stored.locationPrecision,
             regionCodes: stored.regionCodes,
-            reportedAt: stored.reportedAt,
-            peerAddress: record.peerAddress
+            reportedAt: stored.reportedAt
         )
     }
 }

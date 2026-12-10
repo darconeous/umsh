@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -94,6 +95,21 @@ class NeighborsViewModel(
     /** An ask that could not go out, for its dialog. */
     val failure: StateFlow<Throwable?> = _failure.asStateFlow()
 
+    private val renames = NeighborRenames(
+        viewModelScope,
+        read = {
+            try {
+                source.storedNeighbors(address)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.d(TAG, "neighbors not renamed: ${error.javaClass.simpleName}")
+                null
+            }
+        },
+        show = { _listing.value = it },
+    )
+
     private val _vantage = MutableStateFlow<DiscoveryVantage?>(null)
 
     /**
@@ -116,8 +132,15 @@ class NeighborsViewModel(
             }
             // Refresh is offered before the store is read; an answer that
             // came in first is newer than anything stored.
-            if (!_fresh.value) _listing.value = stored
+            if (!_fresh.value) {
+                _listing.value = stored
+                renames.replaced()
+            }
             _loaded.value = true
+        }
+        // A node identified since opens its row.
+        viewModelScope.launch {
+            runtime.peersRevision.drop(1).collect { renames.peersChanged() }
         }
         viewModelScope.launch {
             combine(
@@ -151,9 +174,11 @@ class NeighborsViewModel(
         _busy.value = true
         _noAnswer.value = false
         val asked = source.requestNeighbors(address, cursor)
+        renames.asked()
         viewModelScope.launch {
             try {
                 _listing.value = asked.await()
+                renames.replaced()
                 _fresh.value = true
             } catch (error: CancellationException) {
                 throw error
@@ -164,6 +189,7 @@ class NeighborsViewModel(
                 _failure.value = error
             } finally {
                 _busy.value = false
+                renames.settled()
             }
         }
     }

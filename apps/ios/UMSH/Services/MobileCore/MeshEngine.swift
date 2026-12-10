@@ -15,8 +15,15 @@ struct MeshRepeaterHint: Hashable, Sendable {
     /// first two bytes of the node's key, so a match narrows the field but
     /// never proves which node forwarded the frame.
     func matches(_ identity: MeshPublicIdentity) -> Bool {
-        identity.hint.bytes.count >= bytes.count
-            && identity.hint.bytes.prefix(bytes.count).elementsEqual(bytes)
+        identity.hint.starts(with: bytes)
+    }
+}
+
+extension MeshNodeHint {
+    /// Whether `prefix` is the leading bytes of this hint: a two-byte
+    /// repeater hint, or a hint of three bytes.
+    func starts(with prefix: Data) -> Bool {
+        bytes.count >= prefix.count && bytes.prefix(prefix.count).elementsEqual(prefix)
     }
 }
 

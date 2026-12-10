@@ -1111,17 +1111,26 @@ struct SolicitVantage: Hashable, Sendable {
     }
 }
 
-/// Put what name we can to a two-byte repeater hint.
+/// Put what name we can to a repeater hint, or to the three-byte hint a
+/// repeater's neighbor listing may carry.
 ///
-/// A hint is 16 bits of a public key, so it narrows the field rather than
-/// identifying a node: a single match is named, several matches are counted,
-/// and a match among repeater-capable nodes is preferred over a bare one.
-/// Any name it yields is a guess and must be shown as one.
+/// A hint is a few bytes of a public key, so it narrows the field rather
+/// than identifying a node: a single match is named, and a match among
+/// repeater-capable nodes is preferred over a bare one. This is the core's
+/// rule (`PeerIndex::named`), applied to the peers as they stand; the read
+/// mapping parity test holds the two together. Any name it yields is a
+/// guess and must be shown as one.
 enum RepeaterHintNaming {
     /// The one node a hint most plausibly names, or `nil` when the hint is
     /// ambiguous or matches nothing known.
     static func match(_ hint: MeshRepeaterHint, among peers: [PeerSummary]) -> PeerSummary? {
-        let candidates = peers.filter { hint.matches($0.identity) }
+        match(hintBytes: hint.bytes, among: peers)
+    }
+
+    /// The same, for a hint of any length: the leading bytes of a node hint,
+    /// two from a route, three when a node named itself.
+    static func match(hintBytes: Data, among peers: [PeerSummary]) -> PeerSummary? {
+        let candidates = peers.filter { $0.identity.hint.starts(with: hintBytes) }
         let repeaters = candidates.filter(\.isLikelyRepeater)
         if repeaters.count == 1 { return repeaters.first }
         return candidates.count == 1 ? candidates.first : nil
@@ -1170,9 +1179,6 @@ struct PeerRepeaterNeighbor: Hashable, Sendable {
     let regionCodes: [Data]
     /// When the repeater answered. The ages above are relative to this.
     let reportedAt: Date
-    /// The node the core matched this neighbor to, by address; `nil` when
-    /// it names none of this phone's peers.
-    var peerAddress: String? = nil
 
     /// The hint drawn as an avatar. A two-byte hint has no third octet to
     /// color by and draws gray, which is the honest rendering of a node
@@ -1204,12 +1210,12 @@ struct PeerRepeaterNeighbor: Hashable, Sendable {
         return now.timeIntervalSince(lastHeardAt) > age
     }
 
-    /// The one node this neighbor most plausibly is, among those this phone
-    /// knows, as the core matched it. A two-byte hint is the same guess a
-    /// route hop makes, and reads as one.
+    /// The one node this neighbor most plausibly is, among `peers`. Matched
+    /// against the peers as they stand rather than when the listing was
+    /// read, so a node learned later names its row. A two-byte hint is the
+    /// same guess a route hop makes, and reads as one.
     func resolve(among peers: [PeerSummary]) -> PeerSummary? {
-        guard let peerAddress else { return nil }
-        return peers.first { $0.identity.canonicalAddress == peerAddress }
+        RepeaterHintNaming.match(hintBytes: hint, among: peers)
     }
 
     /// What to call the neighbor: the known node's name, else the name the

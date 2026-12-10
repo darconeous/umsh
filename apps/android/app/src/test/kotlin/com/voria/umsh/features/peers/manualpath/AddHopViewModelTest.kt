@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -42,7 +43,7 @@ class AddHopViewModelTest {
     }
 
     private class Source : NeighborSource {
-        val stored = mutableMapOf<String, RepeaterListing>()
+        val stored = java.util.concurrent.ConcurrentHashMap<String, RepeaterListing>()
         val asked = mutableListOf<Triple<String, Octets?, List<Octets>>>()
         val answers = mutableListOf<CompletableDeferred<RepeaterListing>>()
 
@@ -63,7 +64,7 @@ class AddHopViewModelTest {
     @Test
     fun opensOnTheStoreAndAsksDownThePathSoFar() {
         val source = Source().apply { stored["A"] = listing(1) }
-        val viewModel = AddHopViewModel(source)
+        val viewModel = AddHopViewModel(source, MutableStateFlow(0L))
         val route = listOf(Octets(byteArrayOf(1, 2)))
         viewModel.ask(Vantage("A", route))
         eventually { viewModel.listing.value == listing(1) }
@@ -79,7 +80,7 @@ class AddHopViewModelTest {
     @Test
     fun anAnswerAboutTheHopBeforeIsDropped() {
         val source = Source()
-        val viewModel = AddHopViewModel(source)
+        val viewModel = AddHopViewModel(source, MutableStateFlow(0L))
         viewModel.ask(Vantage("A", emptyList()))
         viewModel.refresh()
         viewModel.ask(Vantage("B", emptyList()))
@@ -99,7 +100,7 @@ class AddHopViewModelTest {
     @Test
     fun noAnswerAndNotSentAreTheirOwnLines() {
         val source = Source()
-        val viewModel = AddHopViewModel(source)
+        val viewModel = AddHopViewModel(source, MutableStateFlow(0L))
         viewModel.ask(Vantage("A", emptyList()))
         viewModel.refresh()
         source.answers.last().completeExceptionally(MobileAppException.NoAnswer())
@@ -110,9 +111,40 @@ class AddHopViewModelTest {
     }
 
     @Test
+    fun aPeersChangeReadsTheStoreAgain() {
+        val source = Source().apply { stored["A"] = listing(1) }
+        val peers = MutableStateFlow(0L)
+        val viewModel = AddHopViewModel(source, peers)
+        viewModel.ask(Vantage("A", emptyList()))
+        eventually { viewModel.listing.value == listing(1) }
+
+        source.stored["A"] = listing(2)
+        peers.value = 1
+        eventually { viewModel.listing.value == listing(2) }
+    }
+
+    @Test
+    fun aPeersChangeDuringAnAskIsReadOnceItSettles() {
+        val source = Source().apply { stored["A"] = listing(1) }
+        val peers = MutableStateFlow(0L)
+        val viewModel = AddHopViewModel(source, peers)
+        viewModel.ask(Vantage("A", emptyList()))
+        eventually { viewModel.listing.value == listing(1) }
+
+        viewModel.refresh()
+        // Named before the change: the store, read after it, names it anew.
+        source.stored["A"] = listing(3)
+        peers.value = 1
+        runBlocking(main) {}
+        assertEquals("nothing is read while the ask is out", listing(1), viewModel.listing.value)
+        source.answers.single().complete(listing(2))
+        eventually { viewModel.listing.value == listing(3) && !viewModel.busy.value }
+    }
+
+    @Test
     fun aHintOnlyPreviousHopAsksNothing() {
         val source = Source()
-        val viewModel = AddHopViewModel(source)
+        val viewModel = AddHopViewModel(source, MutableStateFlow(0L))
         viewModel.ask(null)
         viewModel.refresh()
         assertTrue(source.asked.isEmpty())

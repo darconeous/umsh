@@ -95,7 +95,7 @@ fun AddHopPage(
     onEnterHint: () -> Unit,
 ) {
     val runtime = LocalAppRuntime.current
-    val viewModel = viewModel { AddHopViewModel(source) }
+    val viewModel = viewModel { AddHopViewModel(source, runtime.peersRevision) }
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val fresh by viewModel.fresh.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
