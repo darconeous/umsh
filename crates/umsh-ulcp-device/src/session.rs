@@ -1153,8 +1153,8 @@ impl AckPlan {
 /// provisioned keys (spec §Inbound Queueing, §Acknowledgment
 /// Delegation).
 enum SecureRx {
-    /// Not authenticated (no keys, ambiguous source, bad MIC, or a
-    /// suspected replay outside the window): queue it unacknowledged—
+    /// Not authenticated (no keys, no provisioned peer whose keys open it,
+    /// or a suspected replay outside the window): queue it unacknowledged—
     /// hints only over-accept and the host MAC remains authoritative.
     Plain,
     /// Authenticated and new. `ack` is present when the frame requests
@@ -2137,65 +2137,81 @@ impl PeerKeyTable {
         Ok(())
     }
 
-    /// Resolve a received source address to a provisioned peer index:
-    /// by full public key when present, otherwise by **unique** 3-byte
-    /// prefix match (spec §Acknowledgment Delegation; an ambiguous
-    /// hint does not resolve).
-    fn resolve_source(&self, source: &SourceAddrRef, frame: &[u8]) -> Option<usize> {
-        match source {
-            SourceAddrRef::FullKeyAt { offset } => {
-                let key = frame.get(*offset..*offset + items::PUBLIC_KEY_LEN)?;
-                self.iter().position(|slot| slot.entry.public_key == *key)
-            }
-            SourceAddrRef::Hint(hint) => {
-                let mut matches = self
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, slot)| slot.entry.public_key[..3] == hint.0);
-                let (index, _) = matches.next()?;
-                matches.next().is_none().then_some(index)
-            }
+    /// The provisioned peers a source address may name, by index: the one
+    /// holding the full key, or every peer whose key begins with the hint.
+    /// Hints collide, so a hint can name several, and only the keys that
+    /// authenticate the frame tell them apart (spec §Acknowledgment
+    /// Delegation).
+    fn candidates<'a>(&'a self, source: &'a SourceId) -> impl Iterator<Item = usize> + 'a {
+        self.iter()
+            .enumerate()
+            .filter(move |(_, slot)| match source {
+                SourceId::Key(key) => slot.entry.public_key == *key,
+                SourceId::Hint(hint) => slot.entry.public_key[..3] == hint.0,
+            })
+            .map(|(index, _)| index)
+    }
+
+    /// Provisioned peer `index`'s pairwise keys.
+    fn pairwise(&self, index: usize) -> PairwiseKeys {
+        let entry = &self.entries[index]
+            .as_ref()
+            .expect("candidate index is populated")
+            .entry;
+        PairwiseKeys {
+            k_enc: entry.k_enc,
+            k_mic: entry.k_mic,
+        }
+    }
+
+    /// Provisioned peer `index`'s public key.
+    fn public_key(&self, index: usize) -> [u8; items::PUBLIC_KEY_LEN] {
+        self.entries[index]
+            .as_ref()
+            .expect("candidate index is populated")
+            .entry
+            .public_key
+    }
+}
+
+/// A frame's source address, copied out of the frame so that trying a
+/// candidate's keys on it can rewrite the frame without losing it.
+enum SourceId {
+    Key([u8; items::PUBLIC_KEY_LEN]),
+    Hint(NodeHint),
+}
+
+impl SourceId {
+    /// Read a plaintext `source` from `frame`.
+    fn read(source: &SourceAddrRef, frame: &[u8]) -> Option<Self> {
+        match *source {
+            SourceAddrRef::FullKeyAt { offset } => Self::key_at(frame, offset),
+            SourceAddrRef::Hint(hint) => Some(SourceId::Hint(hint)),
             _ => None,
         }
     }
 
-    /// Resolve the signer of a multicast from its opened copy `frame`: the
-    /// provisioned peer it names, if any, and the key its signature must
-    /// verify against. A full key names a signer whether or not it is
-    /// provisioned; a hint names one only through a unique provisioned
-    /// match.
-    fn resolve_signer(
-        &self,
-        source: &SourceAddrRef,
-        frame: &[u8],
-    ) -> Option<(Option<usize>, [u8; items::PUBLIC_KEY_LEN])> {
-        // Once opened, an encrypted source reads as its plaintext form.
-        let source = match *source {
+    /// Read `source` from `frame`, a copy already opened: an encrypted
+    /// source reads as its plaintext form.
+    fn read_opened(source: &SourceAddrRef, frame: &[u8]) -> Option<Self> {
+        match *source {
             SourceAddrRef::Encrypted {
                 offset,
                 len: items::PUBLIC_KEY_LEN,
-            } => SourceAddrRef::FullKeyAt { offset },
-            SourceAddrRef::Encrypted { offset, len: 3 } => {
-                SourceAddrRef::Hint(NodeHint(frame.get(offset..offset + 3)?.try_into().ok()?))
-            }
-            other => other,
-        };
-        if let Some(index) = self.resolve_source(&source, frame) {
-            let slot = self.entries[index]
-                .as_ref()
-                .expect("resolved index is populated");
-            return Some((Some(index), slot.entry.public_key));
+            } => Self::key_at(frame, offset),
+            SourceAddrRef::Encrypted { offset, len: 3 } => Some(SourceId::Hint(NodeHint(
+                frame.get(offset..offset + 3)?.try_into().ok()?,
+            ))),
+            _ => Self::read(source, frame),
         }
-        match source {
-            SourceAddrRef::FullKeyAt { offset } => Some((
-                None,
-                frame
-                    .get(offset..offset + items::PUBLIC_KEY_LEN)?
-                    .try_into()
-                    .ok()?,
-            )),
-            _ => None,
-        }
+    }
+
+    fn key_at(frame: &[u8], offset: usize) -> Option<Self> {
+        frame
+            .get(offset..offset + items::PUBLIC_KEY_LEN)?
+            .try_into()
+            .ok()
+            .map(SourceId::Key)
     }
 }
 
@@ -6055,27 +6071,30 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         // unicast is opened while its candidate groups are tried, and
         // brings its body range and the key of the group that opened it
         // along.
-        let (keys, peer_index, address_block, opened) = match packet_type {
+        // A source hint may name several provisioned peers; each one's keys
+        // are tried, every attempt from the wire bytes, and the first that
+        // opens the frame names its source.
+        let (keys, peer_index, address_block, body_range, group) = match packet_type {
             PacketType::Unicast | PacketType::UnicastAckReq => {
                 if header.dst != Some(host_hint) {
                     return SecureRx::Plain;
                 }
-                let Some(index) = self.host.peer_keys.resolve_source(&header.source, data) else {
+                let Some(source) = SourceId::read(&header.source, data) else {
                     return SecureRx::Plain;
                 };
-                let entry = &self.host.peer_keys.entries[index]
-                    .as_ref()
-                    .expect("resolved index is populated")
-                    .entry;
-                (
-                    PairwiseKeys {
-                        k_enc: entry.k_enc,
-                        k_mic: entry.k_mic,
-                    },
-                    index,
-                    None,
-                    None,
-                )
+                let engine = &self.engine;
+                let peer_keys = &self.host.peer_keys;
+                let Some(opened) = peer_keys.candidates(&source).find_map(|index| {
+                    scratch.copy_from_slice(data);
+                    let keys = peer_keys.pairwise(index);
+                    engine
+                        .open_packet(scratch, &header, &keys, None)
+                        .ok()
+                        .map(|body_range| (keys, index, None, body_range, None))
+                }) else {
+                    return SecureRx::Plain;
+                };
+                opened
             }
             PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
                 // GUNI/GUAR require the group key both to reveal the
@@ -6101,32 +6120,36 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     if addr.dst != host_hint {
                         continue;
                     }
-                    // The decrypted address block lives in the scratch copy.
-                    let Some(index) = self.host.peer_keys.resolve_source(&addr.source, scratch)
-                    else {
+                    // The decrypted address block lives in the scratch copy,
+                    // which a failed open may rewrite: the source is read
+                    // out first, and each candidate opens a fresh copy with
+                    // the address block decrypted again.
+                    let Some(source) = SourceId::read(&addr.source, scratch) else {
                         continue;
                     };
-                    let entry = &self.host.peer_keys.entries[index]
-                        .as_ref()
-                        .expect("resolved index is populated")
-                        .entry;
-                    let pairwise = PairwiseKeys {
-                        k_enc: entry.k_enc,
-                        k_mic: entry.k_mic,
-                    };
-                    let keys = self
-                        .engine
-                        .derive_group_unicast_keys(&pairwise, &group_keys);
-                    if let Ok(body_range) =
-                        self.engine
+                    let engine = &self.engine;
+                    let peer_keys = &self.host.peer_keys;
+                    opened = peer_keys.candidates(&source).find_map(|index| {
+                        scratch.copy_from_slice(data);
+                        let addr = engine
+                            .decrypt_address_block(scratch, &header, &group_keys)
+                            .ok()?;
+                        let keys = engine
+                            .derive_group_unicast_keys(&peer_keys.pairwise(index), &group_keys);
+                        engine
                             .open_packet(scratch, &header, &keys, Some(&addr.addr))
-                    {
-                        opened = Some((
-                            keys,
-                            index,
-                            Some(addr.addr),
-                            Some((body_range, GroupKey(candidate.key))),
-                        ));
+                            .ok()
+                            .map(|body_range| {
+                                (
+                                    keys,
+                                    index,
+                                    Some(addr.addr),
+                                    body_range,
+                                    Some(GroupKey(candidate.key)),
+                                )
+                            })
+                    });
+                    if opened.is_some() {
                         break;
                     }
                 }
@@ -6224,17 +6247,6 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             _ => return SecureRx::Plain,
         };
 
-        // Authenticate (and decrypt, in the scratch copy).
-        let (body_range, group) = match opened {
-            Some((body_range, group)) => (body_range, Some(group)),
-            None => match self
-                .engine
-                .open_packet(scratch, &header, &keys, address_block.as_ref())
-            {
-                Ok(body_range) => (body_range, None),
-                Err(_) => return SecureRx::Plain,
-            },
-        };
         let Some(sec_info) = header.sec_info else {
             return SecureRx::Plain;
         };
@@ -6337,16 +6349,40 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         now_ms: u64,
     ) -> bool {
         let frame = &self.scratch[..header.total_len];
-        let Some((peer, key)) = self.host.peer_keys.resolve_signer(&header.source, frame) else {
+        let Some(source) = SourceId::read_opened(&header.source, frame) else {
             return false;
         };
-        if !self.signatures.spend(now_ms)
-            || !self
+        // A full key names its signer whether or not it is provisioned. A
+        // hint names only provisioned peers, possibly several, and the
+        // first whose key verifies the signature is the signer. Each
+        // verification spends the budget.
+        let peer_keys = &self.host.peer_keys;
+        let stranger = match source {
+            SourceId::Key(key) if peer_keys.candidates(&source).next().is_none() => {
+                Some((None, key))
+            }
+            _ => None,
+        };
+        let tries = peer_keys
+            .candidates(&source)
+            .map(|index| (Some(index), peer_keys.public_key(index)))
+            .chain(stranger);
+        let mut signer = None;
+        for (peer, key) in tries {
+            if !self.signatures.spend(now_ms) {
+                return false;
+            }
+            if self
                 .signatures
                 .verifies(header, frame, &PublicKey(key), group_id)
-        {
-            return false;
+            {
+                signer = Some(peer);
+                break;
+            }
         }
+        let Some(peer) = signer else {
+            return false;
+        };
         let Some(index) = peer else {
             return true;
         };
@@ -18419,6 +18455,17 @@ mod tests {
         ack_requested: bool,
         payload: &[u8],
     ) -> Vec<u8> {
+        sealed_group_unicast_under(counter, group_key, ack_requested, payload, &test_pairwise())
+    }
+
+    /// The same frame, authenticated with the pairwise `keys`.
+    fn sealed_group_unicast_under(
+        counter: u32,
+        group_key: &[u8; 32],
+        ack_requested: bool,
+        payload: &[u8],
+        pairwise: &PairwiseKeys,
+    ) -> Vec<u8> {
         let engine = test_engine();
         let group_keys = engine.derive_group_keys(&GroupKey(*group_key));
         let mut buf = [0u8; 96];
@@ -18437,7 +18484,7 @@ mod tests {
             .payload(payload)
             .build()
             .unwrap();
-        let keys = engine.derive_group_unicast_keys(&test_pairwise(), &group_keys);
+        let keys = engine.derive_group_unicast_keys(pairwise, &group_keys);
         engine
             .seal_group_unicast_packet(&mut packet, &keys, &group_keys)
             .unwrap();
@@ -18641,26 +18688,72 @@ mod tests {
         assert_eq!(drained[1].1.flags, RX_FLAG_BUFFERED | RX_FLAG_ACKED);
     }
 
-    #[test]
-    fn ambiguous_source_hint_is_never_acked_but_full_key_resolves() {
-        let mut session = auto_ack_session();
-        // A second provisioned peer shares the 3-byte prefix (key
-        // writes need the secure attached link).
+    /// Provision `twin`, a second peer whose key shares the test peer's
+    /// 3-byte prefix, under keys of its own.
+    fn provision_twin(session: &mut TestSession) -> ([u8; 32], PairwiseKeys) {
         let mut twin = PEER_PUB;
         twin[31] ^= 0xFF;
+        let keys = PairwiseKeys {
+            k_enc: [0x6E; 32],
+            k_mic: [0x6F; 32],
+        };
+        // Key writes need the secure attached link.
         session.attach(true);
-        insert_item(
-            &mut session,
-            prop::HOST_PEER_KEYS,
-            &peer_item(&twin, &test_pairwise()),
-        );
+        insert_item(session, prop::HOST_PEER_KEYS, &peer_item(&twin, &keys));
+        session.detach(0);
+        (twin, keys)
+    }
+
+    /// A hint two provisioned peers share names both: each one's keys are
+    /// tried, and the frame is acked for the one whose keys open it, even
+    /// when that one is not the first match. Each keeps its own replay
+    /// window.
+    #[test]
+    fn a_colliding_source_hint_tries_every_matching_peer() {
+        let mut session = auto_ack_session();
+        let (_, twin_keys) = provision_twin(&mut session);
+
+        // From the twin, the second match.
+        let effect = rx_effect(&mut session, &sealed_unar(4, &twin_keys, false), 0);
+        expect_ack_transmit(&mut session, effect, None);
+        // From the test peer, with the same counter: its window is its own.
+        let effect = rx_effect(&mut session, &sealed_unar(4, &test_pairwise(), false), 0);
+        expect_ack_transmit(&mut session, effect, None);
+        // The full-key form still resolves directly.
+        let effect = rx_effect(&mut session, &sealed_unar(5, &test_pairwise(), true), 0);
+        expect_ack_transmit(&mut session, effect, None);
+
+        // Keys no matching peer holds open nothing, and earn no ack.
+        let stranger = PairwiseKeys {
+            k_enc: [0x7E; 32],
+            k_mic: [0x7F; 32],
+        };
+        assert!(rx_effect(&mut session, &sealed_unar(6, &stranger, false), 0).is_none());
+
+        session.attach(true);
+        let flags: Vec<u8> = drain(&mut session, 0)
+            .iter()
+            .map(|(_, meta)| meta.flags)
+            .collect();
+        let acked = RX_FLAG_BUFFERED | RX_FLAG_ACKED;
+        assert_eq!(flags, [acked, acked, acked, RX_FLAG_BUFFERED]);
+    }
+
+    /// The same for a group unicast, whose source hint is concealed in its
+    /// address block.
+    #[test]
+    fn a_colliding_source_hint_in_a_group_unicast_tries_every_matching_peer() {
+        let group_key = [0x42; 32];
+        let mut session = auto_ack_session();
+        let (_, twin_keys) = provision_twin(&mut session);
+        session.attach(true);
+        install_group_key(&mut session, &group_key);
         session.detach(0);
 
-        // Hint form: ambiguous, does not resolve, no ack.
-        assert!(rx_effect(&mut session, &sealed_unar(4, &test_pairwise(), false), 0).is_none());
-
-        // Full-key form (S flag): resolves and acks.
-        let effect = rx_effect(&mut session, &sealed_unar(4, &test_pairwise(), true), 0);
+        let frame = sealed_group_unicast_under(7, &group_key, true, &[3, 9, 9], &twin_keys);
+        let effect = rx_effect(&mut session, &frame, 0);
+        expect_ack_transmit(&mut session, effect, None);
+        let effect = rx_effect(&mut session, &sealed_guar(7, &group_key), 0);
         expect_ack_transmit(&mut session, effect, None);
     }
 

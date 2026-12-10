@@ -1542,13 +1542,14 @@ if all of the following hold:
 2. The frame's packet type requests acknowledgment: `UNAR`, or `GUAR`
    where the device also holds the frame's group key.
 3. The frame is addressed to the host identity: its (possibly decrypted)
-   destination hint matches `PROP_HOST_KEY`, and its source resolves to
-   an entry in `PROP_HOST_PEER_KEYS`—by full public key when the `S`
-   flag is set, or by unique 3-byte prefix match otherwise.
-4. The frame authenticates: its MIC verifies under the pairwise `K_MIC`
-   for `UNAR`, or under the combined
+   destination hint matches `PROP_HOST_KEY`, and its source names an
+   entry in `PROP_HOST_PEER_KEYS`—by full public key when the `S` flag is
+   set, or otherwise by its 3-byte hint, which may match several entries.
+4. The frame authenticates under one of those entries: its MIC verifies
+   under that entry's pairwise `K_MIC` for `UNAR`, or under the combined
    [group unicast payload keys](security.md#group-unicast-payload-keys)
-   for `GUAR`.
+   for `GUAR`. The device tries each matching entry, and the one that
+   authenticates the frame is its source.
 5. The frame is accepted as new by the
    [replay-detection rules](security.md#replay-detection), applied per
    provisioned peer. The device advances a peer's replay baseline only when
