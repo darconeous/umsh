@@ -7519,11 +7519,25 @@ mod tests {
         target: String,
         path: Option<MobileMeshExplicitPath>,
     ) -> MobileMeshPingEventRecord {
+        ping_noting_sources(alice, bob, target, path).await.0
+    }
+
+    /// Drive one authenticated ping as [`ping_along`] does, and say for
+    /// each frame Alice sent whether it named her by her full key.
+    async fn ping_noting_sources(
+        alice: &MobileMeshSession,
+        bob: &MobileMeshSession,
+        target: String,
+        path: Option<MobileMeshExplicitPath>,
+    ) -> (MobileMeshPingEventRecord, Vec<bool>) {
         let operation = alice.ping(target, path).unwrap();
+        let mut sources = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let alice_update = alice.poll_update();
             for frame in alice_update.outbound_frames {
+                let header = umsh_core::PacketHeader::parse(&frame.data).unwrap();
+                sources.push(header.fcf.full_source());
                 alice.complete_outbound_frame(frame.id, true).unwrap();
                 bob.receive(MobileMeshRxRecord {
                     data: frame.data,
@@ -7540,7 +7554,7 @@ mod tests {
             if let Some(event) = alice_update.ping_events.into_iter().next() {
                 assert_eq!(event.operation_id, operation);
                 assert_eq!(event.outcome, MobileMeshPingOutcome::Reply);
-                return event;
+                return (event, sources);
             }
             let bob_update = bob.poll_update();
             for frame in bob_update.outbound_frames {
@@ -7561,6 +7575,29 @@ mod tests {
             assert!(Instant::now() < deadline, "ping did not complete");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// A peer that has never heard of Alice answers her first ping, which
+    /// names her in full; once it has acknowledged her, her hint does.
+    #[tokio::test]
+    async fn a_first_ping_names_us_in_full_and_a_stranger_answers_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let alice_store =
+            MobileCounterStore::new(directory.path().join("alice").display().to_string()).unwrap();
+        let bob_store =
+            MobileCounterStore::new(directory.path().join("bob").display().to_string()).unwrap();
+        let alice = MobileMeshSession::start(identity(7), alice_store)
+            .await
+            .unwrap();
+        let bob_identity = identity(9);
+        let bob = MobileMeshSession::start(bob_identity.clone(), bob_store)
+            .await
+            .unwrap();
+
+        let (_, first) = ping_noting_sources(&alice, &bob, address(&bob_identity), None).await;
+        assert!(first.iter().all(|full| *full), "{first:?}");
+        let (_, second) = ping_noting_sources(&alice, &bob, address(&bob_identity), None).await;
+        assert!(second.iter().all(|full| !*full), "{second:?}");
     }
 
     /// The usual ping asks how it went out; a ping down an explicit path

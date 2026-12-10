@@ -406,6 +406,10 @@ pub(crate) struct LocalNodeState {
     pong_metadata_handlers: Handlers<PongMetadataHandler>,
     ping_timeout_handlers: Handlers<dyn FnMut(PublicKey)>,
     pending_pings: Vec<PendingPing>,
+    /// Peers whose latest ping went unanswered. Whatever acknowledged us
+    /// before, such a peer may since have lost our key, so its pings name
+    /// this node in full until one is answered.
+    unanswered_pings: Vec<PublicKey>,
     peer_subscriptions: Vec<PeerSubscriptions>,
     identity_responder: Option<IdentityResponder>,
     /// The repeaters whose identities this node has seen, and whether it
@@ -457,6 +461,7 @@ impl LocalNodeState {
             pong_metadata_handlers: HandlerTable::default(),
             ping_timeout_handlers: HandlerTable::default(),
             pending_pings: Vec::new(),
+            unanswered_pings: Vec::new(),
             peer_subscriptions: Vec::new(),
             identity_responder: None,
             peer_repeaters: PeerRepeaterTable::new(),
@@ -846,6 +851,7 @@ impl<M: MacBackend> LocalNode<M> {
         let removed = self.mac.remove_peer(key).await;
         let mut state = self.state.borrow_mut();
         state.pending_pings.retain(|ping| ping.peer != *key);
+        state.unanswered_pings.retain(|peer| peer != key);
         state.peer_subscriptions.retain(|entry| entry.peer != *key);
         removed
     }
@@ -1909,12 +1915,30 @@ impl<M: MacBackend> LocalNode<M> {
         }
     }
 
+    /// Whether a ping to `peer` must name this node by its full key rather
+    /// than its hint. A peer that does not hold our key cannot resolve the
+    /// hint, so it drops the ping unanswered and the ping reads as a dead
+    /// path. Only an acknowledgment proves the peer holds the key, and an
+    /// unanswered ping since puts that proof in doubt.
+    pub(crate) async fn ping_needs_full_source(&self, peer: &PublicKey) -> bool {
+        if self.state.borrow().unanswered_pings.contains(peer) {
+            return true;
+        }
+        !self.mac.is_acknowledged_peer(peer).await
+    }
+
     /// Time out the ping `token` carries, which the MAC gave up on, so no
     /// answer is coming. Returns whether the send was a ping's.
     pub(crate) fn fail_ping(&self, token: SendToken) -> bool {
         let Some(ping) = self.take_ping_carried_by(token) else {
             return false;
         };
+        {
+            let mut state = self.state.borrow_mut();
+            if !state.unanswered_pings.contains(&ping.peer) {
+                state.unanswered_pings.push(ping.peer);
+            }
+        }
         self.dispatch_ping_timeout(ping.peer);
         true
     }
@@ -1970,6 +1994,10 @@ impl<M: MacBackend> LocalNode<M> {
             return false;
         };
         let from = ping.peer;
+        self.state
+            .borrow_mut()
+            .unanswered_pings
+            .retain(|peer| *peer != from);
         let rtt_ms = answered_ms.saturating_sub(ping.aired_ms);
         let metadata = PongMetadata::answered(rtt_ms, rx, answer);
         self.each_handler(

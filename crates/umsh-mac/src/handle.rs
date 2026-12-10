@@ -738,6 +738,18 @@ impl<
             .is_some_and(|(_, peer)| peer.holds.by_application())
     }
 
+    /// Whether an acknowledgment from `key` has completed a send of ours
+    /// ([`PeerInfo::acknowledged`](crate::PeerInfo::acknowledged)): proof
+    /// the peer holds a key for us.
+    pub async fn is_acknowledged_peer(&self, key: &PublicKey) -> bool {
+        self.mac
+            .borrow()
+            .await
+            .peer_registry()
+            .lookup_by_key(key)
+            .is_some_and(|(_, peer)| peer.acknowledged)
+    }
+
     /// Invoke `f` with the key of every group registered in the MAC.
     pub async fn for_each_group(&self, f: &mut dyn FnMut(&umsh_core::GroupKey)) {
         let mac = self.mac.borrow().await;

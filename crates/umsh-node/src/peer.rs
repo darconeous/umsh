@@ -280,7 +280,10 @@ where
     /// `options` is honored as given, so a ping travels the same way the
     /// traffic it is measuring would: same MIC size, same encryption, same
     /// routing and region options. Only `ack_requested` and
-    /// `reachability_test` are overridden.
+    /// `reachability_test` are overridden, and `full_source` is added until
+    /// the peer has acknowledged this node, and again after a ping to it
+    /// goes unanswered: a peer that cannot resolve our hint would drop the
+    /// ping silently.
     ///
     /// `padding` is how many filler bytes follow the command. Padding
     /// matters for the same reason the MIC size does: packet error rate rises
@@ -346,8 +349,8 @@ where
 
         // The caller's options carry through unchanged: a ping that is
         // secured, sized or routed differently from real traffic measures a
-        // link the real traffic will not use. Only the ack request is
-        // forced, because the ack is what answers it, and with it the Route
+        // link the real traffic will not use. Apart from the source form
+        // below, only the ack request is forced, because the ack is what answers it, and with it the Route
         // Retry that a lost ack needs. Neither changes the frame.
         let sent_at_ms = node.now_ms().await;
         let mut opts = options
@@ -357,6 +360,11 @@ where
         // A report echoes the trace its request arrived with.
         if command == crate::mac_command::CommandId::RouteReportRequest {
             opts = opts.with_trace();
+        }
+        // A peer without our key drops a ping it cannot attribute, which
+        // reads as a dead path; naming this node in full lets it answer.
+        if node.ping_needs_full_source(&self.peer).await {
+            opts = opts.with_full_source();
         }
         let ticket = self.send(&payload, &opts).await?;
         // Recorded before anything else can run: no answer arrives before

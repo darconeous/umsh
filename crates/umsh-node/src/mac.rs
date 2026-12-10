@@ -261,6 +261,14 @@ pub trait MacBackend: Clone {
         false
     }
 
+    /// Whether an acknowledgment from `key` has completed a send of ours,
+    /// which proves the peer holds a key for this node. A backend that
+    /// keeps no such record proves nothing.
+    async fn is_acknowledged_peer(&self, key: &PublicKey) -> bool {
+        let _ = key;
+        false
+    }
+
     /// Invoke `f` with the key of every group registered in the MAC.
     async fn for_each_group(&self, f: &mut dyn FnMut(&umsh_core::GroupKey)) {
         let _ = f;
@@ -650,6 +658,10 @@ impl<
 
     fn is_application_peer(&self, key: &PublicKey) -> impl Future<Output = bool> {
         self.is_application_peer(key)
+    }
+
+    fn is_acknowledged_peer(&self, key: &PublicKey) -> impl Future<Output = bool> {
+        self.is_acknowledged_peer(key)
     }
 
     fn for_each_group(&self, f: &mut dyn FnMut(&umsh_core::GroupKey)) -> impl Future<Output = ()> {

@@ -1062,6 +1062,47 @@ mod tests {
         }
     }
 
+    /// A ping names this node in full until the peer has acknowledged us,
+    /// since a peer without our key cannot resolve the hint and drops the
+    /// ping unanswered. An unanswered ping puts that in doubt again until
+    /// a ping is answered.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_ping_names_us_in_full_until_the_peer_is_known_to_hold_our_key() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        mac.hand_out_receipts(&[5, 6, 7, 8]);
+        let mut host = crate::Host::new(mac.clone());
+        let node = host.add_node(LocalIdentityId(1));
+        let peer = PublicKey([0x55; 32]);
+        let connection = block_on_ready(node.peer(peer)).unwrap();
+        let ping_full_source = || {
+            block_on_ready(connection.ping(0, &SendOptions::default())).unwrap();
+            mac.take_unicasts()
+                .pop()
+                .expect("ping send")
+                .options
+                .full_source
+        };
+
+        assert!(ping_full_source(), "never acknowledged");
+        mac.state.borrow_mut().acknowledged.push(peer);
+        assert!(!ping_full_source(), "acknowledged: the hint resolves");
+
+        mac.script(
+            LocalIdentityId(1),
+            MacEventRef::AckTimeout {
+                peer,
+                receipt: SendReceipt(6),
+            },
+        );
+        block_on_ready(host.step()).unwrap();
+        assert!(ping_full_source(), "unanswered: the peer may have lost us");
+
+        mac.script(LocalIdentityId(1), ack_of(peer, 7, 1_500));
+        block_on_ready(host.step()).unwrap();
+        assert!(!ping_full_source(), "answered again");
+    }
+
     /// A ping's round trip runs from when it last began to air to when its
     /// acknowledgment was heard: neither the queue nor a copy that went
     /// unanswered counts.
@@ -3633,6 +3674,8 @@ mod tests {
         meet_room: Option<usize>,
         /// Identities with a frame still awaiting its acknowledgment.
         in_flight: Vec<LocalIdentityId>,
+        /// Peers whose acknowledgment has completed a send of ours.
+        acknowledged: Vec<PublicKey>,
     }
 
     #[cfg(feature = "software-crypto")]
@@ -3796,6 +3839,10 @@ mod tests {
 
         async fn is_application_peer(&self, key: &PublicKey) -> bool {
             self.state.borrow().contacts.contains(key)
+        }
+
+        async fn is_acknowledged_peer(&self, key: &PublicKey) -> bool {
+            self.state.borrow().acknowledged.contains(key)
         }
 
         async fn for_each_peer(&self, f: &mut dyn FnMut(PublicKey)) {
