@@ -834,6 +834,33 @@ fn an_attach_that_failed_early_is_the_same_incident() {
     assert!(!bench.fault_and_report(MobileRadioTransportPhase::Idle));
 }
 
+/// The link goes out of range after `held` ms and the transport sets off
+/// to reach the radio again.
+fn lose_after(bench: &mut Bench, held: u64) {
+    bench.advance(held);
+    bench.cut();
+    bench.report(MobileRadioTransportPhase::Reconnecting);
+    bench.report(MobileRadioTransportPhase::Connecting);
+}
+
+#[test]
+fn an_attach_that_held_and_then_lost_the_link_earns_a_fresh_budget() {
+    let mut bench = spent();
+    lose_after(&mut bench, FATAL_FAULT_BUDGET_REFILL_MS);
+    // Faults in reaching it again, with no attach between them, are a new
+    // incident with the whole budget.
+    assert!(bench.fault_and_report(MobileRadioTransportPhase::Reconnecting));
+    assert!(bench.fault_and_report(MobileRadioTransportPhase::Reconnecting));
+    assert!(!bench.fault_and_report(MobileRadioTransportPhase::Idle));
+}
+
+#[test]
+fn an_attach_that_lost_the_link_early_earns_nothing() {
+    let mut bench = spent();
+    lose_after(&mut bench, FATAL_FAULT_BUDGET_REFILL_MS - 1);
+    assert!(!bench.fault_and_report(MobileRadioTransportPhase::Idle));
+}
+
 #[test]
 fn an_ordinary_disconnect_fails_waiters_and_mesh_frames() {
     let mut bench = Bench::attached();

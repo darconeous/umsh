@@ -273,6 +273,20 @@ class BleRadioLinkTest {
     }
 
     @Test
+    fun aWriteStatusNamingTheLinksEndIsALostLinkNotAFault() {
+        val port = attached()
+        link.send(byteArrayOf(1), null)
+        port.emit(GattEvent.Written(8))
+        assertTrue(sink.faults.isEmpty())
+        assertEquals(listOf(8), sink.lost)
+        assertTrue(port.closed)
+        assertFalse(link.isOpen)
+        // The disconnect that follows is the same loss.
+        port.emit(GattEvent.Disconnected(8))
+        assertEquals(listOf(8), sink.lost)
+    }
+
+    @Test
     fun aRefusedWriteCallFaults() {
         val port = attached()
         link.send(byteArrayOf(1), null)

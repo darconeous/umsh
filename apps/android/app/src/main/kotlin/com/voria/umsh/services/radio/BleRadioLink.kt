@@ -131,6 +131,17 @@ class BleRadioLink(private val scheduler: LinkScheduler, private val sink: Sink)
         queue.drainWrites()
     }
 
+    /** The link ended on the radio's or the stack's account: release the port and report the loss. */
+    private fun ended(status: Int) {
+        val port = port ?: return
+        this.port = null
+        lifecycle.clear()
+        reset()
+        port.disconnect()
+        port.close()
+        sink.lost(status)
+    }
+
     private fun reset() {
         queue.clear()
         handles = null
@@ -265,6 +276,15 @@ class BleRadioLink(private val scheduler: LinkScheduler, private val sink: Sink)
             queue.complete(op)
             return
         }
+        if (status in LINK_ENDED) {
+            // The write carried word of the link ending before the
+            // disconnect did. It is the same loss, and is handled as the
+            // disconnect would be: a link out of range is sought again,
+            // not charged to the driver's fault budget.
+            AppLog.i(TAG, "ble: link ended under a write (status $status)")
+            ended(status)
+            return
+        }
         if (status in INVALIDATING) {
             sink.fault(gattProblem(status))
             return
@@ -352,6 +372,13 @@ class BleRadioLink(private val scheduler: LinkScheduler, private val sink: Sink)
          * ending the link, a lost link layer, a failed connection.
          */
         val INVALIDATING = setOf(133, 8, 19, 22, 34, 62)
+
+        /**
+         * Of [INVALIDATING], the statuses that name the link's end itself:
+         * a supervision timeout, the radio or this phone ending it, a lost
+         * link layer, a failed connection. The generic error stays a fault.
+         */
+        val LINK_ENDED = setOf(8, 19, 22, 34, 62)
 
         /** Link ends that mean the keys were refused: authentication failure, PIN or key missing (HCI 0x05, 0x06). */
         val KEYS_REFUSED = setOf(5, 6)

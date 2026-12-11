@@ -75,8 +75,9 @@ pub(crate) const HOST_RELEASE_TIMEOUT_MS: u64 = 2_000;
 /// the same way every time, so the budget is small: reconnecting past it
 /// only hides the disagreement behind more teardowns.
 pub(crate) const FATAL_FAULT_RETRY_BUDGET: u8 = 2;
-/// How long an attach must hold before a fault after it gets a fresh
-/// budget. Below this the attach is part of the failure rather than proof
+/// How long an attach must hold before the next fault gets a fresh budget,
+/// whether that fault ends the attach or comes after the link was lost
+/// some other way. Below this the attach is part of the failure rather than proof
 /// against it: a radio that attaches and at once faults would otherwise
 /// refill its budget every cycle and never give up.
 pub(crate) const FATAL_FAULT_BUDGET_REFILL_MS: u64 = 60_000;
@@ -658,7 +659,7 @@ impl DriverCore {
     /// Act on one event.
     pub(crate) fn handle(&mut self, event: Event, now: Now) -> Vec<Effect> {
         match event {
-            Event::Transport(report) => self.transport_changed(report),
+            Event::Transport(report) => self.transport_changed(report, now),
             Event::LinkReady { bound_radio } => self.link_ready(bound_radio, now),
             Event::LinkReceived(frame) => self.link_received(frame, now),
             Event::LinkWritesFailed {
@@ -908,10 +909,10 @@ impl DriverCore {
     /// the core offered none: the invalidation trails whatever the
     /// transport had already queued. That reconnect is about to be called
     /// off, so the failure holds through it.
-    fn transport_changed(&mut self, report: MobileRadioTransportStateRecord) {
+    fn transport_changed(&mut self, report: MobileRadioTransportStateRecord, now: Now) {
         if self.link_up {
             self.link_up = false;
-            self.retire_session();
+            self.retire_session(now);
         }
         let mut state = MobileRadioStateRecord::transport(&report);
         // The last battery reading stays, marked as from an earlier link,
@@ -1125,13 +1126,8 @@ impl DriverCore {
             );
             return;
         }
-        if self
-            .attached_at_ms
-            .is_some_and(|at| now.monotonic_ms.saturating_sub(at) >= FATAL_FAULT_BUDGET_REFILL_MS)
-        {
-            // A fault after a session that held is a new incident.
-            self.fault_retries_remaining = Self::fault_retry_budget(self.administrative);
-        }
+        // A fault after a session that held is a new incident.
+        self.credit_held_attach(now);
         let retry = self.fault_retries_remaining > 0;
         self.log(
             Level::Warn,
@@ -1141,7 +1137,7 @@ impl DriverCore {
             ),
         );
         self.link_up = false;
-        self.retire_session();
+        self.retire_session(now);
         // A retry shows as the reconnect it is: a failure the app is
         // about to undo would flash an error the user cannot act on.
         self.state.phase = if retry {
@@ -1165,11 +1161,14 @@ impl DriverCore {
     /// a new session is starting over it: release everything that was
     /// waiting on the radio and retire the generation, so work armed
     /// against this session cannot act on the next.
-    fn retire_session(&mut self) {
+    fn retire_session(&mut self, now: Now) {
         self.generation = self.generation.wrapping_add(1);
-        // The attach is over however it ended. Leaving the stamp would let
-        // a fault in the next attach's handshake claim credit for how long
-        // this one held.
+        // The attach is over however it ended. One that held earns the next
+        // incident a fresh budget whether it ended in a fault or in an
+        // ordinary loss of the link. Leaving the stamp would let a fault in
+        // the next attach's handshake claim credit for how long this one
+        // held.
+        self.credit_held_attach(now);
         self.attached_at_ms = None;
         self.finish_pending_operations();
         // With the link gone there is nothing left to wait for.
@@ -1188,13 +1187,24 @@ impl DriverCore {
         self.state.battery_cached = self.state.battery.is_some();
     }
 
+    /// Refill the fault budget if the current attach held long enough to
+    /// count as proof against the last incident.
+    fn credit_held_attach(&mut self, now: Now) {
+        if self
+            .attached_at_ms
+            .is_some_and(|at| now.monotonic_ms.saturating_sub(at) >= FATAL_FAULT_BUDGET_REFILL_MS)
+        {
+            self.fault_retries_remaining = Self::fault_retry_budget(self.administrative);
+        }
+    }
+
     fn begin_synchronization(&mut self, now: Now) {
         if !self.link_up {
             return;
         }
         // Whatever the transport was part-way through belongs to the
         // session being replaced, not the one starting here.
-        self.retire_session();
+        self.retire_session(now);
         self.effects.push(Effect::ResetFraming);
         let host_key = self.host_key.map(|key| key.to_vec());
         let result = self

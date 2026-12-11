@@ -1170,7 +1170,11 @@ final class CoreBluetoothRadioConnection: RadioDriverAdapter, RadioConnection, U
     func linkSend(frame: Data, rawTransactionID: UInt8?) {
         guard !faultReported else { return }
         guard linkIsReady, let peripheral else {
-            if lifecycle.phase == .ready {
+            // A link that dropped, or a Bluetooth that went off, reports
+            // that itself, and the session ends with it. Only a link still
+            // up that cannot carry the frame is a fault.
+            if lifecycle.phase == .ready, central?.state == .poweredOn,
+               self.peripheral?.state == .connected {
                 fault(RadioTransportProblem.linkLost.problem)
             }
             return
@@ -1354,10 +1358,11 @@ final class CoreBluetoothRadioConnection: RadioDriverAdapter, RadioConnection, U
         dispatchPrecondition(condition: .onQueue(bluetoothQueue))
         guard self.peripheral === peripheral, central?.state == .poweredOn,
               lifecycle.acceptsGatt, !faultReported else { return false }
-        guard peripheral.state == .connected else {
-            fault(RadioTransportProblem.linkLost.problem)
-            return false
-        }
+        // The link went before this callback arrived. Its disconnect is
+        // on the way, and reconnects as any lost link does; a fault here
+        // would charge an ordinary loss of the link to the fault budget.
+        // The attach deadline still stands if the disconnect never comes.
+        guard peripheral.state == .connected else { return false }
         return true
     }
 
@@ -1550,10 +1555,12 @@ extension CoreBluetoothRadioConnection: CBCentralManagerDelegate {
         guard self.peripheral === peripheral else { return }
         if lifecycle.phase == .disconnecting { finishDisconnect(); return }
         if shouldAutoConnect,
-           error.map({ !BluetoothErrorText.isPairingFailure($0) }) ?? true {
+           error.map({ !BluetoothErrorText.refusesReconnection($0) }) ?? true {
             // A transient failure of the standing connection request; iOS
             // does not retry a failed request on its own, so re-arm it and
-            // keep waiting for the radio.
+            // keep waiting for the radio. It is the transport's own retry,
+            // and spends none of the driver's fault budget: a radio at the
+            // edge of range fails here as often as it likes.
             clearPeripheral()
             reportTransport(
                 .waitingForRadio,
