@@ -136,6 +136,20 @@ enum BluetoothErrorText {
         }
     }
 
+    /// Whether this failure is the link itself failing (timing out, or
+    /// ending under the operation) rather than the device answering.
+    static func isLinkFailure(_ error: any Error) -> Bool {
+        let error = error as NSError
+        guard error.domain == CBErrorDomain else { return false }
+        switch CBError.Code(rawValue: error.code) {
+        case .connectionTimeout, .encryptionTimedOut, .peripheralDisconnected,
+             .notConnected, .connectionFailed:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Whether this failure is the absence of a usable pairing rather than a
     /// fault. Callers use it to report a setup step instead of blaming the
     /// device's protocol support.

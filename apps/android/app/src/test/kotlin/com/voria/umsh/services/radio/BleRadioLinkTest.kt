@@ -114,14 +114,39 @@ class BleRadioLinkTest {
         assertTrue(port.take().last() == "discover")
     }
 
+    /** A bonded radio that stops answering mid-attach is a degraded link: lost, not a fault. */
     @Test
-    fun anUnansweredOperationFaultsAtItsDeadline() {
+    fun anUnansweredOperationOnABondedRadioLosesTheLinkAtItsDeadline() {
         link.open(ports, autoConnect = false, bond = false)
         port.emit(GattEvent.Connected)
         scheduler.advance(9_999)
-        assertTrue(sink.faults.isEmpty())
+        assertTrue(sink.lost.isEmpty())
         scheduler.advance(1)
+        assertTrue(sink.faults.isEmpty())
+        assertEquals(listOf(BleRadioLink.SUPERVISION_TIMEOUT), sink.lost)
+        assertTrue(port.closed)
+        assertFalse(link.isOpen)
+    }
+
+    /** In a first pairing the step may be waiting on a passkey: a fault, so nothing asks again. */
+    @Test
+    fun anUnansweredOperationInAFirstPairingFaultsAtItsDeadline() {
+        link.open(ports, autoConnect = false, bond = true)
+        port.bonded = true
+        port.emit(GattEvent.Connected)
+        scheduler.advance(10_000)
+        assertTrue(sink.lost.isEmpty())
         assertEquals(listOf(RadioTransportProblem.AttachmentIncomplete), sink.faults.map(::refused))
+    }
+
+    @Test
+    fun aDiscoveryEndedByTheLinkIsALostLink() {
+        link.open(ports, autoConnect = false, bond = false)
+        port.emit(GattEvent.Connected)
+        port.emit(GattEvent.MtuChanged(247, RadioGatt.GATT_SUCCESS))
+        port.emit(GattEvent.ServicesDiscovered(34, FakeGattPort.found))
+        assertTrue(sink.faults.isEmpty())
+        assertEquals(listOf(34), sink.lost)
     }
 
     @Test

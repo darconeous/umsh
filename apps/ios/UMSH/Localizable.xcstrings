@@ -3891,6 +3891,9 @@
     "The device did not finish reporting its settings. Go back and connect to it again." : {
 
     },
+    "The device did not finish securing the connection." : {
+      "comment" : "A Bluetooth connection to the radio timed out while being encrypted."
+    },
     "The device disconnects from its network. If anything it carries depends on that connection, it stops until Wi-Fi is turned back on." : {
       "comment" : "Confirmation message before turning off a managed device's Wi-Fi."
     },
