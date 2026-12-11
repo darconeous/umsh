@@ -76,11 +76,14 @@ class TestUmshApplication : UmshApplication() {
     override fun regionDatabaseSource(): RegionDatabaseSource =
         RegionDatabaseSource.assets(InstrumentationRegistry.getInstrumentation().context.assets)
 
+    /** A run that passes `-e realMap 1` (the store's screenshots) draws the app's own map. */
+    private val realMap: Boolean get() = InstrumentationRegistry.getArguments().getString("realMap") == "1"
+
     /** No test fetches a tile: the map draws on a style with no sources (§4.2). */
-    override fun mapStyleSource(): MapStyleSource = MapStyleSource.blank
+    override fun mapStyleSource(): MapStyleSource = if (realMap) super.mapStyleSource() else MapStyleSource.blank
 
     /** Every map request fails and is counted, so a stray fetch is loud. */
-    override fun mapNetworkClient(): MapNetwork = MapNetwork.refusing()
+    override fun mapNetworkClient(): MapNetwork = if (realMap) super.mapNetworkClient() else MapNetwork.refusing()
 
     /** How many times a host cleared the tile cache (Start over); the real cache is still cleared. */
     val tileCacheClears = AtomicInteger()
