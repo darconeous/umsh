@@ -1,0 +1,726 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3240" height="3116" viewBox="0 0 3240 3116" role="img" aria-labelledby="t" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><title id="t">Limits on the communicator</title><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity="0.22"/></filter></defs><rect width="3240" height="3116" fill="#ECECEF"/>
+<text x="80.0" y="130.0" font-size="56" fill="#1C1C1E" font-weight="700">Limits · communicator</text>
+<text x="80.0" y="178.0" font-size="22" fill="#3A3A3C">T-LoRa Pager, 480×222, drawn at 2×. Turn moves, press selects, Backspace goes back.</text>
+<text x="80.0" y="270.0" font-size="34" fill="#1C1C1E" font-weight="700">Locked rows</text>
+<text x="80.0" y="308.0" font-size="19" fill="#3A3A3C">Device › Limits locks settings behind a PIN. A covered row wears a padlock; pressing it asks for the PIN, then opens. Everything stays unlocked until the device locks.</text>
+<text x="80.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">1 · Device, Settings or Supervised</text>
+<rect x="80.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr1"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,392) scale(2)"><g clip-path="url(#scr1)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl26"><rect x="66" y="22" width="414" height="200"/></clipPath><g clip-path="url(#cl26)">
+<text x="78.0" y="47.0" font-size="20" fill="#EEF1F5">Identity</text>
+<path d="M460 34.0 L466 40.0 L460 46.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="46.0" font-size="17" fill="#9AA3AE" text-anchor="end">Sky</text>
+<path d="M78.0 57.5 L480.0 57.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(407.7,41.0) scale(1.1) translate(-407.7,-41.0)">
+<path d="M404.161 40.0 V37.0 Q404.161 33.0 407.661 33.0 Q411.161 33.0 411.161 37.0 V40.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="402.2" y="40.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">Groups</text>
+<path d="M460 70.0 L466 76.0 L460 82.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="82.0" font-size="17" fill="#9AA3AE" text-anchor="end">3 joined</text>
+<path d="M78.0 93.5 L480.0 93.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(376.5,77.0) scale(1.1) translate(-376.5,-77.0)">
+<path d="M372.966 76.0 V73.0 Q372.966 69.0 376.466 69.0 Q379.966 69.0 379.966 73.0 V76.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="371.0" y="76.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<rect x="70.0" y="95.0" width="406.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="78.0" y="119.0" font-size="20" fill="#EEF1F5" font-weight="700">Radio</text>
+<path d="M460 106.0 L466 112.0 L460 118.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="118.0" font-size="17" fill="#9AA3AE" text-anchor="end">US Narrow</text>
+<g transform="translate(352.9,113.0) scale(1.1) translate(-352.9,-113.0)">
+<path d="M349.387 112.0 V109.0 Q349.387 105.0 352.887 105.0 Q356.387 105.0 356.387 109.0 V112.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="347.4" y="112.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="78.0" y="155.0" font-size="20" fill="#EEF1F5">Display</text>
+<path d="M460 142.0 L466 148.0 L460 154.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M78.0 165.5 L480.0 165.5" stroke="#20252C" stroke-width="1"/>
+<text x="78.0" y="191.0" font-size="20" fill="#EEF1F5">Keyboard</text>
+<path d="M460 178.0 L466 184.0 L460 190.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M78.0 201.5 L480.0 201.5" stroke="#20252C" stroke-width="1"/>
+<text x="78.0" y="227.0" font-size="20" fill="#EEF1F5">Clock</text>
+<path d="M460 214.0 L466 220.0 L460 226.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="226.0" font-size="17" fill="#9AA3AE" text-anchor="end">GNSS</text>
+<path d="M78.0 237.5 L480.0 237.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="66.0" height="200.0" fill="#0E1115"/>
+<path d="M65.5 22.0 L65.5 222.0" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(33.0,40.0) scale(1.3) translate(-33.0,-40.0)">
+<path d="M28.5 33.0 H37.5 Q41.0 33.0 41.0 36.5 V41.0 Q41.0 44.5 37.5 44.5 H28.5 Q25.0 44.5 25.0 41.0 V36.5 Q25.0 33.0 28.5 33.0 Z" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M29.0 44.5 L27.5 48.0 L33.0 44.5" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="65.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Chats</text>
+<circle cx="45.0" cy="31.0" r="7.5" fill="#FF6B5E"/>
+<text x="45.0" y="35.0" font-size="11.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<g transform="translate(33.0,90.0) scale(1.3) translate(-33.0,-90.0)">
+<path d="M33.0 84.0 L26.0 95.0 L40.0 95.0 Z" fill="none" stroke="#7F8995" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="33.0" cy="84.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+<circle cx="26.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+<circle cx="40.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+</g>
+<text x="33.0" y="115.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Peers</text>
+<g transform="translate(33.0,140.0) scale(1.3) translate(-33.0,-140.0)">
+<path d="M25.0 135.0 L30.0 133.0 L36.0 135.0 L41.0 133.0 V145.0 L36.0 147.0 L30.0 145.0 L25.0 147.0 Z M30.0 133.0 V145.0 M36.0 135.0 V147.0" fill="none" stroke="#7F8995" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="165.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Map</text>
+<rect x="0.0" y="180.0" width="4.0" height="34.0" fill="#4DA3FF" rx="2"/>
+<g transform="translate(33.0,190.0) scale(1.3) translate(-33.0,-190.0)">
+<circle cx="33.0" cy="190.0" r="4.6" fill="none" stroke="#4DA3FF" stroke-width="1.6"/>
+<circle cx="33.0" cy="190.0" r="1.4" fill="#4DA3FF"/>
+<path d="M39.00 190.00 L41.20 190.00" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 194.24 L38.80 195.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 196.00 L33.00 198.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 194.24 L27.20 195.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M27.00 190.00 L24.80 190.00" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 185.76 L27.20 184.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 184.00 L33.00 181.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 185.76 L38.80 184.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="215.0" font-size="14" fill="#4DA3FF" font-weight="700" text-anchor="middle">Device</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="878.0" font-size="17" fill="#3A3A3C">Covered rows keep their values, so a glance still says what the radio is set to. Display, Keyboard and Sounds are never covered;</text>
+<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">Clock opens, with its time zone and source padlocked.</text>
+<text x="1128.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">2 · Turned to Limits</text>
+<rect x="1128.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr2"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,392) scale(2)"><g clip-path="url(#scr2)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl27"><rect x="66" y="22" width="414" height="200"/></clipPath><g clip-path="url(#cl27)">
+<text x="78.0" y="47.0" font-size="20" fill="#EEF1F5">Wi-Fi</text>
+<path d="M460 34.0 L466 40.0 L460 46.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="46.0" font-size="17" fill="#9AA3AE" text-anchor="end">Okafor-5G</text>
+<path d="M78.0 57.5 L480.0 57.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(356.6,41.0) scale(1.1) translate(-356.6,-41.0)">
+<path d="M353.144 40.0 V37.0 Q353.144 33.0 356.644 33.0 Q360.144 33.0 360.144 37.0 V40.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="351.1" y="40.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">GNSS</text>
+<path d="M460 70.0 L466 76.0 L460 82.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M78.0 93.5 L480.0 93.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(444.0,77.0) scale(1.1) translate(-444.0,-77.0)">
+<path d="M440.5 76.0 V73.0 Q440.5 69.0 444 69.0 Q447.5 69.0 447.5 73.0 V76.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="438.5" y="76.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="78.0" y="119.0" font-size="20" fill="#EEF1F5">Battery</text>
+<path d="M460 106.0 L466 112.0 L460 118.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="118.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M78.0 129.5 L480.0 129.5" stroke="#20252C" stroke-width="1"/>
+<rect x="70.0" y="131.0" width="406.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="78.0" y="155.0" font-size="20" fill="#EEF1F5" font-weight="700">Limits</text>
+<path d="M460 142.0 L466 148.0 L460 154.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="154.0" font-size="17" fill="#9AA3AE" text-anchor="end">Supervised</text>
+<g transform="translate(351.0,149.0) scale(1.1) translate(-351.0,-149.0)">
+<path d="M347.466 148.0 V145.0 Q347.466 141.0 350.966 141.0 Q354.466 141.0 354.466 145.0 V148.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="345.5" y="148.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="78.0" y="191.0" font-size="20" fill="#EEF1F5">Statistics</text>
+<path d="M460 178.0 L466 184.0 L460 190.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M78.0 201.5 L480.0 201.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="66.0" height="200.0" fill="#0E1115"/>
+<path d="M65.5 22.0 L65.5 222.0" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(33.0,40.0) scale(1.3) translate(-33.0,-40.0)">
+<path d="M28.5 33.0 H37.5 Q41.0 33.0 41.0 36.5 V41.0 Q41.0 44.5 37.5 44.5 H28.5 Q25.0 44.5 25.0 41.0 V36.5 Q25.0 33.0 28.5 33.0 Z" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M29.0 44.5 L27.5 48.0 L33.0 44.5" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="65.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Chats</text>
+<circle cx="45.0" cy="31.0" r="7.5" fill="#FF6B5E"/>
+<text x="45.0" y="35.0" font-size="11.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<g transform="translate(33.0,90.0) scale(1.3) translate(-33.0,-90.0)">
+<path d="M33.0 84.0 L26.0 95.0 L40.0 95.0 Z" fill="none" stroke="#7F8995" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="33.0" cy="84.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+<circle cx="26.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+<circle cx="40.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+</g>
+<text x="33.0" y="115.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Peers</text>
+<g transform="translate(33.0,140.0) scale(1.3) translate(-33.0,-140.0)">
+<path d="M25.0 135.0 L30.0 133.0 L36.0 135.0 L41.0 133.0 V145.0 L36.0 147.0 L30.0 145.0 L25.0 147.0 Z M30.0 133.0 V145.0 M36.0 135.0 V147.0" fill="none" stroke="#7F8995" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="165.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Map</text>
+<rect x="0.0" y="180.0" width="4.0" height="34.0" fill="#4DA3FF" rx="2"/>
+<g transform="translate(33.0,190.0) scale(1.3) translate(-33.0,-190.0)">
+<circle cx="33.0" cy="190.0" r="4.6" fill="none" stroke="#4DA3FF" stroke-width="1.6"/>
+<circle cx="33.0" cy="190.0" r="1.4" fill="#4DA3FF"/>
+<path d="M39.00 190.00 L41.20 190.00" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 194.24 L38.80 195.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 196.00 L33.00 198.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 194.24 L27.20 195.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M27.00 190.00 L24.80 190.00" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 185.76 L27.20 184.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 184.00 L33.00 181.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 185.76 L38.80 184.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="215.0" font-size="14" fill="#4DA3FF" font-weight="700" text-anchor="middle">Device</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="878.0" font-size="17" fill="#3A3A3C">Limits sits after Battery. Its value is the level; it is covered too.</text>
+<text x="2176.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">3 · Enter PIN</text>
+<rect x="2176.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr3"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,392) scale(2)"><g clip-path="url(#scr3)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl28"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl28)">
+<g transform="translate(240.0,86.0) scale(2.0) translate(-240.0,-86.0)">
+<path d="M236.5 85 V82 Q236.5 78 240.0 78 Q243.5 78 243.5 82 V85" fill="none" stroke="#9AA3AE" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="234.5" y="85.0" width="11.0" height="8.5" fill="#9AA3AE" rx="1.5"/>
+</g>
+<text x="240.0" y="128.0" font-size="20" fill="#EEF1F5" font-weight="700" text-anchor="middle">Enter PIN</text>
+<circle cx="165.0" cy="160.0" r="8" fill="#4DA3FF"/>
+<circle cx="195.0" cy="160.0" r="8" fill="#4DA3FF"/>
+<circle cx="225.0" cy="160.0" r="8" fill="#4DA3FF"/>
+<circle cx="255.0" cy="160.0" r="8" fill="#4DA3FF"/>
+<circle cx="285.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="315.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Radio</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="878.0" font-size="17" fill="#3A3A3C">The screen named for where it leads. Digits only, 4 to 8, then Enter. Backspace goes back.</text>
+<text x="80.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">4 · Wrong PIN</text>
+<rect x="80.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr4"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1018) scale(2)"><g clip-path="url(#scr4)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl29"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl29)">
+<g transform="translate(240.0,86.0) scale(2.0) translate(-240.0,-86.0)">
+<path d="M236.5 85 V82 Q236.5 78 240.0 78 Q243.5 78 243.5 82 V85" fill="none" stroke="#9AA3AE" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="234.5" y="85.0" width="11.0" height="8.5" fill="#9AA3AE" rx="1.5"/>
+</g>
+<text x="240.0" y="128.0" font-size="20" fill="#EEF1F5" font-weight="700" text-anchor="middle">Enter PIN</text>
+<circle cx="165.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="195.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="225.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="255.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="285.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="315.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<text x="240.0" y="198.0" font-size="17" fill="#FF6B5E" font-weight="600" text-anchor="middle">Wrong PIN</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Radio</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">The dots shake and empty. Five tries go free.</text>
+<text x="1128.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">5 · Waiting</text>
+<rect x="1128.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr5"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,1018) scale(2)"><g clip-path="url(#scr5)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl30"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl30)">
+<g transform="translate(240.0,86.0) scale(2.0) translate(-240.0,-86.0)">
+<path d="M236.5 85 V82 Q236.5 78 240.0 78 Q243.5 78 243.5 82 V85" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="234.5" y="85.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="240.0" y="128.0" font-size="20" fill="#EEF1F5" font-weight="700" text-anchor="middle">Enter PIN</text>
+<circle cx="165.0" cy="160.0" r="8" fill="none" stroke="#20252C" stroke-width="1.6"/>
+<circle cx="195.0" cy="160.0" r="8" fill="none" stroke="#20252C" stroke-width="1.6"/>
+<circle cx="225.0" cy="160.0" r="8" fill="none" stroke="#20252C" stroke-width="1.6"/>
+<circle cx="255.0" cy="160.0" r="8" fill="none" stroke="#20252C" stroke-width="1.6"/>
+<circle cx="285.0" cy="160.0" r="8" fill="none" stroke="#20252C" stroke-width="1.6"/>
+<circle cx="315.0" cy="160.0" r="8" fill="none" stroke="#20252C" stroke-width="1.6"/>
+<text x="240.0" y="198.0" font-size="17" fill="#F5B544" font-weight="600" text-anchor="middle">Try again in 4:52</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Radio</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="1504.0" font-size="17" fill="#3A3A3C">After that, each wrong PIN doubles the wait, up to an hour. The count survives a restart.</text>
+<text x="2176.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">6 · Unlocked</text>
+<rect x="2176.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr6"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,1018) scale(2)"><g clip-path="url(#scr6)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl31"><rect x="66" y="22" width="414" height="200"/></clipPath><g clip-path="url(#cl31)">
+<text x="78.0" y="47.0" font-size="20" fill="#EEF1F5">Wi-Fi</text>
+<path d="M460 34.0 L466 40.0 L460 46.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="46.0" font-size="17" fill="#9AA3AE" text-anchor="end">Okafor-5G</text>
+<path d="M78.0 57.5 L480.0 57.5" stroke="#20252C" stroke-width="1"/>
+<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">GNSS</text>
+<path d="M460 70.0 L466 76.0 L460 82.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M78.0 93.5 L480.0 93.5" stroke="#20252C" stroke-width="1"/>
+<text x="78.0" y="119.0" font-size="20" fill="#EEF1F5">Battery</text>
+<path d="M460 106.0 L466 112.0 L460 118.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="118.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M78.0 129.5 L480.0 129.5" stroke="#20252C" stroke-width="1"/>
+<rect x="70.0" y="131.0" width="406.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="78.0" y="155.0" font-size="20" fill="#EEF1F5" font-weight="700">Limits</text>
+<path d="M460 142.0 L466 148.0 L460 154.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="154.0" font-size="17" fill="#9AA3AE" text-anchor="end">Supervised</text>
+<text x="78.0" y="191.0" font-size="20" fill="#EEF1F5">Statistics</text>
+<path d="M460 178.0 L466 184.0 L460 190.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M78.0 201.5 L480.0 201.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="66.0" height="200.0" fill="#0E1115"/>
+<path d="M65.5 22.0 L65.5 222.0" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(33.0,40.0) scale(1.3) translate(-33.0,-40.0)">
+<path d="M28.5 33.0 H37.5 Q41.0 33.0 41.0 36.5 V41.0 Q41.0 44.5 37.5 44.5 H28.5 Q25.0 44.5 25.0 41.0 V36.5 Q25.0 33.0 28.5 33.0 Z" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M29.0 44.5 L27.5 48.0 L33.0 44.5" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="65.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Chats</text>
+<circle cx="45.0" cy="31.0" r="7.5" fill="#FF6B5E"/>
+<text x="45.0" y="35.0" font-size="11.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<g transform="translate(33.0,90.0) scale(1.3) translate(-33.0,-90.0)">
+<path d="M33.0 84.0 L26.0 95.0 L40.0 95.0 Z" fill="none" stroke="#7F8995" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="33.0" cy="84.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+<circle cx="26.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+<circle cx="40.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#7F8995" stroke-width="1.4"/>
+</g>
+<text x="33.0" y="115.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Peers</text>
+<g transform="translate(33.0,140.0) scale(1.3) translate(-33.0,-140.0)">
+<path d="M25.0 135.0 L30.0 133.0 L36.0 135.0 L41.0 133.0 V145.0 L36.0 147.0 L30.0 145.0 L25.0 147.0 Z M30.0 133.0 V145.0 M36.0 135.0 V147.0" fill="none" stroke="#7F8995" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="165.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Map</text>
+<rect x="0.0" y="180.0" width="4.0" height="34.0" fill="#4DA3FF" rx="2"/>
+<g transform="translate(33.0,190.0) scale(1.3) translate(-33.0,-190.0)">
+<circle cx="33.0" cy="190.0" r="4.6" fill="none" stroke="#4DA3FF" stroke-width="1.6"/>
+<circle cx="33.0" cy="190.0" r="1.4" fill="#4DA3FF"/>
+<path d="M39.00 190.00 L41.20 190.00" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 194.24 L38.80 195.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 196.00 L33.00 198.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 194.24 L27.20 195.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M27.00 190.00 L24.80 190.00" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 185.76 L27.20 184.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 184.00 L33.00 181.80" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 185.76 L38.80 184.20" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="215.0" font-size="14" fill="#4DA3FF" font-weight="700" text-anchor="middle">Device</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="1504.0" font-size="17" fill="#3A3A3C">Padlocks gone. Locking the device, by button or timeout, puts every limit back.</text>
+<text x="80.0" y="1628.0" font-size="34" fill="#1C1C1E" font-weight="700">Limits</text>
+<text x="80.0" y="1666.0" font-size="19" fill="#3A3A3C">The page itself, once unlocked.</text>
+<text x="80.0" y="1724.0" font-size="22" fill="#1C1C1E" font-weight="700">7 · Limits</text>
+<rect x="80.0" y="1738.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr7"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1750) scale(2)"><g clip-path="url(#scr7)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl32"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl32)">
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5">Off</text>
+<path d="M12.0 87.5 L480.0 87.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Settings</text>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<rect x="4.0" y="125.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5" font-weight="700">Supervised</text>
+<path d="M450 142.0 L454 146.0 L462 137.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">Change PIN</text>
+<path d="M460 172.0 L466 178.0 L460 184.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Administrators</text>
+<path d="M460 208.0 L466 214.0 L460 220.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">Pat Okafor</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Limits</text>
+<text x="87.4" y="43.0" font-size="16" fill="#3DD68C" font-weight="500">Unlocked</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="2236.0" font-size="17" fill="#3A3A3C">Off, Settings, Supervised: each level covers what the one above it does. Choosing one without a PIN set asks for a new PIN first.</text>
+<text x="1128.0" y="1724.0" font-size="22" fill="#1C1C1E" font-weight="700">8 · New PIN</text>
+<rect x="1128.0" y="1738.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr8"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,1750) scale(2)"><g clip-path="url(#scr8)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl33"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl33)">
+<g transform="translate(240.0,86.0) scale(2.0) translate(-240.0,-86.0)">
+<path d="M236.5 85 V82 Q236.5 78 240.0 78 Q243.5 78 243.5 82 V85" fill="none" stroke="#9AA3AE" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="234.5" y="85.0" width="11.0" height="8.5" fill="#9AA3AE" rx="1.5"/>
+</g>
+<text x="240.0" y="128.0" font-size="20" fill="#EEF1F5" font-weight="700" text-anchor="middle">New PIN</text>
+<circle cx="165.0" cy="160.0" r="8" fill="#4DA3FF"/>
+<circle cx="195.0" cy="160.0" r="8" fill="#4DA3FF"/>
+<circle cx="225.0" cy="160.0" r="8" fill="#4DA3FF"/>
+<circle cx="255.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="285.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="315.0" cy="160.0" r="8" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Limits</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="2236.0" font-size="17" fill="#3A3A3C">Typed twice. Change PIN asks the same. An administrator can set it over the mesh, and can never read it back.</text>
+<text x="2176.0" y="1724.0" font-size="22" fill="#1C1C1E" font-weight="700">9 · Administrators</text>
+<rect x="2176.0" y="1738.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr9"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,1750) scale(2)"><g clip-path="url(#scr9)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl34"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl34)">
+<circle cx="30.0" cy="74.0" r="15" fill="#B3F69E"/>
+<text x="30.0" y="72.0" font-size="11.40" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="30.0" y="84.3" font-size="11.40" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="56.0" y="80.0" font-size="20" fill="#EEF1F5" font-weight="600">Pat Okafor</text>
+<path d="M56.0 95.5 L480.0 95.5" stroke="#20252C" stroke-width="1"/>
+<circle cx="30.0" cy="118.0" r="15" fill="#5E0AE0"/>
+<text x="30.0" y="116.0" font-size="11.40" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">H1</text>
+<text x="30.0" y="128.3" font-size="11.40" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">x*</text>
+<text x="56.0" y="124.0" font-size="20" fill="#EEF1F5" font-weight="600">Jo Reyes</text>
+<path d="M56.0 139.5 L480.0 139.5" stroke="#20252C" stroke-width="1"/>
+<circle cx="30.0" cy="162.0" r="14" fill="none" stroke="#4DA3FF" stroke-width="1.8"/>
+<path d="M24 162 H36 M30 156 V168" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="56.0" y="169.0" font-size="20" fill="#4DA3FF" font-weight="600">Add administrator</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Administrators</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="2236.0" font-size="17" fill="#3A3A3C">The nodes that may manage this device over the mesh, limits included. Add administrator picks from saved peers.</text>
+<text x="80.0" y="2360.0" font-size="34" fill="#1C1C1E" font-weight="700">Supervised</text>
+<text x="80.0" y="2398.0" font-size="19" fill="#3A3A3C">Only saved peers, and joined groups. Nothing that exists only to reach a stranger is shown; what is there anyway wears a padlock.</text>
+<text x="80.0" y="2456.0" font-size="22" fill="#1C1C1E" font-weight="700">10 · Peers</text>
+<rect x="80.0" y="2470.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr10"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,2482) scale(2)"><g clip-path="url(#scr10)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl35"><rect x="66" y="22" width="414" height="200"/></clipPath><g clip-path="url(#cl35)">
+<circle cx="91.0" cy="44.0" r="14" fill="none" stroke="#4DA3FF" stroke-width="1.8"/>
+<path d="M85 44.0 H97 M91 38.0 V50.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="117.0" y="51.0" font-size="20" fill="#4DA3FF" font-weight="600">Add peer</text>
+<path d="M117.0 65.5 L480.0 65.5" stroke="#20252C" stroke-width="1"/>
+<circle cx="91.0" cy="88.0" r="17" fill="#B3F69E"/>
+<text x="91.0" y="85.7" font-size="12.92" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="91.0" y="99.6" font-size="12.92" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="117.0" y="86.0" font-size="20" fill="#EEF1F5" font-weight="600">Pat Okafor</text>
+<text x="470.0" y="85.5" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">5m</text>
+<rect x="117.0" y="100.0" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="121.6" y="97.0" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="126.2" y="94.0" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="130.8" y="91.0" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="139.0" y="105.0" font-size="17" fill="#7F8995">Direct</text>
+<path d="M117.0 109.5 L480.0 109.5" stroke="#20252C" stroke-width="1"/>
+<rect x="66.0" y="110.0" width="414.0" height="44.0" fill="#18304D"/>
+<rect x="66.0" y="110.0" width="4.0" height="44.0" fill="#4DA3FF"/>
+<circle cx="91.0" cy="132.0" r="17" fill="#5E0AE0"/>
+<text x="91.0" y="129.7" font-size="12.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">H1</text>
+<text x="91.0" y="143.6" font-size="12.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">x*</text>
+<text x="117.0" y="130.0" font-size="20" fill="#EEF1F5" font-weight="600">Jo Reyes</text>
+<text x="470.0" y="129.5" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">1h</text>
+<text x="117.0" y="149.0" font-size="17" fill="#7F8995">3 hops</text>
+<circle cx="91.0" cy="176.0" r="17" fill="#DA3285"/>
+<text x="91.0" y="173.7" font-size="12.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">j3</text>
+<text x="91.0" y="187.6" font-size="12.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">DC</text>
+<text x="117.0" y="174.0" font-size="20" fill="#EEF1F5" font-weight="600">Sam Ito</text>
+<text x="470.0" y="173.5" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">4h</text>
+<text x="117.0" y="193.0" font-size="17" fill="#7F8995">2 hops</text>
+<path d="M117.0 197.5 L480.0 197.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="66.0" height="200.0" fill="#0E1115"/>
+<path d="M65.5 22.0 L65.5 222.0" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(33.0,40.0) scale(1.3) translate(-33.0,-40.0)">
+<path d="M28.5 33.0 H37.5 Q41.0 33.0 41.0 36.5 V41.0 Q41.0 44.5 37.5 44.5 H28.5 Q25.0 44.5 25.0 41.0 V36.5 Q25.0 33.0 28.5 33.0 Z" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M29.0 44.5 L27.5 48.0 L33.0 44.5" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="65.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Chats</text>
+<circle cx="45.0" cy="31.0" r="7.5" fill="#FF6B5E"/>
+<text x="45.0" y="35.0" font-size="11.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<rect x="0.0" y="80.0" width="4.0" height="34.0" fill="#4DA3FF" rx="2"/>
+<g transform="translate(33.0,90.0) scale(1.3) translate(-33.0,-90.0)">
+<path d="M33.0 84.0 L26.0 95.0 L40.0 95.0 Z" fill="none" stroke="#4DA3FF" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="33.0" cy="84.0" r="2.6" fill="#0E1115" stroke="#4DA3FF" stroke-width="1.4"/>
+<circle cx="26.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#4DA3FF" stroke-width="1.4"/>
+<circle cx="40.0" cy="95.0" r="2.6" fill="#0E1115" stroke="#4DA3FF" stroke-width="1.4"/>
+</g>
+<text x="33.0" y="115.0" font-size="14" fill="#4DA3FF" font-weight="700" text-anchor="middle">Peers</text>
+<g transform="translate(33.0,140.0) scale(1.3) translate(-33.0,-140.0)">
+<path d="M25.0 135.0 L30.0 133.0 L36.0 135.0 L41.0 133.0 V145.0 L36.0 147.0 L30.0 145.0 L25.0 147.0 Z M30.0 133.0 V145.0 M36.0 135.0 V147.0" fill="none" stroke="#7F8995" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="165.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Map</text>
+<g transform="translate(33.0,190.0) scale(1.3) translate(-33.0,-190.0)">
+<circle cx="33.0" cy="190.0" r="4.6" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="33.0" cy="190.0" r="1.4" fill="#7F8995"/>
+<path d="M39.00 190.00 L41.20 190.00" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 194.24 L38.80 195.80" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 196.00 L33.00 198.20" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 194.24 L27.20 195.80" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M27.00 190.00 L24.80 190.00" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.76 185.76 L27.20 184.20" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33.00 184.00 L33.00 181.80" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37.24 185.76 L38.80 184.20" fill="none" stroke="#7F8995" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="33.0" y="215.0" font-size="14" fill="#7F8995" font-weight="500" text-anchor="middle">Device</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="2968.0" font-size="17" fill="#3A3A3C">No Heard section and no Discover nearby. Add peer opens the radar and My code; Enter address is gone. An in-person</text>
+<text x="82.0" y="2992.0" font-size="17" fill="#3A3A3C">exchange still saves a peer.</text>
+<text x="1128.0" y="2456.0" font-size="22" fill="#1C1C1E" font-weight="700">11 · A contact in a chat</text>
+<rect x="1128.0" y="2470.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr11"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,2482) scale(2)"><g clip-path="url(#scr11)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl36"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl36)">
+<path d="M22.0 90.0 H255.0 Q269.0 90.0 269.0 104.0 V108.0 Q269.0 122.0 255.0 122.0 H13.0 Q8.0 122.0 8.0 117.0 V104.0 Q8.0 90.0 22.0 90.0 Z" fill="#23272E"/>
+<text x="19.0" y="112.0" font-size="20" fill="#EEF1F5">My friend wants to chat too</text>
+<path d="M21.5 126.5 H294.5 Q311.5 126.5 311.5 143.5 V180.5 Q311.5 197.5 294.5 197.5 H21.5 Q4.5 197.5 4.5 180.5 V143.5 Q4.5 126.5 21.5 126.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.0 130.0 H294.0 Q308.0 130.0 308.0 144.0 V180.0 Q308.0 194.0 294.0 194.0 H13.0 Q8.0 194.0 8.0 189.0 V144.0 Q8.0 130.0 22.0 130.0 Z" fill="#23272E"/>
+<circle cx="38.0" cy="162.0" r="20" fill="#85F493"/>
+<text x="38.0" y="159.3" font-size="15.20" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Pw</text>
+<text x="38.0" y="175.7" font-size="15.20" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">kW</text>
+<text x="68.0" y="157.0" font-size="20" fill="#EEF1F5" font-weight="700">Lena Marsh</text>
+<text x="68.0" y="179.0" font-size="17" fill="#9AA3AE">Contact</text>
+<g transform="translate(290.0,163.0) scale(1.2) translate(-290.0,-163.0)">
+<path d="M286.5 162.0 V159.0 Q286.5 155.0 290 155.0 Q293.5 155.0 293.5 159.0 V162.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="284.5" y="162.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="35.0" cy="37.0" r="13" fill="#5E0AE0"/>
+<text x="35.0" y="35.2" font-size="9.88" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">H1</text>
+<text x="35.0" y="45.9" font-size="9.88" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">x*</text>
+<text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Jo Reyes</text>
+<text x="152.4" y="43.0" font-size="16" fill="#7F8995" font-weight="500">3 hops</text>
+<rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
+<path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
+<path d="M11 215 L12 211 L19 204 L22 207 L15 214 Z M17 206 L20 209" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30.0" y="215.5" font-size="16" fill="#7F8995">Message</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="2968.0" font-size="17" fill="#3A3A3C">A contact wears a padlock under Supervised; a group invitation wears one from Settings up, since joining writes group keys.</text>
+<text x="1130.0" y="2992.0" font-size="17" fill="#3A3A3C">Pressing one asks for the PIN, then opens as usual.</text>
+<text x="2176.0" y="2456.0" font-size="22" fill="#1C1C1E" font-weight="700">12 · A group member</text>
+<rect x="2176.0" y="2470.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr12"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,2482) scale(2)"><g clip-path="url(#scr12)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl37"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl37)">
+<path d="M9.14 86.40A8.80 8.80 0 0 1 9.14 77.60L16.76 64.40A8.80 8.80 0 0 1 24.38 60.00L39.62 60.00A8.80 8.80 0 0 1 47.24 64.40L54.86 77.60A8.80 8.80 0 0 1 54.86 86.40L47.24 99.60A8.80 8.80 0 0 1 39.62 104.00L24.38 104.00A8.80 8.80 0 0 1 16.76 99.60Z" fill="#F5D41F"/>
+<text x="32.0" y="79.0" font-size="16.72" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">4F</text>
+<text x="32.0" y="97.0" font-size="16.72" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">z*</text>
+<text x="64.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Member 4Fz*</text>
+<text x="64.0" y="98.0" font-size="16" fill="#7F8995" font-weight="500">Heard in Trail Crew · 2m</text>
+<text x="12.0" y="139.0" font-size="20" fill="#EEF1F5">Hint</text>
+<text x="466.0" y="138.0" font-size="17" fill="#9AA3AE" text-anchor="end">4Fz*</text>
+<path d="M12.0 149.5 L480.0 149.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="175.0" font-size="20" fill="#7F8995">Address</text>
+<text x="466.0" y="174.0" font-size="17" fill="#9AA3AE" text-anchor="end">Not yet known</text>
+<path d="M12.0 185.5 L480.0 185.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Member</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="2968.0" font-size="17" fill="#3A3A3C">An unsaved member's page has no Message, Save peer or Request identity. Requests and direct chats with unsaved peers are</text>
+<text x="2178.0" y="2992.0" font-size="17" fill="#3A3A3C">not listed.</text>
+</svg>

@@ -12,7 +12,9 @@ use umsh_communicator::{GroupCrypto, RamFlash, RamFlashError};
 use umsh_ulcp::frame;
 use umsh_ulcp::hdlc;
 use umsh_ulcp::ids::prop;
-use umsh_ulcp_admin::{LocalPort, PortBusy, PortFrame};
+use umsh_ulcp_admin::{
+    LimitsCall, LimitsEntry, LimitsView, LocalPort, PortBusy, PortFrame, Unlock,
+};
 use umsh_ulcp_simdev::{DutyLedger, RadioSettings, SessionConfig, SimulatedDevice};
 
 pub fn config() -> SessionConfig {
@@ -84,6 +86,48 @@ impl LocalPort for Port {
         out[..frame.len()].copy_from_slice(&frame);
         Some(PortFrame::Frame(frame.len()))
     }
+
+    fn limits(&mut self, call: LimitsCall<'_>) -> Result<(), PortBusy> {
+        let mut sim = self.0.borrow_mut();
+        match call {
+            LimitsCall::Unlock(pin) => {
+                let outcome = match sim.limits_unlock(pin) {
+                    umsh_ulcp_device::Unlock::Ok => Unlock::Ok,
+                    umsh_ulcp_device::Unlock::Wrong => Unlock::Wrong,
+                    umsh_ulcp_device::Unlock::Wait(s) => Unlock::Wait(s),
+                };
+                let wait_s = sim.limits().3;
+                ENTRY.with_borrow_mut(|entry| {
+                    *entry = Some(LimitsEntry {
+                        number: entry.map_or(1, |entry| entry.number + 1),
+                        outcome,
+                        wait_s,
+                    })
+                });
+            }
+            LimitsCall::Relock => sim.limits_relock(),
+            LimitsCall::AdmitPeer(peer) => sim.limits_admit_peer(peer),
+            LimitsCall::ClearAdmission => sim.limits_clear_admission(),
+        }
+        Ok(())
+    }
+
+    /// How the limits stand now, every time: the node takes in what
+    /// changed.
+    fn take_limits(&mut self) -> Option<LimitsView> {
+        let (level, pin_set, unlocked, _) = self.0.borrow().limits();
+        Some(LimitsView {
+            level,
+            pin_set,
+            unlocked,
+            entry: ENTRY.with_borrow(|entry| *entry),
+        })
+    }
+}
+
+std::thread_local! {
+    /// The latest PIN the test's node entered.
+    static ENTRY: RefCell<Option<LimitsEntry>> = const { RefCell::new(None) };
 }
 
 /// A soft device holding its lists as a communicator's store does.

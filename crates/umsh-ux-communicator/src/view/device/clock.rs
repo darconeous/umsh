@@ -71,10 +71,12 @@ pub(super) fn main(state: &State, ui: &mut Ui) {
         text
     });
     let zone = zones::name(&clock.zone);
+    let locked = state.limited(crate::model::LimitsLevel::Settings);
     page(ui, m, "Clock", State::back, |ui| {
         if let Some(on) = clock.automatic {
             Row::new("Set automatically", keys::CLOCK_AUTOMATIC)
                 .end(End::Switch(on))
+                .limited(locked)
                 .show(ui, m)
                 .on_press(State::toggle_clock_automatic);
         }
@@ -85,10 +87,12 @@ pub(super) fn main(state: &State, ui: &mut Ui) {
             } else {
                 End::ValueChevron(time)
             })
+            .limited(locked && !automatic)
             .show(ui, m)
             .on_press(State::open_set_time);
         Row::new("Time zone", keys::CLOCK_ZONE)
             .end(End::ValueChevron(Value::Shown(&zone)))
+            .limited(locked)
             .show(ui, m)
             .on_press(State::open_zones);
         Row::new("24-hour time", keys::CLOCK_24H)

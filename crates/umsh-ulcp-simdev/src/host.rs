@@ -2,7 +2,8 @@
 //!
 //! State lives in a directory: the saved configuration in `snapshot.bin`,
 //! the identity secret in `identity.key`, and, on a device whose store
-//! keeps them, the device lists in `lists.bin`. Identities come from the
+//! keeps them, the device lists in `lists.bin`, and the limits on the
+//! device's own interface in `limits.bin`. Identities come from the
 //! operating system's generator, and the wall clock is the system's,
 //! which a host may read but not set. The device makes its identity as it
 //! first comes up, as firmware does.
@@ -21,6 +22,7 @@ use crate::soft::{DeviceSession, SoftPlatform};
 const SNAPSHOT_FILE: &str = "snapshot.bin";
 const IDENTITY_FILE: &str = "identity.key";
 const LISTS_FILE: &str = "lists.bin";
+const LIMITS_FILE: &str = "limits.bin";
 
 /// Exclusive use of one device's state directory, for as long as it is
 /// held.
@@ -144,6 +146,14 @@ impl SoftPlatform for HostPlatform {
 
     fn store_lists(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
         self.write(LISTS_FILE, record)
+    }
+
+    fn load_limits(&mut self) -> Option<Vec<u8>> {
+        self.read(LIMITS_FILE)
+    }
+
+    fn store_limits(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
+        self.write(LIMITS_FILE, record)
     }
 
     fn generate_secret(&mut self) -> [u8; 32] {

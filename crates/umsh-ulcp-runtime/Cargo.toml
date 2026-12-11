@@ -55,7 +55,14 @@ communicator = [
     # says to.
     "umsh-mac?/sender-admission",
     "umsh-node?/sender-admission",
+    "limits",
 ]
+# PIN-protected limits on the device's own interface (`CAP_LIMITS`). The
+# board keeps their record (`DeviceEnv::load_limits`,
+# `DeviceEnv::persist_limits`); the interface enters the PIN, and hears
+# how the limits stand, over its device link (`InEvent::Limits`,
+# `DeviceLink::take_limits`).
+limits = ["driver", "device-link", "umsh-ulcp-device/limits"]
 # The device's own settings interface (`DeviceRuntime::device`): a
 # communicator's screen, or an application wired to the device. A board
 # without one leaves the whole path out of its image.

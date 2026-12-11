@@ -42,6 +42,7 @@ pub mod font;
 pub mod icon;
 pub mod input;
 pub mod keyboard;
+pub mod limits;
 pub mod lock;
 pub mod map;
 mod message_text;

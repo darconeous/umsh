@@ -19,6 +19,7 @@ umsh-ulcp-device = { path = "../umsh-ulcp-device", features = [
     "keyboard",
     "key-repeat",
     "sound",
+    "limits",
 ] }
 # Host implementation of critical-section for the DutyLedger's blocking
 # mutex; firmware images provide theirs via nrf-mpsl.

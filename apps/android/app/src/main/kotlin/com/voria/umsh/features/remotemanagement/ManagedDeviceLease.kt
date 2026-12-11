@@ -162,6 +162,9 @@ class ManagedDeviceLease internal constructor(
     fun clearBluetoothPairings(): Deferred<MobileManagementOutcome> =
         forward { ending(AdminSessionEnd.Reason.PairingsCleared) { it.clearBluetoothPairings() } }
 
+    /** Set the PIN that lifts the device's Limits on the device itself; empty removes it. Never kept or logged. */
+    fun setLimitsPin(pin: String): Deferred<MobileManagementOutcome> = forward { it.setLimitsPin(pin) }
+
     /** Ask the device what networks it hears; the view's `heardNetworks` fills as it does. */
     fun scanNetworks(): Deferred<MobileManagementOutcome> = forward { it.scanNetworks() }
 

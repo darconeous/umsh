@@ -47,12 +47,14 @@ pub(super) fn view(ui: &mut Ui, m: &'static Metrics, over: &Over) {
             mine,
             member,
             card,
+            card_limited,
             outbound,
             revisable,
             repairable,
         } => {
             let item = Items {
                 card: card.as_ref(),
+                card_limited: *card_limited,
                 outbound: *outbound,
                 revisable: *revisable,
                 repairable: *repairable,
@@ -71,6 +73,8 @@ pub(super) fn view(ui: &mut Ui, m: &'static Metrics, over: &Over) {
 /// What a message's actions menu offers besides its reactions.
 struct Items<'a> {
     card: Option<&'a CardItem>,
+    /// The device's limits cover what the card offers.
+    card_limited: bool,
     /// The message is mine, and opens its menu on the other side.
     outbound: bool,
     revisable: model::Revisable,
@@ -89,6 +93,7 @@ fn actions_menu(
     member: bool,
     Items {
         card,
+        card_limited,
         outbound,
         revisable,
         repairable,
@@ -131,14 +136,22 @@ fn actions_menu(
         // A card is for what it offers, first.
         match card {
             Some(CardItem::Join(text)) => {
-                menu_item(ui, m, text, keys::JOIN, theme::TEXT, item)
+                menu_item_limited(ui, m, text, keys::JOIN, theme::TEXT, item, card_limited)
                     .margin_top(2)
                     .on_press(State::join_from_actions);
             }
             Some(CardItem::Show(text)) => {
-                menu_item(ui, m, text, keys::VIEW_CONTACT, theme::TEXT, item)
-                    .margin_top(2)
-                    .on_press(State::view_contact_from_actions);
+                menu_item_limited(
+                    ui,
+                    m,
+                    text,
+                    keys::VIEW_CONTACT,
+                    theme::TEXT,
+                    item,
+                    card_limited,
+                )
+                .margin_top(2)
+                .on_press(State::view_contact_from_actions);
             }
             None => {}
         }
@@ -282,20 +295,51 @@ fn menu_item<'a>(
     color: Rgb565,
     height: u32,
 ) -> Node<'a, kind::Button> {
+    menu_item_limited(ui, m, text, key, color, height, false)
+}
+
+/// A [`menu_item`] with a padlock at its end while `limited`: the device's
+/// limits cover it, and pressing it asks for the PIN first.
+fn menu_item_limited<'a>(
+    ui: &'a mut Ui,
+    m: &'static Metrics,
+    text: &str,
+    key: FocusKey,
+    color: Rgb565,
+    height: u32,
+    limited: bool,
+) -> Node<'a, kind::Button> {
     ui.button(key, |ui, item| {
         let face = if item.focused {
             &font::BOLD
         } else {
             &font::REGULAR
         };
-        line(ui, text, face, m.body, color)
-            .pad_left(11)
-            .fill_width()
-            .height(height - 2)
-            .radius(7)
-            .when(item.focused, |look| {
-                look.fill(theme::FOCUS).border(2, theme::ACCENT)
-            });
+        if !limited {
+            line(ui, text, face, m.body, color)
+                .pad_left(11)
+                .fill_width()
+                .height(height - 2)
+                .radius(7)
+                .when(item.focused, |look| {
+                    look.fill(theme::FOCUS).border(2, theme::ACCENT)
+                });
+            return;
+        }
+        ui.row(|ui| {
+            line(ui, text, face, m.body, color);
+            ui.spacer();
+            ui.mask(&icon::LOCK_SMALL).color(theme::TEXT_SECONDARY);
+        })
+        .align_children(Align::Center)
+        .pad_left(11)
+        .pad_right(11)
+        .fill_width()
+        .height(height - 2)
+        .radius(7)
+        .when(item.focused, |look| {
+            look.fill(theme::FOCUS).border(2, theme::ACCENT)
+        });
     })
     .fill_width()
     .pad_x(ITEM_INSET)

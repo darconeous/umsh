@@ -199,6 +199,10 @@ final class ManageDeviceModel: ManagedDeviceObserver {
     func clearBluetoothPairings() async {
         await forward { try await $0.clearBluetoothPairings() }
     }
+    /// Empty removes the PIN. Never logged or kept.
+    func setLimitsPin(_ pin: String) async -> MobileManagementOutcome {
+        await forward { try await $0.setLimitsPin(pin: pin) }
+    }
     func factoryReset() async {
         guard !isBusy else { return }
         await forward { try await $0.factoryReset() }

@@ -134,6 +134,8 @@ pub struct SimulatedPlatform {
     /// whose store keeps the lists outside the snapshot.
     held_lists: Option<&'static [[u8; 32]]>,
     lists: Option<Vec<u8>>,
+    /// The limits record, kept apart from the snapshot.
+    limits: Option<Vec<u8>>,
     identity: Option<[u8; 32]>,
     identity_seed: u8,
     /// Where identity secrets come from instead of `identity_seed`, for a
@@ -415,6 +417,45 @@ impl SimulatedDevice {
         self.device.platform().lists.as_deref()
     }
 
+    /// The limits record kept apart from the snapshot.
+    pub fn kept_limits(&self) -> Option<&[u8]> {
+        self.device.platform().limits.as_deref()
+    }
+
+    /// Enter a PIN at the device's own interface. A wrong one is kept at
+    /// once.
+    pub fn limits_unlock(&mut self, pin: &[u8]) -> umsh_ulcp_device::Unlock {
+        self.device.limits_unlock(pin)
+    }
+
+    /// The device locked.
+    pub fn limits_relock(&mut self) {
+        self.device.limits_relock();
+    }
+
+    /// A contact exchange in person just completed with `peer`.
+    pub fn limits_admit_peer(&mut self, peer: [u8; 32]) {
+        self.device.limits_admit_peer(peer);
+    }
+
+    /// The contact exchange closed without saving the peer it admitted.
+    pub fn limits_clear_admission(&mut self) {
+        self.device.limits_clear_admission();
+    }
+
+    /// How the limits stand: the level, whether a PIN is set, whether it
+    /// was entered since the device last locked, and the seconds until a
+    /// PIN is checked again.
+    pub fn limits(&self) -> (u8, bool, bool, u32) {
+        let session = self.device.session();
+        (
+            session.limits_level(),
+            session.limits_pin_set(),
+            session.limits_unlocked(),
+            session.limits_wait_s(self.device.device_ms()),
+        )
+    }
+
     /// Attach over the virtual equivalent of a physically secure serial link.
     pub fn attach(&mut self) {
         self.device.attach();
@@ -526,6 +567,7 @@ impl SimulatedPlatform {
             snapshot: None,
             held_lists: None,
             lists: None,
+            limits: None,
             identity: None,
             identity_seed: 0,
             secret_generator: None,
@@ -835,6 +877,15 @@ impl SoftPlatform for SimulatedPlatform {
 
     fn store_lists(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
         self.lists = record.map(<[u8]>::to_vec);
+        Ok(())
+    }
+
+    fn load_limits(&mut self) -> Option<Vec<u8>> {
+        self.limits.clone()
+    }
+
+    fn store_limits(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
+        self.limits = record.map(<[u8]>::to_vec);
         Ok(())
     }
 
@@ -1469,5 +1520,39 @@ mod tests {
         exchange(&mut sim, &request[..len]);
         assert!(read(&mut sim, prop::DEV_PEERS).is_empty());
         assert_eq!(read(&mut sim, prop::DEV_GROUP_KEYS), defaults);
+    }
+
+    /// The limits record is kept as it changes, outlives `CMD_CLEAR` and a
+    /// reboot, and goes only with a factory reset.
+    #[test]
+    fn the_limits_record_goes_only_with_a_factory_reset() {
+        let mut sim = SimulatedDevice::new(test_config());
+        attach(&mut sim);
+        let mut request = [0; 32];
+        let len = frame::prop_set(&mut request, 1, prop::LIMITS_PIN, b"2468").unwrap();
+        exchange(&mut sim, &request[..len]);
+        let len = frame::prop_set(&mut request, 2, prop::LIMITS, &[2]).unwrap();
+        exchange(&mut sim, &request[..len]);
+        let kept = sim.kept_limits().expect("kept").to_vec();
+        assert_eq!(kept[1], 2);
+
+        let len = frame::clear(&mut request, 3).unwrap();
+        exchange(&mut sim, &request[..len]);
+        let len = frame::reboot(&mut request, 4).unwrap();
+        exchange(&mut sim, &request[..len]);
+        assert_eq!(sim.kept_limits(), Some(&kept[..]));
+        assert_eq!(sim.device.session().limits_level(), 2);
+        assert!(sim.device.session().limits_pin_set());
+        assert_eq!(
+            sim.device.limits_unlock(b"0000"),
+            umsh_ulcp_device::Unlock::Wrong
+        );
+        assert_ne!(sim.kept_limits(), Some(&kept[..]), "a wrong PIN is kept");
+
+        attach(&mut sim);
+        let len = frame::factory_reset(&mut request, 5).unwrap();
+        exchange(&mut sim, &request[..len]);
+        assert_eq!(sim.kept_limits(), None);
+        assert_eq!(sim.device.session().limits_level(), 0);
     }
 }

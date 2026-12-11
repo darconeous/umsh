@@ -4181,6 +4181,7 @@ dependencies = [
  "ed25519-dalek",
  "embassy-sync 0.8.0",
  "heapless 0.8.0",
+ "sha2 0.10.9",
  "umsh-core",
  "umsh-crypto",
  "umsh-hal",

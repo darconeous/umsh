@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 mod support;
 
 use support::{Port, SharedFlash, config, device, phone_inserts, provision, starting_keys};
-use umsh_communicator::settings::{SAVE_DELAY_MS, STATISTICS_READ_MS};
+use umsh_communicator::settings::{SAVE_DELAY_MS, STATISTICS_READ_MS, Settings};
 use umsh_communicator::task::Command;
 use umsh_communicator::task::{Arrival, AskWay, HeldRoute, Learned, Secrecy, SecrecyRead};
 use umsh_communicator::{
@@ -43,9 +43,9 @@ use umsh_ulcp::profiles::VETTED;
 use umsh_ulcp_simdev::{SessionConfig, SimulatedDevice, TimeConfig};
 use umsh_ux_communicator::model::{
     ChatKind, Chats, Delivery, Direction, DiscoverFilter, Forwarding, GroupAccess, GroupEntry,
-    HintRead, KeyboardSettings, Leg, ListingAsk, MESSAGE_LEN, Node, NodeEvent, PeerEntry,
-    PeerSummary, PingView, Presence, Profile, Reaction, RouteKind, Rule, SecrecyOutcome,
-    SecrecyStatus, Setting, Shareable, Signal,
+    HintRead, KeyboardSettings, Leg, Limits, LimitsLevel, ListingAsk, MESSAGE_LEN, Node, NodeEvent,
+    PeerEntry, PeerSummary, PingView, Presence, Profile, Reaction, RouteKind, Rule, SecrecyOutcome,
+    SecrecyStatus, Setting, Shareable, Signal, Unlock,
 };
 
 /// 14:32 UTC, when the test clock starts.
@@ -5517,4 +5517,288 @@ fn the_missing_parts_of_a_message_are_asked_for_after_a_restart() {
     assert_eq!(&*whole.text, said.as_str());
     assert_eq!(whole.parts, None);
     assert_eq!(second.rows(chat), 1, "{:?}", row_ids(&second, chat));
+}
+
+// ─── Limits ──────────────────────────────────────────────────────────
+
+/// Whom the chats of a limited node last published as accepted.
+static PUBLISHED_LIMITED: std::sync::Mutex<Vec<[u8; 32]>> = std::sync::Mutex::new(Vec::new());
+
+fn publish_limited(keys: &[[u8; 32]]) {
+    *PUBLISHED_LIMITED.lock().unwrap() = keys.to_vec();
+}
+
+/// Sets a PIN and limits the node to `level` from its own interface.
+fn limit<S: ChatStore>(node: &CommunicatorNode<Port, S>, clock: &TestClock, level: LimitsLevel) {
+    node.set_limits_pin("2468");
+    node.pump();
+    assert!(node.limits().unwrap().pin_set);
+    node.set_limits(level);
+    clock.set(clock.now_ms() + 1_000);
+    node.pump();
+    let limits = node.limits().unwrap();
+    assert_eq!(limits.level, level);
+    assert!(limits.pin_set);
+    assert!(!limits.unlocked);
+    events(node);
+}
+
+/// Enters `pin` as the PIN screen does, and what it came to.
+fn enter<S: ChatStore>(node: &CommunicatorNode<Port, S>, pin: &str) -> Unlock {
+    if let Some(outcome) = node.unlock(pin) {
+        return outcome;
+    }
+    node.pump();
+    assert!(events(node).contains(&NodeEvent::SettingsChanged));
+    let outcome = node.unlock_outcome().expect("the session answered");
+    assert_eq!(node.unlock_outcome(), None, "taken once");
+    outcome
+}
+
+#[test]
+fn limits_need_a_pin_and_lift_while_it_is_entered() {
+    let sim = device();
+    let (node, clock) = node(&sim);
+    assert_eq!(
+        node.limits(),
+        Some(Limits {
+            level: LimitsLevel::Off,
+            pin_set: false,
+            unlocked: false,
+        })
+    );
+
+    // No PIN, no limits: nothing could lift them here.
+    node.set_limits(LimitsLevel::Settings);
+    assert!(events(&node).contains(&NodeEvent::SettingRefused(Setting::Limits)));
+    assert_eq!(node.limits().unwrap().level, LimitsLevel::Off);
+
+    limit(&node, clock, LimitsLevel::Settings);
+    assert!(node.limits().unwrap().covers(LimitsLevel::Settings));
+    assert!(!node.limits().unwrap().covers(LimitsLevel::Supervised));
+    assert!(sim.borrow().kept_limits().is_some(), "kept apart");
+
+    // A covered setting is refused, and one the limits leave free is not.
+    node.set_name("Borrowed");
+    node.set_brightness(40);
+    clock.set(3_000);
+    node.pump();
+    let seen = events(&node);
+    assert!(seen.contains(&NodeEvent::SettingRefused(Setting::Name)));
+    assert!(!seen.contains(&NodeEvent::SettingRefused(Setting::Brightness)));
+    assert_ne!(node.device_name().as_str(), "Borrowed");
+
+    assert_eq!(enter(&node, "1357"), Unlock::Wrong);
+    assert!(!node.limits().unwrap().unlocked);
+    assert_eq!(enter(&node, "2468"), Unlock::Ok);
+    assert!(node.limits().unwrap().unlocked);
+    assert!(!node.limits().unwrap().covers(LimitsLevel::Settings));
+    node.set_name("Borrowed");
+    clock.set(4_000);
+    node.pump();
+    assert_eq!(node.device_name().as_str(), "Borrowed");
+
+    // Locking brings them back.
+    node.relock();
+    node.pump();
+    assert!(events(&node).contains(&NodeEvent::SettingsChanged));
+    assert!(node.limits().unwrap().covers(LimitsLevel::Settings));
+}
+
+/// Wrong PINs past the free tries impose a wait, which the node answers
+/// itself until it is over.
+#[test]
+fn too_many_wrong_pins_are_waited_out() {
+    let sim = device();
+    let (node, clock) = node(&sim);
+    limit(&node, clock, LimitsLevel::Settings);
+    for _ in 0..5 {
+        assert_eq!(enter(&node, "0000"), Unlock::Wrong);
+    }
+    let wait = node.unlock_wait();
+    assert!(wait > 0);
+    assert_eq!(node.unlock("2468"), Some(Unlock::Wait(wait)));
+    clock.set(clock.now_ms() + 5_000);
+    assert_eq!(node.unlock_wait(), wait - 5);
+    clock.set(clock.now_ms() + u64::from(wait) * 1_000);
+    assert_eq!(node.unlock_wait(), 0);
+    // A PIN longer than any is never right, and never asked about.
+    assert_eq!(node.unlock("123456789"), Some(Unlock::Wrong));
+}
+
+/// What would change the chats before the device answers is refused here
+/// first, so a refusal loses nothing.
+#[test]
+fn limited_changes_to_the_chats_are_refused_before_they_are_made() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let crew = node.add_group("Trail Crew").unwrap();
+    let robin = PublicKey([0x37; 32]);
+    let peer = node.keep_peer(&address_of(&robin)).unwrap();
+    let member = node.known_member(&address_of(&robin)).unwrap();
+    node.save_peer(&member).unwrap();
+    clock.set(1_000);
+    node.pump();
+    limit(&node, clock, LimitsLevel::Settings);
+
+    let before = chats(&node).len();
+    node.leave_group(crew.id);
+    assert!(events(&node).contains(&NodeEvent::SettingRefused(Setting::Limits)));
+    assert_eq!(chats(&node).len(), before, "its messages are kept");
+    assert!(node.add_group("Night Shift").is_none());
+    assert!(events(&node).contains(&NodeEvent::SettingRefused(Setting::Limits)));
+
+    // Lifting the limits without the PIN opens nothing while the device
+    // has yet to answer, and it refuses.
+    node.set_limits(LimitsLevel::Off);
+    node.leave_group(crew.id);
+    assert!(events(&node).contains(&NodeEvent::SettingRefused(Setting::Limits)));
+    assert_eq!(chats(&node).len(), before, "its messages are kept");
+    clock.set(1_500);
+    node.pump();
+    assert!(node.limits().unwrap().covers(LimitsLevel::Settings));
+    events(&node);
+
+    // Peers are free until they are limited too.
+    node.forget_peer(peer);
+    assert!(!events(&node).contains(&NodeEvent::SettingRefused(Setting::Limits)));
+    node.save_peer(&node.known_member(&address_of(&robin)).unwrap())
+        .unwrap();
+    clock.set(2_000);
+    node.pump();
+
+    assert_eq!(enter(&node, "2468"), Unlock::Ok);
+    node.set_limits(LimitsLevel::Supervised);
+    node.relock();
+    clock.set(3_000);
+    node.pump();
+    assert!(node.limits().unwrap().covers(LimitsLevel::Supervised));
+    events(&node);
+    node.forget_peer(peer);
+    assert!(events(&node).contains(&NodeEvent::SettingRefused(Setting::Limits)));
+    assert!(node.peer(peer).unwrap().saved, "still saved");
+}
+
+/// Supervised, only saved peers are reached and accepted: a stranger's
+/// request chat taken up earlier is refused, and no one unsaved is saved
+/// or messaged, but for the peer a contact exchange in person admits.
+#[test]
+fn supervised_reaches_saved_peers_alone() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    node.publish_accepted(publish_limited);
+    let alice = PublicKey([0x37; 32]);
+    let robin = PublicKey([0x38; 32]);
+    let sam = PublicKey([0x39; 32]);
+    let hear = |from: PublicKey, body: &str| {
+        let payload = composed_to(from, None, body);
+        node.arrive(Arrival::Text(addressed_frame(None, from, &payload, false)));
+    };
+    // Alice's request is taken up, and Robin is saved.
+    hear(alice, "Over by the gate");
+    node.accept_chat(node.request_at(0).unwrap());
+    node.save_peer(&node.known_member(&address_of(&robin)).unwrap())
+        .unwrap();
+    clock.set(1_000);
+    node.pump();
+    assert!(PUBLISHED_LIMITED.lock().unwrap().contains(&alice.0));
+
+    limit(&node, clock, LimitsLevel::Supervised);
+    assert_eq!(node.refuse_strangers(), Some(false), "never written back");
+    let published = PUBLISHED_LIMITED.lock().unwrap().clone();
+    assert!(published.contains(&robin.0));
+    assert!(!published.contains(&alice.0));
+
+    hear(alice, "Still there?");
+    hear(robin, "On my way");
+    assert_eq!(node.strangers_refused(), 1);
+
+    let sams = node.keep_peer(&address_of(&sam)).unwrap();
+    assert!(!node.can_reach(sams));
+    let robins = node.saved_peer(&address_of(&robin)).unwrap();
+    assert!(node.can_reach(robins));
+    assert!(
+        node.direct_chat(&address_of(&sam), "Sam", &node.avatar())
+            .is_none()
+    );
+    assert!(
+        node.direct_chat(&address_of(&robin), "Robin", &node.avatar())
+            .is_some()
+    );
+    assert!(
+        node.save_peer(&node.known_member(&address_of(&sam)).unwrap())
+            .is_none()
+    );
+    node.set_peer_alias(sams, Some("Sam"));
+    assert_ne!(node.peer(sams).unwrap().name, "Sam", "named only as saved");
+    node.save_kept_peer(sams);
+    assert!(!node.peer(sams).unwrap().saved);
+
+    // Entered, the PIN lifts the limits on reaching, though only saved
+    // peers are still accepted.
+    assert_eq!(enter(&node, "2468"), Unlock::Ok);
+    assert!(node.can_reach(sams));
+    assert!(!PUBLISHED_LIMITED.lock().unwrap().contains(&alice.0));
+}
+
+/// A peer a contact exchange admits may be saved once while the peers are
+/// limited, and no other.
+#[test]
+fn a_contact_exchange_admits_its_peer_once() {
+    let sim = device();
+    identify(&sim);
+    let mut settings = Settings::new(Port(sim.clone()));
+    let mut ignore = |_| {};
+    settings.pump(0, &mut ignore);
+    settings.set_limits_pin("2468");
+    settings.pump(10, &mut ignore);
+    assert!(settings.set_limits(LimitsLevel::Supervised));
+    settings.pump(20, &mut ignore);
+    assert!(settings.limited(LimitsLevel::Supervised));
+
+    let met = [0x51; 32];
+    assert!(!settings.may_save(&met));
+    settings.admit(Some(met));
+    assert!(settings.may_save(&met));
+    assert!(!settings.may_save(&[0x52; 32]));
+    assert!(settings.save_peer(&met));
+    settings.pump(30, &mut ignore);
+    assert!(settings.peers().contains(&met), "the device saved them");
+    // Kept until the exchange closes, which clears it on the device too.
+    assert!(settings.may_save(&met));
+    settings.admit(None);
+    assert!(!settings.may_save(&met));
+
+    // Closing the exchange lets an admission go unspent.
+    let other = [0x53; 32];
+    settings.admit(Some(other));
+    settings.admit(None);
+    assert!(!settings.may_save(&other));
+    assert!(settings.save_peer(&other));
+    settings.pump(40, &mut ignore);
+    assert!(!settings.peers().contains(&other), "the device refused");
+}
+
+/// A level changed elsewhere reaches the node, and locks it again.
+#[test]
+fn limits_changed_elsewhere_reach_the_node() {
+    let sim = device();
+    let (node, clock) = node(&sim);
+    limit(&node, clock, LimitsLevel::Settings);
+    assert_eq!(enter(&node, "2468"), Unlock::Ok);
+
+    sim.borrow_mut().attach();
+    while sim.borrow_mut().take_outbound().is_some() {}
+    let mut request = [0u8; 32];
+    let len = frame::prop_set(&mut request, 2, prop::LIMITS, &[2]).unwrap();
+    let mut encoded = vec![0u8; hdlc::max_encoded_len(len)];
+    let len = hdlc::encode_frame(&request[..len], &mut encoded).unwrap();
+    sim.borrow_mut().ingest(&encoded[..len], 0).unwrap();
+
+    clock.set(5_000);
+    node.pump();
+    assert!(events(&node).contains(&NodeEvent::SettingsChanged));
+    let limits = node.limits().unwrap();
+    assert_eq!(limits.level, LimitsLevel::Supervised);
+    assert!(!limits.unlocked, "locked again");
 }

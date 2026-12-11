@@ -148,6 +148,8 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::SETUP_COMPLETE => "PROP_SETUP_COMPLETE",
         prop::TEST_MESSAGE_ALERTS => "PROP_TEST_MESSAGE_ALERTS",
         prop::REFUSE_STRANGERS => "PROP_REFUSE_STRANGERS",
+        prop::LIMITS => "PROP_LIMITS",
+        prop::LIMITS_PIN => "PROP_LIMITS_PIN",
         prop::WIFI_ENABLED => "PROP_WIFI_ENABLED",
         prop::BRIDGE_ENABLED => "PROP_BRIDGE_ENABLED",
         prop::BRIDGE_HOST => "PROP_BRIDGE_HOST",
@@ -324,6 +326,8 @@ pub const PROPERTIES: &[u32] = &[
     prop::SETUP_COMPLETE,
     prop::TEST_MESSAGE_ALERTS,
     prop::REFUSE_STRANGERS,
+    prop::LIMITS,
+    prop::LIMITS_PIN,
     prop::WIFI_ENABLED,
     prop::WIFI_NETWORKS,
     prop::WIFI_NETWORK,
@@ -475,6 +479,9 @@ pub const fn property_type(key: u32) -> Option<PropertyType> {
         prop::SETUP_COMPLETE => Bool,
         prop::TEST_MESSAGE_ALERTS => Bool,
         prop::REFUSE_STRANGERS => Bool,
+        prop::LIMITS => U8,
+        // Digits as text: a leading zero is part of the PIN.
+        prop::LIMITS_PIN => Text,
         prop::GNSS_ALTITUDE => I32,
         prop::GNSS_FIX => U8,
         prop::GNSS_PRECISION => U16,
@@ -595,6 +602,7 @@ pub const fn capability_name(code: u32) -> Option<&'static str> {
         cap::I2C => "I2C",
         cap::MESHCORE_FORWARDER => "MESHCORE_FORWARDER",
         cap::LAN_BEARER => "LAN_BEARER",
+        cap::LIMITS => "LIMITS",
         cap::NODE_MSG => "NODE_MSG",
         _ => return None,
     })
@@ -838,6 +846,16 @@ mod tests {
     }
 
     #[test]
+    fn the_limits_properties_have_names_and_types() {
+        assert_eq!(property_name(4907), Some("PROP_LIMITS"));
+        assert_eq!(property_type(4907), Some(PropertyType::U8));
+        assert!(PROPERTIES.contains(&4907));
+        assert_eq!(property_name(4908), Some("PROP_LIMITS_PIN"));
+        assert_eq!(property_type(4908), Some(PropertyType::Text));
+        assert!(PROPERTIES.contains(&4908));
+    }
+
+    #[test]
     fn describes_status_and_malformed_frames() {
         let mut buf = [0u8; 8];
         let len = frame::last_status(&mut buf, 4, Status::OK).unwrap();
@@ -979,8 +997,9 @@ mod tests {
             Some("MESHCORE_FORWARDER")
         );
         assert_eq!(capability_name(cap::LAN_BEARER), Some("LAN_BEARER"));
+        assert_eq!(capability_name(cap::LIMITS), Some("LIMITS"));
         // Retired codes have no name either.
-        for retired in 64..=66 {
+        for retired in 65..=66 {
             assert_eq!(capability_name(retired), None);
         }
         assert_eq!(capability_name(cap::NODE_MSG), Some("NODE_MSG"));

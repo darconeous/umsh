@@ -23,12 +23,14 @@ use umsh_ux_communicator::model::Directions;
 use umsh_ux_communicator::model::{
     About, ChatId, ChatSummary, Chats, ClockSettings, ClockSource, ContactUri, Details,
     DiscoverFilter, EventQueue, Filters, Forwarding, GroupChats, GroupEntry, Heard, HintRead,
-    Invite, KeyboardSettings, KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD,
+    Invite, KeyboardSettings, KnownRepeater, LearnedRoute, LimitsLevel, Listed, Listing, MAX_HEARD,
     MAX_HINT_READS, MAX_KNOWN, MAX_PATH, MAX_PLACED, MeetState, Member, Message, MessageId,
     NearbyId, Neighbor, Node, NodeEvent, PeerDetail, PeerEntry, PeerId, PeerRoute, PeerSummary,
     PingView, PlaceId, Placed, RadioSettings, Reaction, Repeater, Revisable, SecrecyView, Setting,
     ShareUri, Shareable, Statistics, WifiReading, WifiSecurity, meters_between,
 };
+#[cfg(feature = "limits")]
+use umsh_ux_communicator::model::{Administrator, Limits, Unlock};
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::TextHeap;
 
@@ -86,6 +88,10 @@ pub struct CommunicatorNode<P, S = MemoryStore> {
     /// Add peer's contact exchange.
     #[cfg(feature = "software-crypto")]
     meeting: RefCell<Meeting>,
+    /// The Meet open, or last closed, completed an exchange in person:
+    /// closing it leaves the peer it admitted to be saved.
+    #[cfg(feature = "limits")]
+    met: Cell<bool>,
     events: RefCell<EventQueue<EVENTS>>,
     clock: &'static dyn Clock,
     /// What the chats start with, once the device identity is known.
@@ -119,6 +125,8 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
             located: RefCell::new(None),
             #[cfg(feature = "software-crypto")]
             meeting: RefCell::new(Meeting::new()),
+            #[cfg(feature = "limits")]
+            met: Cell::new(false),
             events: RefCell::new(EventQueue::new()),
             clock,
             seeds,
@@ -203,6 +211,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
         }
         chats.hold_peers(&settings.peers(), &mut push);
         chats.set_handle(&settings.device_name());
+        hold_policy(&mut chats, &settings);
         chats.sync_acceptance(self.accepted.get(), now_ms, self.clock.wall(), &mut push);
     }
 
@@ -403,10 +412,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
     fn chat_half(&self) -> (RefMut<'_, ChatHalf<S>>, RefMut<'_, EventQueue<EVENTS>>) {
         let events = self.events.borrow_mut();
         let mut chats = self.chats.borrow_mut();
-        let settings = self.settings.borrow();
-        chats.test_message_alerts = settings.test_message_alerts().unwrap_or(false);
-        chats.refuse_strangers = settings.refuse_strangers().unwrap_or(false);
-        drop(settings);
+        hold_policy(&mut chats, &self.settings.borrow());
         (chats, events)
     }
 
@@ -424,6 +430,13 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
             })
         };
         if let Some(theirs) = theirs {
+            // Met in person: the interface may save them, once, while the
+            // peers are limited.
+            #[cfg(feature = "limits")]
+            {
+                self.settings.borrow_mut().admit(Some(theirs.key.0));
+                self.met.set(true);
+            }
             let member = self.with_chats(|chats, now_ms, time, events| {
                 chats.exchanged(
                     theirs.key,
@@ -572,6 +585,34 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
         placed
     }
 
+    /// Whether what limits at `level` cover needs the PIN now: if so, the
+    /// interface hears [`Setting::Limits`] refused, and nothing changes.
+    #[cfg(feature = "limits")]
+    fn limited(&self, level: umsh_ux_communicator::model::LimitsLevel) -> bool {
+        let limited = self.settings.borrow().limited(level);
+        if limited {
+            self.refused(Setting::Limits);
+        }
+        limited
+    }
+
+    #[cfg(not(feature = "limits"))]
+    fn limited(&self, _level: umsh_ux_communicator::model::LimitsLevel) -> bool {
+        false
+    }
+
+    /// Whether `key` may be saved now: if not, the interface hears
+    /// [`Setting::Limits`] refused.
+    fn may_save(&self, key: &[u8; 32]) -> bool {
+        #[cfg(feature = "limits")]
+        if !self.settings.borrow().may_save(key) {
+            self.refused(Setting::Limits);
+            return false;
+        }
+        let _ = key;
+        true
+    }
+
     #[cold]
     fn refused(&self, setting: Setting) {
         self.events
@@ -616,6 +657,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn accept_chat(&self, chat: ChatId) {
+        // A request is a stranger's, and only saved peers are taken up.
+        if self.limited(LimitsLevel::Supervised) {
+            return;
+        }
         self.with_chats(|chats, _, _, events| chats.accept_chat(chat, events));
     }
 
@@ -946,6 +991,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
 
     /// A new chat is drawn as the node it is with, whatever `avatar` says.
     fn direct_chat(&self, address: &str, name: &str, _avatar: &AvatarStyle) -> Option<ChatSummary> {
+        if self.chats.borrow().saved_at(address).is_none() && self.limited(LimitsLevel::Supervised)
+        {
+            return None;
+        }
         self.with_chats(|chats, _, _, events| chats.direct_chat(address, name, events))
     }
 
@@ -996,6 +1045,12 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
             .peer(peer, self.clock.now_ms(), self.clock.wall())
             .is_some_and(|summary| !summary.saved);
         if unsaved && alias.is_some() {
+            // Refused, the peer stays unnamed as well as unsaved.
+            if let Some((key, _)) = self.chats.borrow().peer_key(peer)
+                && !self.may_save(&key.0)
+            {
+                return;
+            }
             self.save_kept_peer(peer);
         }
         self.with_chats(|chats, _, _, events| chats.set_peer_alias(peer, alias, events));
@@ -1105,6 +1160,11 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn forget_peer(&self, peer: PeerId) {
+        // Asked of the device only after the chats forget, with the ways
+        // to the peer: refused there, those would be lost.
+        if self.limited(LimitsLevel::Supervised) {
+            return;
+        }
         let key = self.with_chats(|chats, _, _, events| chats.forget_peer(peer, events));
         if let Some(key) = key {
             self.settings.borrow_mut().forget_peer(&key.0);
@@ -1142,6 +1202,11 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn save_peer(&self, member: &Member) -> Option<PeerSummary> {
+        if let Some((key, false)) = self.chats.borrow().member_key(member)
+            && !self.may_save(&key.0)
+        {
+            return None;
+        }
         let (key, summary) = self.with_chats(|chats, now_ms, _, events| {
             chats.save_peer(member, now_ms, self.clock.wall(), events)
         })?;
@@ -1150,6 +1215,11 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn save_kept_peer(&self, peer: PeerId) {
+        if let Some((key, false)) = self.chats.borrow().peer_key(peer)
+            && !self.may_save(&key.0)
+        {
+            return;
+        }
         let saved = self.with_chats(|chats, now_ms, _, events| {
             chats.save_kept(peer, now_ms, self.clock.wall(), events)
         });
@@ -1162,6 +1232,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     // ─── Groups ────────────────────────────────────────────────────
 
     fn join(&self, invite: &Invite, name: &str) -> Option<ChatSummary> {
+        // Joining writes the device's group keys.
+        if self.limited(LimitsLevel::Settings) {
+            return None;
+        }
         let joined = self.with_chats(|chats, _, _, events| chats.join(invite, name, events));
         self.joined(joined)
     }
@@ -1171,11 +1245,19 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn add_group(&self, text: &str) -> Option<ChatSummary> {
+        if self.limited(LimitsLevel::Settings) {
+            return None;
+        }
         let joined = self.with_chats(|chats, _, _, events| chats.add_group(text, events));
         self.joined(joined)
     }
 
     fn leave_group(&self, chat: ChatId) {
+        // Asked of the device only after the chats delete the group's
+        // messages: refused there, those would be lost.
+        if self.limited(LimitsLevel::Settings) {
+            return;
+        }
         let left = self.with_chats(|chats, _, _, events| chats.leave(chat, events));
         if let Some((key, short_id)) = left {
             self.settings.borrow_mut().leave_group(&key.0, short_id);
@@ -1444,6 +1526,97 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.settings.borrow_mut().restart();
     }
 
+    // ─── Limits ──────────────────────────────────────────────────────
+
+    #[cfg(feature = "limits")]
+    fn limits(&self) -> Option<Limits> {
+        self.settings.borrow().limits()
+    }
+
+    #[cfg(feature = "limits")]
+    fn set_limits(&self, level: LimitsLevel) {
+        self.change(Setting::Limits, |settings| settings.set_limits(level));
+    }
+
+    #[cfg(feature = "limits")]
+    fn set_limits_pin(&self, pin: &str) {
+        self.change(Setting::LimitsPin, |settings| settings.set_limits_pin(pin));
+    }
+
+    #[cfg(feature = "limits")]
+    fn unlock(&self, pin: &str) -> Option<Unlock> {
+        let outcome = self.settings.borrow_mut().unlock(pin, self.clock.now_ms());
+        if outcome.is_none() {
+            self.wake();
+        }
+        outcome
+    }
+
+    #[cfg(feature = "limits")]
+    fn unlock_outcome(&self) -> Option<Unlock> {
+        self.settings.borrow_mut().unlock_outcome()
+    }
+
+    #[cfg(feature = "limits")]
+    fn unlock_wait(&self) -> u32 {
+        self.settings.borrow().unlock_wait(self.clock.now_ms())
+    }
+
+    #[cfg(feature = "limits")]
+    fn relock(&self) {
+        self.settings.borrow_mut().relock();
+    }
+
+    #[cfg(feature = "limits")]
+    fn can_reach(&self, peer: PeerId) -> bool {
+        !self.settings.borrow().limited(LimitsLevel::Supervised)
+            || self
+                .chats
+                .borrow()
+                .peer(peer, self.clock.now_ms(), self.clock.wall())
+                .is_some_and(|summary| summary.saved)
+    }
+
+    #[cfg(feature = "limits")]
+    fn admin_count(&self) -> usize {
+        self.settings.borrow().admins().len()
+    }
+
+    #[cfg(feature = "limits")]
+    fn admin_at(&self, index: usize) -> Option<Administrator> {
+        let key = *self.settings.borrow().admins().get(index)?;
+        let address = crate::chat::address(&key);
+        let peer = self.chats.borrow().saved_at(&address);
+        Some(Administrator { address, peer })
+    }
+
+    #[cfg(feature = "limits")]
+    fn add_admin(&self, peer: PeerId) {
+        let Some((key, _)) = self.chats.borrow().peer_key(peer) else {
+            self.refused(Setting::Administrators);
+            return;
+        };
+        self.change(Setting::Administrators, |settings| {
+            settings.add_admin(&key.0)
+        });
+    }
+
+    #[cfg(feature = "limits")]
+    fn remove_admin(&self, address: &str) {
+        let Some(key) = self
+            .settings
+            .borrow()
+            .admins()
+            .into_iter()
+            .find(|key| crate::chat::address(key) == address)
+        else {
+            return;
+        };
+        self.change(Setting::Administrators, |settings| {
+            settings.remove_admin(&key)
+        });
+    }
+
     fn gnss_enabled(&self) -> Option<bool> {
         self.settings.borrow().gnss_enabled()
     }
@@ -1509,6 +1682,11 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     // ─── Contact exchange ────────────────────────────────────────────
 
     fn open_meet(&self) {
+        // Another exchange: what an earlier one admitted is gone.
+        #[cfg(feature = "limits")]
+        if self.met.replace(false) {
+            self.settings.borrow_mut().admit(None);
+        }
         #[cfg(feature = "software-crypto")]
         {
             let (own, frame_ms) = {
@@ -1526,6 +1704,12 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn close_meet(&self) {
+        // An exchange that completed leaves its peer admitted, for the
+        // page that offers to save them; one that did not admits no one.
+        #[cfg(feature = "limits")]
+        if !self.met.get() {
+            self.settings.borrow_mut().admit(None);
+        }
         #[cfg(feature = "software-crypto")]
         {
             let now_ms = self.clock.now_ms();
@@ -1618,6 +1802,11 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn cancel_exchange(&self) {
+        #[cfg(feature = "limits")]
+        {
+            self.met.set(false);
+            self.settings.borrow_mut().admit(None);
+        }
         #[cfg(feature = "software-crypto")]
         {
             let now_ms = self.clock.now_ms();
@@ -1626,6 +1815,20 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
                 None
             });
         }
+    }
+}
+
+/// Brings what the device says of whom the chats accept, and of when test
+/// messages call for attention, into the chats.
+fn hold_policy<P: LocalPort, S: ChatStore>(chats: &mut ChatHalf<S>, settings: &Settings<P>) {
+    chats.test_message_alerts = settings.test_message_alerts().unwrap_or(false);
+    chats.refuse_strangers = settings.refuse_strangers().unwrap_or(false);
+    // Limits that cover the peers refuse strangers too, and accept no one
+    // but saved peers: those of earlier accepted chats included.
+    #[cfg(feature = "limits")]
+    {
+        chats.saved_only = settings.saved_only();
+        chats.refuse_strangers |= chats.saved_only;
     }
 }
 

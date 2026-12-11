@@ -38,8 +38,8 @@ use umsh_ulcp::ids::directions;
 use umsh_ulcp::ids::keyboard_aids;
 use umsh_ulcp::ids::{
     self, DEFAULT_ADVERT_INTERVAL_S, DEFAULT_BEACON_INTERVAL_S, MAX_AUTO_ANNOUNCE_INTERVAL_S,
-    MIN_AUTO_ANNOUNCE_INTERVAL_S, admin_writable, cap, device_writable, meshcore_region_policy,
-    prop, repeater_mode, stream,
+    MIN_AUTO_ANNOUNCE_INTERVAL_S, admin_writable, cap, device_writable, limited_at,
+    meshcore_region_policy, prop, repeater_mode, stream,
 };
 #[cfg(feature = "display")]
 use umsh_ulcp::ids::{
@@ -47,6 +47,8 @@ use umsh_ulcp::ids::{
 };
 #[cfg(feature = "key-repeat")]
 use umsh_ulcp::ids::{DEFAULT_KEYBOARD_REPEAT_DELAY_MS, DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS};
+#[cfg(feature = "limits")]
+use umsh_ulcp::ids::{command_limited_at, limits as limit_level};
 use umsh_ulcp::ip;
 use umsh_ulcp::items::{self, Filter, ItemError, REGION_CODE_LEN};
 pub use umsh_ulcp::items::{MESHCORE_REGION_NAME_MAX_LEN, REGION_STRING_MAX_LEN};
@@ -57,6 +59,13 @@ use umsh_ulcp::pui;
 use umsh_ulcp::sint;
 use umsh_ulcp::stats::{Counter, StatsLedger};
 use umsh_ulcp::wifi;
+
+#[cfg(feature = "limits")]
+use crate::limits::{Limits, Unlock, valid_pin};
+
+/// Octets of salt a `PROP_LIMITS_PIN` digest is taken over
+/// ([`Effect::SetLimitsPin`]).
+pub const LIMITS_SALT_LEN: usize = 16;
 
 use crate::net;
 
@@ -554,6 +563,12 @@ pub enum Effect {
     /// Apply and persist a new BLE pairing PIN, then complete the deferred
     /// property transaction with [`Session::respond_pin_set`].
     SetPairingPin { tid: u8, pin: Option<u32> },
+    /// A `PROP_LIMITS_PIN` write: draw [`LIMITS_SALT_LEN`] octets of salt
+    /// from the platform's cryptographic RNG, apply it with
+    /// [`Session::apply_limits_pin`], keep the limits record, then answer
+    /// with [`Session::respond_limits_pin`]. The PIN itself stays in the
+    /// session. Only a build with the `limits` feature emits it.
+    SetLimitsPin { tid: u8 },
     /// Read the platform's wall clock and feed it back with
     /// [`Session::respond_time`], quoting this `tid`. Emitted for a
     /// `PROP_TIME` get: the clock belongs to the platform, which is the
@@ -611,7 +626,7 @@ pub enum Effect {
     ApplyAlert(AlertState),
     /// `CMD_FACTORY_RESET`: erase ALL mutable state—every persisted
     /// journal (saved snapshot, device identity, frame-counter
-    /// boundaries, BLE bonds, pairing PIN)—and reboot. The platform
+    /// boundaries, BLE bonds, pairing PIN, the limits record)—and reboot. The platform
     /// performs the wipe and reset; nothing is emitted and no `respond_*`
     /// completion follows, because the reboot drops the link. In-RAM
     /// session state is discarded by the reset itself.
@@ -4173,6 +4188,12 @@ pub struct Session<A: AesProvider, S: Sha256Provider, const TX: usize = 1> {
     /// The device lists, when a store of the device's own keeps them
     /// rather than the snapshot (see [`Session::hold_lists`]).
     held: Option<Held>,
+    /// `PROP_LIMITS` and `PROP_LIMITS_PIN`: security state, kept in a
+    /// record of its own (see [`Session::hold_limits`]) and neither
+    /// device-domain configuration nor session state. `CMD_RST` and
+    /// `CMD_RESTORE` leave it alone.
+    #[cfg(feature = "limits")]
+    limits: Limits,
     last_status: Status,
     /// The reset code this boot started with, which `last_status` gives
     /// up at the first operation; `PROP_RESET_REASON` serves it for the
@@ -4510,6 +4531,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             dev_key: None,
             dev_key_persisted: None,
             held: None,
+            #[cfg(feature = "limits")]
+            limits: Limits::default(),
             last_status: boot_status,
             boot_status,
             dev_domain_version: 0,
@@ -5577,19 +5600,50 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             Binding::Local => true,
             Binding::Admin => admin_writable(key),
             Binding::Host => false,
-            Binding::Device => device_writable(key),
+            Binding::Device => device_writable(key) && self.limits_allow(limited_at(key)),
         }
     }
 
-    /// Whether the binding of the frame in flight may insert into or
-    /// remove from `key`.
-    fn binding_listable(&self, key: u32) -> bool {
+    /// Whether the binding of the frame in flight may insert `item` into
+    /// `key` (`insert`) or remove the item it selects.
+    fn binding_listable(&self, key: u32, item: &[u8], insert: bool) -> bool {
         match self.binding {
             Binding::Local => true,
             Binding::Admin => admin_writable(key),
             Binding::Host => false,
-            Binding::Device => device_writable(key),
+            Binding::Device => device_writable(key) && self.limits_allow_item(key, item, insert),
         }
+    }
+
+    /// Whether the limits let the device's own interface reach what they
+    /// cover from `at` up: a write it sends, or a switch on the device
+    /// itself.
+    fn limits_allow(&self, at: u8) -> bool {
+        #[cfg(feature = "limits")]
+        return self.limits.allows(at);
+        #[cfg(not(feature = "limits"))]
+        {
+            let _ = at;
+            true
+        }
+    }
+
+    /// [`limits_allow`](Self::limits_allow) for an insert or a remove.
+    /// While the peers are limited, saving a peer already saved goes
+    /// ahead, as does saving the one a Meet exchange admitted.
+    fn limits_allow_item(&self, key: u32, item: &[u8], insert: bool) -> bool {
+        #[cfg(feature = "limits")]
+        if key == prop::DEV_PEERS && insert {
+            // An item that is no key is the insert's to refuse.
+            return match <&[u8; items::PUBLIC_KEY_LEN]>::try_from(item) {
+                Ok(peer) => self
+                    .limits
+                    .admits_peer(peer, self.device.peers.contains(peer)),
+                Err(_) => true,
+            };
+        }
+        let _ = (item, insert);
+        self.limits_allow(limited_at(key))
     }
 
     /// A new window from the reader of the UART link the frame in flight
@@ -5643,6 +5697,16 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             {
                 let _ = self.take_uart_window(payload.value);
             }
+            return None;
+        }
+        // What erases, rolls back or replaces what the device keeps waits
+        // for the PIN at the device's own interface.
+        #[cfg(feature = "limits")]
+        if self.binding == Binding::Device
+            && let Some(command) = received.command()
+            && !self.limits.allows(command_limited_at(command))
+        {
+            self.complete(tid, Status::NOT_PERMITTED, emit);
             return None;
         }
         match received.command() {
@@ -6730,6 +6794,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             self.complete(tid, Status::UNIMPLEMENTED, emit);
             return None;
         }
+        // Nor whether there is a PIN.
+        #[cfg(feature = "limits")]
+        if key == prop::LIMITS_PIN {
+            self.complete(tid, Status::UNIMPLEMENTED, emit);
+            return None;
+        }
         // The link's own, and only its reader's (spec §PROP_UART_WINDOW).
         #[cfg(feature = "uart-link")]
         if key == prop::UART_WINDOW {
@@ -6997,6 +7067,18 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.device.refuse_strangers
     }
 
+    /// Whether the device refuses senders it has not accepted:
+    /// `PROP_REFUSE_STRANGERS`, or limits that cover its peers. Derived,
+    /// never written back to the property.
+    #[cfg(feature = "communicator")]
+    pub fn refuses_strangers(&self) -> bool {
+        #[cfg(feature = "limits")]
+        if self.limits.level() >= limit_level::SUPERVISED {
+            return true;
+        }
+        self.device.refuse_strangers
+    }
+
     /// `PROP_KEYBOARD_AIDS`, as [`keyboard_aids`] flags.
     #[cfg(feature = "keyboard")]
     pub fn keyboard_aids(&self) -> u8 {
@@ -7130,14 +7212,16 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
 
     /// Flip `PROP_PHY_ENABLED` from the device's physical controls.
     /// The caller must apply the returned radio effect as for a host write.
-    pub fn toggle_radio(&mut self, emit: &mut dyn FnMut(&[u8])) -> (bool, Effect) {
+    ///
+    /// `None` while the limits cover the switch.
+    pub fn toggle_radio(&mut self, emit: &mut dyn FnMut(&[u8])) -> Option<(bool, Effect)> {
         self.toggle_device_flag(
             true,
             prop::PHY_ENABLED,
             |device| &mut device.settings.enabled,
             emit,
-        );
-        (self.device.settings.enabled, self.apply_radio())
+        )?;
+        Some((self.device.settings.enabled, self.apply_radio()))
     }
 
     /// Flip `PROP_GNSS_ENABLED` from the device itself—a button on a
@@ -7176,10 +7260,13 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// Step `PROP_MAC_REPEATER_MODE` from the device itself: off,
     /// adaptive, on, and around again.
     ///
-    /// Every device carries the repeater, so this never refuses—the
-    /// return is whether the node now forwards rather than an
-    /// availability answer.
+    /// Every device carries the repeater, so this refuses only while the
+    /// limits cover it, with `None`. Otherwise the return is whether the
+    /// node now forwards rather than an availability answer.
     pub fn toggle_repeater(&mut self, emit: &mut dyn FnMut(&[u8])) -> Option<bool> {
+        if !self.limits_allow(limited_at(prop::MAC_REPEATER_MODE)) {
+            return None;
+        }
         let mode = match self.device.repeater_mode {
             repeater_mode::OFF => repeater_mode::ADAPTIVE,
             repeater_mode::ADAPTIVE => repeater_mode::ON,
@@ -7267,13 +7354,17 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     }
 
     /// Join a stored network and hold it, from the device's own menu.
-    /// Announced, since no host asked for it.
+    /// Announced, since no host asked for it. Refused with
+    /// `STATUS_NOT_PERMITTED` while the limits cover it.
     #[cfg(feature = "wifi")]
     pub fn choose_wifi_network(
         &mut self,
         ssid: &[u8],
         emit: &mut dyn FnMut(&[u8]),
     ) -> Result<(), Status> {
+        if !self.limits_allow(limited_at(prop::WIFI_NETWORK)) {
+            return Err(Status::NOT_PERMITTED);
+        }
         if ssid.is_empty() {
             return Err(Status::ITEM_NOT_FOUND);
         }
@@ -7439,6 +7530,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// host did not command—none of these properties otherwise moves
     /// behind the host's back, but a switch someone can flip is exactly a
     /// thing that does.
+    ///
+    /// `None`, and nothing flipped, where the switch is unavailable or the
+    /// limits cover it: the switch is the device's own interface too.
     fn toggle_device_flag(
         &mut self,
         available: bool,
@@ -7446,7 +7540,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         pick: fn(&mut DeviceDomain) -> &mut bool,
         emit: &mut dyn FnMut(&[u8]),
     ) -> Option<bool> {
-        if !available {
+        if !available || !self.limits_allow(limited_at(key)) {
             return None;
         }
         let flag = pick(&mut self.device);
@@ -8140,6 +8234,124 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         }
     }
 
+    /// Take the limits record the device's store keeps, as
+    /// [`Session::limits_to_keep`] laid it out, at boot and before any
+    /// frame is served. With none, or one it cannot read, nothing is
+    /// limited. A wait that wrong PINs imposed starts over at `now_ms`.
+    #[cfg(feature = "limits")]
+    pub fn hold_limits(&mut self, stored: Option<&[u8]>, now_ms: u64) {
+        self.limits.hold(stored, now_ms);
+        self.bump_dev_domain();
+    }
+
+    /// The limits record to hand the device's store when it has changed
+    /// since the store last took it: at most
+    /// [`LIMITS_RECORD_MAX`](crate::LIMITS_RECORD_MAX) octets laid out in
+    /// `out`. The store keeps it at once; then complete with
+    /// [`Session::note_limits_kept`]. Only `CMD_FACTORY_RESET` erases it.
+    #[cfg(feature = "limits")]
+    pub fn limits_to_keep(&self, out: &mut [u8]) -> Option<usize> {
+        self.limits.to_keep(out)
+    }
+
+    /// The store keeps the limits record as it is now.
+    #[cfg(feature = "limits")]
+    pub fn note_limits_kept(&mut self) {
+        self.limits.kept();
+    }
+
+    /// Apply a deferred `PROP_LIMITS_PIN` write ([`Effect::SetLimitsPin`])
+    /// with a salt from the platform's cryptographic RNG, or `Err` for a
+    /// platform that could not draw one (a removal needs none). True when
+    /// it applied and the record must now be kept
+    /// ([`Session::limits_to_keep`]) before
+    /// [`Session::respond_limits_pin`] answers the writer.
+    pub fn apply_limits_pin(&mut self, tid: u8, salt: Result<[u8; LIMITS_SALT_LEN], ()>) -> bool {
+        #[cfg(not(feature = "limits"))]
+        {
+            let _ = (tid, salt);
+            false
+        }
+        #[cfg(feature = "limits")]
+        self.limits.apply_pin(tid, salt.ok())
+    }
+
+    /// Answer a `PROP_LIMITS_PIN` write that [`Session::apply_limits_pin`]
+    /// applied, once the store has kept the record (`kept`) or refused it.
+    /// A refused record leaves the PIN as it was. Answered with a status
+    /// alone.
+    pub fn respond_limits_pin(&mut self, tid: u8, kept: bool, emit: &mut dyn FnMut(&[u8])) {
+        #[cfg(not(feature = "limits"))]
+        let _ = (tid, kept, emit);
+        #[cfg(feature = "limits")]
+        if let Some(took) = self.limits.settle_pin(tid, kept) {
+            let status = if took {
+                Status::OK
+            } else {
+                Status::INTERNAL_ERROR
+            };
+            self.complete(tid, status, emit);
+        }
+    }
+
+    /// `PROP_LIMITS`: how far the device's own interface is limited, one
+    /// of the [`ids::limits`] levels.
+    #[cfg(feature = "limits")]
+    pub fn limits_level(&self) -> u8 {
+        self.limits.level()
+    }
+
+    /// Whether a PIN is set that lifts the limits. Without one, only a
+    /// binding other than the device's own interface can lift them.
+    #[cfg(feature = "limits")]
+    pub fn limits_pin_set(&self) -> bool {
+        self.limits.pin_set()
+    }
+
+    /// Whether the PIN has been entered at the device's own interface
+    /// since the device last locked.
+    #[cfg(feature = "limits")]
+    pub fn limits_unlocked(&self) -> bool {
+        self.limits.unlocked()
+    }
+
+    /// Enter `pin` at the device's own interface. Right, and the limits
+    /// are lifted until [`Session::limits_relock`]. A wrong PIN is
+    /// counted, and the record changes with the count.
+    #[cfg(feature = "limits")]
+    pub fn limits_unlock(&mut self, pin: &[u8], now_ms: u64) -> Unlock {
+        self.limits.unlock(pin, now_ms)
+    }
+
+    /// Seconds until a PIN is checked again, after too many wrong ones;
+    /// 0 when one would be checked now.
+    #[cfg(feature = "limits")]
+    pub fn limits_wait_s(&self, now_ms: u64) -> u32 {
+        self.limits.wait_s(now_ms)
+    }
+
+    /// The device locked: the limits are back, and an unspent Meet
+    /// admission is gone. Every way the device locks calls this.
+    #[cfg(feature = "limits")]
+    pub fn limits_relock(&mut self) {
+        self.limits.relock();
+    }
+
+    /// A Meet exchange just completed in person with `peer`: the device's
+    /// own interface may save it once, even while the peers are limited.
+    /// Spent by that save, and replaced by the next admission.
+    #[cfg(feature = "limits")]
+    pub fn limits_admit_peer(&mut self, peer: [u8; items::PUBLIC_KEY_LEN]) {
+        self.limits.admit(peer);
+    }
+
+    /// The Meet exchange closed or was canceled without saving the peer
+    /// it admitted.
+    #[cfg(feature = "limits")]
+    pub fn limits_clear_admission(&mut self) {
+        self.limits.clear_admission();
+    }
+
     /// Complete a deferred write of the write-only BLE pairing PIN.
     pub fn respond_pin_set(
         &mut self,
@@ -8692,6 +8904,61 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 Err(status) => self.complete(tid, status, emit),
             }
             return None;
+        }
+        #[cfg(feature = "limits")]
+        if key == prop::LIMITS {
+            match parse_u8(value) {
+                Ok(level) if level <= limit_level::MAX => {
+                    // Whoever holds the device cannot limit it with no PIN
+                    // to lift the limits by.
+                    if level != limit_level::OFF
+                        && self.binding == Binding::Device
+                        && !self.limits.pin_set()
+                    {
+                        self.complete(tid, Status::INVALID_STATE, emit);
+                        return None;
+                    }
+                    if level != self.limits.level() {
+                        self.limits.set_level(level);
+                        // A level set from elsewhere needs the PIN again.
+                        if self.binding != Binding::Device {
+                            self.limits.relock();
+                        }
+                        // The level decides whom the node refuses.
+                        self.bump_dev_domain();
+                    }
+                    self.send_prop_is(tid, key, &[level], emit);
+                }
+                Ok(_) => self.complete(tid, Status::INVALID_ARGUMENT, emit),
+                Err(status) => self.complete(tid, status, emit),
+            }
+            return None;
+        }
+        // Write-only, and answered with a status alone, so the PIN is
+        // never echoed to the writer nor mirrored to anyone else. Setting
+        // one defers for the salt its digest is taken over.
+        #[cfg(feature = "limits")]
+        if key == prop::LIMITS_PIN {
+            let from_device = self.binding == Binding::Device;
+            // Removing the PIN at the device while it is limited would
+            // leave it with no way to lift them.
+            if value.is_empty() && from_device && self.limits.level() != limit_level::OFF {
+                self.complete(tid, Status::INVALID_STATE, emit);
+                return None;
+            }
+            if !value.is_empty() && !valid_pin(value) {
+                self.complete(tid, Status::INVALID_ARGUMENT, emit);
+                return None;
+            }
+            if !self.limits.stage_pin(tid, value) {
+                self.complete(tid, Status::BUSY, emit);
+                return None;
+            }
+            // A PIN changed from elsewhere is entered anew at the device.
+            if !from_device {
+                self.limits.relock();
+            }
+            return Some(Effect::SetLimitsPin { tid });
         }
         if key == prop::BLE_PAIRING_PIN {
             if !self.config.ble_pin {
@@ -9537,7 +9804,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if self.refuse_absent_property(tid, key, emit) {
             return None;
         }
-        if !self.binding_listable(key) {
+        if !self.binding_listable(key, item, true) {
             self.complete(tid, Status::NOT_PERMITTED, emit);
             return None;
         }
@@ -9690,10 +9957,16 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     .try_into()
                     .map_err(|_| Status::INVALID_ARGUMENT)
                     .and_then(|public_key: &[u8; items::PUBLIC_KEY_LEN]| {
-                        self.device.peers.insert(*public_key)
+                        self.device.peers.insert(*public_key)?;
+                        Ok(public_key)
                     });
                 match result {
-                    Ok(()) => {
+                    Ok(_public_key) => {
+                        // A Meet admission is good for one save.
+                        #[cfg(feature = "limits")]
+                        if self.binding == Binding::Device {
+                            self.limits.peer_saved(_public_key);
+                        }
                         self.change_lists();
                         self.send_prop_inserted(tid, key, item, emit);
                     }
@@ -9749,7 +10022,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if self.refuse_absent_property(tid, key, emit) {
             return None;
         }
-        if !self.binding_listable(key) {
+        if !self.binding_listable(key, selector, false) {
             self.complete(tid, Status::NOT_PERMITTED, emit);
             return None;
         }
@@ -10441,6 +10714,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if key == prop::REFUSE_STRANGERS {
             return true;
         }
+        #[cfg(feature = "limits")]
+        if matches!(key, prop::LIMITS | prop::LIMITS_PIN) {
+            return true;
+        }
         if matches!(key, prop::TEMPERATURES | prop::TEMPERATURE_NAMES) {
             return self.config.temperatures;
         }
@@ -10688,6 +10965,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 if self.has_node_msg() {
                     len += pui::encode(cap::NODE_MSG, &mut out[len..]).unwrap_or(0);
                 }
+                #[cfg(feature = "limits")]
+                {
+                    len += pui::encode(cap::LIMITS, &mut out[len..]).unwrap_or(0);
+                }
                 len
             }
             // Tables of what the board is: constant for the life of the
@@ -10888,6 +11169,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             #[cfg(feature = "communicator")]
             prop::REFUSE_STRANGERS => {
                 out[0] = self.device.refuse_strangers as u8;
+                1
+            }
+            #[cfg(feature = "limits")]
+            prop::LIMITS => {
+                out[0] = self.limits.level();
                 1
             }
             #[cfg(feature = "keyboard")]
@@ -12007,6 +12293,8 @@ mod tests {
         absent.push(prop::DIRECTIONS_ENABLED);
         #[cfg(not(feature = "communicator"))]
         absent.push(prop::REFUSE_STRANGERS);
+        #[cfg(not(feature = "limits"))]
+        absent.extend([prop::LIMITS, prop::LIMITS_PIN]);
         for key in absent {
             let (emitted, _) = set(&mut bare, key, &[1]);
             let (_, _, value) = parse_prop_is(&emitted[0]);
@@ -12610,42 +12898,43 @@ mod tests {
     #[test]
     fn caps_list_decodes() {
         let mut session = test_session();
-        assert_eq!(
-            capabilities(&mut session),
-            [
-                cap::WRITABLE_RAW_STREAM,
-                cap::PHY_DUTY_LIMIT,
-                cap::DEV_NAME,
-                cap::PHY_LORA,
-                cap::HOST_FILTER,
-                cap::HOST_RX_QUEUE,
-                cap::HOST_KEYS,
-                cap::HOST_AUTO_ACK,
-                cap::SAVE,
-                cap::DEV_IDENTITY,
-                cap::REPEATER,
-                cap::IDENT,
-                cap::ADMIN,
-                cap::ADVERT,
-                cap::MAC_BACKHAUL,
-                cap::CMD_MULTI,
-                cap::BATTERY,
-                cap::ALERT,
-                cap::TIME,
-                cap::GNSS,
-                cap::ILLUMINANCE,
-                cap::BLE,
-                cap::REBOOT,
-                cap::STATS,
-                cap::MESHCORE_FORWARDER,
-                cap::LAN_BEARER,
-                cap::WIFI_SCAN,
-                cap::WIFI,
-                cap::IPV4,
-                cap::IPV6,
-                cap::I2C,
-            ]
-        );
+        #[allow(unused_mut, reason = "only a build with limits adds to it")]
+        let mut expected = vec![
+            cap::WRITABLE_RAW_STREAM,
+            cap::PHY_DUTY_LIMIT,
+            cap::DEV_NAME,
+            cap::PHY_LORA,
+            cap::HOST_FILTER,
+            cap::HOST_RX_QUEUE,
+            cap::HOST_KEYS,
+            cap::HOST_AUTO_ACK,
+            cap::SAVE,
+            cap::DEV_IDENTITY,
+            cap::REPEATER,
+            cap::IDENT,
+            cap::ADMIN,
+            cap::ADVERT,
+            cap::MAC_BACKHAUL,
+            cap::CMD_MULTI,
+            cap::BATTERY,
+            cap::ALERT,
+            cap::TIME,
+            cap::GNSS,
+            cap::ILLUMINANCE,
+            cap::BLE,
+            cap::REBOOT,
+            cap::STATS,
+            cap::MESHCORE_FORWARDER,
+            cap::LAN_BEARER,
+            cap::WIFI_SCAN,
+            cap::WIFI,
+            cap::IPV4,
+            cap::IPV6,
+            cap::I2C,
+        ];
+        #[cfg(feature = "limits")]
+        expected.push(cap::LIMITS);
+        assert_eq!(capabilities(&mut session), expected);
     }
 
     /// The clock and the receiver are separate claims, and a board that
@@ -13665,8 +13954,9 @@ mod tests {
             for enabled in [!original.enabled, original.enabled] {
                 let before = session.dev_domain_version();
                 let mut emitted = Vec::new();
-                let (actual, effect) =
-                    session.toggle_radio(&mut |frame| emitted.push(frame.to_vec()));
+                let (actual, effect) = session
+                    .toggle_radio(&mut |frame| emitted.push(frame.to_vec()))
+                    .expect("nothing limits the switch");
                 let (_, host_effect) = set(&mut host, prop::PHY_ENABLED, &[u8::from(enabled)]);
                 assert_eq!(actual, enabled);
                 assert_eq!(Some(effect), host_effect);
@@ -24430,6 +24720,436 @@ mod tests {
             session.end_admin_exchange();
             assert_eq!(effect, None);
             expect_status(&emitted[0], 2, Status::NOT_PERMITTED);
+        }
+    }
+
+    // ─── Limits ──────────────────────────────────────────────────────
+
+    #[cfg(feature = "limits")]
+    mod limits {
+        use super::*;
+        use crate::listeners::Mirrors;
+
+        const SALT: [u8; LIMITS_SALT_LEN] = [0x5a; LIMITS_SALT_LEN];
+        const PEER: [u8; 32] = [0x11; 32];
+        const OTHER: [u8; 32] = [0x22; 32];
+
+        fn device_set(session: &mut TestSession, key: u32, value: &[u8]) -> Vec<Vec<u8>> {
+            let mut buf = [0u8; 128];
+            let len = frame::prop_set(&mut buf, 3, key, value).unwrap();
+            let (emitted, effect) = device(session, &buf[..len]);
+            assert!(
+                !matches!(effect, Some(Effect::SetLimitsPin { .. })),
+                "use device_pin"
+            );
+            emitted
+        }
+
+        fn device_status(session: &mut TestSession, key: u32, value: &[u8]) -> Status {
+            status_of(&device_set(session, key, value)[0])
+        }
+
+        fn status_of(answer: &[u8]) -> Status {
+            let (_, key, value) = parse_prop_is(answer);
+            if key == prop::LAST_STATUS {
+                Status(pui::decode(&value).unwrap().0)
+            } else {
+                Status::OK
+            }
+        }
+
+        fn device_item(session: &mut TestSession, insert: bool, key: u32, item: &[u8]) -> Status {
+            let mut buf = [0u8; 128];
+            let len = if insert {
+                frame::prop_insert(&mut buf, 4, key, item).unwrap()
+            } else {
+                frame::prop_remove(&mut buf, 4, key, item).unwrap()
+            };
+            let (emitted, _) = device(session, &buf[..len]);
+            let parsed = Frame::parse(&emitted[0]).unwrap();
+            if parsed.command() == Some(Cmd::PropIs) {
+                status_of(&emitted[0])
+            } else {
+                Status::OK
+            }
+        }
+
+        /// Set the PIN from the device's own interface, the way the
+        /// driver completes it.
+        fn device_pin(session: &mut TestSession, pin: &[u8]) -> Vec<Vec<u8>> {
+            let mut buf = [0u8; 32];
+            let len = frame::prop_set(&mut buf, 6, prop::LIMITS_PIN, pin).unwrap();
+            let mut emitted = Vec::new();
+            let effect = session.handle_device_frame(&buf[..len], 0, &mut |bytes: &[u8]| {
+                emitted.push(bytes.to_vec())
+            });
+            assert_eq!(effect, Some(Effect::SetLimitsPin { tid: 6 }));
+            assert!(emitted.is_empty(), "nothing until the salt");
+            emitted.extend(settle_pin(session, 6, true));
+            session.end_admin_exchange();
+            emitted
+        }
+
+        /// Complete a deferred PIN write the way the driver does, with
+        /// the store keeping the record or refusing it.
+        fn settle_pin(session: &mut TestSession, tid: u8, keeps: bool) -> Vec<Vec<u8>> {
+            let mut emitted = Vec::new();
+            let mut record = [0u8; crate::LIMITS_RECORD_MAX];
+            let kept = session.apply_limits_pin(tid, Ok(SALT))
+                && (session.limits_to_keep(&mut record).is_none() || keeps);
+            if kept {
+                session.note_limits_kept();
+            }
+            session.respond_limits_pin(tid, kept, &mut |bytes: &[u8]| emitted.push(bytes.to_vec()));
+            emitted
+        }
+
+        /// A device limited at `level` behind the PIN 2468, locked.
+        fn limited(level: u8) -> TestSession {
+            let mut session = test_session();
+            session.open_device_interface();
+            device_pin(&mut session, b"2468");
+            assert_eq!(
+                device_status(&mut session, prop::LIMITS, &[level]),
+                Status::OK
+            );
+            session.limits_relock();
+            session
+        }
+
+        fn device_command(
+            session: &mut TestSession,
+            build: fn(&mut [u8], u8) -> Result<usize, frame::WriteError>,
+        ) -> (Vec<Vec<u8>>, Option<Effect>) {
+            let mut buf = [0u8; 16];
+            let len = build(&mut buf, 7).unwrap();
+            device(session, &buf[..len])
+        }
+
+        #[test]
+        fn the_pin_is_written_and_never_read_back_or_mirrored() {
+            let mut session = test_session();
+            session.open_device_interface();
+            let emitted = device_pin(&mut session, b"0123");
+            assert_eq!(emitted.len(), 1);
+            expect_status(&emitted[0], 6, Status::OK);
+            assert!(Mirrors::new(&emitted[0]).next().is_none(), "told to no one");
+            assert!(session.limits_pin_set());
+
+            let mut buf = [0u8; 16];
+            let len = frame::prop_get(&mut buf, 1, prop::LIMITS_PIN).unwrap();
+            let (emitted, _) = dispatch(&mut session, &buf[..len], 0);
+            expect_status(&emitted[0], 1, Status::UNIMPLEMENTED);
+
+            for bad in [&b"123"[..], b"123456789", b"12a4", b" 1234"] {
+                let (emitted, effect) = set(&mut session, prop::LIMITS_PIN, bad);
+                assert_eq!(effect, None);
+                expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
+            }
+            // The host removes it, status-only too.
+            let (emitted, effect) = set(&mut session, prop::LIMITS_PIN, &[]);
+            assert!(emitted.is_empty());
+            assert_eq!(effect, Some(Effect::SetLimitsPin { tid: 2 }));
+            let emitted = settle_pin(&mut session, 2, true);
+            expect_status(&emitted[0], 2, Status::OK);
+            assert!(!session.limits_pin_set());
+        }
+
+        #[test]
+        fn a_pin_is_acknowledged_only_once_it_is_kept() {
+            let mut session = limited(limit_level::SETTINGS);
+            session.note_limits_kept();
+            let (_, effect) = set(&mut session, prop::LIMITS_PIN, b"1111");
+            assert_eq!(effect, Some(Effect::SetLimitsPin { tid: 2 }));
+            let emitted = settle_pin(&mut session, 2, false);
+            expect_status(&emitted[0], 2, Status::INTERNAL_ERROR);
+            let mut record = [0u8; crate::LIMITS_RECORD_MAX];
+            assert_eq!(session.limits_to_keep(&mut record), None);
+            assert_eq!(session.limits_unlock(b"1111", 0), Unlock::Wrong);
+            assert_eq!(session.limits_unlock(b"2468", 0), Unlock::Ok);
+
+            let (_, effect) = set(&mut session, prop::LIMITS_PIN, &[]);
+            assert_eq!(effect, Some(Effect::SetLimitsPin { tid: 2 }));
+            let emitted = settle_pin(&mut session, 2, false);
+            expect_status(&emitted[0], 2, Status::INTERNAL_ERROR);
+            assert!(session.limits_pin_set());
+        }
+
+        #[test]
+        fn a_salt_the_platform_cannot_draw_sets_nothing() {
+            let mut session = test_session();
+            let (_, effect) = set(&mut session, prop::LIMITS_PIN, b"1234");
+            assert_eq!(effect, Some(Effect::SetLimitsPin { tid: 2 }));
+            // One at a time.
+            let (emitted, effect) = set(&mut session, prop::LIMITS_PIN, b"5678");
+            assert_eq!(effect, None);
+            expect_status(&emitted[0], 2, Status::BUSY);
+            assert!(!session.apply_limits_pin(2, Err(())));
+            let mut emitted = Vec::new();
+            session.respond_limits_pin(2, false, &mut |bytes: &[u8]| emitted.push(bytes.to_vec()));
+            expect_status(&emitted[0], 2, Status::INTERNAL_ERROR);
+            assert!(!session.limits_pin_set());
+        }
+
+        #[test]
+        fn the_level_is_a_byte_and_the_device_needs_a_pin_to_raise_it() {
+            let mut session = test_session();
+            session.open_device_interface();
+            assert_eq!(get(&mut session, prop::LIMITS), [0]);
+            assert!(capabilities(&mut session).contains(&cap::LIMITS));
+            assert_eq!(
+                device_status(&mut session, prop::LIMITS, &[1]),
+                Status::INVALID_STATE
+            );
+            let (emitted, _) = set(&mut session, prop::LIMITS, &[3]);
+            expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
+            // The host may, PIN or not.
+            let (emitted, _) = set(&mut session, prop::LIMITS, &[2]);
+            assert_eq!(parse_prop_is(&emitted[0]), (2, prop::LIMITS, vec![2]));
+            assert_eq!(session.limits_level(), 2);
+            // And then the device cannot remove a PIN it would need.
+            let (emitted, _) = set(&mut session, prop::LIMITS, &[0]);
+            assert_eq!(parse_prop_is(&emitted[0]).2, [0]);
+            device_pin(&mut session, b"1357");
+            assert_eq!(device_status(&mut session, prop::LIMITS, &[1]), Status::OK);
+            assert!(session.limits_unlock(b"1357", 0) == Unlock::Ok);
+            assert_eq!(
+                device_status(&mut session, prop::LIMITS_PIN, &[]),
+                Status::INVALID_STATE
+            );
+        }
+
+        #[test]
+        fn settings_cover_the_device_but_not_how_it_looks() {
+            let mut session = limited(limit_level::SETTINGS);
+            for key in [prop::DEV_NAME, prop::LIMITS, prop::REFUSE_STRANGERS] {
+                assert_eq!(
+                    device_status(&mut session, key, &[0]),
+                    Status::NOT_PERMITTED,
+                    "prop {key}"
+                );
+            }
+            assert_eq!(
+                device_status(&mut session, prop::LIMITS_PIN, b"9999"),
+                Status::NOT_PERMITTED
+            );
+            assert_eq!(
+                device_status(&mut session, prop::TEST_MESSAGE_ALERTS, &[1]),
+                Status::OK
+            );
+            // Peers are free below Supervised.
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &PEER),
+                Status::OK
+            );
+            assert_eq!(
+                device_item(&mut session, false, prop::DEV_PEERS, &PEER),
+                Status::OK
+            );
+            // Reads never are.
+            assert_eq!(get(&mut session, prop::LIMITS), [1]);
+
+            assert_eq!(session.limits_unlock(b"2460", 0), Unlock::Wrong);
+            assert_eq!(session.limits_unlock(b"2468", 0), Unlock::Ok);
+            assert_eq!(
+                device_status(&mut session, prop::DEV_NAME, b"Mine"),
+                Status::OK
+            );
+            session.limits_relock();
+            assert_eq!(
+                device_status(&mut session, prop::DEV_NAME, b"Yours"),
+                Status::NOT_PERMITTED
+            );
+        }
+
+        #[test]
+        fn hosts_and_administrators_are_never_limited() {
+            let mut session = limited(limit_level::SUPERVISED);
+            let (emitted, _) = set(&mut session, prop::DEV_NAME, b"Host");
+            assert_eq!(parse_prop_is(&emitted[0]).1, prop::DEV_NAME);
+
+            let mut buf = [0u8; 32];
+            let len = frame::prop_set(&mut buf, 0, prop::MAC_REPEATER_MODE, &[1]).unwrap();
+            let emitted = admin(&mut session, &buf[..len]);
+            assert_eq!(
+                parse_prop_is(&emitted[0]),
+                (0, prop::MAC_REPEATER_MODE, vec![1])
+            );
+
+            // An administrator lifting the limits relocks nothing that
+            // matters; raising them again needs the PIN anew.
+            assert_eq!(session.limits_unlock(b"2468", 0), Unlock::Ok);
+            let len = frame::prop_set(&mut buf, 0, prop::LIMITS, &[1]).unwrap();
+            let emitted = admin(&mut session, &buf[..len]);
+            assert_eq!(parse_prop_is(&emitted[0]).2, [1]);
+            assert!(!session.limits_unlocked());
+        }
+
+        #[test]
+        fn a_pin_changed_from_elsewhere_is_entered_anew() {
+            let mut session = limited(limit_level::SETTINGS);
+            assert_eq!(session.limits_unlock(b"2468", 0), Unlock::Ok);
+            let (_, effect) = set(&mut session, prop::LIMITS_PIN, b"1111");
+            assert_eq!(effect, Some(Effect::SetLimitsPin { tid: 2 }));
+            assert!(!session.limits_unlocked());
+            settle_pin(&mut session, 2, true);
+            assert_eq!(session.limits_unlock(b"2468", 0), Unlock::Wrong);
+            assert_eq!(session.limits_unlock(b"1111", 0), Unlock::Ok);
+            // Removed from elsewhere, nothing lifts the limits at the device.
+            let (_, effect) = set(&mut session, prop::LIMITS_PIN, &[]);
+            assert_eq!(effect, Some(Effect::SetLimitsPin { tid: 2 }));
+            let emitted = settle_pin(&mut session, 2, true);
+            expect_status(&emitted[0], 2, Status::OK);
+            assert!(!session.limits_unlocked());
+            assert_eq!(session.limits_unlock(b"1111", 0), Unlock::Wrong);
+        }
+
+        #[test]
+        fn commands_that_erase_or_roll_back_need_the_pin() {
+            let mut session = limited(limit_level::SETTINGS);
+            for build in [frame::factory_reset, frame::clear, frame::restore] {
+                let (emitted, effect) = device_command(&mut session, build);
+                assert_eq!(effect, None);
+                expect_status(&emitted[0], 7, Status::NOT_PERMITTED);
+            }
+            let (emitted, effect) =
+                device_command(&mut session, |buf, tid| frame::dfu(buf, tid, None));
+            assert_eq!(effect, None);
+            expect_status(&emitted[0], 7, Status::NOT_PERMITTED);
+            let (_, effect) = device_command(&mut session, frame::save);
+            assert_eq!(effect, Some(Effect::SaveSnapshot { tid: 7 }));
+            let (_, effect) = device_command(&mut session, frame::reboot);
+            assert_eq!(effect, Some(Effect::Reboot));
+
+            assert_eq!(session.limits_unlock(b"2468", 0), Unlock::Ok);
+            let (_, effect) = device_command(&mut session, frame::clear);
+            assert_eq!(effect, Some(Effect::ClearSaved { tid: 7 }));
+        }
+
+        #[test]
+        fn supervised_peers_take_a_meeting_once() {
+            let mut session = limited(limit_level::SUPERVISED);
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &PEER),
+                Status::NOT_PERMITTED
+            );
+            session.limits_admit_peer(PEER);
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &OTHER),
+                Status::NOT_PERMITTED
+            );
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &PEER),
+                Status::OK
+            );
+            // Saved already: saving it again is the insert's to answer.
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &PEER),
+                Status::ALREADY
+            );
+            assert_eq!(
+                device_item(&mut session, false, prop::DEV_PEERS, &PEER),
+                Status::NOT_PERMITTED
+            );
+            // The admission was spent.
+            let (emitted, _) = remove_item(&mut session, prop::DEV_PEERS, &PEER);
+            assert_eq!(
+                Frame::parse(&emitted[0]).unwrap().command(),
+                Some(Cmd::PropRemoved)
+            );
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &PEER),
+                Status::NOT_PERMITTED
+            );
+            // Locking or closing Meet takes an unspent one away.
+            session.limits_admit_peer(PEER);
+            session.limits_relock();
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &PEER),
+                Status::NOT_PERMITTED
+            );
+            session.limits_admit_peer(PEER);
+            session.limits_clear_admission();
+            assert_eq!(
+                device_item(&mut session, true, prop::DEV_PEERS, &PEER),
+                Status::NOT_PERMITTED
+            );
+            // The whole table is covered too.
+            assert_eq!(
+                device_status(&mut session, prop::DEV_PEERS, &[]),
+                Status::NOT_PERMITTED
+            );
+        }
+
+        #[cfg(feature = "communicator")]
+        #[test]
+        fn supervised_refuses_strangers_without_saying_so() {
+            let mut session = limited(limit_level::SUPERVISED);
+            assert!(session.refuses_strangers());
+            assert!(!session.refuse_strangers());
+            assert_eq!(get(&mut session, prop::REFUSE_STRANGERS), [0]);
+            let before = session.dev_domain_version();
+            set(&mut session, prop::LIMITS, &[1]);
+            assert!(!session.refuses_strangers());
+            assert_ne!(session.dev_domain_version(), before, "the node hears of it");
+        }
+
+        #[test]
+        fn the_device_switches_obey_the_limits() {
+            let mut session = limited(limit_level::SETTINGS);
+            let ble = session.ble_enabled();
+            assert_eq!(session.toggle_ble(&mut |_: &[u8]| {}), None);
+            assert_eq!(session.ble_enabled(), ble);
+            assert!(session.toggle_radio(&mut |_: &[u8]| {}).is_none());
+            assert_eq!(session.toggle_repeater(&mut |_: &[u8]| {}), None);
+            assert_eq!(session.toggle_gnss(&mut |_: &[u8]| {}), None);
+            assert_eq!(session.limits_unlock(b"2468", 0), Unlock::Ok);
+            assert_eq!(session.toggle_ble(&mut |_: &[u8]| {}), Some(!ble));
+        }
+
+        #[test]
+        fn the_record_is_kept_apart_from_the_snapshot() {
+            assert!(!is_saved(prop::LIMITS));
+            assert!(!is_saved(prop::LIMITS_PIN));
+            let mut session = limited(limit_level::SETTINGS);
+            let mut record = [0u8; crate::LIMITS_RECORD_MAX];
+            let len = session.limits_to_keep(&mut record).expect("changed");
+            session.note_limits_kept();
+            assert_eq!(
+                session.limits_to_keep(&mut [0u8; crate::LIMITS_RECORD_MAX]),
+                None
+            );
+
+            // A wrong PIN is kept at once.
+            assert_eq!(session.limits_unlock(b"0000", 0), Unlock::Wrong);
+            assert!(
+                session
+                    .limits_to_keep(&mut [0u8; crate::LIMITS_RECORD_MAX])
+                    .is_some()
+            );
+
+            // CMD_RST and CMD_RESTORE leave it alone.
+            let mut buf = [0u8; 8];
+            let len_save = frame::save(&mut buf, 1).unwrap();
+            let (_, effect) = dispatch(&mut session, &buf[..len_save], 0);
+            assert_eq!(effect, Some(Effect::SaveSnapshot { tid: 1 }));
+            let len_reset = frame::reset(&mut buf, 1).unwrap();
+            dispatch(&mut session, &buf[..len_reset], 0);
+            assert_eq!(session.limits_level(), limit_level::SETTINGS);
+            assert!(session.limits_pin_set());
+
+            // A device that boots with the record is limited behind the
+            // same PIN.
+            let mut booted = test_session();
+            booted.hold_limits(Some(&record[..len]), 0);
+            assert_eq!(booted.limits_level(), limit_level::SETTINGS);
+            assert!(!booted.limits_unlocked());
+            assert_eq!(booted.limits_to_keep(&mut [0u8; 64]), None);
+            assert_eq!(booted.limits_unlock(b"2468", 0), Unlock::Ok);
+            // One with none is not limited.
+            let mut bare = test_session();
+            bare.hold_limits(None, 0);
+            assert_eq!(bare.limits_level(), limit_level::OFF);
         }
     }
 }

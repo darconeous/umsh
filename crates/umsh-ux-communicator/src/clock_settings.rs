@@ -262,6 +262,9 @@ impl State {
     }
 
     pub fn toggle_clock_automatic(&mut self) {
+        if self.guard(crate::limits::Guarded::ClockAutomatic) {
+            return;
+        }
         if let Some(on) = self.clock.automatic {
             self.node.set_clock_automatic(!on);
             self.refresh_settings();
@@ -277,6 +280,9 @@ impl State {
     /// the clock.
     pub fn open_set_time(&mut self) {
         if self.clock.automatic == Some(true) {
+            return;
+        }
+        if self.guard(crate::limits::Guarded::SetTime) {
             return;
         }
         let parts = self
@@ -395,6 +401,9 @@ impl State {
 
     /// Shows the time zones, the one set focused.
     pub fn open_zones(&mut self) {
+        if self.guard(crate::limits::Guarded::Zone) {
+            return;
+        }
         let current = self.current_zone();
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Clock {

@@ -941,6 +941,87 @@ mod tests {
     }
 
     /// Clock, set by hand rather than by the receiver.
+    /// Limits the fixture device to `level` under a PIN, locked.
+    #[cfg(feature = "limits")]
+    fn limit(state: &mut State, level: crate::model::LimitsLevel) {
+        state.node.set_limits_pin("2468");
+        state.node.set_limits(level);
+        state.refresh_settings();
+    }
+
+    /// The Device list with padlocks on what the limits cover; Limits, its
+    /// new PIN, and its administrators; and the PIN screen, wrong too many
+    /// times.
+    #[cfg(feature = "limits")]
+    #[test]
+    fn limits_pages_paint_by_damage() {
+        use crate::model::{LimitsLevel, Section};
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "device-limited", |s| {
+                limit(s, LimitsLevel::Settings);
+                s.enter_section(Section::Device);
+            });
+            damage_matches_full(board, "limits", |s| {
+                s.enter_section(Section::Device);
+                s.open_limits();
+            });
+            damage_matches_full_reaching(
+                board,
+                "pin",
+                |s| {
+                    limit(s, LimitsLevel::Settings);
+                    s.enter_section(Section::Device);
+                    s.open_identity();
+                    s.type_pin('1');
+                    s.type_pin('2');
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "pin-wait",
+                |s| {
+                    limit(s, LimitsLevel::Settings);
+                    for _ in 0..6 {
+                        _ = s.node.unlock("1111");
+                    }
+                    s.enter_section(Section::Device);
+                    s.open_identity();
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "new-pin",
+                |s| {
+                    s.enter_section(Section::Device);
+                    s.open_limits();
+                    s.open_change_pin();
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "administrators",
+                |s| {
+                    s.enter_section(Section::Device);
+                    s.open_limits();
+                    if let Some(peer) = s.node.peer_at(0) {
+                        s.node.add_admin(peer);
+                    }
+                    s.open_admins();
+                },
+                2,
+            );
+            damage_matches_full(board, "add-administrator", |s| {
+                s.enter_section(Section::Device);
+                s.open_limits();
+                s.open_admins();
+                s.open_add_admin();
+            });
+        }
+    }
+
     fn open_clock_by_hand(state: &mut State) {
         state.open_clock();
         if state.clock.automatic == Some(true) {

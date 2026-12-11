@@ -812,6 +812,73 @@ async fn mesh_bond_clearing_answers_by_the_device_echo() {
     );
 }
 
+/// Limits across the mesh: the level is a draft like any other, and the
+/// PIN is taken on a status alone. Neither limits an administrator.
+#[tokio::test]
+async fn mesh_limits_are_set_by_an_administrator() {
+    use crate::ulcp::UlcpManageCategory;
+    use crate::{
+        MobileAppError, MobileApplyResult, MobileDraftKind, MobileManagementDraft,
+        MobileManagementOutcome, MobileManagementProblem,
+    };
+    let staged = Staged::new().await;
+    let device = managed_repeater(&staged).await;
+    let level = |device: &crate::MobileManagedDevice| {
+        device
+            .snapshot()
+            .readings
+            .into_iter()
+            .find(|reading| reading.category == UlcpManageCategory::Limits)
+            .and_then(|reading| reading.properties.limits)
+    };
+
+    // A PIN the device would refuse is never sent.
+    assert_eq!(
+        device.set_limits_pin("12a".to_owned()).await,
+        Err(MobileAppError::InvalidRequest)
+    );
+    assert_eq!(
+        device.set_limits_pin("2468".to_owned()).await,
+        Ok(MobileManagementOutcome::Done)
+    );
+
+    assert_eq!(
+        device.refresh_category(UlcpManageCategory::Limits).await,
+        Ok(MobileManagementOutcome::Done)
+    );
+    assert_eq!(level(&device), Some(0));
+    let Some(MobileManagementDraft::DeviceLimits { mut draft }) =
+        device.draft(MobileDraftKind::DeviceLimits)
+    else {
+        panic!("no Limits draft");
+    };
+    draft.level.value = Some(2);
+    let applied = device
+        .apply(MobileManagementDraft::DeviceLimits { draft })
+        .await
+        .unwrap();
+    assert_eq!(applied.result, MobileApplyResult::Applied);
+    assert_eq!(
+        device.refresh_category(UlcpManageCategory::Limits).await,
+        Ok(MobileManagementOutcome::Done)
+    );
+    assert_eq!(level(&device), Some(2));
+
+    // Removing the PIN is the administrator's to do, limited or not.
+    assert_eq!(
+        device.set_limits_pin(String::new()).await,
+        Ok(MobileManagementOutcome::Done)
+    );
+
+    staged.air.set_remote_device_reachable(false);
+    assert_eq!(
+        device.set_limits_pin("1357".to_owned()).await,
+        Ok(MobileManagementOutcome::Failed {
+            problem: MobileManagementProblem::Unreachable
+        })
+    );
+}
+
 /// The managed repeater through the managed-device engine: read, applied
 /// and saved, opened again from the cache without asking, scanned by
 /// polling, joined to a network, and unreachable.

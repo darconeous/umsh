@@ -334,6 +334,9 @@ operation exists, and the binding is what refused it—to:
   [`PROP_DEV_PRIVATE_KEY`](ulcp-device.md#prop-dev-private-key): a device
   identity cannot be installed over the mesh.
 
+[Limits](ulcp-device.md#limits) never apply to an administrator, who may
+write `PROP_LIMITS` and `PROP_LIMITS_PIN` at any level.
+
 A request authenticated as the identity in
 [`PROP_HOST_KEY`](ulcp-host.md#prop-host-key) is executed whether or not
 that identity is listed, for one operation: setting `PROP_HOST_KEY` to

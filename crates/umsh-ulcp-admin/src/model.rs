@@ -152,8 +152,9 @@ impl Entry {
     }
 }
 
-/// A change waiting to go out, or out and waiting on its answer.
-#[derive(Clone, Debug)]
+/// A change waiting to go out, or out and waiting on its answer. Not
+/// `Debug`: it may hold a secret.
+#[derive(Clone)]
 enum Write {
     /// One `CMD_PROP_SET`, or a `CMD_PROP_MULTI_SET` of several in order.
     Set(Vec<(u32, Vec<u8>)>),
@@ -168,6 +169,19 @@ enum Write {
     Save,
     FactoryReset,
     Reboot,
+}
+
+/// A secret written is cleared as soon as it is answered or dropped.
+impl Drop for Write {
+    fn drop(&mut self) {
+        if let Self::Set(entries) = self {
+            for (_, value) in entries.iter_mut().filter(|(key, _)| secret(*key)) {
+                value.fill(0);
+                // Read, as far as the compiler knows, so the clearing stays.
+                core::hint::black_box(&value);
+            }
+        }
+    }
 }
 
 impl Write {
@@ -251,7 +265,7 @@ impl Model {
         let keys: Vec<u32> = COVERED
             .iter()
             .filter(|descriptor| self.supported(descriptor) != Some(false))
-            .filter(|descriptor| !matches!(descriptor.access, Access::WriteOnly | Access::OnDemand))
+            .filter(|descriptor| !descriptor.unreadable() && descriptor.access != Access::OnDemand)
             .filter(|descriptor| {
                 descriptor.access != Access::Constant
                     || !matches!(self.freshness(descriptor.key), Freshness::Fresh { .. })
@@ -293,6 +307,11 @@ impl Model {
         }
         let id = self.next_id();
         for &(key, value) in entries {
+            // A secret is not shown as it is written: nothing but the
+            // request holds it.
+            if secret(key) {
+                continue;
+            }
             if let Some(entry) = self.entries.get_mut(&key) {
                 entry.pending.push((id, value.to_vec()));
             }
@@ -780,6 +799,8 @@ impl Model {
     /// A write's answer was a status: the cache stays as it was.
     fn refused(&mut self, key: u32, status: &[u8]) -> WriteOutcome {
         match status_of(status) {
+            // A secret is taken with a status alone, and never read back.
+            Status::OK if secret(key) => WriteOutcome::Applied,
             // Success without the value it set: the value is unknown.
             Status::OK => self.unknown(key),
             status => WriteOutcome::Refused(status),
@@ -859,8 +880,12 @@ impl Model {
         self.refresh();
     }
 
-    /// The device reported `value` for `key`.
+    /// The device reported `value` for `key`. A secret it should never
+    /// have reported is not kept.
     fn store(&mut self, key: u32, value: &[u8]) {
+        if secret(key) {
+            return;
+        }
         let Some(entry) = self.entries.get_mut(&key) else {
             return;
         };
@@ -1430,6 +1455,45 @@ impl Model {
         self.remove(prop::DEV_GROUP_KEYS, key)
     }
 
+    // ─── Limits ──────────────────────────────────────────────────────
+
+    /// `PROP_LIMITS`, one of the [`umsh_ulcp::ids::limits`] levels.
+    #[cfg(feature = "limits")]
+    pub fn limits(&self) -> Option<u8> {
+        self.u8(prop::LIMITS)
+    }
+
+    #[cfg(feature = "limits")]
+    pub fn set_limits(&mut self, level: u8) -> Result<WriteId, Refusal> {
+        self.set(prop::LIMITS, &[level])
+    }
+
+    /// Sets `PROP_LIMITS_PIN`, or with an empty `pin` removes it. Answered
+    /// with a status alone, and never read back or kept here.
+    #[cfg(feature = "limits")]
+    pub fn set_limits_pin(&mut self, pin: &[u8]) -> Result<WriteId, Refusal> {
+        self.set(prop::LIMITS_PIN, pin)
+    }
+
+    /// `PROP_DEV_ADMINS`: who may manage the device from across the mesh.
+    #[cfg(feature = "limits")]
+    pub fn admins(&self) -> impl Iterator<Item = &[u8; 32]> {
+        self.items(prop::DEV_ADMINS)
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.try_into().ok())
+    }
+
+    #[cfg(feature = "limits")]
+    pub fn add_admin(&mut self, key: &[u8; 32]) -> Result<WriteId, Refusal> {
+        self.insert(prop::DEV_ADMINS, key)
+    }
+
+    #[cfg(feature = "limits")]
+    pub fn remove_admin(&mut self, key: &[u8; 32]) -> Result<WriteId, Refusal> {
+        self.remove(prop::DEV_ADMINS, key)
+    }
+
     // ─── Wi-Fi ───────────────────────────────────────────────────────
 
     pub fn wifi_enabled(&self) -> Option<bool> {
@@ -1588,6 +1652,11 @@ fn submit_write<E: Exchange>(exchange: &mut E, write: &Write) -> Result<Ticket, 
         Write::FactoryReset => exchange.submit(&Request::FactoryReset),
         Write::Reboot => exchange.submit(&Request::Reboot),
     }
+}
+
+/// Whether `key` is a secret: written, never read, and never kept.
+fn secret(key: u32) -> bool {
+    descriptor::descriptor(key).is_some_and(|descriptor| descriptor.access == Access::Secret)
 }
 
 /// Whether the device applied what was written or something of its own.
@@ -1943,5 +2012,101 @@ mod tests {
         );
         let (_, asked) = script.asked();
         assert_eq!(asked, [prop::DEV_NAME]);
+    }
+
+    /// The PIN is taken with a status alone: that is its being applied.
+    /// It is never read, never shown as it is written, and never kept.
+    #[cfg(feature = "limits")]
+    #[test]
+    fn the_limits_pin_is_written_and_let_go_of() {
+        let (mut model, mut script) = with_caps(&[cap::LIMITS]);
+        model.refresh();
+        model.pump(&mut script, 10);
+        let (_, asked) = script.asked();
+        assert!(asked.contains(&prop::LIMITS));
+        assert!(!asked.contains(&prop::LIMITS_PIN), "never read");
+
+        let (mut model, mut script) = with_caps(&[cap::LIMITS]);
+
+        let id = model.set_limits_pin(b"2468").unwrap();
+        assert_eq!(model.pending(prop::LIMITS_PIN), None, "not shown");
+        model.pump(&mut script, 20);
+        let (ticket, request) = script.last();
+        assert_eq!(request.command(), Some(Cmd::PropSet));
+        let sent = script.sent.len();
+        script.answer(ticket, status(Status::OK));
+        model.pump(&mut script, 20);
+        assert_eq!(
+            events(&mut model),
+            [Event::Written {
+                id,
+                key: prop::LIMITS_PIN,
+                outcome: WriteOutcome::Applied,
+            }]
+        );
+        assert_eq!(script.sent.len(), sent, "not read back");
+        assert_eq!(model.raw(prop::LIMITS_PIN), None);
+
+        // Nor is one a device should never have echoed kept.
+        script.publish(prop_is(prop::LIMITS_PIN, b"2468"));
+        model.pump(&mut script, 30);
+        assert_eq!(model.raw(prop::LIMITS_PIN), None);
+
+        // A refusal is still one.
+        let id = model.set_limits_pin(b"12").unwrap();
+        model.pump(&mut script, 40);
+        let (ticket, _) = script.last();
+        script.answer(ticket, status(Status::INVALID_ARGUMENT));
+        model.pump(&mut script, 40);
+        assert_eq!(
+            events(&mut model),
+            [Event::Written {
+                id,
+                key: prop::LIMITS_PIN,
+                outcome: WriteOutcome::Refused(Status::INVALID_ARGUMENT),
+            }]
+        );
+    }
+
+    /// The level and the administrators are kept as any setting is,
+    /// whoever changes them.
+    #[cfg(feature = "limits")]
+    #[test]
+    fn the_limits_and_administrators_follow_the_device() {
+        let (mut model, mut script) = with_caps(&[cap::LIMITS, cap::ADMIN]);
+        model.refresh();
+        model.pump(&mut script, 10);
+        let (_, asked) = script.asked();
+        assert!(asked.contains(&prop::LIMITS));
+        assert!(asked.contains(&prop::DEV_ADMINS));
+
+        let (mut model, mut script) = with_caps(&[cap::LIMITS, cap::ADMIN]);
+        model.read(prop::LIMITS);
+        model.read(prop::DEV_ADMINS);
+        model.pump(&mut script, 10);
+        let (ticket, _) = script.asked();
+        script.answer(
+            ticket,
+            are(&[(prop::LIMITS, &[0]), (prop::DEV_ADMINS, &[7; 32])]),
+        );
+        model.pump(&mut script, 10);
+        assert_eq!(model.limits(), Some(0));
+        assert_eq!(model.admins().collect::<Vec<_>>(), [&[7; 32]]);
+        events(&mut model);
+
+        let mut publication = [0u8; 64];
+        let len = frame::prop_inserted(&mut publication, 0, prop::DEV_ADMINS, &[8; 32]).unwrap();
+        script.publish(publication[..len].to_vec());
+        script.publish(prop_is(prop::LIMITS, &[2]));
+        model.pump(&mut script, 20);
+        assert_eq!(model.limits(), Some(2));
+        assert_eq!(model.admins().count(), 2);
+        assert_eq!(
+            events(&mut model),
+            [
+                Event::Changed(prop::DEV_ADMINS),
+                Event::Changed(prop::LIMITS)
+            ]
+        );
     }
 }

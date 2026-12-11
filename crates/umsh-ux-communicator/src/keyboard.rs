@@ -45,6 +45,8 @@ pub enum Field {
     /// A number, typed from the top row in symbol lock, which nothing
     /// releases.
     Number,
+    /// A PIN: digits alone, typed as a number is, and never shown.
+    Pin,
 }
 
 impl Field {
@@ -63,7 +65,7 @@ impl Field {
     /// Whether the field opens in symbol lock.
     #[must_use]
     pub const fn symbols(self) -> bool {
-        matches!(self, Self::Number)
+        matches!(self, Self::Number | Self::Pin)
     }
 
     /// Whether `c` can be typed into the field.
@@ -71,6 +73,7 @@ impl Field {
     pub fn accepts(self, c: char) -> bool {
         match self {
             Self::Number => c.is_ascii_digit() || c == '-',
+            Self::Pin => c.is_ascii_digit(),
             Self::Prose | Self::Name | Self::Literal => true,
         }
     }
@@ -709,6 +712,18 @@ mod tests {
         assert_eq!(k.space(200, ON), Spaced::Space, "no picker");
         assert!(Field::Number.accepts('7') && Field::Number.accepts('-'));
         assert!(!Field::Number.accepts('w') && !Field::Number.accepts(' '));
+    }
+
+    #[test]
+    fn a_pin_takes_digits_alone_in_symbol_lock() {
+        let mut k = Keyboard::default();
+        k.focus(Some(Field::Pin));
+        assert_eq!(k.latches(), (Latch::Off, Latch::Locked));
+        assert_eq!(k.letter('w', Some('2')), '2');
+        tap(&mut k, Modifier::Alt, 0);
+        assert_eq!(k.latches(), (Latch::Off, Latch::Locked));
+        assert!(Field::Pin.accepts('0') && Field::Pin.accepts('9'));
+        assert!(!Field::Pin.accepts('-') && !Field::Pin.accepts('w') && !Field::Pin.accepts(' '));
     }
 
     #[test]

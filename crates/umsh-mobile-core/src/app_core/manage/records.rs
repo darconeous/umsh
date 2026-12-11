@@ -445,6 +445,9 @@ pub enum MobileDraftKind {
     Bluetooth,
     Gnss,
     Time,
+    /// `UlcpManageCategory::Limits`, named apart from the core's own
+    /// picker bounds (`MobileLimitsRecord`).
+    DeviceLimits,
 }
 
 // Field records. `reported` and `known` are the baseline the draft was
@@ -666,6 +669,15 @@ pub struct MobileTimeDraft {
     pub time_trust: MobileToggleField,
 }
 
+/// How far the device's own interface is limited. The PIN is not a
+/// field: it is write-only, and set on its own.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MobileDeviceLimitsDraft {
+    pub reading_revision: u64,
+    /// 0 off, 1 settings, 2 supervised.
+    pub level: MobileChoiceField,
+}
+
 /// One editor's draft.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum MobileManagementDraft {
@@ -679,6 +691,7 @@ pub enum MobileManagementDraft {
     Bluetooth { draft: MobileBluetoothDraft },
     Gnss { draft: MobileGnssDraft },
     Time { draft: MobileTimeDraft },
+    DeviceLimits { draft: MobileDeviceLimitsDraft },
 }
 
 /// What a draft would do if applied now.

@@ -40,6 +40,12 @@ sound = ["node", "umsh-ulcp-admin/sound"]
 # `PROP_KEYBOARD_REPEAT_INTERVAL`). The device's session serves them with
 # `umsh-ulcp-runtime/key-repeat`.
 key-repeat = ["node", "umsh-ulcp-admin/key-repeat"]
+# PIN-protected limits on the device's own interface (`CAP_LIMITS`): the
+# level, the PIN and the administrators read and written as settings, the
+# PIN entered in process, and only saved peers reached while the limits
+# cover them. The device's session serves them with
+# `umsh-ulcp-runtime/limits`.
+limits = ["node", "umsh-ulcp-admin/limits", "umsh-ux-communicator/limits"]
 # `FlashMapStore`: the store kept in a `sequential-storage` map on flash.
 flash = ["dep:sequential-storage", "dep:embedded-storage-async"]
 # `GroupCrypto::software`: the node's group derivations on the software
@@ -69,10 +75,10 @@ sequential-storage = { version = "7.2", default-features = false, features = ["a
 embedded-storage-async = { version = "0.4.1", optional = true }
 
 [dev-dependencies]
-umsh-communicator = { path = ".", features = ["software-crypto", "flash"] }
+umsh-communicator = { path = ".", features = ["software-crypto", "flash", "limits"] }
 # The node's settings are tried against the soft device's real session,
 # with what a communicator's device has.
-umsh-ulcp-device = { path = "../umsh-ulcp-device", features = ["communicator"] }
+umsh-ulcp-device = { path = "../umsh-ulcp-device", features = ["communicator", "limits"] }
 umsh-ulcp-simdev = { path = "../umsh-ulcp-simdev" }
 # A group's frames are built as the MAC hands them over, from what a
 # peer's own chat session composes.

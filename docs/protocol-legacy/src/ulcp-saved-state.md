@@ -40,7 +40,8 @@ if it is a repeater.
   `CMD_RESTORE` nor a reboot can revert the device identity to an earlier
   key. Device lists a device's own store keeps are excluded on the same
   grounds (see [Lists Held by the Device's
-  Store](ulcp-device.md#lists-held-by-the-devices-store)).
+  Store](ulcp-device.md#lists-held-by-the-devices-store)), and so are the
+  [limits](ulcp-device.md#limits), which only `CMD_FACTORY_RESET` erases.
 
   Traffic statistics (`PROP_STAT_*`) are also excluded. They are live
   hardware history since boot or the last explicit counter reset, not
@@ -97,8 +98,9 @@ if it is a repeater.
 
 Saving is explicit rather than automatic: nothing a host or an
 administrator changes is written to non-volatile storage until it asks
-(the device identity, `PROP_BLE_PAIRING_PIN`, and device lists a device's
-own store keeps are persisted as they are set). This gives the host control over flash wear and a well-defined
+(the device identity, `PROP_BLE_PAIRING_PIN`, the
+[limits](ulcp-device.md#limits), and device lists a device's own store
+keeps are persisted as they are set). This gives the host control over flash wear and a well-defined
 "known good" configuration, and it means a radio never persists
 provisioning its host did not deliberately ask to keep. A change made at
 the device follows its own rules (see [Changes Made at the
@@ -243,7 +245,7 @@ identity private key and any device lists its own store keeps (see [Lists
 Held by the Device's Store](ulcp-device.md#lists-held-by-the-devices-store)).
 Live (in-RAM) state is unaffected; transport-level state such as BLE bonds
 and `PROP_BLE_PAIRING_PIN` is also unaffected, as are the conversations of a
-device's own messaging interface. A `CMD_CLEAR` followed by `CMD_RST`
+device's own messaging interface and its [limits](ulcp-device.md#limits). A `CMD_CLEAR` followed by `CMD_RST`
 restores factory protocol behavior.
 
 Because a device identity always exists (see [The Device Identity](ulcp-device.md#device-identity)), the
@@ -288,8 +290,9 @@ the same:
   per-peer replay baselines, filters and delegation policy all survive
   unconditionally;
 * independently persisted state outside the snapshot—the device
-  identity keypair, `PROP_BLE_PAIRING_PIN`, and device lists the device's
-  own store keeps—is not affected; and
+  identity keypair, `PROP_BLE_PAIRING_PIN`, the
+  [limits](ulcp-device.md#limits), and device lists the device's own
+  store keeps—is not affected; and
 * the saved snapshot itself is not modified.
 
 **A restore never enables the PHY under an identity the snapshot was not
@@ -363,12 +366,12 @@ Return the radio to a blank factory state. Commands the device to erase
 `CMD_CLEAR` erases (the saved snapshot, all persisted provisioning, and
 the device identity private key) **and** the state `CMD_CLEAR`
 deliberately preserves: all BLE bonds, the configured
-`PROP_BLE_PAIRING_PIN`, and the conversations of a device's own messaging
-interface—and then reboot. After the reboot the radio is
+`PROP_BLE_PAIRING_PIN`, the conversations of a device's own messaging
+interface, and its [limits](ulcp-device.md#limits)—and then reboot. After the reboot the radio is
 indistinguishable from one that has never been provisioned or paired.
 
 This differs from `CMD_CLEAR` + `CMD_RST` in two ways: it also clears
-transport-level pairing state (bonds and PIN) and conversations, and it
+transport-level pairing state (bonds and PIN), conversations, and limits, and it
 performs a hardware reboot rather than only a protocol-session reset.
 
 The command payload SHOULD be empty and MUST be ignored. Unlike every

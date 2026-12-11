@@ -553,6 +553,16 @@ pub mod prop {
     /// (`PROP_REFUSE_STRANGERS`)—BOOL, default false. Saved. A device
     /// without it answers `STATUS_PROP_NOT_FOUND`.
     pub const REFUSE_STRANGERS: u32 = 4906;
+    /// How far the device's own interface is limited (`PROP_LIMITS`)—
+    /// UINT8, one of the [`limits`](super::limits) levels, default 0.
+    /// Kept apart from the saved snapshot, and erased only by
+    /// `CMD_FACTORY_RESET`. Requires `CAP_LIMITS`.
+    pub const LIMITS: u32 = 4907;
+    /// The PIN that lifts the limits at the device's own interface
+    /// (`PROP_LIMITS_PIN`)—4 to 8 ASCII digits, or empty for none.
+    /// Write-only: the device keeps a salted digest. Requires
+    /// `CAP_LIMITS`.
+    pub const LIMITS_PIN: u32 = 4908;
     /// The directions the device's directional control acts in
     /// (`PROP_DIRECTIONS_ENABLED`)—UINT8 bitmap of
     /// [`directions`](super::directions) flags; the reserved bits are
@@ -1030,6 +1040,9 @@ pub mod cap {
     /// [`REPEATER`] forwards between the group and its LoRa radio, and has
     /// `PROP_LAN_BEARER_ENABLED` and `PROP_LAN_BEARER_INGRESS_LIMIT` too.
     pub const LAN_BEARER: u32 = 63;
+    /// `CAP_LIMITS`: the device limits its own interface
+    /// (`PROP_LIMITS`, `PROP_LIMITS_PIN`) and enforces them.
+    pub const LIMITS: u32 = 64;
     /// `CAP_NODE_MSG`: node messaging (`STR_NODE_MSG`,
     /// `PROP_NODE_MSG_LISTEN`, `PROP_NODE_MSG_TYPES`,
     /// `PROP_NODE_MSG_MTU`). Requires [`DEV_IDENTITY`].
@@ -1116,6 +1129,68 @@ pub fn device_writable(key: u32) -> bool {
     matches!(key, prop::DEV_PRIVATE_KEY | prop::UART_WINDOW) || admin_writable(key)
 }
 
+/// `PROP_LIMITS` levels. Each covers what the levels below it do.
+pub mod limits {
+    /// Nothing is limited.
+    pub const OFF: u8 = 0;
+    /// The device's settings are limited.
+    pub const SETTINGS: u8 = 1;
+    /// The device's settings and its peers are limited.
+    pub const SUPERVISED: u8 = 2;
+    /// The highest level defined; higher values are refused.
+    pub const MAX: u8 = SUPERVISED;
+}
+
+/// The lowest `PROP_LIMITS` level at which a write of `key` from the
+/// device's own interface needs the PIN, or [`limits::OFF`] for a
+/// property no level covers.
+///
+/// Every property is covered from [`limits::SETTINGS`] up unless it is
+/// named here: a property added later is covered until someone decides
+/// otherwise. The free ones are how the device looks, sounds and types,
+/// how its clock reads, and the link's own window. `PROP_DEV_PEERS` is
+/// covered only from [`limits::SUPERVISED`], where the device's session
+/// still lets an already-saved peer be saved again and admits one peer met
+/// in person.
+///
+/// Gates mutation only: reads are never limited. A binding other than the
+/// device's own interface is never limited.
+pub const fn limited_at(key: u32) -> u8 {
+    match key {
+        prop::DISPLAY_BRIGHTNESS
+        | prop::DISPLAY_TIMEOUT
+        | prop::DISPLAY_MOTION_WAKE_ENABLED
+        | prop::SOUND_ENABLED
+        | prop::SOUND_VOLUME
+        | prop::KEYBOARD_LIGHT
+        | prop::KEYBOARD_AIDS
+        | prop::KEYBOARD_REPEAT_DELAY
+        | prop::KEYBOARD_REPEAT_INTERVAL
+        | prop::DIRECTIONS_ENABLED
+        | prop::TIME_24H
+        | prop::TEST_MESSAGE_ALERTS
+        | prop::SETUP_COMPLETE
+        | prop::UART_WINDOW => limits::OFF,
+        prop::DEV_PEERS => limits::SUPERVISED,
+        _ => limits::SETTINGS,
+    }
+}
+
+/// The lowest `PROP_LIMITS` level at which `command` from the device's
+/// own interface needs the PIN, or [`limits::OFF`] for one no level
+/// covers: everything that erases, rolls back or replaces what the device
+/// keeps, and a raw write to its bus. Property writes are covered by
+/// [`limited_at`] instead.
+pub const fn command_limited_at(command: crate::frame::Cmd) -> u8 {
+    use crate::frame::Cmd;
+    match command {
+        Cmd::FactoryReset | Cmd::Clear | Cmd::Restore | Cmd::Dfu | Cmd::I2cTransfer => {
+            limits::SETTINGS
+        }
+        _ => limits::OFF,
+    }
+}
+
 /// `PROP_SOUND_VOLUME` after a reset.
 pub const DEFAULT_SOUND_VOLUME: u8 = 191;
 
@@ -1168,3 +1243,99 @@ pub const DEFAULT_BEACON_INTERVAL_S: u32 = 60 * 60;
 /// `FHOPS_REM` is a nibble, so this is what the field can hold rather
 /// than a policy of its own.
 pub const MAX_ANNOUNCE_FLOOD_HOPS: u8 = 15;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::Cmd;
+
+    #[test]
+    fn how_the_device_looks_sounds_and_types_is_never_limited() {
+        for key in [
+            prop::DISPLAY_BRIGHTNESS,
+            prop::DISPLAY_TIMEOUT,
+            prop::DISPLAY_MOTION_WAKE_ENABLED,
+            prop::SOUND_ENABLED,
+            prop::SOUND_VOLUME,
+            prop::KEYBOARD_LIGHT,
+            prop::KEYBOARD_AIDS,
+            prop::KEYBOARD_REPEAT_DELAY,
+            prop::KEYBOARD_REPEAT_INTERVAL,
+            prop::DIRECTIONS_ENABLED,
+            prop::TIME_24H,
+            prop::TEST_MESSAGE_ALERTS,
+            prop::SETUP_COMPLETE,
+            prop::UART_WINDOW,
+        ] {
+            assert_eq!(limited_at(key), limits::OFF, "prop {key}");
+        }
+    }
+
+    #[test]
+    fn everything_else_is_limited_from_settings_up() {
+        for key in [
+            prop::PHY_ENABLED,
+            prop::PHY_FREQ,
+            prop::PHY_TX_POWER,
+            prop::PHY_DUTY_LIMIT,
+            prop::DEV_NAME,
+            prop::DEV_PRIVATE_KEY,
+            prop::DEV_GROUP_KEYS,
+            prop::DEV_ADMINS,
+            prop::MAC_REPEATER_MODE,
+            prop::GNSS_ENABLED,
+            prop::GNSS_IDENT_UPDATE,
+            prop::GNSS_TIME_TRUST,
+            prop::TIME,
+            prop::TZ_RULE,
+            prop::BLE_ENABLED,
+            prop::BLE_PAIRING,
+            prop::BLE_BOND_COUNT,
+            prop::BLE_PAIRING_PIN,
+            prop::WIFI_ENABLED,
+            prop::WIFI_NETWORKS,
+            prop::WIFI_AP_ENABLED,
+            prop::IPV4_CONFIG,
+            prop::LAN_BEARER_ENABLED,
+            prop::BRIDGE_ENABLED,
+            prop::REFUSE_STRANGERS,
+            prop::LIMITS,
+            prop::LIMITS_PIN,
+            // One nobody has allocated yet.
+            60_000,
+        ] {
+            assert_eq!(limited_at(key), limits::SETTINGS, "prop {key}");
+        }
+        assert_eq!(limited_at(prop::DEV_PEERS), limits::SUPERVISED);
+    }
+
+    #[test]
+    fn commands_that_erase_or_roll_back_are_limited() {
+        for command in [
+            Cmd::FactoryReset,
+            Cmd::Clear,
+            Cmd::Restore,
+            Cmd::Dfu,
+            Cmd::I2cTransfer,
+        ] {
+            assert_eq!(command_limited_at(command), limits::SETTINGS, "{command:?}");
+        }
+        for command in [
+            Cmd::Nop,
+            Cmd::Reset,
+            Cmd::Save,
+            Cmd::Reboot,
+            Cmd::PropGet,
+            Cmd::PropSet,
+            Cmd::PropInsert,
+            Cmd::PropRemove,
+            Cmd::PropMultiGet,
+            Cmd::PropMultiSet,
+            Cmd::Announce,
+            Cmd::StrSend,
+            Cmd::I2cScan,
+        ] {
+            assert_eq!(command_limited_at(command), limits::OFF, "{command:?}");
+        }
+    }
+}

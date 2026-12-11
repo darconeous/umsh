@@ -32,6 +32,7 @@ use crate::ulcp::{
 
 mod bluetooth;
 mod bridge;
+mod device_limits;
 mod gnss;
 mod identity;
 mod meshcore;
@@ -41,6 +42,7 @@ mod repeater;
 mod time;
 mod wifi;
 
+pub use device_limits::limits_pin_acceptable;
 pub use identity::{
     draft_clear_position, draft_place, draft_place_from_phone, draft_set_precision,
 };
@@ -65,6 +67,7 @@ fn category(kind: MobileDraftKind) -> UlcpManageCategory {
         MobileDraftKind::Bluetooth => UlcpManageCategory::Bluetooth,
         MobileDraftKind::Gnss => UlcpManageCategory::Gnss,
         MobileDraftKind::Time => UlcpManageCategory::Time,
+        MobileDraftKind::DeviceLimits => UlcpManageCategory::Limits,
     }
 }
 
@@ -80,6 +83,7 @@ pub(super) fn kind(draft: &MobileManagementDraft) -> MobileDraftKind {
         MobileManagementDraft::Bluetooth { .. } => MobileDraftKind::Bluetooth,
         MobileManagementDraft::Gnss { .. } => MobileDraftKind::Gnss,
         MobileManagementDraft::Time { .. } => MobileDraftKind::Time,
+        MobileManagementDraft::DeviceLimits { .. } => MobileDraftKind::DeviceLimits,
     }
 }
 
@@ -95,6 +99,7 @@ fn reading_revision(draft: &MobileManagementDraft) -> u64 {
         MobileManagementDraft::Bluetooth { draft } => draft.reading_revision,
         MobileManagementDraft::Gnss { draft } => draft.reading_revision,
         MobileManagementDraft::Time { draft } => draft.reading_revision,
+        MobileManagementDraft::DeviceLimits { draft } => draft.reading_revision,
     }
 }
 
@@ -110,7 +115,10 @@ fn reading(
 
 /// Whether the device's card leaves `category` out. Without a card
 /// nothing is known either way, so nothing is refused.
-fn not_offered(device: &MobileManagedDeviceRecord, category: UlcpManageCategory) -> bool {
+pub(super) fn not_offered(
+    device: &MobileManagedDeviceRecord,
+    category: UlcpManageCategory,
+) -> bool {
     device.card.is_some()
         && !device
             .categories
@@ -172,6 +180,9 @@ pub(super) fn build(
         MobileDraftKind::Time => MobileManagementDraft::Time {
             draft: time::build(&source),
         },
+        MobileDraftKind::DeviceLimits => MobileManagementDraft::DeviceLimits {
+            draft: device_limits::build(&source),
+        },
     })
 }
 
@@ -223,6 +234,9 @@ pub(super) fn rebase(
         MobileManagementDraft::Time { draft } => MobileManagementDraft::Time {
             draft: time::rebase(time::build(&source), &draft),
         },
+        MobileManagementDraft::DeviceLimits { draft } => MobileManagementDraft::DeviceLimits {
+            draft: device_limits::rebase(device_limits::build(&source), &draft),
+        },
     })
 }
 
@@ -259,6 +273,7 @@ pub(super) fn prepare(
         MobileManagementDraft::Bluetooth { draft } => bluetooth::fold(draft, &mut fold),
         MobileManagementDraft::Gnss { draft } => gnss::fold(draft, &mut fold),
         MobileManagementDraft::Time { draft } => time::fold(draft, &mut fold),
+        MobileManagementDraft::DeviceLimits { draft } => device_limits::fold(draft, &mut fold),
     }
     fold.check_encoding();
     // Warnings and details read what would be written, after the check.
@@ -275,7 +290,8 @@ pub(super) fn prepare(
         }
         MobileManagementDraft::Bridge { .. }
         | MobileManagementDraft::Gnss { .. }
-        | MobileManagementDraft::Time { .. } => (None, MobileDraftDetails::None),
+        | MobileManagementDraft::Time { .. }
+        | MobileManagementDraft::DeviceLimits { .. } => (None, MobileDraftDetails::None),
         MobileManagementDraft::Bluetooth { .. } => bluetooth::assess(device, &fold),
     };
     let Fold {
@@ -459,8 +475,8 @@ pub(in crate::app_core::manage) fn optional_choice_list(
 /// leaves the list until the edit is discarded.
 ///
 /// Radio's bandwidth, spreading factor, coding rate and duty limit;
-/// Identity's reported precision and advertisement and beacon intervals.
-/// Every other draft has none.
+/// Identity's reported precision and advertisement and beacon intervals;
+/// the Limits level. Every other draft has none.
 #[uniffi::export]
 pub fn draft_choice_lists(draft: MobileManagementDraft) -> Vec<MobileDraftChoiceRecord> {
     let wide = |values: Vec<u32>| values.into_iter().map(i64::from).collect::<Vec<_>>();
@@ -497,6 +513,9 @@ pub fn draft_choice_lists(draft: MobileManagementDraft) -> Vec<MobileDraftChoice
                     &draft.beacon_interval,
                 ),
             ]
+        }
+        MobileManagementDraft::DeviceLimits { draft } => {
+            vec![pick(&device_limits::LEVELS, &draft.level)]
         }
         MobileManagementDraft::Repeater { .. }
         | MobileManagementDraft::MeshCore { .. }

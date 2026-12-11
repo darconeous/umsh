@@ -61,7 +61,12 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
         Some(PeersMenu::Heard(peer)) => Some(peer),
         _ => None,
     };
-    let rows = node.peer_count() + 2 + node.heard_count().max(1);
+    // While only saved peers are reached, there is no Heard section.
+    let rows = if state.saved_only() {
+        node.peer_count()
+    } else {
+        node.peer_count() + 2 + node.heard_count().max(1)
+    };
     list(ui, |ui| {
         add_row(ui, m, "Add peer", keys::ADD_PEER)
             .on_press(super::in_section(Section::Peers, State::open_add_peer));

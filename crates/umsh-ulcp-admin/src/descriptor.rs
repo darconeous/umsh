@@ -28,6 +28,10 @@ pub enum Access {
     /// Written whole, never read: the clock, which moves on its own, so a
     /// copy read once is wrong a second later.
     WriteOnly,
+    /// Written whole and never read, nor kept: a secret, which the device
+    /// takes with a status alone. What was written is let go of as soon as
+    /// it is answered.
+    Secret,
     /// A set of items, read whole and changed an item at a time.
     Table,
 }
@@ -92,7 +96,15 @@ pub struct Descriptor {
 
 impl Descriptor {
     pub const fn writable(&self) -> bool {
-        matches!(self.access, Access::ReadWrite | Access::WriteOnly)
+        matches!(
+            self.access,
+            Access::ReadWrite | Access::WriteOnly | Access::Secret
+        )
+    }
+
+    /// Whether it is never read back.
+    pub const fn unreadable(&self) -> bool {
+        matches!(self.access, Access::WriteOnly | Access::Secret)
     }
 
     pub const fn is_table(&self) -> bool {
@@ -559,7 +571,31 @@ pub const COVERED: &[Descriptor] = &[
         Access::OnDemand,
         0,
     ),
+    // How far the device's own interface is limited, the PIN that lifts
+    // the limits, and who may lift them from across the mesh. Last, so
+    // that the rows above keep their places.
+    #[cfg(feature = "limits")]
+    scalar(
+        prop::LIMITS,
+        PropertyType::U8,
+        Some(cap::LIMITS),
+        Access::ReadWrite,
+        1,
+    ),
+    #[cfg(feature = "limits")]
+    scalar(
+        prop::LIMITS_PIN,
+        PropertyType::Text,
+        Some(cap::LIMITS),
+        Access::Secret,
+        LIMITS_PIN_MAX,
+    ),
+    #[cfg(feature = "limits")]
+    table(prop::DEV_ADMINS, cap::ADMIN, 32, 32),
 ];
+
+/// Longest `PROP_LIMITS_PIN`, in ASCII digits.
+pub const LIMITS_PIN_MAX: usize = 8;
 
 /// One of the device's counters (`CAP_STATS`).
 const fn stat(key: u32) -> Descriptor {

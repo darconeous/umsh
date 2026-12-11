@@ -96,6 +96,7 @@ pub(super) fn view(
         }
         Row::new("Leave", keys::GROUP_LEAVE)
             .danger()
+            .limited(state.limited(crate::model::LimitsLevel::Settings))
             .show(ui, m)
             .on_press(State::ask_leave);
     });

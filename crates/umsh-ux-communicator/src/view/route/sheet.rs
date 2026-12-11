@@ -89,6 +89,9 @@ enum Source<'a> {
         listing: Option<Listing>,
         /// The bare hints asked who they are, still waited for.
         identifying: Vec<[u8; 2], MAX_PATH>,
+        /// Only saved peers are reached: a bare hint is not asked who
+        /// it is.
+        saved_only: bool,
     },
     /// Add hop: what the last hop of the route being edited reports
     /// hearing, as `heard` labels it, and the rest it offers.
@@ -218,6 +221,7 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
                     repeater,
                     listing: node.listing(repeater),
                     identifying: state.identifying(),
+                    saved_only: state.saved_only(),
                 },
                 None,
                 NEIGHBOR,
@@ -273,7 +277,15 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
                         repeater,
                         listing,
                         identifying,
-                    } => listing_row_view(ui, look, repeater, listing.as_ref(), identifying),
+                        saved_only,
+                    } => listing_row_view(
+                        ui,
+                        look,
+                        repeater,
+                        listing.as_ref(),
+                        identifying,
+                        *saved_only,
+                    ),
                     Source::Pick {
                         repeater,
                         find,
@@ -612,6 +624,7 @@ fn listing_row_view(
     repeater: &str,
     listing: Option<&Listing>,
     identifying: &[[u8; 2]],
+    saved_only: bool,
 ) {
     let asking = listing.and_then(|listing| listing.asking);
     match listing_row(listing, look.index) {
@@ -625,6 +638,7 @@ fn listing_row_view(
             };
             let end = match (listed.address.is_some(), identifying.contains(&listed.hint)) {
                 (true, _) => End::Open,
+                (false, false) if saved_only => End::Nothing,
                 (false, false) => End::Lookup,
                 (false, true) => End::Asking,
             };

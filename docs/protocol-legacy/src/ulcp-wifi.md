@@ -92,8 +92,7 @@ Id   | Mnemonic                 | Commands                   | Description
 4914 | `PROP_WIFI_AP_STATE`     | Get, Is                    | Whether it is beaconing, and where
 4915 | `PROP_WIFI_AP_CLIENTS`   | Get, Is, Inserted, Removed | Who is on it
 
-4888 through 4895 are reserved for the station, and 4916 through 4927
-for the access point.
+4916 through 4927 are reserved for the access point.
 
 ### PROP 4880: `PROP_WIFI_ENABLED` {#prop-wifi-enabled}
 

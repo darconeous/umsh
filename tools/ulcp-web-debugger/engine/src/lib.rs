@@ -2268,6 +2268,7 @@ fn secret_bearing_write(bytes: &[u8]) -> bool {
             | prop::HOST_GROUP_KEYS
             | prop::HOST_PEER_KEYS
             | prop::BLE_PAIRING_PIN
+            | prop::LIMITS_PIN
     )
 }
 

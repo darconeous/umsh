@@ -14,6 +14,8 @@ mod clock;
 mod display;
 mod groups;
 mod identity;
+#[cfg(feature = "limits")]
+mod limits;
 mod radio;
 mod setup;
 mod wifi;
@@ -58,6 +60,12 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
         DevicePage::Credits => 23,
         DevicePage::RepeatDelay => 29,
         DevicePage::RepeatRate => 30,
+        DevicePage::Limits => 31,
+        DevicePage::Pin { .. } => 32,
+        DevicePage::NewPin { first: None, .. } => 33,
+        DevicePage::NewPin { first: Some(_), .. } => 34,
+        DevicePage::Admins { .. } => 35,
+        DevicePage::AddAdmin => 36,
     }
 }
 
@@ -103,6 +111,25 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
             } => wifi::password(state, ui, ssid, *change, text),
             WifiPage::Other { .. } => wifi::other(state, ui, page),
         },
+        #[cfg(feature = "limits")]
+        DevicePage::Limits => limits::limits(state, ui),
+        #[cfg(feature = "limits")]
+        DevicePage::Pin { pin, then, note } => limits::pin(state, ui, pin, *then, *note),
+        #[cfg(feature = "limits")]
+        DevicePage::NewPin {
+            pin, first, note, ..
+        } => limits::new_pin(state, ui, pin, first.is_some(), *note),
+        #[cfg(feature = "limits")]
+        DevicePage::Admins { confirm } => limits::admins(state, ui, *confirm),
+        #[cfg(feature = "limits")]
+        DevicePage::AddAdmin => limits::add_admin(state, ui),
+        // A build without limits has nothing that opens them.
+        #[cfg(not(feature = "limits"))]
+        DevicePage::Limits
+        | DevicePage::Pin { .. }
+        | DevicePage::NewPin { .. }
+        | DevicePage::Admins { .. }
+        | DevicePage::AddAdmin => {}
     }
 }
 

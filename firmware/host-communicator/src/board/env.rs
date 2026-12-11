@@ -1,7 +1,7 @@
 //! What the session driver needs of this board: where the saved
-//! configuration and the device identity are kept, the device lists in the
-//! chat store as on the Pager, the wall clock, the radio's group, and what
-//! a reboot or a factory reset does.
+//! configuration, the device identity and the limits record are kept, the
+//! device lists in the chat store as on the Pager, the wall clock, the
+//! radio's group, and what a reboot or a factory reset does.
 //!
 //! The process is the device, so restarting it is a reboot: the
 //! executable runs again in place with the same arguments.
@@ -77,6 +77,16 @@ impl driver::DeviceEnv for HostEnv {
 
     async fn persist_lists(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
         self.chats.keep_device_lists(record).map_err(|_| ())
+    }
+
+    async fn load_limits(&mut self, out: &mut [u8]) -> Option<usize> {
+        let record = self.files.load_limits()?;
+        out.get_mut(..record.len())?.copy_from_slice(&record);
+        Some(record.len())
+    }
+
+    async fn persist_limits(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
+        self.files.store_limits(record)
     }
 
     fn fill_secret(&mut self, secret: &mut [u8; 32]) -> Result<(), ()> {

@@ -349,6 +349,9 @@ class ManageCategoryViewModel(
         lease?.scanNetworks()
     }
 
+    /** Empty removes the PIN. Never kept or logged. `null` with no device to send it to. */
+    fun setLimitsPin(pin: String): Deferred<com.voria.umsh.core.MobileManagementOutcome>? = lease?.setLimitsPin(pin)
+
     /** A stored network tapped: the device joins it now. */
     fun joinKnownNetwork(ssid: ByteArray) {
         lease?.joinKnownNetwork(ssid)

@@ -819,7 +819,8 @@ closed:
   contents.
 * Operations that include durable writes—`CMD_SAVE`, `CMD_CLEAR`,
   installing or generating the device identity, and setting
-  `PROP_BLE_PAIRING_PIN`—**MUST NOT** report success before the durable
+  `PROP_BLE_PAIRING_PIN` or
+  [`PROP_LIMITS_PIN`](ulcp-device.md#prop-limits-pin)—**MUST NOT** report success before the durable
   write has completed.
 * On any failure, the prior live and durable state remains unchanged, and
   the device **MUST NOT** emit `CMD_PROP_IS`, `CMD_PROP_INSERTED`, or
@@ -1111,6 +1112,7 @@ host is attached:
 * the administrator list ([`PROP_DEV_ADMINS`](app-node-management.md#prop-dev-admins))
   authorizing [node management](app-node-management.md) over the mesh
 * transport configuration such as `PROP_BLE_PAIRING_PIN`
+* the [limits](ulcp-device.md#limits) on the device's own interface
 
 The RF configuration is deliberately device-domain: a site repeater keeps
 its frequency and regulatory limits no matter which phone pairs with it.
@@ -1536,6 +1538,9 @@ XOFF](#uart-flow-control). The interface is a binding of its own:
 * **Not an attach.** Its requests reset nothing of the host's session
   and displace no attached host. It does not affect what the device
   advertises over BLE.
+* **Limits.** A device advertising `CAP_LIMITS` may refuse the
+  interface's writes and commands until its PIN is entered (see
+  [Limits](ulcp-device.md#limits)). Reads are never limited.
 * **Publications.** The interface hears everything the device publishes,
   whether or not a host is attached, including what an attached host or
   an administrator changes. What the interface changes reaches an attached
@@ -1854,6 +1859,7 @@ Code | Name                      | Requires                             | Define
 61   | `CAP_TEMPERATURE` | — | [Device Domain](ulcp-device.md#capabilities)
 62   | `CAP_MESHCORE_FORWARDER`  | `CAP_REPEATER`                       | [Device Domain](ulcp-device.md#capabilities)
 63   | `CAP_LAN_BEARER`          | —                                    | [IP Multicast](ulcp-ip-multicast.md#capabilities)
+64   | `CAP_LIMITS`              | —                                    | [Device Domain](ulcp-device.md#capabilities)
 67   | `CAP_NODE_MSG`            | `CAP_DEV_IDENTITY`                   | [Node Messaging](ulcp-node-messaging.md#capabilities)
 515  | `CAP_PHY_LORA`            | —                                    | [Radio Control](ulcp-radio.md#capabilities)
 

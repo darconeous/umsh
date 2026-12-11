@@ -65,7 +65,7 @@ const NEARBY_HOPS: u8 = 0;
 const MESH_HOPS: u8 = 5;
 
 /// The order the categories are suggested in.
-const CATEGORY_ORDER: [UlcpManageCategory; 13] = [
+const CATEGORY_ORDER: [UlcpManageCategory; 14] = [
     UlcpManageCategory::Power,
     UlcpManageCategory::Sensors,
     UlcpManageCategory::Radio,
@@ -79,6 +79,7 @@ const CATEGORY_ORDER: [UlcpManageCategory; 13] = [
     UlcpManageCategory::Bridge,
     UlcpManageCategory::Repeater,
     UlcpManageCategory::PeerNodes,
+    UlcpManageCategory::Limits,
 ];
 
 /// What a read asks for, so an automatic one is not asked twice.
@@ -2028,7 +2029,7 @@ impl Engine {
                     .carrier
                     .write(&worker_, &operation, clear_bonds_writes())
                     .await?;
-                bonds_cleared(&answers).map_err(|failure| Stop::Problem(bonds_problem(failure)))
+                bonds_cleared(&answers).map_err(|failure| Stop::Problem(not_taken_problem(failure)))
             })
             .await;
         if result.is_ok() {
@@ -2045,6 +2046,33 @@ impl Engine {
                 ],
             );
         }
+        outcome(result)
+    }
+
+    // MARK: Limits
+
+    /// Set the PIN that lifts the device's limits at its own interface, or
+    /// remove it with an empty one. The device answers with a status
+    /// alone and keeps the PIN apart from its saved settings, so nothing
+    /// is read back, cached or saved, and the PIN is never logged.
+    pub(super) async fn set_limits_pin(
+        self: &Rc<Self>,
+        worker: &Rc<Worker>,
+        pin: String,
+    ) -> MobileManagementOutcome {
+        self.note("set a managed device's Limits PIN");
+        let engine = self.clone();
+        let worker_ = worker.clone();
+        let result = self
+            .run(worker, true, None, |operation| async move {
+                let answers = engine
+                    .carrier
+                    .write(&worker_, &operation, limits_pin_writes(pin))
+                    .await?;
+                limits_pin_set(&answers)
+                    .map_err(|failure| Stop::Problem(not_taken_problem(failure)))
+            })
+            .await;
         outcome(result)
     }
 
@@ -2144,32 +2172,54 @@ pub(super) fn clear_bonds_writes() -> Vec<MobileMeshPropertyWriteRecord> {
     }]
 }
 
-/// Why a bond clearing did not take.
+/// Why a one-shot write (a bond clearing, a Limits PIN) did not take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum BondsNotCleared {
-    /// The device's answer said nothing of the bond count.
+pub(super) enum NotTaken {
+    /// The device's answer said nothing of the property.
     Unanswered,
-    /// A status, if any, where the count it now holds belonged.
+    /// A status, if any, where the value it now holds belonged.
     Refused(Option<u32>),
 }
 
 /// What the device answered to [`clear_bonds_writes`]: it echoes the count
 /// it now holds, or a status in its place.
-pub(super) fn bonds_cleared(
-    answers: &[MobileMeshManagementAnswerRecord],
-) -> Result<(), BondsNotCleared> {
-    let answer = answers.first().ok_or(BondsNotCleared::Unanswered)?;
+pub(super) fn bonds_cleared(answers: &[MobileMeshManagementAnswerRecord]) -> Result<(), NotTaken> {
+    let answer = answers.first().ok_or(NotTaken::Unanswered)?;
     if answer.value.is_none() {
-        return Err(BondsNotCleared::Refused(answer.status_code));
+        return Err(NotTaken::Refused(answer.status_code));
     }
     Ok(())
 }
 
-/// A bond clearing that did not take, as what a screen shows.
-pub(super) fn bonds_problem(failure: BondsNotCleared) -> Problem {
+/// Writing the Limits PIN: the digits as ASCII, or empty for none.
+pub(super) fn limits_pin_writes(pin: String) -> Vec<MobileMeshPropertyWriteRecord> {
+    vec![MobileMeshPropertyWriteRecord {
+        property_id: prop::LIMITS_PIN,
+        value: pin.into_bytes(),
+    }]
+}
+
+/// What the device answered to [`limits_pin_writes`]: a status alone, which
+/// is the PIN taken when it refuses nothing.
+pub(super) fn limits_pin_set(answers: &[MobileMeshManagementAnswerRecord]) -> Result<(), NotTaken> {
+    let answer = answers
+        .iter()
+        .find(|answer| answer.property_id == prop::LIMITS_PIN)
+        .ok_or(NotTaken::Unanswered)?;
+    if answer.refusal.is_some() {
+        return Err(NotTaken::Refused(answer.status_code));
+    }
+    if answer.status_code.is_none() && answer.value.is_none() {
+        return Err(NotTaken::Unanswered);
+    }
+    Ok(())
+}
+
+/// A one-shot write that did not take, as what a screen shows.
+pub(super) fn not_taken_problem(failure: NotTaken) -> Problem {
     match failure {
-        BondsNotCleared::Unanswered => Problem::Unreadable,
-        BondsNotCleared::Refused(status) => Problem::Refused {
+        NotTaken::Unanswered => Problem::Unreadable,
+        NotTaken::Refused(status) => Problem::Refused {
             refusal: classify(status),
         },
     }

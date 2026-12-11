@@ -67,7 +67,9 @@ pub(super) fn view(
         if group.is_some() {
             form::warning(ui, m, "Anyone in the group could have sent this.");
         }
-        if !known {
+        // Only saved peers are reached, but the one just met may be saved.
+        let reach = state.can_reach_member(member);
+        if !known && reach {
             Row::new("Request identity", keys::REQUEST_IDENTITY)
                 .end(if requested {
                     End::Value(Value::Text("Requested"))
@@ -77,7 +79,7 @@ pub(super) fn view(
                 .show(ui, m)
                 .on_press(State::request_identity);
         }
-        if known {
+        if known && reach {
             Row::new("Message", keys::MESSAGE_MEMBER)
                 .end(End::Chevron)
                 .show(ui, m)
@@ -90,7 +92,7 @@ pub(super) fn view(
                 .show(ui, m)
                 .on_press(State::open_member_peer);
         }
-        if known && !member.saved {
+        if known && !member.saved && state.may_save(member) {
             Row::new("Save peer", keys::SAVE_PEER)
                 .show(ui, m)
                 .on_press(State::save_member);

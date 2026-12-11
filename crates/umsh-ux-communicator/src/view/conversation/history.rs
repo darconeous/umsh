@@ -7,7 +7,7 @@ use umsh_embedded_gui::{Extent, ScrollOptions};
 
 use super::super::{Ui, avatar};
 use super::SIDE;
-use super::bubble::{BUBBLE_PAD_Y, IN_X, Mark, RING_GAP, body_line, bubble};
+use super::bubble::{BUBBLE_PAD_Y, Context, IN_X, Mark, RING_GAP, body_line, bubble};
 use super::head::{Notes, SENDER_LINE, head};
 use crate::board::Metrics;
 use crate::message_text::{
@@ -44,6 +44,9 @@ struct Row {
     group: bool,
     /// In a group anyone can read, where mine are green.
     open: bool,
+    /// The device's limits cover joining an invitation's group, and
+    /// opening a contact.
+    limited: (bool, bool),
     times: Times,
 }
 
@@ -76,6 +79,10 @@ pub(super) fn history(
             Some(ChatKind::Group { .. })
         ),
         open,
+        limited: (
+            state.limited(crate::model::LimitsLevel::Settings),
+            state.limited(crate::model::LimitsLevel::Supervised),
+        ),
         times: Times {
             now: state.wall_time,
             zone: state.clock.zone,
@@ -226,7 +233,14 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
                     } else {
                         Mark::None
                     },
-                    row.open,
+                    Context {
+                        open: row.open,
+                        card_limited: match message.card {
+                            Some(crate::model::Card::Group(_)) => row.limited.0,
+                            Some(crate::model::Card::Contact(_)) => row.limited.1,
+                            None => false,
+                        },
+                    },
                     run.lead,
                 );
             }

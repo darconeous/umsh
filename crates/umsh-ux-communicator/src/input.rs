@@ -959,7 +959,11 @@ impl State {
                     Screen::Ping { .. }
                         | Screen::Pfs { .. }
                         | Screen::Device {
-                            page: DevicePage::Clock { .. },
+                            page: DevicePage::Clock { .. }
+                                | DevicePage::Pin {
+                                    note: crate::limits::PinNote::Wait,
+                                    ..
+                                },
                             ..
                         }
                 )
@@ -989,9 +993,9 @@ impl State {
     }
 
     /// Opens the character picker, but only into a field being edited
-    /// that takes more than numbers.
+    /// that takes more than digits.
     fn open_picker_to_type(&mut self) {
-        if self.keyboard.active() && self.keyboard.field() != Some(Field::Number) {
+        if self.keyboard.active() && !self.keyboard.field().is_some_and(Field::symbols) {
             self.open_picker();
         }
     }

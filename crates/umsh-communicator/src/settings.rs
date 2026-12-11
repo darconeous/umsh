@@ -36,6 +36,8 @@ use umsh_ulcp::Status;
 use umsh_ulcp::ids::DEFAULT_SOUND_VOLUME;
 #[cfg(feature = "directional")]
 use umsh_ulcp::ids::directions;
+#[cfg(feature = "limits")]
+use umsh_ulcp::ids::limits as limit_level;
 use umsh_ulcp::ids::{
     DEFAULT_DISPLAY_BRIGHTNESS, DEFAULT_DISPLAY_TIMEOUT_S, cap, keyboard_aids, prop, repeater_mode,
     saved,
@@ -60,8 +62,13 @@ use umsh_ux_communicator::model::{
     Profile, RadioSettings, RestartCause, Rule, SavedNetwork, Setting, ShareUri, Ssid, Statistics,
     WifiReading, WifiSecurity, WifiStatus,
 };
+#[cfg(feature = "limits")]
+use umsh_ux_communicator::model::{Limits, LimitsLevel, Unlock};
 
 use crate::chat::address;
+
+#[cfg(feature = "limits")]
+mod limits;
 
 /// How long after a change worth saving the device is asked to save it, so
 /// that a burst of changes is saved once.
@@ -143,6 +150,9 @@ pub struct Settings<P> {
     /// A network being saved: the insert, its name, and the mode to try
     /// instead should the device not do the one tried.
     wifi_save: Option<(WriteId, Ssid, bool, Option<SecurityMode>)>,
+    /// What the interface knows of the limits beyond their properties.
+    #[cfg(feature = "limits")]
+    limits: limits::LimitsState,
     now_ms: u64,
 }
 
@@ -165,6 +175,8 @@ impl<P: LocalPort> Settings<P> {
             statistics_at: None,
             wifi_at: None,
             wifi_save: None,
+            #[cfg(feature = "limits")]
+            limits: limits::LimitsState::default(),
             now_ms: 0,
         }
     }
@@ -202,6 +214,10 @@ impl<P: LocalPort> Settings<P> {
             // keep, which no change made here can fix.
             let _ = self.model.save();
         }
+        // Calls into the limits the port could not take go first: an
+        // admission ahead of the save it allows.
+        #[cfg(feature = "limits")]
+        self.limits.retry(self.exchange.port_mut());
         loop {
             self.model.pump(&mut self.exchange, now_ms);
             let mut took = false;
@@ -214,6 +230,10 @@ impl<P: LocalPort> Settings<P> {
             if !self.check_boot() && !took {
                 break;
             }
+        }
+        #[cfg(feature = "limits")]
+        if self.limits.take(self.exchange.port_mut(), now_ms) {
+            events(NodeEvent::SettingsChanged);
         }
     }
 
@@ -759,6 +779,141 @@ impl<P: LocalPort> Settings<P> {
         true
     }
 
+    // ─── Limits ──────────────────────────────────────────────────────
+
+    /// How the device's own interface is limited, on a device that limits
+    /// it.
+    #[cfg(feature = "limits")]
+    pub fn limits(&self) -> Option<Limits> {
+        let shown = match self.model.intended(prop::LIMITS) {
+            Some(Value::U8(level)) => Some(level),
+            _ => None,
+        };
+        self.limits_at(shown)
+    }
+
+    /// The limits as they are enforced: the stricter of the level the
+    /// session last told (or else the device last reported) and one being
+    /// written, so that a change the device has yet to take opens no gate
+    /// here.
+    #[cfg(feature = "limits")]
+    fn enforced(&self) -> Option<Limits> {
+        let pending = self
+            .model
+            .pending(prop::LIMITS)
+            .and_then(|value| value.first().copied());
+        let current = self.limits.told_level().or(self.model.limits());
+        self.limits_at(pending.max(current))
+    }
+
+    /// The limits at the raw level `raw`, on a device that limits its
+    /// interface: one whose session tells how they stand, or which
+    /// advertises it.
+    #[cfg(feature = "limits")]
+    fn limits_at(&self, raw: Option<u8>) -> Option<Limits> {
+        if !self.limits.heard() && self.model.has_cap(cap::LIMITS) != Some(true) {
+            return None;
+        }
+        self.limits.limits(raw)
+    }
+
+    /// Whether what `level` covers needs the PIN now.
+    #[cfg(feature = "limits")]
+    pub fn limited(&self, level: LimitsLevel) -> bool {
+        self.enforced().is_some_and(|limits| limits.covers(level))
+    }
+
+    /// Whether only saved peers are accepted: limits that cover the peers,
+    /// whether or not the PIN was entered.
+    #[cfg(feature = "limits")]
+    pub fn saved_only(&self) -> bool {
+        self.enforced()
+            .is_some_and(|limits| limits.level >= LimitsLevel::Supervised)
+    }
+
+    #[cfg(feature = "limits")]
+    pub fn set_limits(&mut self, level: LimitsLevel) -> bool {
+        // Limited with no PIN to enter, the interface could never lift
+        // them: the device refuses, and so does this.
+        if level != LimitsLevel::Off && !self.limits().is_some_and(|limits| limits.pin_set) {
+            return false;
+        }
+        let raw = match level {
+            LimitsLevel::Off => limit_level::OFF,
+            LimitsLevel::Settings => limit_level::SETTINGS,
+            LimitsLevel::Supervised => limit_level::SUPERVISED,
+        };
+        let write = self.model.set_limits(raw);
+        self.written(Setting::Limits, write)
+    }
+
+    /// Sets the PIN, or with `""` removes it. Never kept here.
+    #[cfg(feature = "limits")]
+    pub fn set_limits_pin(&mut self, pin: &str) -> bool {
+        let write = self.model.set_limits_pin(pin.as_bytes());
+        self.written(Setting::LimitsPin, write)
+    }
+
+    /// Enters `pin` at `now_ms`. The outcome when it is known at once;
+    /// otherwise the session's answer follows as
+    /// [`NodeEvent::SettingsChanged`].
+    #[cfg(feature = "limits")]
+    pub fn unlock(&mut self, pin: &str, now_ms: u64) -> Option<Unlock> {
+        self.limits.unlock(self.exchange.port_mut(), pin, now_ms)
+    }
+
+    /// What the PIN last entered came to, once.
+    #[cfg(feature = "limits")]
+    pub fn unlock_outcome(&mut self) -> Option<Unlock> {
+        self.limits.take_outcome()
+    }
+
+    /// Seconds until a PIN is checked again, at `now_ms`.
+    #[cfg(feature = "limits")]
+    pub fn unlock_wait(&self, now_ms: u64) -> u32 {
+        self.limits.wait_s(now_ms)
+    }
+
+    /// The device locked. What was changed before it did goes to the
+    /// device first, while the PIN still lifts the limits.
+    #[cfg(feature = "limits")]
+    pub fn relock(&mut self) {
+        self.model.pump(&mut self.exchange, self.now_ms);
+        self.limits.relock(self.exchange.port_mut());
+    }
+
+    /// A contact exchange in person completed with `peer`, whom the
+    /// interface may then save while the peers are limited; or, with
+    /// `None`, it closed.
+    #[cfg(feature = "limits")]
+    pub fn admit(&mut self, peer: Option<[u8; 32]>) {
+        self.limits.admit(self.exchange.port_mut(), peer);
+    }
+
+    /// Whether `peer` may be saved now.
+    #[cfg(feature = "limits")]
+    pub fn may_save(&self, peer: &[u8; 32]) -> bool {
+        !self.limited(LimitsLevel::Supervised) || self.limits.admitted(peer)
+    }
+
+    /// `PROP_DEV_ADMINS`, on a device managed across the mesh.
+    #[cfg(feature = "limits")]
+    pub fn admins(&self) -> alloc::vec::Vec<[u8; 32]> {
+        self.model.admins().copied().collect()
+    }
+
+    #[cfg(feature = "limits")]
+    pub fn add_admin(&mut self, key: &[u8; 32]) -> bool {
+        let write = self.model.add_admin(key);
+        self.written(Setting::Administrators, write)
+    }
+
+    #[cfg(feature = "limits")]
+    pub fn remove_admin(&mut self, key: &[u8; 32]) -> bool {
+        let write = self.model.remove_admin(key);
+        self.written(Setting::Administrators, write)
+    }
+
     fn written(&mut self, setting: Setting, write: Result<WriteId, Refusal>) -> bool {
         let Ok(id) = write else {
             return false;
@@ -1259,5 +1414,8 @@ const fn matters(setting: Setting) -> bool {
             | Setting::AutoLock
             | Setting::Time
             | Setting::Pairing
+            // Kept by the device apart from what it saves.
+            | Setting::Limits
+            | Setting::LimitsPin
     )
 }

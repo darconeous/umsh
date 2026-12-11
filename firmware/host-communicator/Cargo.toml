@@ -27,8 +27,8 @@ window = ["dep:sdl2", "dep:umsh-ux-display-tracker"]
 damage-check = ["umsh-ux-communicator/glide-check"]
 
 [dependencies]
-umsh-ux-communicator = { path = "../../crates/umsh-ux-communicator", features = ["fixture", "touch"] }
-umsh-communicator = { path = "../../crates/umsh-communicator", features = ["software-crypto", "flash", "sound"] }
+umsh-ux-communicator = { path = "../../crates/umsh-ux-communicator", features = ["fixture", "touch", "limits"] }
+umsh-communicator = { path = "../../crates/umsh-communicator", features = ["software-crypto", "flash", "sound", "limits"] }
 embedded-storage-async = "0.4.1"
 umsh-ulcp-admin = { path = "../../crates/umsh-ulcp-admin", features = ["driver"] }
 umsh-ulcp = { path = "../../crates/umsh-ulcp" }

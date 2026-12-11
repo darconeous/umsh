@@ -1,0 +1,48 @@
+# The device's limits: padlocks on what they cover, the PIN asked for,
+# wrong and then waited out, and the Limits page once unlocked. Then
+# Supervised: the Peers list without Heard, and a heard node's page.
+limits settings 2468
+backspace
+turn 3
+press
+shot limits-device-list
+press
+shot limits-pin
+type 1357
+press
+shot limits-wrong
+type 1111
+press
+type 1111
+press
+type 1111
+press
+type 1111
+press
+shot limits-wait
+backspace
+limits settings 2468
+turn 11
+shot limits-row
+press
+type 2468
+press
+shot limits-page
+turn 3
+press
+shot limits-administrators
+press
+shot limits-add-administrator
+press
+shot limits-administrator-added
+backspace
+turn -1
+press
+shot limits-new-pin
+backspace
+backspace
+backspace
+limits supervised 2468
+turn -2
+press
+shot limits-supervised-peers

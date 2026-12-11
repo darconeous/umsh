@@ -2189,6 +2189,61 @@ pub enum Setting {
     SpreadingFactor,
     CodingRate,
     TransmitLimit,
+    /// How far the device's own interface is limited.
+    Limits,
+    /// The PIN that lifts the limits.
+    LimitsPin,
+    /// Who may manage the device from across the mesh.
+    Administrators,
+}
+
+/// How far the device's own interface is limited. Each level covers
+/// what the ones below it do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LimitsLevel {
+    Off,
+    /// The device's settings need the PIN.
+    Settings,
+    /// Its peers do too, and only saved peers are reached.
+    Supervised,
+}
+
+/// How the device's limits stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub level: LimitsLevel,
+    /// Whether a PIN is set. Without one, only an administrator lifts
+    /// the limits.
+    pub pin_set: bool,
+    /// Whether the PIN was entered since the device last locked.
+    pub unlocked: bool,
+}
+
+impl Limits {
+    /// Whether what `level` covers needs the PIN now.
+    #[must_use]
+    pub fn covers(&self, level: LimitsLevel) -> bool {
+        level != LimitsLevel::Off && self.level >= level && !self.unlocked
+    }
+}
+
+/// What entering the PIN came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unlock {
+    /// The limits are lifted until the device locks.
+    Ok,
+    /// Not the PIN.
+    Wrong,
+    /// Too many wrong PINs: none is checked for this many more seconds.
+    Wait(u32),
+}
+
+/// Someone who may manage the device from across the mesh.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Administrator {
+    pub address: String<44>,
+    /// The saved peer they are, if they are one.
+    pub peer: Option<PeerId>,
 }
 
 /// What changed in the node without the interface asking. An event names
@@ -3008,6 +3063,62 @@ pub trait Node {
 
     /// Restarts the device, keeping everything it has saved.
     fn restart(&self);
+
+    /// How the device's own interface is limited. `None` where it cannot
+    /// be. When the limits change, from here or from elsewhere,
+    /// [`NodeEvent::SettingsChanged`] says so.
+    fn limits(&self) -> Option<Limits> {
+        None
+    }
+
+    /// Limits the device's own interface to `level`. Needs the PIN entered
+    /// while limited, and a PIN set to limit at all.
+    fn set_limits(&self, _level: LimitsLevel) {}
+
+    /// Sets the PIN, 4 to 8 digits, or with `""` removes it.
+    fn set_limits_pin(&self, _pin: &str) {}
+
+    /// Enters `pin`. The outcome when it is known at once; otherwise
+    /// [`NodeEvent::SettingsChanged`] follows, and
+    /// [`Node::unlock_outcome`] has it.
+    fn unlock(&self, _pin: &str) -> Option<Unlock> {
+        Some(Unlock::Ok)
+    }
+
+    /// What the PIN last entered came to, taken: once for each entry.
+    fn unlock_outcome(&self) -> Option<Unlock> {
+        None
+    }
+
+    /// Seconds until a PIN is checked again, after too many wrong ones.
+    fn unlock_wait(&self) -> u32 {
+        0
+    }
+
+    /// The device locked: the limits are back. Every way it locks calls
+    /// this.
+    fn relock(&self) {}
+
+    /// Whether `peer` may be messaged, saved, or asked for its identity:
+    /// any peer, unless the limits keep to saved ones.
+    fn can_reach(&self, _peer: PeerId) -> bool {
+        true
+    }
+
+    /// How many may manage the device from across the mesh.
+    fn admin_count(&self) -> usize {
+        0
+    }
+
+    fn admin_at(&self, _index: usize) -> Option<Administrator> {
+        None
+    }
+
+    /// Lets the saved `peer` manage the device from across the mesh.
+    fn add_admin(&self, _peer: PeerId) {}
+
+    /// Lets whoever is at `address` manage the device no longer.
+    fn remove_admin(&self, _address: &str) {}
 }
 
 /// At or below this charge, in percent, the battery is low.
@@ -3151,6 +3262,13 @@ pub struct State {
     /// The sound to play for what happened since the board last took one:
     /// see [`State::take_cue`].
     cue: Option<Cue>,
+    /// The address of the peer just met in person, who may be saved while
+    /// only saved peers are reached, until the device locks.
+    pub(crate) admitted: Option<String<44>>,
+    /// The level the limits go to once the new PIN is set.
+    pub(crate) pending_level: Option<LimitsLevel>,
+    /// What the PIN was just entered for is being done.
+    pub(crate) limits_pass: bool,
 }
 
 /// What a held key's repeats type into the field being edited.
@@ -3297,6 +3415,9 @@ impl State {
             board,
             firmware: "",
             cue: None,
+            admitted: None,
+            pending_level: None,
+            limits_pass: false,
         }
     }
 
@@ -3330,7 +3451,15 @@ impl State {
     /// How many chats have unread messages, for the rail's badge.
     #[must_use]
     pub fn unread_chats(&self) -> usize {
-        self.node.unread_chats()
+        if !self.saved_only() {
+            return self.node.unread_chats();
+        }
+        // Chats not shown are not counted.
+        (0..self.node.chat_count())
+            .filter_map(|index| self.node.chat_at(index))
+            .filter(|&chat| self.chat_shown(chat))
+            .filter(|&chat| self.node.chat(chat).is_some_and(|c| c.unread && !c.request))
+            .count()
     }
 
     #[must_use]
@@ -3557,6 +3686,10 @@ impl State {
                     notice: Notice::WifiFull,
                     until: self.uptime + BANNER_MS,
                 });
+                self.refresh_settings();
+            }
+            NodeEvent::SettingRefused(Setting::LimitsPin) => {
+                self.pin_refused();
                 self.refresh_settings();
             }
             NodeEvent::SettingsChanged | NodeEvent::SettingRefused(_) => self.refresh_settings(),
@@ -3895,6 +4028,11 @@ impl State {
             self.refresh_chat(chat);
             return false;
         };
+        // A chat the limits keep from view arrives quietly.
+        if (fresh.request && self.saved_only()) || !self.chat_shown(chat) {
+            self.refresh_chat(chat);
+            return false;
+        }
         if fresh.request {
             return self.receive_request(fresh, &message, now);
         }

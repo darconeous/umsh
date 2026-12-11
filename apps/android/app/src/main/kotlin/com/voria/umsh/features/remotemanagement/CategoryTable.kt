@@ -30,6 +30,7 @@ object CategoryTable {
         Entry(UlcpManageCategory.BRIDGE, R.string.manage_category_bridge, R.drawable.ic_cloud),
         Entry(UlcpManageCategory.REPEATER, R.string.manage_category_repeater, R.drawable.ic_wifi_tethering),
         Entry(UlcpManageCategory.PEER_NODES, R.string.manage_category_peer_nodes, R.drawable.ic_group),
+        Entry(UlcpManageCategory.LIMITS, R.string.manage_category_limits, R.drawable.ic_lock),
     )
 
     /** The built categories [view]'s device reports anything for, in order. */
@@ -48,6 +49,7 @@ object CategoryTable {
         UlcpManageCategory.NETWORK -> MobileDraftKind.NETWORK
         UlcpManageCategory.BRIDGE -> MobileDraftKind.BRIDGE
         UlcpManageCategory.REPEATER -> MobileDraftKind.REPEATER
+        UlcpManageCategory.LIMITS -> MobileDraftKind.DEVICE_LIMITS
         UlcpManageCategory.POWER,
         UlcpManageCategory.SENSORS,
         UlcpManageCategory.STATISTICS,

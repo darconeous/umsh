@@ -161,6 +161,7 @@ fun ManageCategoryScreen(
                         onChange = viewModel::changeKeys,
                         onOpenPeer = links.openPeer,
                     )
+                    UlcpManageCategory.LIMITS -> LimitsContent(page, onSetPin = viewModel::setLimitsPin, onEdit = viewModel::edit)
                     UlcpManageCategory.REPEATER -> if (meshCore) {
                         MeshCoreContent(page, onEdit = viewModel::edit)
                     } else {

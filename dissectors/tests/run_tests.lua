@@ -1432,6 +1432,14 @@ check("multi-get first key",             has(req, "Property: PROP_CAPS (5)"), tr
 check("multi-get second key",            has(req, "Property: PROP_DEV_NAME (68)"), true)
 check("clean request has no violations", #req.violations, 0)
 
+-- The limits on the device's own interface, and the capability that
+-- grants them.
+local limits = dissect_payload("08 1234 FF 8015 AB26 AC26")
+check("limits level key",  has(limits, "Property: PROP_LIMITS (4907)"), true)
+check("limits PIN key",    has(limits, "Property: PROP_LIMITS_PIN (4908)"), true)
+local caps = dissect_payload("09 1234 FF 8006 05 40")
+check("limits capability", has(caps, "Capability: CAP_LIMITS (64)"), true)
+
 -- The response to it: CMD_PROP_ARE with one entry per property.
 local resp = dissect_payload("09 1234 FF 8017 020541 034468 69")
 check("response names its payload type", has(resp, "Node Management Response"), true)

@@ -12,10 +12,11 @@ use crate::app_core::manage::draft::{self, cell_decimals, trim_horizontal};
 use crate::app_core::manage::reading::Reading;
 use crate::app_core::manage::records::{
     MobileApplyOutcome, MobileApplyResult, MobileApplyWarning, MobileBluetoothDraft,
-    MobileBridgeDraft, MobileDraftDetails, MobileDraftKind, MobileDraftReviewRecord,
-    MobileFieldProblem, MobileIdentityDraft, MobileManagedDeviceRecord, MobileManagementDraft,
-    MobileManagementLink, MobileMeshCoreDraft, MobileNetworkDraft, MobileOfferedCategoryRecord,
-    MobileRadioDraft, MobileRegionEntryProblem, MobileRepeaterDraft, MobileWifiDraft,
+    MobileBridgeDraft, MobileDeviceLimitsDraft, MobileDraftDetails, MobileDraftKind,
+    MobileDraftReviewRecord, MobileFieldProblem, MobileIdentityDraft, MobileManagedDeviceRecord,
+    MobileManagementDraft, MobileManagementLink, MobileMeshCoreDraft, MobileNetworkDraft,
+    MobileOfferedCategoryRecord, MobileRadioDraft, MobileRegionEntryProblem, MobileRepeaterDraft,
+    MobileWifiDraft,
 };
 use crate::app_core::manage::{
     draft_add_meshcore_region, draft_add_repeater_region, draft_adopt_preset, draft_adopt_regions,
@@ -33,7 +34,7 @@ use crate::ulcp::{
 const MESH: MobileManagementLink = MobileManagementLink::Mesh;
 const COMPANION: MobileManagementLink = MobileManagementLink::Companion;
 
-const ALL_CATEGORIES: [UlcpManageCategory; 13] = [
+const ALL_CATEGORIES: [UlcpManageCategory; 14] = [
     UlcpManageCategory::Power,
     UlcpManageCategory::Sensors,
     UlcpManageCategory::Radio,
@@ -47,6 +48,7 @@ const ALL_CATEGORIES: [UlcpManageCategory; 13] = [
     UlcpManageCategory::Bridge,
     UlcpManageCategory::Repeater,
     UlcpManageCategory::PeerNodes,
+    UlcpManageCategory::Limits,
 ];
 
 /// A device with everything a draft edits, as published.
@@ -125,6 +127,7 @@ impl Fixture {
                 cap::BLE,
                 cap::WIFI,
                 cap::WIFI_SCAN,
+                cap::LIMITS,
             ],
             held: UlcpDevicePropertiesRecord {
                 phy_enabled: Some(true),
@@ -170,6 +173,7 @@ impl Fixture {
                 meshcore_forwarding_enabled: Some(false),
                 meshcore_region_policy: Some(0),
                 meshcore_regions: Some(vec!["sf".to_owned()]),
+                limits: Some(0),
                 ..UlcpDevicePropertiesRecord::default()
             },
             refused: Vec::new(),
@@ -294,6 +298,12 @@ typed!(wifi, Wifi, MobileWifiDraft, Wifi);
 typed!(network, Network, MobileNetworkDraft, Network);
 typed!(bridge, Bridge, MobileBridgeDraft, Bridge);
 typed!(bluetooth, Bluetooth, MobileBluetoothDraft, Bluetooth);
+typed!(
+    device_limits,
+    DeviceLimits,
+    MobileDeviceLimitsDraft,
+    DeviceLimits
+);
 
 fn wrap_radio(draft: MobileRadioDraft) -> MobileManagementDraft {
     MobileManagementDraft::Radio { draft }
@@ -358,6 +368,7 @@ fn a_fresh_draft_has_no_edits_and_carries_its_baseline() {
         MobileDraftKind::Bluetooth,
         MobileDraftKind::Gnss,
         MobileDraftKind::Time,
+        MobileDraftKind::DeviceLimits,
     ] {
         let built = draft::build(&device, kind).unwrap();
         assert_eq!(draft::kind(&built), kind);
@@ -2114,5 +2125,72 @@ async fn applying_meshcore_never_writes_the_repeater_s_properties() {
             Call::Write(vec![(prop::MAC_REPEATER_MODE, vec![2])]),
             Call::Save
         ]
+    );
+}
+
+fn wrap_device_limits(draft: MobileDeviceLimitsDraft) -> MobileManagementDraft {
+    MobileManagementDraft::DeviceLimits { draft }
+}
+
+#[test]
+fn the_limits_level_is_a_picker_of_the_three_levels() {
+    let fixture = Fixture::new(MESH);
+    let device = fixture.record();
+    let draft = device_limits(&device);
+    assert!(draft.level.known);
+    assert_eq!(draft.level.reported, Some(0));
+    assert_eq!(
+        choices(wrap_device_limits(draft.clone())),
+        BTreeMap::from([(prop::LIMITS, (vec![0, 1, 2], None))])
+    );
+
+    // Supervised is written as itself.
+    let mut supervised = draft.clone();
+    supervised.level.value = Some(2);
+    let review = judged(&device, wrap_device_limits(supervised.clone()));
+    assert_eq!(review.dirty, vec![prop::LIMITS]);
+    assert!(review.problems.is_empty());
+    let prepared = draft::prepare(&device, wrap_device_limits(supervised)).unwrap();
+    assert_eq!(prepared.category, UlcpManageCategory::Limits);
+    assert_eq!(
+        ulcp_dirty_writes(prepared.desired, prepared.dirty).unwrap()[0].value,
+        vec![2]
+    );
+
+    // A level no device defines is the row's problem, never a write.
+    let mut unknown = draft;
+    unknown.level.value = Some(3);
+    let review = judged(&device, wrap_device_limits(unknown));
+    assert!(review.dirty.is_empty());
+    assert_eq!(
+        problems(&review),
+        vec![(prop::LIMITS, MobileFieldProblem::OutOfRange)]
+    );
+
+    // A newer device's level is read and shown as its own, not dropped.
+    let read = inspect_ulcp_properties(vec![ulcp_property_record(prop::LIMITS, vec![7])]);
+    assert_eq!(read.limits, Some(7));
+    let mut newer = device_limits(&device);
+    newer.level.reported = read.limits.map(i64::from);
+    newer.level.value = newer.level.reported;
+    assert_eq!(
+        choices(wrap_device_limits(newer)),
+        BTreeMap::from([(prop::LIMITS, (vec![0, 1, 2], Some(7)))])
+    );
+}
+
+#[test]
+fn a_device_without_limits_offers_no_limits_draft() {
+    let mut fixture = Fixture::new(MESH);
+    fixture
+        .capabilities
+        .retain(|capability| *capability != cap::LIMITS);
+    let device = fixture.record();
+    assert!(draft::build(&device, MobileDraftKind::DeviceLimits).is_none());
+    assert!(
+        !device
+            .categories
+            .iter()
+            .any(|offered| offered.category == UlcpManageCategory::Limits)
     );
 }

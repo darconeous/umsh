@@ -39,12 +39,14 @@ pub(super) fn view(state: &State, ui: &mut Ui, peer: PeerId) {
         .fill_width();
     };
     titled_page(ui, head, State::back, ROW, |ui| {
+        // While only saved peers are reached, chats with others are not
+        // offered.
         ui.list(
-            node.chat_count(),
+            state.shown_chat_count(),
             Extent::Fixed(ROW),
-            |i| keys::chat(node.chat_at(i).unwrap_or_default()),
+            |i| keys::chat(state.shown_chat_at(i).unwrap_or_default()),
             |ui, i, key| {
-                let Some(chat) = node.chat_at(i).and_then(|id| node.chat(id)) else {
+                let Some(chat) = state.shown_chat_at(i).and_then(|id| node.chat(id)) else {
                     return;
                 };
                 let about = match chat.kind {

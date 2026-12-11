@@ -5,10 +5,10 @@
 use umsh_embedded_gui::prelude::*;
 
 use crate::board::Metrics;
-use crate::model::{ChatKind, ChatSummary, Section, State, age};
+use crate::model::{ChatKind, ChatSummary, LimitsLevel, Section, State, age};
 use crate::nav::{ChatMenu, keys};
 use crate::view::rows::{AVATAR, Lit, ROW, RowLook, TEXT_X, list_row};
-use crate::view::setting::{card_beside, choice};
+use crate::view::setting::{card_beside, choice, choice_limited};
 use crate::view::{Ui, avatar, icon, line, list};
 use crate::{font, theme};
 
@@ -28,21 +28,22 @@ pub(super) fn view(state: &State, ui: &mut Ui, menu: Option<ChatMenu>) {
     let m = state.metrics();
     let node = state.node;
     let held = menu.map(ChatMenu::chat);
-    let requests = node.request_count();
+    // While only saved peers are reached, chats with others are not shown.
+    let requests = state.shown_request_count();
     // Requests, while there are any, head the list.
     let head = usize::from(requests > 0);
     list(ui, |ui| {
         ui.list(
-            head + node.chat_count(),
+            head + state.shown_chat_count(),
             Extent::Fixed(ROW),
             |i| match i.checked_sub(head) {
                 None => keys::REQUESTS,
-                Some(i) => keys::chat(node.chat_at(i).unwrap_or_default()),
+                Some(i) => keys::chat(state.shown_chat_at(i).unwrap_or_default()),
             },
             |ui, i, key| match i.checked_sub(head) {
                 None => requests_row(ui, m, requests),
                 Some(i) => {
-                    if let Some(chat) = node.chat_at(i).and_then(|id| node.chat(id)) {
+                    if let Some(chat) = state.shown_chat_at(i).and_then(|id| node.chat(id)) {
                         let id = chat.id;
                         row(state, ui, m, key, &chat, held == Some(id))
                             .on_press(super::in_section(Section::Chats, move |s| {
@@ -253,7 +254,9 @@ pub(super) fn menu(state: &State, ui: &mut Ui, menu: ChatMenu) {
                 let show = if group { "Show group" } else { "Show peer" };
                 choice(ui, m, show, keys::CHAT_SHOW, theme::TEXT, None).on_press(State::show_chat);
                 let delete = if group { "Leave" } else { "Delete" };
-                choice(ui, m, delete, keys::CHAT_DELETE, theme::RED, None)
+                // Leaving a group changes the device's own.
+                let limited = group && state.limited(LimitsLevel::Settings);
+                choice_limited(ui, m, delete, keys::CHAT_DELETE, theme::RED, None, limited)
                     .on_press(State::ask_delete_chat);
             }
             ChatMenu::ConfirmDelete(_) => {

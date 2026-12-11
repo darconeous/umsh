@@ -102,6 +102,9 @@ pub fn ssid_text(ssid: &[u8]) -> String<32> {
 impl State {
     /// Shows Wi-Fi, its switch focused, and looks for networks.
     pub fn open_wifi(&mut self) {
+        if self.guard(crate::limits::Guarded::Wifi) {
+            return;
+        }
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Wifi {
                 page: WifiPage::Main,

@@ -95,6 +95,7 @@ Code | Name               | Requires           | Grants
 59   | `CAP_DISPLAY_MOTION_WAKE` | — | Orientation-qualified display wake and `PROP_DISPLAY_MOTION_WAKE_ENABLED`
 61 | `CAP_TEMPERATURE` | — | `PROP_TEMPERATURES` and `PROP_TEMPERATURE_NAMES`; the inventory may initially be empty
 62 | `CAP_MESHCORE_FORWARDER` | `CAP_REPEATER` | [MeshCore forwarding](#meshcore-forwarding): `PROP_MESHCORE_FORWARDING_ENABLED`, `PROP_MESHCORE_REGION_POLICY`, `PROP_MESHCORE_REGIONS`; with `CAP_STATS`, the [MeshCore counters](ulcp-radio.md#prop-stat-meshcore-seen)
+64 | `CAP_LIMITS` | — | [Limits](#limits) on the device's own interface, enforced: `PROP_LIMITS`, `PROP_LIMITS_PIN`
 
 `CAP_ADVERT` requires `CAP_DEV_IDENTITY` because what an advertisement
 carries *is* the device identity, and a beacon's source address names
@@ -277,6 +278,8 @@ Id | Mnemonic                    | Commands                 | Description
 4893 | `PROP_SETUP_COMPLETE`     | Get, Set, Is             | Whether the device has been set up through its own interface
 4894 | `PROP_TEST_MESSAGE_ALERTS` | Get, Set, Is            | Whether test messages on `EMERGENCY` call for attention
 4906 | `PROP_REFUSE_STRANGERS`   | Get, Set, Is             | Whether frames from senders not accepted are declined
+4907 | `PROP_LIMITS`             | Get, Set, Is             | How far the device's own interface is limited
+4908 | `PROP_LIMITS_PIN`         | Set                      | The PIN that lifts the limits (write-only)
 4895 | `PROP_DIRECTIONS_ENABLED` | Get, Set, Is             | Directions a directional control acts in
 4866 | `PROP_TIME`               | Get, Set, Is             | Wall clock, or empty when unknown
 4888 | `PROP_TZ_RULE`            | Get, Set, Is             | Local time zone, as a POSIX TZ rule
@@ -2438,3 +2441,113 @@ senders it has not accepted. A device without it answers
 `STATUS_PROP_NOT_FOUND`.
 
 The property is included in `CMD_SAVE`.
+
+## Limits {#limits}
+
+A device advertising `CAP_LIMITS` can limit its own interface (see [The
+Device's Own Interface](ulcp-core.md#device-interface)) behind a PIN, so
+whoever holds the device cannot change what its owner set. While a level
+is in effect, the device answers a write or command from the interface
+that the level covers with `STATUS_NOT_PERMITTED` until the PIN has been
+entered at the device. Reads are never limited, and no other binding is:
+an attached host and an
+[administrator](app-node-management.md#authorization) write as they
+otherwise would. An application wired to the device over a UART is the
+same binding as the device's controls: it is limited with them, and the
+PIN entered at the device lifts its limits too.
+
+Entering the PIN is not a ULCP operation: the device takes it through its
+own controls. It lifts every limit until the device next locks its
+interface, and it lapses when another binding changes `PROP_LIMITS` or
+writes `PROP_LIMITS_PIN`.
+
+Each level covers what the levels below it cover:
+
+Level | Name       | Covers
+------|------------|--------
+0     | Off        | Nothing
+1     | Settings   | Every `CMD_PROP_SET`, `CMD_PROP_INSERT`, and `CMD_PROP_REMOVE` of a device-domain property except those listed below; `CMD_FACTORY_RESET`, `CMD_CLEAR`, `CMD_RESTORE`, `CMD_DFU`, and `CMD_I2C_TRANSFER`
+2     | Supervised | Changes to the peers, and senders that are not saved peers
+
+Settings never covers the properties that decide how the device looks,
+sounds, and types, how its clock reads, and the interface's own link:
+`PROP_DISPLAY_BRIGHTNESS`, `PROP_DISPLAY_TIMEOUT`,
+`PROP_DISPLAY_MOTION_WAKE_ENABLED`, `PROP_KEYBOARD_LIGHT`,
+`PROP_KEYBOARD_AIDS`, `PROP_KEYBOARD_REPEAT_DELAY`,
+`PROP_KEYBOARD_REPEAT_INTERVAL`, `PROP_DIRECTIONS_ENABLED`,
+`PROP_SOUND_ENABLED`, `PROP_SOUND_VOLUME`, `PROP_TIME_24H`,
+`PROP_TEST_MESSAGE_ALERTS`, `PROP_SETUP_COMPLETE`, and
+`PROP_UART_WINDOW`. Every other property is covered, including one this
+revision does not define, except `PROP_DEV_PEERS`, which is covered from
+Supervised up. Commands not listed in the table are never covered.
+
+Under Supervised:
+
+* **Peers.** A whole-table `CMD_PROP_SET` of `PROP_DEV_PEERS` and every
+  `CMD_PROP_REMOVE` from it are covered. `CMD_PROP_INSERT` of a key
+  already in the list is not. Inserting any other key is covered, except that the device
+  **MAY** admit one key whose holder it has met through its own
+  interface—a completed in-person exchange—for a single insert. The
+  admission lapses when that insert succeeds, when another exchange
+  starts or one closes before completing, and when the device locks.
+* **Senders.** The device behaves as if
+  [`PROP_REFUSE_STRANGERS`](#prop-refuse-strangers) were set, and accepts
+  only the senders in `PROP_DEV_PEERS` and
+  [`PROP_DEV_ADMINS`](app-node-management.md#prop-dev-admins). `PROP_REFUSE_STRANGERS` keeps
+  its own value, which applies again once the level drops.
+
+The limits are security state, not settings. The level, the PIN, and the
+count of wrong PINs are persisted as they change and are outside the
+saved snapshot (see [Saved State](ulcp-saved-state.md#saved-state)):
+`CMD_SAVE` does not record them, and `CMD_RESTORE`, `CMD_CLEAR`, and
+`CMD_RST` leave them as they are. Only
+[`CMD_FACTORY_RESET`](ulcp-saved-state.md#cmd-factory-reset) erases them.
+
+**Wrong PINs.** Five wrong PINs in a row may be entered without waiting.
+The fifth starts a 30 s wait before the device checks another, and each
+further wrong PIN doubles it, up to one hour. The count
+survives a power cycle, and the wait for it starts over at power-on. The
+right PIN, and any write of `PROP_LIMITS_PIN`, sets the count back to
+zero.
+
+### PROP 4907: `PROP_LIMITS` {#prop-limits}
+
+* Type: Single-Value, Read-Write
+* Asynchronous Updates: Yes
+* Required: `CAP_LIMITS`
+* Value Type: UINT8
+* Post-Reset Value: Persisted; 0 (Off) on a device never limited
+
+The [level](#limits) in effect: 0 Off, 1 Settings, 2 Supervised. Any
+other value fails with `STATUS_INVALID_ARGUMENT`.
+
+On the device's own interface the property is covered from Settings up,
+and setting a level above 0 there with no PIN set fails with
+`STATUS_INVALID_STATE`. Another binding may set a level with no PIN set,
+which leaves only those bindings able to lift it.
+
+### PROP 4908: `PROP_LIMITS_PIN` {#prop-limits-pin}
+
+* Type: Single-Value, Write-Only
+* Asynchronous Updates: No
+* Required: `CAP_LIMITS`
+* Value Type: UTF-8, 4–8 ASCII digits, or empty
+* Post-Reset Value: Persisted
+
+The PIN that lifts the [limits](#limits) at the device. An empty value
+removes it. Any other value that is not 4 to 8 ASCII digits fails with
+`STATUS_INVALID_ARGUMENT`.
+
+The device **MUST NOT** keep the PIN itself; it keeps a digest taken
+with a random salt from a cryptographic source. A successful set is
+acknowledged like a set of
+[`PROP_BLE_PAIRING_PIN`](ulcp-ble.md#prop-ble-pairing-pin): with
+`CMD_PROP_IS` for `PROP_LAST_STATUS` carrying `STATUS_OK` and the
+command's TID, and never a `CMD_PROP_IS` for this property, once the new
+PIN is durably stored. `CMD_PROP_GET` **MUST** fail with
+`STATUS_UNIMPLEMENTED` and **MUST NOT** disclose the value or whether a
+PIN is set.
+
+On the device's own interface the property is covered from Settings up,
+and removing the PIN there while a level is in effect fails with
+`STATUS_INVALID_STATE`.

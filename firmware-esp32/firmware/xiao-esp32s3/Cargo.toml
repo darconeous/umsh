@@ -273,6 +273,9 @@ communicator = [
     "dep:umsh-communicator",
     "dep:umsh-ulcp-admin",
     "umsh-ulcp-runtime/communicator",
+    # PIN-protected limits on the interface (`CAP_LIMITS`), whose record
+    # the limits journal keeps.
+    "umsh-communicator/limits",
 ]
 # Map tiles from the MicroSD card, in MeshCore's `/tiles/{z}/{x}/{y}.png`
 # layout, read and never written.

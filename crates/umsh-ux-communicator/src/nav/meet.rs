@@ -42,6 +42,9 @@ impl State {
     /// Shows Enter address, its field focused, so typing starts the
     /// address.
     pub fn open_enter_address(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         _ = self.screens.push(Screen::EnterAddress {
             text: super::PeerText::new(),
             focus: FocusState::requesting(keys::PEER_FIELD),
@@ -276,7 +279,13 @@ impl State {
             match to {
                 Move::Next if at == keys::ENTER_ADDRESS => first,
                 Move::Next if Some(at) == last => Some(keys::SHOW_MY_CODE),
+                // Enter address is not offered while only saved peers
+                // are reached.
+                Move::Previous if Some(at) == first && self.saved_only() => {
+                    Some(keys::SHOW_MY_CODE)
+                }
                 Move::Previous if Some(at) == first => Some(keys::ENTER_ADDRESS),
+                Move::Next if at == keys::SHOW_MY_CODE && self.saved_only() => first,
                 Move::Previous if at == keys::SHOW_MY_CODE => last,
                 _ => None,
             }
@@ -377,6 +386,8 @@ impl State {
         }
         if let Exchange::Exchanged(member) = &self.meet.exchange {
             let member = member.clone();
+            // Met in person: they may be saved, whatever the limits.
+            self.met(&member);
             self.screens.truncate(1);
             self.settle();
             self.show_known(member);

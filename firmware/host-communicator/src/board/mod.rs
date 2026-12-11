@@ -346,6 +346,8 @@ const KEPT: &[&str] = &[
     "snapshot.bin.new",
     "lists.bin",
     "lists.bin.new",
+    "limits.bin",
+    "limits.bin.new",
     "chats.flash",
     "counters",
 ];

@@ -1,6 +1,6 @@
 import UMSHMobileCore
 
-/// One of the core's ten draft records, held by its editor as a typed value.
+/// One of the core's eleven draft records, held by its editor as a typed value.
 ///
 /// An editor keeps the record rather than `MobileManagementDraft` because a
 /// SwiftUI binding cannot reach into an enum's payload. The record is the
@@ -102,6 +102,15 @@ extension MobileTimeDraft: ManagementDraft {
         self = draft
     }
     var wrapped: MobileManagementDraft { .time(draft: self) }
+}
+
+extension MobileDeviceLimitsDraft: ManagementDraft {
+    static var kind: MobileDraftKind { .deviceLimits }
+    init?(_ draft: MobileManagementDraft) {
+        guard case let .deviceLimits(draft) = draft else { return nil }
+        self = draft
+    }
+    var wrapped: MobileManagementDraft { .deviceLimits(draft: self) }
 }
 
 extension ManageDeviceModel {

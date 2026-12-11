@@ -32,6 +32,8 @@
 pub mod bridge;
 pub mod duty;
 pub mod lan_bearer;
+#[cfg(feature = "limits")]
+pub mod limits;
 pub mod listeners;
 pub mod net;
 pub mod session;
@@ -40,6 +42,8 @@ pub mod station;
 
 pub use duty::{DutyExceeded, DutyLedger, DutyTracker};
 pub use lan_bearer::LanBearerRole;
+#[cfg(feature = "limits")]
+pub use limits::{LIMITS_RECORD_MAX, Unlock};
 pub use net::{
     IpConfig, MAX_RESOLVERS, NetworkName, ResolverError, Resolvers, StationIntent, WifiConfig,
 };
@@ -50,11 +54,12 @@ pub use session::NodeMsgRequest;
 pub use session::{
     AlertConfig, AnnounceRequest, BatteryFields, Binding, DEFAULT_IDENT_PRECISION, Effect,
     GnssConfig, HELD_LISTS_MAX, HostLink, I2C_DATA_MAX, I2C_MAX_OPS, IdentityForm, IdentitySource,
-    MAX_DEV_ADMINS, MAX_DEV_PEERS, MAX_DEVICE_NAME_LEN, MAX_GROUP_KEYS, MAX_IDENT_PRECISION,
-    MAX_MESHCORE_REGIONS, MAX_NODE_MSG_TYPES, MAX_PEER_KEYS, MAX_REPEATER_REGIONS,
-    MAX_TEMPERATURE_SENSORS, MESHCORE_REGION_NAME_MAX_LEN, MULTI_MAX, NETWORK_TABLE_MAX,
-    NODE_MSG_PAYLOAD_MAX, NODE_MSG_SENDS, NodeMsgConfig, PRIVATE_KEY_LEN, QueuedClass,
-    QueuedNotice, REGION_STRING_MAX_LEN, RadioRxInfo, RadioSettings, SHORT_GROUP_ID_LEN,
-    SNAPSHOT_MAX, SavedStatus, Session, SessionConfig, SnapshotError, TEMPERATURE_NAMES_MAX,
-    TimeConfig, TxOutcome, TxPower, UartLinks, assert_i2c_tables_fit, is_saved,
+    LIMITS_SALT_LEN, MAX_DEV_ADMINS, MAX_DEV_PEERS, MAX_DEVICE_NAME_LEN, MAX_GROUP_KEYS,
+    MAX_IDENT_PRECISION, MAX_MESHCORE_REGIONS, MAX_NODE_MSG_TYPES, MAX_PEER_KEYS,
+    MAX_REPEATER_REGIONS, MAX_TEMPERATURE_SENSORS, MESHCORE_REGION_NAME_MAX_LEN, MULTI_MAX,
+    NETWORK_TABLE_MAX, NODE_MSG_PAYLOAD_MAX, NODE_MSG_SENDS, NodeMsgConfig, PRIVATE_KEY_LEN,
+    QueuedClass, QueuedNotice, REGION_STRING_MAX_LEN, RadioRxInfo, RadioSettings,
+    SHORT_GROUP_ID_LEN, SNAPSHOT_MAX, SavedStatus, Session, SessionConfig, SnapshotError,
+    TEMPERATURE_NAMES_MAX, TimeConfig, TxOutcome, TxPower, UartLinks, assert_i2c_tables_fit,
+    is_saved,
 };

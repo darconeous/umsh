@@ -1137,6 +1137,9 @@ pub struct Store {
     test_message_alerts: Cell<bool>,
     /// How many times the device was reset to how it left the factory.
     factory_resets: Cell<u32>,
+    /// How the device's own interface is limited, and its PIN.
+    #[cfg(feature = "limits")]
+    limits: RefCell<FixtureLimits>,
     /// How many times the device was restarted.
     restarts: Cell<u32>,
     gnss: Cell<bool>,
@@ -1432,6 +1435,8 @@ impl Store {
             setup_complete: Cell::new(true),
             test_message_alerts: Cell::new(false),
             factory_resets: Cell::new(0),
+            #[cfg(feature = "limits")]
+            limits: RefCell::new(FixtureLimits::new()),
             restarts: Cell::new(0),
             gnss: Cell::new(true),
             meet: RefCell::new(MeetState::new()),
@@ -2238,6 +2243,12 @@ impl Store {
     fn meet_exchanged(&self) {
         let address = member_traits("Kit Moreno").3.unwrap_or_default();
         let member = self.known_at(address);
+        #[cfg(feature = "limits")]
+        {
+            let mut limits = self.limits.borrow_mut();
+            limits.admitted = String::try_from(address).ok();
+            limits.met = true;
+        }
         let mut meet = self.meet.borrow_mut();
         if let Some(with) = meet.with {
             meet.devices.retain(|d| d.id != with.id);
@@ -2941,6 +2952,27 @@ impl Store {
         answered
     }
 
+    /// Limits the device to `level` under `pin`, locked, as an
+    /// administrator could from elsewhere; `""` leaves it without a PIN.
+    #[cfg(feature = "limits")]
+    pub fn limit(&self, level: crate::model::LimitsLevel, pin: &str) {
+        let mut limits = self.limits.borrow_mut();
+        limits.level = level;
+        limits.pin = String::try_from(pin).unwrap_or_default();
+        limits.unlocked = false;
+        limits.wrong = 0;
+        limits.wait_until = 0;
+        drop(limits);
+        self.queue(NodeEvent::SettingsChanged);
+    }
+
+    /// The PIN as the device keeps it.
+    #[cfg(feature = "limits")]
+    #[must_use]
+    pub fn limits_pin(&self) -> String<8> {
+        self.limits.borrow().pin.clone()
+    }
+
     /// How many times the device has been reset to how it left the
     /// factory.
     #[must_use]
@@ -3586,6 +3618,73 @@ impl core::fmt::Debug for Store {
             .field("next", &self.next)
             .field("events", &self.events)
             .finish_non_exhaustive()
+    }
+}
+
+/// Wrong PINs entered before each further one waits.
+#[cfg(feature = "limits")]
+const FREE_TRIES: u8 = 5;
+/// The first wait, which doubles with each wrong PIN after it, up to the
+/// longest.
+#[cfg(feature = "limits")]
+const FIRST_WAIT_S: u32 = 30;
+#[cfg(feature = "limits")]
+const LONGEST_WAIT_S: u32 = 3600;
+
+/// How the fixture device's own interface is limited.
+#[cfg(feature = "limits")]
+#[derive(Debug)]
+struct FixtureLimits {
+    level: crate::model::LimitsLevel,
+    pin: String<8>,
+    unlocked: bool,
+    /// Wrong PINs since the last right one.
+    wrong: u8,
+    /// Until when, on the board's clock, no PIN is checked.
+    wait_until: u64,
+    /// What the PIN last entered came to, until taken.
+    outcome: Option<crate::model::Unlock>,
+    admins: Vec<String<44>, 8>,
+    /// The peer an exchange in person admitted, which may be saved once
+    /// while the peers are limited.
+    admitted: Option<String<44>>,
+    /// The Meet open, or last closed, completed an exchange: closing it
+    /// leaves the peer it admitted.
+    met: bool,
+}
+
+#[cfg(feature = "limits")]
+impl FixtureLimits {
+    const fn new() -> Self {
+        Self {
+            level: crate::model::LimitsLevel::Off,
+            pin: String::new(),
+            unlocked: false,
+            wrong: 0,
+            wait_until: 0,
+            outcome: None,
+            admins: Vec::new(),
+            admitted: None,
+            met: false,
+        }
+    }
+
+    fn view(&self) -> crate::model::Limits {
+        crate::model::Limits {
+            level: self.level,
+            pin_set: !self.pin.is_empty(),
+            unlocked: self.unlocked,
+        }
+    }
+
+    /// Whether changing the device's settings needs the PIN now.
+    fn locked(&self) -> bool {
+        self.view().covers(crate::model::LimitsLevel::Settings)
+    }
+
+    /// Seconds until a PIN is checked again, at `now` on the board's clock.
+    fn wait(&self, now: u64) -> u32 {
+        u32::try_from(self.wait_until.saturating_sub(now).div_ceil(1000)).unwrap_or(u32::MAX)
     }
 }
 
@@ -4766,6 +4865,148 @@ impl Node for Store {
         Some(self.refuse_strangers.get())
     }
 
+    #[cfg(feature = "limits")]
+    fn limits(&self) -> Option<crate::model::Limits> {
+        Some(self.limits.borrow().view())
+    }
+
+    #[cfg(feature = "limits")]
+    fn set_limits(&self, level: crate::model::LimitsLevel) {
+        self.setting(Setting::Limits, || {
+            let mut limits = self.limits.borrow_mut();
+            let refused = limits.locked()
+                || (level != crate::model::LimitsLevel::Off && limits.pin.is_empty());
+            if !refused {
+                limits.level = level;
+            }
+            !refused
+        });
+    }
+
+    #[cfg(feature = "limits")]
+    fn set_limits_pin(&self, pin: &str) {
+        self.setting(Setting::LimitsPin, || {
+            let mut limits = self.limits.borrow_mut();
+            let valid = pin.is_empty()
+                || ((4..=8).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit()));
+            if limits.locked() || !valid {
+                return false;
+            }
+            limits.pin = String::try_from(pin).unwrap_or_default();
+            // Without a PIN, nothing is limited.
+            if pin.is_empty() {
+                limits.level = crate::model::LimitsLevel::Off;
+            }
+            true
+        });
+    }
+
+    /// Answered as the device's would be: later, by an event.
+    #[cfg(feature = "limits")]
+    fn unlock(&self, pin: &str) -> Option<crate::model::Unlock> {
+        use crate::model::Unlock;
+        let now = self.now.get();
+        let mut limits = self.limits.borrow_mut();
+        let wait = limits.wait(now);
+        // Nothing limited, nothing to lift.
+        let outcome = if limits.level == crate::model::LimitsLevel::Off {
+            Unlock::Ok
+        } else if wait > 0 {
+            Unlock::Wait(wait)
+        } else if !limits.pin.is_empty() && limits.pin == pin {
+            limits.wrong = 0;
+            limits.unlocked = true;
+            Unlock::Ok
+        } else {
+            limits.wrong = limits.wrong.saturating_add(1);
+            if let Some(past) = limits.wrong.checked_sub(FREE_TRIES) {
+                let wait = FIRST_WAIT_S
+                    .checked_shl(u32::from(past))
+                    .unwrap_or(LONGEST_WAIT_S)
+                    .min(LONGEST_WAIT_S);
+                limits.wait_until = now + u64::from(wait) * 1000;
+            }
+            Unlock::Wrong
+        };
+        limits.outcome = Some(outcome);
+        drop(limits);
+        self.queue(NodeEvent::SettingsChanged);
+        None
+    }
+
+    #[cfg(feature = "limits")]
+    fn unlock_outcome(&self) -> Option<crate::model::Unlock> {
+        self.limits.borrow_mut().outcome.take()
+    }
+
+    #[cfg(feature = "limits")]
+    fn unlock_wait(&self) -> u32 {
+        self.limits.borrow().wait(self.now.get())
+    }
+
+    #[cfg(feature = "limits")]
+    fn relock(&self) {
+        let mut limits = self.limits.borrow_mut();
+        limits.admitted = None;
+        if limits.unlocked {
+            limits.unlocked = false;
+            drop(limits);
+            self.queue(NodeEvent::SettingsChanged);
+        }
+    }
+
+    #[cfg(feature = "limits")]
+    fn can_reach(&self, peer: PeerId) -> bool {
+        !self
+            .limits
+            .borrow()
+            .view()
+            .covers(crate::model::LimitsLevel::Supervised)
+            || self.peer_detail(peer).is_some_and(|detail| detail.saved)
+    }
+
+    #[cfg(feature = "limits")]
+    fn admin_count(&self) -> usize {
+        self.limits.borrow().admins.len()
+    }
+
+    #[cfg(feature = "limits")]
+    fn admin_at(&self, index: usize) -> Option<crate::model::Administrator> {
+        let address = self.limits.borrow().admins.get(index)?.clone();
+        let peer = self.saved_peer(&address);
+        Some(crate::model::Administrator { address, peer })
+    }
+
+    #[cfg(feature = "limits")]
+    fn add_admin(&self, peer: PeerId) {
+        let address = self.peer_detail(peer).filter(|detail| detail.saved);
+        self.setting(Setting::Administrators, || {
+            let mut limits = self.limits.borrow_mut();
+            let Some(detail) = address else {
+                return false;
+            };
+            if limits.locked() {
+                return false;
+            }
+            if !limits.admins.contains(&detail.address) {
+                return limits.admins.push(detail.address).is_ok();
+            }
+            true
+        });
+    }
+
+    #[cfg(feature = "limits")]
+    fn remove_admin(&self, address: &str) {
+        self.setting(Setting::Administrators, || {
+            let mut limits = self.limits.borrow_mut();
+            if limits.locked() {
+                return false;
+            }
+            limits.admins.retain(|admin| admin != address);
+            true
+        });
+    }
+
     fn set_refuse_strangers(&self, on: bool) {
         self.setting(Setting::RefuseStrangers, || {
             self.refuse_strangers.set(on);
@@ -5177,6 +5418,13 @@ impl Node for Store {
     /// As with a node, a first open lists nobody until the session is up;
     /// a reopen keeps who was heard.
     fn open_meet(&self) {
+        #[cfg(feature = "limits")]
+        {
+            let mut limits = self.limits.borrow_mut();
+            if core::mem::take(&mut limits.met) {
+                limits.admitted = None;
+            }
+        }
         let mut meet = self.meet.borrow_mut();
         meet.with = None;
         meet.ask_end = None;
@@ -5201,6 +5449,13 @@ impl Node for Store {
     }
 
     fn close_meet(&self) {
+        #[cfg(feature = "limits")]
+        {
+            let mut limits = self.limits.borrow_mut();
+            if !limits.met {
+                limits.admitted = None;
+            }
+        }
         *self.meet.borrow_mut() = MeetState::new();
         self.queue(NodeEvent::MeetChanged);
     }
@@ -5300,6 +5555,12 @@ impl Node for Store {
     /// As with a node, backs out of the exchange in progress, or else
     /// withdraws our ask.
     fn cancel_exchange(&self) {
+        #[cfg(feature = "limits")]
+        {
+            let mut limits = self.limits.borrow_mut();
+            limits.met = false;
+            limits.admitted = None;
+        }
         let exchange = self.meet.borrow().exchange.clone();
         match exchange {
             Exchange::Accepted(_) | Exchange::Comparing { .. } => {
@@ -5448,6 +5709,20 @@ impl Node for Store {
 
     fn save_peer(&self, member: &Member) -> Option<PeerSummary> {
         let address = member.address.as_ref()?;
+        // While the peers are limited, only a peer met in person is
+        // saved, and only once.
+        #[cfg(feature = "limits")]
+        if !self.saved.borrow().iter().any(|(a, _)| a == address) {
+            let mut limits = self.limits.borrow_mut();
+            if limits.view().covers(crate::model::LimitsLevel::Supervised) {
+                if limits.admitted.as_ref() != Some(address) {
+                    drop(limits);
+                    self.queue(NodeEvent::SettingRefused(Setting::Limits));
+                    return None;
+                }
+                limits.admitted = None;
+            }
+        }
         // A node kept before keeps its number.
         let kept = self.unsaved_at(address);
         let mut saved = self.saved.borrow_mut();

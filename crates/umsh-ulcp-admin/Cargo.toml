@@ -19,6 +19,10 @@ keyboard = []
 # device whose held keys repeat.
 key-repeat = ["keyboard"]
 sound = []
+# `PROP_LIMITS`, `PROP_LIMITS_PIN` and `PROP_DEV_ADMINS`, and the PIN the
+# device's own interface enters in process, for a device that limits its
+# interface.
+limits = ["umsh-ulcp-runtime?/limits"]
 
 [dependencies]
 umsh-ulcp = { path = "../umsh-ulcp" }

@@ -345,6 +345,10 @@ const _: () = assert!(
 
 use journals::ProtoStore;
 
+/// The limits record as the journal held it at boot.
+#[cfg(feature = "communicator")]
+type LimitsRecord = heapless::Vec<u8, { umsh_ulcp_device::LIMITS_RECORD_MAX }>;
+
 esp_bootloader_esp_idf::esp_app_desc!();
 
 // ─── Configuration ───────────────────────────────────────────────────────
@@ -1540,6 +1544,12 @@ struct BoardDeviceEnv {
     /// factory reset to erase.
     flash: &'static flash_store::Flash,
     partition: core::ops::Range<u32>,
+    /// The limits journal, and the record it held at boot until the
+    /// driver takes it.
+    #[cfg(feature = "communicator")]
+    limits_store: ProtoStore,
+    #[cfg(feature = "communicator")]
+    boot_limits: Option<LimitsRecord>,
     /// The chats, whose store keeps the device lists (spec §Lists Held by
     /// the Device's Store), and their partition.
     #[cfg(feature = "communicator")]
@@ -1748,6 +1758,23 @@ impl DeviceEnv for BoardDeviceEnv {
     #[cfg(feature = "communicator")]
     async fn persist_lists(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
         heap::in_psram(|| self.chats.keep_device_lists(record)).map_err(|_| ())
+    }
+
+    #[cfg(feature = "communicator")]
+    async fn load_limits(&mut self, out: &mut [u8]) -> Option<usize> {
+        let record = self.boot_limits.take()?;
+        out.get_mut(..record.len())?.copy_from_slice(&record);
+        Some(record.len())
+    }
+
+    /// Kept in a journal of its own, as the identity is: only a factory
+    /// reset, which erases the whole partition, ever takes it away.
+    #[cfg(feature = "communicator")]
+    async fn persist_limits(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
+        match record {
+            Some(record) => self.limits_store.persist(record).await,
+            None => self.limits_store.clear().await,
+        }
     }
 
     async fn clear_counters(&mut self) {
@@ -3132,6 +3159,8 @@ async fn device_task(
     node_counters: &'static NodeCountersMutex,
     flash: &'static flash_store::Flash,
     partition: core::ops::Range<u32>,
+    #[cfg(feature = "communicator")] limits_store: ProtoStore,
+    #[cfg(feature = "communicator")] boot_limits: Option<LimitsRecord>,
     #[cfg(feature = "communicator")] chats: &'static communicator::Node,
     #[cfg(feature = "communicator")] chat_partition: core::ops::Range<u32>,
     #[cfg(feature = "external-rtc")] rtc: Option<&'static RtcMutex>,
@@ -3222,6 +3251,10 @@ async fn device_task(
             rtc,
             flash,
             partition,
+            #[cfg(feature = "communicator")]
+            limits_store,
+            #[cfg(feature = "communicator")]
+            boot_limits,
             #[cfg(feature = "communicator")]
             chats,
             #[cfg(feature = "communicator")]
@@ -4200,6 +4233,14 @@ async fn main(spawner: Spawner) {
         let stored = driver::stored_device_identity(payload.as_deref());
         (store, stored, payload.map_or(0, |payload| payload.len()))
     };
+    // The limits record is small, and copied out of the payload here for
+    // the same reason.
+    #[cfg(feature = "communicator")]
+    let (limits_store, boot_limits) = {
+        let (store, payload) = ProtoStore::mount(shared, journals::limits_page0(&partition)).await;
+        let kept = payload.and_then(|payload| LimitsRecord::from_slice(&payload).ok());
+        (store, kept)
+    };
     let node_counters = init_node_counters();
     mount_node_counters(node_counters, shared, journals::counter_page0(&partition)).await;
 
@@ -4690,6 +4731,10 @@ async fn main(spawner: Spawner) {
             node_counters,
             flash,
             partition,
+            #[cfg(feature = "communicator")]
+            limits_store,
+            #[cfg(feature = "communicator")]
+            boot_limits,
             #[cfg(feature = "communicator")]
             chat_node,
             #[cfg(feature = "communicator")]

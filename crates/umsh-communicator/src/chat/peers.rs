@@ -1292,6 +1292,23 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
+    /// The key of the kept peer `peer`, and whether they are saved.
+    pub fn peer_key(&self, peer: model::PeerId) -> Option<(PublicKey, bool)> {
+        self.kept_peer(peer).map(|kept| (kept.key, kept.saved))
+    }
+
+    /// The key `member` is at, and whether they are a saved peer.
+    pub fn member_key(&self, member: &Member) -> Option<(PublicKey, bool)> {
+        let key = PublicKey(base58::decode(member.address.as_ref()?.as_bytes()).ok()?);
+        let saved = self
+            .store
+            .peer(&key)
+            .ok()
+            .flatten()
+            .is_some_and(|kept| kept.saved);
+        Some((key, saved))
+    }
+
     /// The saved peer at `address`.
     pub fn saved_at(&self, address: &str) -> Option<model::PeerId> {
         let key = PublicKey(base58::decode(address.as_bytes()).ok()?);

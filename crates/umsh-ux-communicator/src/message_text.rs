@@ -41,6 +41,8 @@ pub(crate) enum Over {
         mine: Option<Reaction>,
         member: bool,
         card: Option<CardItem>,
+        /// The device's limits cover what the card offers.
+        card_limited: bool,
         /// The message is mine, and what can still be done to it.
         outbound: bool,
         revisable: model::Revisable,
@@ -113,10 +115,16 @@ pub(crate) fn over(state: &State, chat: ChatId) -> Option<Over> {
                 }
                 None => None,
             };
+            let card_limited = match card {
+                Some(CardItem::Join(_)) => state.limited(model::LimitsLevel::Settings),
+                Some(CardItem::Show(_)) => state.limited(model::LimitsLevel::Supervised),
+                None => false,
+            };
             Over::Actions {
                 mine: m.my_reaction(),
                 member: m.sender.is_some(),
                 card,
+                card_limited,
                 outbound: m.direction == Direction::Outbound,
                 revisable,
                 repairable: m.direction == Direction::Inbound

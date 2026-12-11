@@ -696,14 +696,17 @@ fn right_column(state: &State, ui: &mut Ui, g: &Geometry, entries: &[Entry]) {
             "My code",
             State::show_my_code,
         );
-        way(
-            ui,
-            g,
-            keys::ENTER_ADDRESS,
-            &icon::KEYS_16,
-            "Enter address",
-            State::open_enter_address,
-        );
+        // Only saved peers are reached while the limits say so.
+        if !state.saved_only() {
+            way(
+                ui,
+                g,
+                keys::ENTER_ADDRESS,
+                &icon::KEYS_16,
+                "Enter address",
+                State::open_enter_address,
+            );
+        }
     })
     .align_children(Align::Start)
     .width(g.right_w)

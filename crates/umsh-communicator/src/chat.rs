@@ -44,7 +44,7 @@ use crate::batch::{Batch, Committed, Subject};
 use crate::ids::{ChatId, MessageId};
 use crate::record::{
     self, BODY_MAX, BuiltinGroup, ChatChange, ChatRecord, GroupAccess, GroupChange, LinkInfo,
-    MessageMeta, MessageRecord, PeerRecord,
+    MessageMeta, MessageRecord, PeerFilter, PeerRecord,
 };
 use crate::store::ChatStore;
 use crate::task::Command;
@@ -352,6 +352,12 @@ pub(crate) struct Chats<S> {
     /// Whether the device identity refuses strangers, as the device last
     /// said: the node sets it before each use.
     pub(crate) refuse_strangers: bool,
+    /// Whether only saved peers are accepted, whatever else the store
+    /// accepts: limits that cover the peers. The node sets it before each
+    /// use.
+    pub(crate) saved_only: bool,
+    /// [`Chats::saved_only`] as whom the chats accept was last told.
+    told_saved_only: bool,
     /// Strangers' text frames dropped while refusing them.
     refused: u32,
     /// The store's [`ChatStore::acceptance`] when whom it accepts was last
@@ -408,6 +414,8 @@ impl<S: ChatStore> Chats<S> {
             },
             test_message_alerts: false,
             refuse_strangers: false,
+            saved_only: false,
+            told_saved_only: false,
             refused: 0,
             acceptance: None,
             request_noticed_ms: None,
@@ -680,7 +688,7 @@ impl<S: ChatStore> Chats<S> {
             && !inbound.rx.ack_requested
             && let ConversationKey::Direct { peer } | ConversationKey::GroupDirect { peer, .. } =
                 source.envelope().conversation
-            && !self.store.accepts_sender(&peer)
+            && !self.accepts_sender(&peer)
         {
             self.refused = self.refused.saturating_add(1);
             return;
@@ -710,6 +718,20 @@ impl<S: ChatStore> Chats<S> {
         self.settle(Some(link), now_ms, time, events);
     }
 
+    /// Whether `key` is accepted: by the store, or while only saved peers
+    /// are, as a saved peer.
+    fn accepts_sender(&self, key: &PublicKey) -> bool {
+        if self.saved_only {
+            return self
+                .store
+                .peer(key)
+                .ok()
+                .flatten()
+                .is_some_and(|peer| peer.saved);
+        }
+        self.store.accepts_sender(key)
+    }
+
     /// Tells the engine and the device node whom the store accepts at the
     /// next [`Chats::sync_acceptance`], whether or not it changed.
     pub fn resync_acceptance(&mut self) {
@@ -732,14 +754,23 @@ impl<S: ChatStore> Chats<S> {
         events: &mut dyn FnMut(NodeEvent),
     ) {
         let acceptance = self.store.acceptance();
-        if self.acceptance == Some(acceptance) {
+        if self.acceptance == Some(acceptance) && self.told_saved_only == self.saved_only {
             return;
         }
         let Some(facade) = &mut self.facade else {
             return;
         };
         self.acceptance = Some(acceptance);
-        let keys: BTreeSet<[u8; 32]> = self.store.accepted_senders().map(|key| key.0).collect();
+        self.told_saved_only = self.saved_only;
+        let keys: BTreeSet<[u8; 32]> = if self.saved_only {
+            self.store
+                .peers(PeerFilter::Saved)
+                .filter_map(Result::ok)
+                .map(|peer| peer.key.0)
+                .collect()
+        } else {
+            self.store.accepted_senders().map(|key| key.0).collect()
+        };
         let keys: Vec<[u8; 32]> = keys.into_iter().collect();
         if let Some(publish) = publish {
             publish(&keys);

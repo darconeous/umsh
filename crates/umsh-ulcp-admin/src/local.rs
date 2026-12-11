@@ -33,6 +33,75 @@ pub trait LocalPort {
     /// The next frame the device emitted for its interface, copied into
     /// `out`.
     fn receive(&mut self, out: &mut [u8]) -> Option<PortFrame>;
+
+    /// Hand the device's session something its interface does to its
+    /// limits, in process and never over ULCP. How the limits then
+    /// stand comes back on [`LocalPort::take_limits`]. A port into a
+    /// device without limits takes nothing.
+    #[cfg(feature = "limits")]
+    fn limits(&mut self, call: LimitsCall<'_>) -> Result<(), PortBusy> {
+        let _ = call;
+        Err(PortBusy)
+    }
+
+    /// How the device's limits stand, if that changed since this was last
+    /// asked: when its owner hears from the port, as it does for a frame.
+    #[cfg(feature = "limits")]
+    fn take_limits(&mut self) -> Option<LimitsView> {
+        None
+    }
+}
+
+/// What the device's own interface does to its limits.
+#[cfg(feature = "limits")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LimitsCall<'a> {
+    /// Enter a PIN, which lifts the limits until the device locks.
+    Unlock(&'a [u8]),
+    /// The device locked: the limits are back.
+    Relock,
+    /// A contact exchange in person just completed with this peer, whom
+    /// the interface may then save once while the peers are limited.
+    AdmitPeer([u8; 32]),
+    /// The contact exchange closed without saving the peer it admitted.
+    ClearAdmission,
+}
+
+/// How the device's limits stand, as its own interface is told them.
+#[cfg(feature = "limits")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitsView {
+    /// `PROP_LIMITS`, one of the [`umsh_ulcp::ids::limits`] levels.
+    pub level: u8,
+    /// Whether a PIN is set that the interface could enter.
+    pub pin_set: bool,
+    /// Whether the PIN was entered since the device last locked.
+    pub unlocked: bool,
+    /// The latest PIN entered, if any was since the device started.
+    pub entry: Option<LimitsEntry>,
+}
+
+/// What the latest PIN entered came to.
+#[cfg(feature = "limits")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitsEntry {
+    /// Counts the PINs entered, so that two alike are told apart.
+    pub number: u16,
+    pub outcome: Unlock,
+    /// Seconds from then until another PIN is checked.
+    pub wait_s: u32,
+}
+
+/// What entering a PIN came to.
+#[cfg(feature = "limits")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unlock {
+    /// The limits are lifted until the device locks.
+    Ok,
+    /// Not the PIN, or there is none to enter.
+    Wrong,
+    /// Too many wrong PINs: none is checked for this many more seconds.
+    Wait(u32),
 }
 
 /// The device cannot take a request right now.
@@ -278,6 +347,42 @@ pub mod driver {
                 }
                 DeviceFrame::Overrun => Some(PortFrame::Overrun),
             }
+        }
+
+        #[cfg(all(feature = "driver", feature = "limits"))]
+        fn limits(&mut self, call: super::LimitsCall<'_>) -> Result<(), PortBusy> {
+            use umsh_ulcp_runtime::driver::{LimitsCall, LimitsPin};
+            let call = match call {
+                super::LimitsCall::Unlock(pin) => {
+                    LimitsCall::Unlock(LimitsPin::new(pin).ok_or(PortBusy)?)
+                }
+                super::LimitsCall::Relock => LimitsCall::Relock,
+                super::LimitsCall::AdmitPeer(peer) => LimitsCall::AdmitPeer(peer),
+                super::LimitsCall::ClearAdmission => LimitsCall::ClearAdmission,
+            };
+            self.input
+                .try_send(InEvent::Limits(call))
+                .map_err(|_| PortBusy)
+        }
+
+        #[cfg(all(feature = "driver", feature = "limits"))]
+        fn take_limits(&mut self) -> Option<super::LimitsView> {
+            use umsh_ulcp_runtime::driver::Unlock;
+            let view = self.link.take_limits()?;
+            Some(super::LimitsView {
+                level: view.level,
+                pin_set: view.pin_set,
+                unlocked: view.unlocked,
+                entry: view.entry.map(|entry| super::LimitsEntry {
+                    number: entry.number,
+                    outcome: match entry.outcome {
+                        Unlock::Ok => super::Unlock::Ok,
+                        Unlock::Wrong => super::Unlock::Wrong,
+                        Unlock::Wait(s) => super::Unlock::Wait(s),
+                    },
+                    wait_s: entry.wait_s,
+                }),
+            })
         }
     }
 }

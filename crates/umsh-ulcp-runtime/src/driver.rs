@@ -208,6 +208,86 @@ pub enum InEvent {
     /// Node messaging: a held message may have a link to go to now.
     #[cfg(feature = "node-msg")]
     NodeMsgPending,
+    /// The device's own interface acts on its limits: in process, never
+    /// over ULCP. What comes of it, and how the limits then stand, is
+    /// told on [`DeviceLink::take_limits`].
+    #[cfg(feature = "limits")]
+    Limits(LimitsCall),
+}
+
+#[cfg(feature = "limits")]
+pub use umsh_ulcp_device::Unlock;
+
+/// What the device's own interface asks of its limits.
+#[cfg(feature = "limits")]
+pub enum LimitsCall {
+    /// A PIN entered to lift the limits.
+    Unlock(LimitsPin),
+    /// The device locked: the limits are back.
+    Relock,
+    /// A contact exchange in person just completed with this peer, whom
+    /// the interface may then save once while the peers are limited.
+    AdmitPeer([u8; 32]),
+    /// The contact exchange closed without saving the peer it admitted.
+    ClearAdmission,
+}
+
+/// A PIN on its way to the session, cleared as it goes.
+#[cfg(feature = "limits")]
+pub struct LimitsPin {
+    len: u8,
+    digits: [u8; umsh_ulcp_device::limits::PIN_MAX_LEN],
+}
+
+#[cfg(feature = "limits")]
+impl LimitsPin {
+    /// `pin`, or `None` for one longer than any PIN can be.
+    pub fn new(pin: &[u8]) -> Option<Self> {
+        let mut digits = [0; umsh_ulcp_device::limits::PIN_MAX_LEN];
+        digits.get_mut(..pin.len())?.copy_from_slice(pin);
+        Some(Self {
+            len: pin.len() as u8,
+            digits,
+        })
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.digits[..usize::from(self.len)]
+    }
+}
+
+#[cfg(feature = "limits")]
+impl Drop for LimitsPin {
+    fn drop(&mut self) {
+        self.digits = [0; umsh_ulcp_device::limits::PIN_MAX_LEN];
+        // Read, as far as the compiler knows, so the clearing stays.
+        core::hint::black_box(&self.digits);
+    }
+}
+
+/// How the limits stand, as the device's own interface is told them.
+#[cfg(feature = "limits")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitsView {
+    /// `PROP_LIMITS`.
+    pub level: u8,
+    /// Whether a PIN is set that the interface could enter.
+    pub pin_set: bool,
+    /// Whether the PIN was entered since the device last locked.
+    pub unlocked: bool,
+    /// The latest PIN entered, if any was since boot.
+    pub entry: Option<LimitsEntry>,
+}
+
+/// What the latest PIN entered came to.
+#[cfg(feature = "limits")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitsEntry {
+    /// Counts the entries since boot, so that two alike are told apart.
+    pub number: u16,
+    pub outcome: Unlock,
+    /// Seconds from then until another PIN is checked.
+    pub wait_s: u32,
 }
 
 /// A device-domain switch a board may offer as a control the operator
@@ -404,6 +484,13 @@ pub struct DeviceLink<M: RawMutex> {
     /// none since.
     #[cfg(feature = "uart-link")]
     stalled: AtomicBool,
+    /// How the limits stand, when that changed since the interface last
+    /// took it.
+    #[cfg(feature = "limits")]
+    limits: embassy_sync::blocking_mutex::Mutex<M, core::cell::Cell<Option<LimitsView>>>,
+    /// [`DeviceLink::limits`] has something.
+    #[cfg(feature = "limits")]
+    limits_told: Signal<M, ()>,
 }
 
 /// What the device's own interface reads from its [`DeviceLink`].
@@ -430,6 +517,10 @@ impl<M: RawMutex> DeviceLink<M> {
             wire: false,
             #[cfg(feature = "uart-link")]
             stalled: AtomicBool::new(false),
+            #[cfg(feature = "limits")]
+            limits: embassy_sync::blocking_mutex::Mutex::new(core::cell::Cell::new(None)),
+            #[cfg(feature = "limits")]
+            limits_told: Signal::new(),
         }
     }
 
@@ -442,6 +533,10 @@ impl<M: RawMutex> DeviceLink<M> {
             overrun: AtomicBool::new(false),
             wire: true,
             stalled: AtomicBool::new(false),
+            #[cfg(feature = "limits")]
+            limits: embassy_sync::blocking_mutex::Mutex::new(core::cell::Cell::new(None)),
+            #[cfg(feature = "limits")]
+            limits_told: Signal::new(),
         }
     }
 
@@ -468,12 +563,29 @@ impl<M: RawMutex> DeviceLink<M> {
             .then_some(DeviceFrame::Overrun)
     }
 
-    /// Wait until [`DeviceLink::try_receive`] has something.
+    /// Wait until [`DeviceLink::try_receive`] has something, or
+    /// [`DeviceLink::take_limits`] may.
     ///
     /// An overrun is only ever recorded against a full link, so waiting
     /// for a frame is waiting for it too.
     pub async fn ready(&self) {
+        #[cfg(feature = "limits")]
+        select(self.frames.ready_to_receive(), self.limits_told.wait()).await;
+        #[cfg(not(feature = "limits"))]
         self.frames.ready_to_receive().await
+    }
+
+    /// How the limits stand, if that changed since this was last asked.
+    #[cfg(feature = "limits")]
+    pub fn take_limits(&self) -> Option<LimitsView> {
+        self.limits.lock(|limits| limits.take())
+    }
+
+    /// Tells the interface how the limits stand.
+    #[cfg(feature = "limits")]
+    fn tell_limits(&self, view: LimitsView) {
+        self.limits.lock(|limits| limits.set(Some(view)));
+        self.limits_told.signal(());
     }
 
     /// Queue `frame` if there is room now, without waiting and without
@@ -946,6 +1058,21 @@ pub trait DeviceEnv {
     /// (CMD_CLEAR). Asked only of a board whose session holds them
     /// ([`Session::hold_lists`]).
     async fn persist_lists(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
+        let _ = record;
+        Err(())
+    }
+    /// Copy the limits record the board keeps into `out`, returning its
+    /// length; `None` with none. Read once at boot, before any frame is
+    /// served. A board without the `limits` feature is never asked.
+    async fn load_limits(&mut self, out: &mut [u8]) -> Option<usize> {
+        let _ = out;
+        None
+    }
+    /// Durably keep the limits record, as `Session::limits_to_keep` lays
+    /// it out, in the board's own store, apart from the snapshot; `None`
+    /// erases it (`CMD_FACTORY_RESET` only). Asked as soon as the record
+    /// changes, wrong PINs included.
+    async fn persist_limits(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
         let _ = record;
         Err(())
     }
@@ -1793,6 +1920,7 @@ async fn apply_effect<A, S, const TXQ: usize, M, const RX: usize, const TX: usiz
         | Some(Effect::Announce { .. })
         | Some(Effect::NodeMsgSend { .. })
         | Some(Effect::SessionStarted { .. })
+        | Some(Effect::SetLimitsPin { .. })
         | None => {}
     }
 }
@@ -1941,6 +2069,57 @@ where
     true
 }
 
+/// Hands the board's store the limits record if it changed since the
+/// store last took it. False when one was owed and the store refused it.
+#[cfg(feature = "limits")]
+async fn keep_limits<A, S, const TXQ: usize, E>(
+    session: &mut Session<A, S, TXQ>,
+    buf: &mut [u8],
+    env: &mut E,
+) -> bool
+where
+    A: AesProvider,
+    S: Sha256Provider,
+    E: DeviceEnv,
+{
+    let Some(len) = session.limits_to_keep(buf) else {
+        return true;
+    };
+    if env.persist_limits(Some(&buf[..len])).await.is_err() {
+        return false;
+    }
+    session.note_limits_kept();
+    true
+}
+
+/// Tells the device's own interface how the limits stand, when that
+/// changed since it was last told.
+#[cfg(feature = "limits")]
+fn tell_limits<A, S, const TXQ: usize, M>(
+    session: &Session<A, S, TXQ>,
+    link: Option<&DeviceLink<M>>,
+    entry: Option<LimitsEntry>,
+    told: &mut Option<LimitsView>,
+) where
+    A: AesProvider,
+    S: Sha256Provider,
+    M: RawMutex,
+{
+    let Some(link) = link else {
+        return;
+    };
+    let view = LimitsView {
+        level: session.limits_level(),
+        pin_set: session.limits_pin_set(),
+        unlocked: session.limits_unlocked(),
+        entry,
+    };
+    if *told != Some(view) {
+        *told = Some(view);
+        link.tell_limits(view);
+    }
+}
+
 /// Generate, persist, and install a fresh device identity.
 ///
 /// The counterpart to first-boot generation, for the one runtime path
@@ -2077,8 +2256,10 @@ fn sync_dev_domain<A, S, const TXQ: usize, E>(
         gnss_ident_precision: session.gnss_ident_precision(),
         gnss_time_trust: session.gnss_time_trust(),
         ble_enabled: session.ble_enabled(),
+        // The effective refusal: limits that cover the peers refuse
+        // strangers whatever `PROP_REFUSE_STRANGERS` says.
         #[cfg(feature = "communicator")]
-        refuse_strangers: session.refuse_strangers(),
+        refuse_strangers: session.refuses_strangers(),
     };
     for key in session.dev_group_keys() {
         let _ = snapshot.group_keys.push(key);
@@ -2373,6 +2554,26 @@ where
                 session.respond_identity(tid, result, &mut |frame: &[u8]| emitter.push(frame));
                 emitter.flush(sink).await;
             }
+            // Emitted only by a session with `limits`, which this feature
+            // turns on; a build without it never sees one.
+            #[cfg(feature = "limits")]
+            Some(Effect::SetLimitsPin { tid }) => {
+                // The digest is taken over a salt from the platform's
+                // RNG, and the writer hears the PIN took only once the
+                // record is kept; a record the store refuses leaves the
+                // PIN as it was.
+                const SALT_LEN: usize = umsh_ulcp_device::LIMITS_SALT_LEN;
+                let mut secret = [0u8; 32];
+                let salt = env.fill_secret(&mut secret).map(|()| {
+                    let mut salt = [0u8; SALT_LEN];
+                    salt.copy_from_slice(&secret[..SALT_LEN]);
+                    salt
+                });
+                let kept = session.apply_limits_pin(tid, salt)
+                    && keep_limits(session, snapshot_buf, env).await;
+                session.respond_limits_pin(tid, kept, &mut |frame: &[u8]| emitter.push(frame));
+                emitter.flush(sink).await;
+            }
             Some(Effect::SetPairingPin { tid, pin }) => {
                 let applied = env.apply_pairing_pin(pin).await;
                 session.respond_pin_set(
@@ -2477,9 +2678,11 @@ where
                 emitter.flush(sink).await;
             }
             Some(Effect::Dfu { tid, mode }) => {
-                // The update restarts the device: what the snapshot is
-                // owed goes first.
+                // The update restarts the device: what the snapshot and
+                // the limits record are owed goes first.
                 write_device_changes(session, snapshot_buf, env).await;
+                #[cfg(feature = "limits")]
+                keep_limits(session, snapshot_buf, env).await;
                 let prepared = env.prepare_dfu(mode).await;
                 if let Ok(mode) = prepared {
                     let seconds = if matches!(sink, ReplySink::Admin { .. }) {
@@ -2505,6 +2708,11 @@ where
                 // reset drops the link. Any frames the session
                 // already staged were flushed above.
                 env.trace(format_args!("CMD_FACTORY_RESET: wiping all state + reboot"));
+                // The limits record is the one journal only this erases.
+                #[cfg(feature = "limits")]
+                if env.persist_limits(None).await.is_err() {
+                    env.trace(format_args!("limits erase FAILED"));
+                }
                 env.factory_reset().await
             }
             #[cfg(feature = "node-msg")]
@@ -2533,6 +2741,8 @@ where
                 // the reboot drops the link.
                 env.trace(format_args!("CMD_REBOOT: restarting"));
                 write_device_changes(session, snapshot_buf, env).await;
+                #[cfg(feature = "limits")]
+                keep_limits(session, snapshot_buf, env).await;
                 env.reboot().await
             }
             other => apply_effect(session, other, rt, env).await,
@@ -2633,6 +2843,14 @@ where
         session.set_boot_identity(public_key);
     }
 
+    // The limits are in force before anything is served.
+    #[cfg(feature = "limits")]
+    {
+        let stored = env.load_limits(&mut snapshot_buf[..]).await;
+        let stored = stored.and_then(|len| snapshot_buf.get(..len));
+        session.hold_limits(stored, Instant::now().as_millis());
+    }
+
     // Restore a stored snapshot before processing any host command:
     // the saved configuration is applied, the PHY re-enabled if it
     // was enabled when saved, and detached operation begins
@@ -2715,6 +2933,18 @@ where
     // Until when the device lists are not offered to the board's store
     // again, after it refused them.
     let mut lists_retry_at: Option<Instant> = None;
+    // Until when the limits record is not offered to the board's store
+    // again, after it refused it.
+    #[cfg(feature = "limits")]
+    let mut limits_retry_at: Option<Instant> = None;
+    // The latest PIN entered at the device, and how the limits stood when
+    // the interface was last told.
+    #[cfg(feature = "limits")]
+    let mut limits_entry: Option<LimitsEntry> = None;
+    #[cfg(feature = "limits")]
+    let mut limits_told: Option<LimitsView> = None;
+    #[cfg(feature = "limits")]
+    tell_limits(session, rt.device(), limits_entry, &mut limits_told);
     // Set by a save request this pass served, so its completion is
     // signaled once the device lists are written too.
     let mut snapshot_settled = false;
@@ -2854,12 +3084,12 @@ where
                 // other switches reach the platform through the domain mirror.
                 let mut effect = None;
                 let flipped = match setting {
-                    Setting::Radio => {
-                        let (enabled, radio_effect) =
-                            session.toggle_radio(&mut |frame: &[u8]| emitter.push(frame));
-                        effect = Some(radio_effect);
-                        Some(enabled)
-                    }
+                    Setting::Radio => session
+                        .toggle_radio(&mut |frame: &[u8]| emitter.push(frame))
+                        .map(|(enabled, radio_effect)| {
+                            effect = Some(radio_effect);
+                            enabled
+                        }),
                     Setting::Wifi => session.toggle_wifi(&mut |frame: &[u8]| emitter.push(frame)),
                     Setting::Bluetooth => {
                         session.toggle_ble(&mut |frame: &[u8]| emitter.push(frame))
@@ -2919,6 +3149,23 @@ where
                     crate::log::debug_log(format_args!(
                         "ulcp: Bluetooth forced ON by the power-on gesture"
                     ));
+                }
+            }
+            #[cfg(feature = "limits")]
+            Either4::First(InEvent::Limits(call)) => {
+                let now_ms = Instant::now().as_millis();
+                match call {
+                    LimitsCall::Unlock(pin) => {
+                        let outcome = session.limits_unlock(pin.as_bytes(), now_ms);
+                        limits_entry = Some(LimitsEntry {
+                            number: limits_entry.map_or(1, |entry| entry.number.wrapping_add(1)),
+                            outcome,
+                            wait_s: session.limits_wait_s(now_ms),
+                        });
+                    }
+                    LimitsCall::Relock => session.limits_relock(),
+                    LimitsCall::AdmitPeer(peer) => session.limits_admit_peer(peer),
+                    LimitsCall::ClearAdmission => session.limits_clear_admission(),
                 }
             }
             #[cfg(feature = "node-msg")]
@@ -3179,12 +3426,16 @@ where
                     env.trace(format_args!("snapshot save FAILED; retrying later"));
                     save_due = Some(Instant::now() + PERSIST_RETRY_DELAY);
                 }
-                // The lists' own retry wait ends here too: this is either
-                // that deadline or a board about to power off, which
-                // wants them kept as much as the snapshot. The lists are
-                // written at the foot of this loop; the board is told the
-                // save is done only after that.
+                // The lists' and the limits record's own retry waits end
+                // here too: this is either such a deadline or a board
+                // about to power off, which wants them kept as much as the
+                // snapshot. Both are written at the foot of this loop; the
+                // board is told the save is done only after that.
                 lists_retry_at = None;
+                #[cfg(feature = "limits")]
+                {
+                    limits_retry_at = None;
+                }
                 snapshot_settled = true;
             }
             Either4::Fourth(Either3::Second(())) => {
@@ -3227,6 +3478,26 @@ where
                 lists_retry_at = Some(at);
                 save_due = Some(save_due.map_or(at, |due| due.min(at)));
             }
+        }
+        // The limits record is kept as soon as it changes: a level, a
+        // PIN, or a wrong PIN entered at the device.
+        #[cfg(feature = "limits")]
+        if limits_retry_at.is_none_or(|at| Instant::now() >= at) {
+            if keep_limits(session, snapshot_buf, &mut env).await {
+                limits_retry_at = None;
+            } else {
+                env.trace(format_args!("limits save FAILED; retrying later"));
+                let at = Instant::now() + PERSIST_RETRY_DELAY;
+                limits_retry_at = Some(at);
+                save_due = Some(save_due.map_or(at, |due| due.min(at)));
+            }
+        }
+        // Then the interface hears how they stand, once the record is
+        // kept: a wrong PIN is counted on flash before it is shown, and
+        // until then the interface goes on showing the last kept view.
+        #[cfg(feature = "limits")]
+        if limits_retry_at.is_none() {
+            tell_limits(session, rt.device(), limits_entry, &mut limits_told);
         }
         if core::mem::take(&mut snapshot_settled) {
             rt.snapshot.done.signal(());

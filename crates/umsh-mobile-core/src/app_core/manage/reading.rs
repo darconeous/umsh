@@ -350,9 +350,11 @@ const BATTERY_DIAGNOSTICS: std::ops::RangeInclusive<u32> =
 
 /// Whether `property` is kept in the cache. Sensor inventories belong to
 /// one connection, and measurements, the scan table and the live scan
-/// state are always read fresh.
+/// state are always read fresh. The Limits PIN is write-only and never
+/// held at all.
 pub(super) fn persistent(property: u32) -> bool {
     ![
+        prop::LIMITS_PIN,
         prop::ILLUMINANCE,
         prop::TEMPERATURES,
         prop::TEMPERATURE_NAMES,
@@ -490,6 +492,7 @@ pub(super) fn decoder_row(property: u32) -> Option<Option<Decoded>> {
         prop::MESHCORE_REGIONS => field!(meshcore_regions),
         prop::DEV_PEERS => field!(dev_peer_keys),
         prop::DEV_ADMINS => field!(dev_admin_keys),
+        prop::LIMITS => field!(limits),
         _ => None,
     }
 }

@@ -63,6 +63,9 @@ struct Look {
     open: bool,
     /// Mine, sent under a session with forward secrecy.
     forward_secret: bool,
+    /// The device's limits cover what its card offers: a padlock stands
+    /// in for the chevron.
+    card_limited: bool,
 }
 
 impl Look {
@@ -106,6 +109,16 @@ pub(super) enum Mark {
     Editing,
 }
 
+/// Where a bubble is shown, as it colors it and what its card offers.
+#[derive(Clone, Copy)]
+pub(super) struct Context {
+    /// In a group anyone can read, where mine are green.
+    pub open: bool,
+    /// The device's limits cover what the bubble's card offers: a padlock
+    /// stands in for its chevron.
+    pub card_limited: bool,
+}
+
 /// A message in its bubble, set `lead` in from its side's edge of the
 /// screen, ringed while it is focused or its actions are open, and dotted
 /// around while it is being edited, as `mark` says.
@@ -125,7 +138,7 @@ pub(super) fn bubble(
     key: FocusKey,
     message: &Message,
     mark: Mark,
-    open: bool,
+    Context { open, card_limited }: Context,
     lead: u32,
 ) {
     let id = message.id;
@@ -140,6 +153,7 @@ pub(super) fn bubble(
         outbound,
         open,
         forward_secret: message.forward_secret,
+        card_limited,
     };
     // Focus reveals the bubble out to the middle of its ring's line, and
     // the ring's room in full at the corner its chips hang from.
@@ -438,6 +452,7 @@ pub(super) fn mine_colors(open: bool, forward_secret: bool) -> (Rgb565, Rgb565) 
         outbound: true,
         open,
         forward_secret,
+        card_limited: false,
     }
     .colors()
 }
@@ -500,7 +515,11 @@ fn link_card(ui: &mut Ui, m: &'static Metrics, card: &model::Card, look: Look) {
         })
         .align_children(Align::Start);
         ui.spacer();
-        ui.mask(&icon::CHEVRON).color(theme::TEXT_TERTIARY);
+        if look.card_limited {
+            ui.mask(&icon::LOCK_SMALL).color(theme::TEXT_SECONDARY);
+        } else {
+            ui.mask(&icon::CHEVRON).color(theme::TEXT_TERTIARY);
+        }
     })
     .gap(10)
     .pad_left(10)

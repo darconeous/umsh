@@ -80,8 +80,6 @@ Id   | Mnemonic              | Commands                 | Description
 4902 | `PROP_IP_DNS`         | Get, Set, Insert, Remove | Configured resolvers, or empty to use what the network provides
 4903 | `PROP_IP_RESOLVERS`   | Get, Is                  | The resolvers in use
 
-4904 through 4911 are reserved for this subsystem.
-
 ### PROP 4896: `PROP_IPV4_STATE` {#prop-ipv4-state}
 
 * Type: Single-Value, Read-Only

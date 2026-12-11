@@ -37,8 +37,11 @@ pub(super) fn node(state: &State, ui: &mut Ui, m: &'static Metrics, map: &MapVie
         State::close_map_menu,
         |ui| match placed.id {
             PlaceId::Node(_) => {
-                choice(ui, m, "Message", keys::MAP_MESSAGE, theme::TEXT, None)
-                    .on_press(State::map_message);
+                // Only saved peers are reached while the limits say so.
+                if saved || !state.saved_only() {
+                    choice(ui, m, "Message", keys::MAP_MESSAGE, theme::TEXT, None)
+                        .on_press(State::map_message);
+                }
                 choice(ui, m, "Show peer", keys::MAP_SHOW, theme::TEXT, None)
                     .on_press(State::map_show);
                 if saved {

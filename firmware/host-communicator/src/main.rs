@@ -591,6 +591,28 @@ fn headless(
                 expire(&mut app, clock);
                 vec![]
             }
+            "limits" => {
+                // `limits off|settings|supervised [PIN]`, locked, as an
+                // administrator could set them from elsewhere.
+                use umsh_ux_communicator::model::LimitsLevel;
+                let Backend::Demo(store) = backend else {
+                    return Err(format!("line {}: limits needs the demo", number + 1));
+                };
+                let mut words = rest.split_whitespace();
+                let level = match words.next() {
+                    Some("off") => LimitsLevel::Off,
+                    Some("settings") => LimitsLevel::Settings,
+                    Some("supervised") => LimitsLevel::Supervised,
+                    _ => {
+                        return Err(format!(
+                            "line {}: limits off, settings, or supervised, then the PIN",
+                            number + 1
+                        ));
+                    }
+                };
+                store.limit(level, words.next().unwrap_or_default());
+                vec![]
+            }
             "battery" => {
                 // `battery PERCENT`, with `charging` after it while plugged in.
                 let mut words = rest.split_whitespace();

@@ -81,6 +81,14 @@ enum Event {
     Dfu(umsh_ulcp::DfuMode),
     SnapshotPersisted,
     ListsPersisted(Option<std::vec::Vec<u8>>),
+    LimitsPersisted(Option<std::vec::Vec<u8>>),
+}
+
+std::thread_local! {
+    /// The limits record the board hands the driver at boot.
+    static BOOT_LIMITS: RefCell<Option<std::vec::Vec<u8>>> = const { RefCell::new(None) };
+    /// The board's store refuses the limits record.
+    static REFUSE_LIMITS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
 struct Env {
@@ -118,8 +126,23 @@ impl DeviceEnv for Env {
             .push(Event::ListsPersisted(record.map(<[u8]>::to_vec)));
         Ok(())
     }
-    fn fill_secret(&mut self, _: &mut [u8; 32]) -> Result<(), ()> {
-        unreachable!()
+    fn fill_secret(&mut self, secret: &mut [u8; 32]) -> Result<(), ()> {
+        *secret = [0x33; 32];
+        Ok(())
+    }
+    async fn load_limits(&mut self, out: &mut [u8]) -> Option<usize> {
+        let record = BOOT_LIMITS.with_borrow(Clone::clone)?;
+        out[..record.len()].copy_from_slice(&record);
+        Some(record.len())
+    }
+    async fn persist_limits(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
+        if REFUSE_LIMITS.get() {
+            return Err(());
+        }
+        self.events
+            .borrow_mut()
+            .push(Event::LimitsPersisted(record.map(<[u8]>::to_vec)));
+        Ok(())
     }
     async fn apply_pairing_pin(&mut self, _: Option<u32>) -> bool {
         unreachable!()
@@ -1022,4 +1045,237 @@ fn a_lost_frame_ends_the_application_s_session() {
     assert_eq!(command(&next().unwrap()), Some(Cmd::SessionDidStart));
     step(Some(InEvent::Toggle(Setting::Bluetooth)));
     assert_eq!(command(&next().unwrap()), Some(Cmd::PropIs));
+}
+
+/// The limits record reaches the board's store as soon as it changes, and
+/// a device that boots with one is limited before it serves anything.
+#[cfg(all(feature = "limits", feature = "device-link"))]
+#[test]
+fn the_limits_record_is_kept_at_once_and_restored_at_boot() {
+    use umsh_ulcp::{Frame, PropPayload, frame, ids::prop};
+    let boot = |events: &Rc<RefCell<std::vec::Vec<Event>>>| {
+        let link: &'static DeviceLink<NoopRawMutex> = Box::leak(Box::new(DeviceLink::new()));
+        let rt = DeviceRuntime {
+            input: Box::leak(Box::new(InputChannel::<NoopRawMutex>::new())),
+            radio: Box::leak(Box::new(Channels::<NoopRawMutex, 1, 1>::new())),
+            ctl: Box::leak(Box::new(DeviceControl::new())),
+            out: Box::leak(Box::new(TransportChannels::new())),
+            session_gen: Box::leak(Box::new(AtomicU32::new(0))),
+            device: Some(link),
+            snapshot: Box::leak(Box::new(SnapshotControl::new())),
+        };
+        let env = Env {
+            events: events.clone(),
+            older: None,
+            restore_gate: Box::leak(Box::new(Signal::new())),
+            name_gate: None,
+            dfu_result: Err(Status::UNIMPLEMENTED),
+        };
+        (rt, link, env)
+    };
+    let status = |bytes: &[u8]| {
+        let parsed = Frame::parse(bytes).unwrap();
+        let payload = PropPayload::parse(parsed.payload).unwrap();
+        (payload.key, payload.value.to_vec())
+    };
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut buf = [0u8; 64];
+
+    let events = Rc::new(RefCell::new(std::vec::Vec::new()));
+    let (rt, link, env) = boot(&events);
+    let input = rt.input;
+    let mut limited = session("Limits");
+    let mut storage = [0; SNAPSHOT_MAX];
+    let mut run = core::pin::pin!(run_with_storage(
+        &mut limited,
+        &mut storage,
+        None,
+        Some([0x55; 32]),
+        rt,
+        env
+    ));
+    assert!(run.as_mut().poll(&mut cx).is_pending());
+    assert!(
+        !events
+            .borrow()
+            .iter()
+            .any(|event| matches!(event, Event::LimitsPersisted(_))),
+        "nothing changed"
+    );
+    let mut send = |request: &[u8]| {
+        assert!(
+            input
+                .try_send(InEvent::Device(FrameBuf::from_slice(request).unwrap()))
+                .is_ok()
+        );
+        assert!(run.as_mut().poll(&mut cx).is_pending());
+        let Some(DeviceFrame::Frame(answer)) = link.try_receive() else {
+            panic!("the request was not answered");
+        };
+        answer
+    };
+    let len = frame::prop_set(&mut buf, 1, prop::LIMITS_PIN, b"2468").unwrap();
+    let answer = send(&buf[..len]);
+    assert_eq!(status(&answer).0, prop::LAST_STATUS, "status-only");
+    let len = frame::prop_set(&mut buf, 2, prop::LIMITS, &[1]).unwrap();
+    assert_eq!(status(&send(&buf[..len])), (prop::LIMITS, vec![1]));
+    let record = events
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            Event::LimitsPersisted(record) => record.clone(),
+            _ => None,
+        })
+        .expect("kept");
+    assert_eq!(record.len(), umsh_ulcp_device::LIMITS_RECORD_MAX);
+    assert_eq!(record[1], 1, "the level");
+
+    BOOT_LIMITS.with_borrow_mut(|stored| *stored = Some(record));
+    let events = Rc::new(RefCell::new(std::vec::Vec::new()));
+    let (rt, link, env) = boot(&events);
+    let input = rt.input;
+    let mut limited = session("Limits");
+    let mut storage = [0; SNAPSHOT_MAX];
+    let mut run = core::pin::pin!(run_with_storage(
+        &mut limited,
+        &mut storage,
+        None,
+        Some([0x55; 32]),
+        rt,
+        env
+    ));
+    assert!(run.as_mut().poll(&mut cx).is_pending());
+    let len = frame::prop_set(&mut buf, 3, prop::DEV_NAME, b"Mine").unwrap();
+    assert!(
+        input
+            .try_send(InEvent::Device(FrameBuf::from_slice(&buf[..len]).unwrap()))
+            .is_ok()
+    );
+    assert!(run.as_mut().poll(&mut cx).is_pending());
+    let Some(DeviceFrame::Frame(answer)) = link.try_receive() else {
+        panic!("the request was not answered");
+    };
+    let (key, value) = status(&answer);
+    assert_eq!(key, prop::LAST_STATUS);
+    assert_eq!(
+        umsh_ulcp::pui::decode(&value).unwrap().0,
+        Status::NOT_PERMITTED.0
+    );
+
+    // The interface hears how the limits stand, and enters the PIN in
+    // process.
+    let told = link.take_limits().expect("told at boot");
+    assert_eq!((told.level, told.pin_set, told.unlocked), (1, true, false));
+    assert_eq!(told.entry, None);
+    assert!(link.take_limits().is_none(), "told once");
+    let mut serve = |event: InEvent| {
+        assert!(input.try_send(event).is_ok());
+        assert!(run.as_mut().poll(&mut cx).is_pending());
+    };
+    serve(InEvent::Limits(LimitsCall::Unlock(
+        LimitsPin::new(b"1357").unwrap(),
+    )));
+    let told = link.take_limits().expect("told");
+    let entry = told.entry.expect("entered");
+    assert_eq!(
+        (entry.number, entry.outcome),
+        (1, umsh_ulcp_device::Unlock::Wrong)
+    );
+    assert!(!told.unlocked);
+    serve(InEvent::Limits(LimitsCall::Unlock(
+        LimitsPin::new(b"2468").unwrap(),
+    )));
+    let told = link.take_limits().expect("told");
+    let entry = told.entry.expect("entered");
+    assert_eq!(
+        (entry.number, entry.outcome),
+        (2, umsh_ulcp_device::Unlock::Ok)
+    );
+    assert!(told.unlocked);
+    let len = frame::prop_set(&mut buf, 4, prop::DEV_NAME, b"Mine").unwrap();
+    serve(InEvent::Device(FrameBuf::from_slice(&buf[..len]).unwrap()));
+    let Some(DeviceFrame::Frame(answer)) = link.try_receive() else {
+        panic!("the request was not answered");
+    };
+    assert_eq!(status(&answer), (prop::DEV_NAME, b"Mine".to_vec()));
+    serve(InEvent::Limits(LimitsCall::Relock));
+    assert!(!link.take_limits().expect("told").unlocked);
+    serve(InEvent::Limits(LimitsCall::ClearAdmission));
+    assert!(link.take_limits().is_none(), "nothing changed");
+    BOOT_LIMITS.with_borrow_mut(|stored| *stored = None);
+}
+
+/// A PIN the store does not keep is not acknowledged, and a wrong PIN
+/// the store does not keep is not yet shown.
+#[cfg(all(feature = "limits", feature = "device-link"))]
+#[test]
+fn what_the_limits_store_refuses_is_not_reported() {
+    use umsh_ulcp::{Frame, PropPayload, frame, ids::prop};
+    let link: &'static DeviceLink<NoopRawMutex> = Box::leak(Box::new(DeviceLink::new()));
+    let rt = DeviceRuntime {
+        input: Box::leak(Box::new(InputChannel::<NoopRawMutex>::new())),
+        radio: Box::leak(Box::new(Channels::<NoopRawMutex, 1, 1>::new())),
+        ctl: Box::leak(Box::new(DeviceControl::new())),
+        out: Box::leak(Box::new(TransportChannels::new())),
+        session_gen: Box::leak(Box::new(AtomicU32::new(0))),
+        device: Some(link),
+        snapshot: Box::leak(Box::new(SnapshotControl::new())),
+    };
+    let env = Env {
+        events: Rc::new(RefCell::new(std::vec::Vec::new())),
+        older: None,
+        restore_gate: Box::leak(Box::new(Signal::new())),
+        name_gate: None,
+        dfu_result: Err(Status::UNIMPLEMENTED),
+    };
+    let input = rt.input;
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut buf = [0u8; 64];
+    let mut limited = session("Limits");
+    let mut storage = [0; SNAPSHOT_MAX];
+    let mut run = core::pin::pin!(run_with_storage(
+        &mut limited,
+        &mut storage,
+        None,
+        Some([0x55; 32]),
+        rt,
+        env
+    ));
+    assert!(run.as_mut().poll(&mut cx).is_pending());
+    let mut serve = |event: InEvent| {
+        assert!(input.try_send(event).is_ok());
+        assert!(run.as_mut().poll(&mut cx).is_pending());
+        match link.try_receive() {
+            Some(DeviceFrame::Frame(answer)) => Some(answer),
+            _ => None,
+        }
+    };
+    let status_of = |answer: &[u8]| {
+        let parsed = Frame::parse(answer).unwrap();
+        let payload = PropPayload::parse(parsed.payload).unwrap();
+        assert_eq!(payload.key, prop::LAST_STATUS);
+        umsh_ulcp::pui::decode(payload.value).unwrap().0
+    };
+    let set = |buf: &mut [u8], tid, key, value: &[u8]| {
+        let len = frame::prop_set(buf, tid, key, value).unwrap();
+        InEvent::Device(FrameBuf::from_slice(&buf[..len]).unwrap())
+    };
+
+    REFUSE_LIMITS.set(true);
+    let answer = serve(set(&mut buf, 1, prop::LIMITS_PIN, b"2468")).expect("answered");
+    assert_eq!(status_of(&answer), Status::INTERNAL_ERROR.0);
+    REFUSE_LIMITS.set(false);
+    let answer = serve(set(&mut buf, 2, prop::LIMITS_PIN, b"2468")).expect("answered");
+    assert_eq!(status_of(&answer), Status::OK.0);
+    serve(set(&mut buf, 3, prop::LIMITS, &[1])).expect("answered");
+    let told = link.take_limits().expect("told");
+    assert_eq!((told.level, told.pin_set), (1, true));
+
+    REFUSE_LIMITS.set(true);
+    serve(InEvent::Limits(LimitsCall::Unlock(
+        LimitsPin::new(b"1357").unwrap(),
+    )));
+    assert!(link.take_limits().is_none(), "not shown until kept");
+    REFUSE_LIMITS.set(false);
 }

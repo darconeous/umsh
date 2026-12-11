@@ -8019,3 +8019,347 @@ fn show_on_map_is_offered_only_for_a_node_that_placed_itself() {
     hold(&mut app);
     assert!(!reachable(&mut app).contains(&keys::HEARD_MAP));
 }
+
+// The device's limits.
+
+use umsh_ux_communicator::limits::PinNote;
+use umsh_ux_communicator::model::LimitsLevel;
+
+const PIN: &str = "2468";
+
+/// The app with the device limited to `level` under [`PIN`], locked, as
+/// an administrator could have left it.
+fn limited(level: LimitsLevel) -> (&'static fixture::Store, App) {
+    let store = store();
+    let mut app = app!(store);
+    store.limit(level, PIN);
+    input::events(&mut app, tick(0));
+    (store, app)
+}
+
+/// What the PIN screen shown says under the dots.
+fn pin_note(state: &State) -> PinNote {
+    match state.screen() {
+        Screen::Device {
+            page: DevicePage::Pin { note, .. } | DevicePage::NewPin { note, .. },
+            ..
+        } => *note,
+        other => panic!("expected the PIN screen, got {other:?}"),
+    }
+}
+
+/// The PIN typed so far on the PIN screen shown.
+fn pin_typed(state: &State) -> String {
+    match state.screen() {
+        Screen::Device {
+            page: DevicePage::Pin { pin, .. } | DevicePage::NewPin { pin, .. },
+            ..
+        } => pin.as_str().to_string(),
+        other => panic!("expected the PIN screen, got {other:?}"),
+    }
+}
+
+/// Types `pin` on the PIN screen and enters it.
+fn enter_pin(app: &mut impl Interface, pin: &str) {
+    assert_eq!(focus(app.state()), Some(keys::PIN_PAD));
+    run(app, &digits(pin));
+    run(app, &[Input::Enter]);
+}
+
+fn on_device_page(state: &State, matches: impl Fn(&DevicePage) -> bool) -> bool {
+    matches!(state.screen(), Screen::Device { page, .. } if matches(page))
+}
+
+#[test]
+fn a_covered_category_asks_for_the_pin_and_opens_once_it_is_right() {
+    let (_, mut app) = limited(LimitsLevel::Settings);
+    open_device(&mut app);
+    assert!(!app.state().limits_open());
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Pin { .. })));
+    enter_pin(&mut app, "1357");
+    assert_eq!(pin_note(app.state()), PinNote::Wrong);
+    assert_eq!(pin_typed(app.state()), "");
+    enter_pin(&mut app, PIN);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Identity { .. })));
+    assert!(app.state().limits_open());
+    // Unlocked, the others open at once.
+    run(&mut app, &[Input::Backspace]);
+    turn_to(&mut app, keys::RADIO);
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Radio { .. })));
+}
+
+#[test]
+fn what_the_limits_leave_free_opens_without_the_pin() {
+    let (_, mut app) = limited(LimitsLevel::Settings);
+    open_category(&mut app, keys::DISPLAY);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Display { .. })));
+}
+
+#[test]
+fn the_pin_takes_digits_alone_and_backspace_erases_then_leaves() {
+    let (_, mut app) = limited(LimitsLevel::Settings);
+    open_device(&mut app);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &digits("12"));
+    run(&mut app, &typed("a"));
+    assert_eq!(pin_typed(app.state()), "12");
+    // Too short to be a PIN: nothing is asked.
+    run(&mut app, &[Input::Enter]);
+    assert_eq!(pin_note(app.state()), PinNote::None);
+    run(&mut app, &[Input::Backspace, Input::Backspace]);
+    assert_eq!(pin_typed(app.state()), "");
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY));
+}
+
+#[test]
+fn wrong_pins_past_the_free_tries_wait() {
+    let (store, mut app) = limited(LimitsLevel::Settings);
+    open_device(&mut app);
+    run(&mut app, &[Input::Press]);
+    for _ in 0..4 {
+        enter_pin(&mut app, "1111");
+        assert_eq!(pin_note(app.state()), PinNote::Wrong);
+    }
+    // The fifth starts a wait, and says so.
+    enter_pin(&mut app, "1111");
+    assert_eq!(pin_note(app.state()), PinNote::Wait);
+    assert!(store.unlock_wait() > 0);
+    // Even the right one waits.
+    enter_pin(&mut app, PIN);
+    assert_eq!(pin_note(app.state()), PinNote::Wait);
+    assert!(store.limits().is_some_and(|l| !l.unlocked));
+}
+
+#[test]
+fn locking_closes_what_the_limits_cover_and_they_are_back() {
+    let (store, mut app) = limited(LimitsLevel::Settings);
+    open_device(&mut app);
+    turn_to(&mut app, keys::RADIO);
+    run(&mut app, &[Input::Press]);
+    enter_pin(&mut app, PIN);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Radio { .. })));
+    app.state_mut().lock();
+    assert!(!matches!(app.state().screen(), Screen::Device { .. }));
+    assert!(store.limits().is_some_and(|l| !l.unlocked));
+    assert!(!app.state().limits_open());
+}
+
+#[test]
+fn factory_reset_asks_for_the_pin_then_asks_as_ever() {
+    let (store, mut app) = limited(LimitsLevel::Settings);
+    open_device(&mut app);
+    turn_to(&mut app, keys::FACTORY_RESET);
+    run(&mut app, &[Input::Press]);
+    enter_pin(&mut app, PIN);
+    assert_eq!(focus(app.state()), Some(keys::FACTORY_RESET_CANCEL));
+    assert_eq!(store.factory_resets(), 0);
+}
+
+#[test]
+fn limiting_without_a_pin_sets_one_typed_twice() {
+    let store = store();
+    let mut app = app!(store);
+    open_category(&mut app, keys::LIMITS);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Limits)));
+    assert_eq!(focus(app.state()), Some(keys::limits_level(LimitsLevel::Off)));
+    turn_to(&mut app, keys::limits_level(LimitsLevel::Settings));
+    run(&mut app, &[Input::Press]);
+    enter_pin(&mut app, "1234");
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::NewPin { first: Some(_), .. })));
+    // Typed differently, it starts again from the second.
+    enter_pin(&mut app, "4321");
+    assert_eq!(pin_note(app.state()), PinNote::Differ);
+    enter_pin(&mut app, "1234");
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Limits)));
+    assert_eq!(store.limits_pin().as_str(), "1234");
+    let limits = store.limits().unwrap();
+    assert_eq!(limits.level, LimitsLevel::Settings);
+    // Limited from here, they hold at once: changing them again asks.
+    assert!(!limits.unlocked);
+    turn_to(&mut app, keys::limits_level(LimitsLevel::Off));
+    run(&mut app, &[Input::Press]);
+    enter_pin(&mut app, "1234");
+    assert_eq!(store.limits().unwrap().level, LimitsLevel::Off);
+}
+
+#[test]
+fn change_pin_asks_for_the_old_one_first_while_locked() {
+    let (store, mut app) = limited(LimitsLevel::Settings);
+    open_category(&mut app, keys::LIMITS);
+    enter_pin(&mut app, PIN);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Limits)));
+    turn_to(&mut app, keys::CHANGE_PIN);
+    run(&mut app, &[Input::Press]);
+    enter_pin(&mut app, "97531");
+    enter_pin(&mut app, "97531");
+    assert_eq!(store.limits_pin().as_str(), "97531");
+    assert_eq!(store.limits().unwrap().level, LimitsLevel::Settings);
+}
+
+#[test]
+fn administrators_are_added_from_the_saved_peers_and_removed_asked() {
+    let store = store();
+    let mut app = app!(store);
+    open_category(&mut app, keys::LIMITS);
+    turn_to(&mut app, keys::ADMINISTRATORS);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::ADD_ADMIN));
+    run(&mut app, &[Input::Press]);
+    let first = app.state().peer_at(0).unwrap().id;
+    assert_eq!(focus(app.state()), Some(keys::admin_pick(first)));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(store.admin_count(), 1);
+    assert_eq!(store.admin_at(0).unwrap().peer, Some(first));
+    assert_eq!(focus(app.state()), Some(keys::admin(0)));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::REMOVE_ADMIN_CANCEL));
+    turn_to(&mut app, keys::REMOVE_ADMIN_CONFIRM);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(store.admin_count(), 0);
+    assert_eq!(focus(app.state()), Some(keys::ADD_ADMIN));
+}
+
+#[test]
+fn supervised_shows_only_saved_peers_and_their_chats() {
+    let (_, mut app) = limited(LimitsLevel::Supervised);
+    let state = app.state();
+    // Ridge Medic's chat is with a peer not saved.
+    assert!(!state.chat_shown(RIDGE));
+    assert!(state.chat_shown(PAT));
+    assert!((0..state.shown_chat_count()).all(|i| state.shown_chat_at(i) != Some(RIDGE)));
+    assert_eq!(state.shown_heard_count(), 0);
+    turn_to(&mut app, keys::chat(PAT));
+    assert!(!reachable(&mut app).contains(&keys::chat(RIDGE)));
+    open_peers(&mut app);
+    let keys = reachable(&mut app);
+    assert!(!keys.contains(&keys::DISCOVER), "{keys:?}");
+    assert!(keys.contains(&keys::ADD_PEER));
+}
+
+#[test]
+fn supervised_offers_nothing_that_reaches_an_unsaved_peer() {
+    let store = store();
+    let mut app = app!(store);
+    let peer = show_ridge(&mut app);
+    store.limit(LimitsLevel::Supervised, PIN);
+    input::events(&mut app, tick(0));
+    let keys = reachable(&mut app);
+    for hidden in [
+        keys::PEER_MESSAGE,
+        keys::PEER_SAVE,
+        keys::PEER_ALIAS,
+        keys::PEER_PING,
+        keys::PEER_IDENTITY,
+    ] {
+        assert!(!keys.contains(&hidden), "{hidden:?} shown");
+    }
+    assert!(keys.contains(&keys::PEER_CODE));
+    assert!(!app.state().can_reach(peer));
+}
+
+#[test]
+fn supervised_saves_a_peer_met_in_person() {
+    let (store, mut app) = limited(LimitsLevel::Supervised);
+    let saved = app.state().peer_count();
+    open_nearby(&mut app);
+    run(&mut app, &[Input::Press]);
+    other_holder(&mut app, store, fixture::MeetStep::Answers(true));
+    run(&mut app, &[Input::Press]);
+    other_holder(&mut app, store, fixture::MeetStep::Same);
+    assert_eq!(shown_name(app.state()), "Kit Moreno");
+    assert_eq!(app.state().meet.exchange, Exchange::Closed);
+    assert_eq!(focus(app.state()), Some(keys::PEER_SAVE));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().peer_count(), saved + 1);
+}
+
+#[test]
+fn supervised_asks_the_pin_to_forget_a_saved_peer() {
+    let (store, mut app) = limited(LimitsLevel::Supervised);
+    turn_to(&mut app, keys::chat(PAT));
+    hold(&mut app);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::PEER_FORGET);
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Pin { .. })));
+    enter_pin(&mut app, PIN);
+    assert_eq!(focus(app.state()), Some(keys::FORGET_CANCEL));
+    assert!(store.limits().unwrap().unlocked);
+}
+
+/// Enters [`PIN`] on Limits, from wherever the app is, and leaves Limits.
+fn unlock_by_hand(app: &mut impl Interface) {
+    app.state_mut().open_limits();
+    for digit in PIN.chars() {
+        app.state_mut().type_pin(digit);
+    }
+    app.state_mut().submit_pin();
+    input::events(app, tick(0));
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Limits)));
+    app.state_mut().back();
+}
+
+#[test]
+fn locking_at_supervised_closes_a_chat_with_a_peer_not_saved() {
+    let (_, mut app) = limited(LimitsLevel::Supervised);
+    unlock_by_hand(&mut app);
+    app.state_mut().open_chat(RIDGE);
+    assert!(matches!(
+        app.state().screen(),
+        Screen::Conversation { chat: RIDGE, .. }
+    ));
+    app.state_mut().lock();
+    assert!(
+        !matches!(app.state().screen(), Screen::Conversation { .. }),
+        "{:?}",
+        app.state().screen()
+    );
+    // Not opened again while locked.
+    app.state_mut().open_chat(RIDGE);
+    assert!(!matches!(app.state().screen(), Screen::Conversation { .. }));
+}
+
+#[test]
+fn locking_at_supervised_closes_the_menu_of_a_chat_it_hides() {
+    let (_, mut app) = limited(LimitsLevel::Supervised);
+    unlock_by_hand(&mut app);
+    turn_to(&mut app, keys::chat(RIDGE));
+    hold(&mut app);
+    assert_eq!(chat_menu(app.state()), Some(ChatMenu::Open(RIDGE)));
+    app.state_mut().lock();
+    assert_eq!(chat_menu(app.state()), None);
+}
+
+#[test]
+fn a_lock_between_asking_and_confirming_withdraws_a_factory_reset() {
+    let (store, mut app) = limited(LimitsLevel::Settings);
+    open_device(&mut app);
+    turn_to(&mut app, keys::FACTORY_RESET);
+    run(&mut app, &[Input::Press]);
+    enter_pin(&mut app, PIN);
+    assert_eq!(focus(app.state()), Some(keys::FACTORY_RESET_CANCEL));
+    app.state_mut().lock();
+    assert!(matches!(
+        app.state().screen(),
+        Screen::Chats { confirm: None, .. }
+    ));
+    assert_eq!(store.factory_resets(), 0);
+}
+
+#[test]
+fn supervised_shares_a_contact_only_into_chats_shown() {
+    let (_, mut app) = limited(LimitsLevel::Supervised);
+    turn_to(&mut app, keys::chat(PAT));
+    hold(&mut app);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Peer { .. }));
+    app.state_mut().share_contact();
+    input::events(&mut app, tick(0));
+    assert!(matches!(app.state().screen(), Screen::ShareContact { .. }));
+    assert!(!reachable(&mut app).contains(&keys::chat(RIDGE)));
+    app.state_mut().send_contact(RIDGE);
+    assert!(matches!(app.state().screen(), Screen::ShareContact { .. }));
+}

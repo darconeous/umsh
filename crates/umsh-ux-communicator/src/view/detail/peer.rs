@@ -56,6 +56,11 @@ pub(super) fn view(
         _ = about.push_str(&hops_text(hops));
     }
     let route = detail.route.as_deref().unwrap_or_default();
+    // Only saved peers are reached: a node not saved is only shown, but
+    // the peer just met in person may still be saved.
+    let reach = detail.saved || !state.saved_only();
+    let may_save = state.may_save_peer(peer);
+    let forget_locked = state.limited(crate::model::LimitsLevel::Supervised);
     let back = |s: &mut State| {
         s.back_from_peer();
     };
@@ -85,11 +90,13 @@ pub(super) fn view(
         .pad_left(INSET)
         .fill_width();
         let row = |name, key| Row::new(name, key).height(ROW);
-        row("Message", keys::PEER_MESSAGE)
-            .end(End::Chevron)
-            .show(ui, m)
-            .on_press(State::message_peer);
-        if !detail.saved {
+        if reach {
+            row("Message", keys::PEER_MESSAGE)
+                .end(End::Chevron)
+                .show(ui, m)
+                .on_press(State::message_peer);
+        }
+        if !detail.saved && may_save {
             row("Save peer", keys::PEER_SAVE)
                 .show(ui, m)
                 .on_press(State::save_shown_peer);
@@ -109,17 +116,19 @@ pub(super) fn view(
                 .show(ui, m)
                 .on_press(State::open_map_on_peer);
         }
-        // As tall as other pages' names.
-        edited_name(
-            ui,
-            m,
-            "Alias",
-            keys::PEER_ALIAS,
-            alias,
-            State::peer_alias_mut,
-            State::peer_alias_active,
-            NAME_ROW,
-        );
+        // As tall as other pages' names. Naming a node saves it.
+        if reach {
+            edited_name(
+                ui,
+                m,
+                "Alias",
+                keys::PEER_ALIAS,
+                alias,
+                State::peer_alias_mut,
+                State::peer_alias_active,
+                NAME_ROW,
+            );
+        }
         if let Some(own) = advertised {
             Readout::new("Advertised name")
                 .value(Value::Shown(&own))
@@ -134,7 +143,7 @@ pub(super) fn view(
             .value(Value::of(&detail.heard))
             .height(ROW)
             .show(ui, m);
-        if let Some(secrecy) = detail.secrecy {
+        if let Some(secrecy) = detail.secrecy.filter(|_| reach) {
             row("Automatic PFS", keys::PEER_SECRECY)
                 .end(End::Switch(detail.forward_secrecy))
                 .show(ui, m)
@@ -155,18 +164,20 @@ pub(super) fn view(
                 .show(ui, m)
                 .on_press(State::open_neighbors);
         }
-        row("Ping", keys::PEER_PING)
-            .end(End::Chevron)
-            .show(ui, m)
-            .on_press(State::open_ping);
-        row("Refresh identity", keys::PEER_IDENTITY)
-            .end(if requested {
-                End::Value(Value::Text("Requested"))
-            } else {
-                End::Nothing
-            })
-            .show(ui, m)
-            .on_press(State::request_peer_identity);
+        if reach {
+            row("Ping", keys::PEER_PING)
+                .end(End::Chevron)
+                .show(ui, m)
+                .on_press(State::open_ping);
+            row("Refresh identity", keys::PEER_IDENTITY)
+                .end(if requested {
+                    End::Value(Value::Text("Requested"))
+                } else {
+                    End::Nothing
+                })
+                .show(ui, m)
+                .on_press(State::request_peer_identity);
+        }
         if messages > 0 {
             row("Clear messages", keys::CLEAR_MESSAGES)
                 .danger()
@@ -176,6 +187,7 @@ pub(super) fn view(
         if detail.saved {
             row("Forget", keys::PEER_FORGET)
                 .danger()
+                .limited(forget_locked)
                 .show(ui, m)
                 .on_press(State::ask_forget);
         }

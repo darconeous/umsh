@@ -36,6 +36,10 @@ keyboard = []
 # A keyboard whose held keys repeat (`PROP_KEYBOARD_REPEAT_DELAY`,
 # `PROP_KEYBOARD_REPEAT_INTERVAL`).
 key-repeat = ["keyboard"]
+# Limits on the device's own interface behind a PIN (`CAP_LIMITS`,
+# `PROP_LIMITS`, `PROP_LIMITS_PIN`). The device's store keeps their record
+# (`Session::hold_limits`).
+limits = ["dep:sha2"]
 # A sounder the device plays optional sounds on (`PROP_SOUND_ENABLED`,
 # `PROP_SOUND_VOLUME`).
 sound = []
@@ -49,6 +53,7 @@ umsh-hal = { path = "../umsh-hal", default-features = false }
 umsh-text = { path = "../umsh-text", default-features = false }
 embassy-sync = { version = "0.8", default-features = false }
 heapless.workspace = true
+sha2 = { workspace = true, optional = true }
 
 [dev-dependencies]
 ed25519-dalek.workspace = true

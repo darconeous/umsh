@@ -16,8 +16,8 @@ use umsh_ulcp::{
     host::{PropertyNotification, PropertyNotificationError, TidAllocator},
     ids::{
         INTERFACE_TYPE, MAX_ANNOUNCE_FLOOD_HOPS, MAX_AUTO_ANNOUNCE_INTERVAL_S,
-        MIN_AUTO_ANNOUNCE_INTERVAL_S, PROTOCOL_MAJOR_VERSION, cap, meshcore_identity_allowed,
-        meshcore_region_policy, prop, saved,
+        MIN_AUTO_ANNOUNCE_INTERVAL_S, PROTOCOL_MAJOR_VERSION, cap, limits as limit_level,
+        meshcore_identity_allowed, meshcore_region_policy, prop, saved,
     },
     ip, items, lan,
     meta::{BufferedRxMeta, RX_FLAG_ACKED, RX_FLAG_BUFFERED},
@@ -5295,6 +5295,9 @@ pub enum UlcpManageCategory {
     Repeater,
     /// Who this device talks to, and who may manage it.
     PeerNodes,
+    /// How far the device's own interface is limited, and the PIN that
+    /// lifts the limits there.
+    Limits,
     /// Measurements from sensors fitted to the device. Read-only.
     Sensors,
 }
@@ -5418,6 +5421,9 @@ pub struct UlcpManagedPropertyIds {
     pub dev_peers: u32,
     pub dev_admins: u32,
     pub test_message_alerts: u32,
+    pub limits: u32,
+    /// Write-only: never read, cached or echoed.
+    pub limits_pin: u32,
 }
 
 /// The property numbers, from the constants themselves.
@@ -5532,6 +5538,8 @@ pub fn ulcp_managed_property_ids() -> UlcpManagedPropertyIds {
         dev_peers: prop::DEV_PEERS,
         dev_admins: prop::DEV_ADMINS,
         test_message_alerts: prop::TEST_MESSAGE_ALERTS,
+        limits: prop::LIMITS,
+        limits_pin: prop::LIMITS_PIN,
     }
 }
 
@@ -5812,6 +5820,8 @@ pub fn ulcp_category_properties(
             when(has(cap::DEV_IDENTITY), &[prop::DEV_PEERS]);
             when(has(cap::ADMIN), &[prop::DEV_ADMINS]);
         }
+        // Never the PIN, which is write-only.
+        UlcpManageCategory::Limits => when(has(cap::LIMITS), &[prop::LIMITS]),
     }
     Ok(properties)
 }
@@ -6305,6 +6315,8 @@ pub struct UlcpDevicePropertiesRecord {
     pub meshcore_regions: Option<Vec<String>>,
     pub dev_peer_keys: Option<Vec<Vec<u8>>>,
     pub dev_admin_keys: Option<Vec<Vec<u8>>>,
+    /// `PROP_LIMITS`: 0 off, 1 settings, 2 supervised.
+    pub limits: Option<u8>,
 }
 
 /// Encode a place as the cell a device advertises it from.
@@ -6585,6 +6597,9 @@ pub fn inspect_ulcp_properties(
             prop::DEV_ADMINS,
             decode_fixed_list::<{ items::PUBLIC_KEY_LEN }>,
         ),
+        // A level from a newer device is still its level: the picker
+        // shows it as one of its own.
+        limits: optional_value(at, prop::LIMITS, decode_u8),
     }
 }
 
@@ -6832,6 +6847,10 @@ pub fn ulcp_dirty_writes(
             prop::MESHCORE_REGIONS => encode_meshcore_region_list(
                 desired.meshcore_regions.as_deref().ok_or_else(missing)?,
             )?,
+            prop::LIMITS => match desired.limits.ok_or_else(missing)? {
+                level if level <= limit_level::MAX => vec![level],
+                _ => return Err(MobileError::InvalidUlcpFrame),
+            },
             // Everything else is either read-only or edited as a table,
             // one entry at a time.
             _ => return Err(MobileError::InvalidUlcpFrame),

@@ -6696,6 +6696,14 @@ public protocol MobileManagedDeviceProtocol: AnyObject, Sendable {
     func setKeys(table: MobileKeyTable, desired: [Data]) async throws  -> MobileManagementOutcome
 
     /**
+     * Set the PIN that lifts the device's limits at its own interface;
+     * empty removes it. `InvalidRequest`, with nothing sent, for a PIN
+     * [`limits_pin_acceptable`] refuses or a device that does not offer
+     * Limits. The PIN is never logged, cached or read back.
+     */
+    func setLimitsPin(pin: String) async throws  -> MobileManagementOutcome
+
+    /**
      * Everything a screen shows, as last published. Never waits on the
      * worker.
      */
@@ -7272,6 +7280,28 @@ open func setKeys(table: MobileKeyTable, desired: [Data])async throws  -> Mobile
             rustFutureFunc: {
                 uniffi_umsh_mobile_core_fn_method_mobilemanageddevice_set_keys(
                         self.uniffiCloneHandle(),FfiConverterTypeMobileKeyTable_lower(table),FfiConverterSequenceData.lower(desired)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeMobileManagementOutcome_lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Set the PIN that lifts the device's limits at its own interface;
+     * empty removes it. `InvalidRequest`, with nothing sent, for a PIN
+     * [`limits_pin_acceptable`] refuses or a device that does not offer
+     * Limits. The PIN is never logged, cached or read back.
+     */
+open func setLimitsPin(pin: String)async throws  -> MobileManagementOutcome  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobilemanageddevice_set_limits_pin(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(pin)
                 )
             },
             pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
@@ -18324,6 +18354,70 @@ public func FfiConverterTypeMobileChoiceList_lift(_ buf: RustBuffer) throws -> M
 #endif
 public func FfiConverterTypeMobileChoiceList_lower(_ value: MobileChoiceList) -> RustBuffer {
     return FfiConverterTypeMobileChoiceList.lower(value)
+}
+
+
+/**
+ * How far the device's own interface is limited. The PIN is not a
+ * field: it is write-only, and set on its own.
+ */
+public struct MobileDeviceLimitsDraft: Equatable, Hashable {
+    public var readingRevision: UInt64
+    /**
+     * 0 off, 1 settings, 2 supervised.
+     */
+    public var level: MobileChoiceField
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(readingRevision: UInt64,
+        /**
+         * 0 off, 1 settings, 2 supervised.
+         */level: MobileChoiceField) {
+        self.readingRevision = readingRevision
+        self.level = level
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileDeviceLimitsDraft: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileDeviceLimitsDraft: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileDeviceLimitsDraft {
+        return
+            try MobileDeviceLimitsDraft(
+                readingRevision: FfiConverterUInt64.read(from: &buf),
+                level: FfiConverterTypeMobileChoiceField.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileDeviceLimitsDraft, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.readingRevision, into: &buf)
+        FfiConverterTypeMobileChoiceField.write(value.level, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileDeviceLimitsDraft_lift(_ buf: RustBuffer) throws -> MobileDeviceLimitsDraft {
+    return try FfiConverterTypeMobileDeviceLimitsDraft.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileDeviceLimitsDraft_lower(_ value: MobileDeviceLimitsDraft) -> RustBuffer {
+    return FfiConverterTypeMobileDeviceLimitsDraft.lower(value)
 }
 
 
@@ -30229,6 +30323,10 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
     public var meshcoreRegions: [String]?
     public var devPeerKeys: [Data]?
     public var devAdminKeys: [Data]?
+    /**
+     * `PROP_LIMITS`: 0 off, 1 settings, 2 supervised.
+     */
+    public var limits: UInt8?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -30376,7 +30474,10 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
          */meshcoreRegionPolicy: UInt8?,
         /**
          * `PROP_MESHCORE_REGIONS`, without the `#` the device supplies.
-         */meshcoreRegions: [String]?, devPeerKeys: [Data]?, devAdminKeys: [Data]?) {
+         */meshcoreRegions: [String]?, devPeerKeys: [Data]?, devAdminKeys: [Data]?,
+        /**
+         * `PROP_LIMITS`: 0 off, 1 settings, 2 supervised.
+         */limits: UInt8?) {
         self.bridgeEnabled = bridgeEnabled
         self.bridgeHost = bridgeHost
         self.bridgePort = bridgePort
@@ -30470,6 +30571,7 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
         self.meshcoreRegions = meshcoreRegions
         self.devPeerKeys = devPeerKeys
         self.devAdminKeys = devAdminKeys
+        self.limits = limits
     }
 
 
@@ -30580,7 +30682,8 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
                 meshcoreRegionPolicy: FfiConverterOptionUInt8.read(from: &buf),
                 meshcoreRegions: FfiConverterOptionSequenceString.read(from: &buf),
                 devPeerKeys: FfiConverterOptionSequenceData.read(from: &buf),
-                devAdminKeys: FfiConverterOptionSequenceData.read(from: &buf)
+                devAdminKeys: FfiConverterOptionSequenceData.read(from: &buf),
+                limits: FfiConverterOptionUInt8.read(from: &buf)
         )
     }
 
@@ -30678,6 +30781,7 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
         FfiConverterOptionSequenceString.write(value.meshcoreRegions, into: &buf)
         FfiConverterOptionSequenceData.write(value.devPeerKeys, into: &buf)
         FfiConverterOptionSequenceData.write(value.devAdminKeys, into: &buf)
+        FfiConverterOptionUInt8.write(value.limits, into: &buf)
     }
 }
 
@@ -31574,6 +31678,11 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
     public var devPeers: UInt32
     public var devAdmins: UInt32
     public var testMessageAlerts: UInt32
+    public var limits: UInt32
+    /**
+     * Write-only: never read, cached or echoed.
+     */
+    public var limitsPin: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -31581,7 +31690,10 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         /**
          * `PROP_HOST_KEY`, which a host empties across the mesh to revoke
          * a radio it left holding its identity.
-         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, resetReason: UInt32, panicMessage: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32) {
+         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, resetReason: UInt32, panicMessage: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32, limits: UInt32,
+        /**
+         * Write-only: never read, cached or echoed.
+         */limitsPin: UInt32) {
         self.caps = caps
         self.hostKey = hostKey
         self.deviceVersion = deviceVersion
@@ -31690,6 +31802,8 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         self.devPeers = devPeers
         self.devAdmins = devAdmins
         self.testMessageAlerts = testMessageAlerts
+        self.limits = limits
+        self.limitsPin = limitsPin
     }
 
 
@@ -31815,7 +31929,9 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
                 meshcoreRegions: FfiConverterUInt32.read(from: &buf),
                 devPeers: FfiConverterUInt32.read(from: &buf),
                 devAdmins: FfiConverterUInt32.read(from: &buf),
-                testMessageAlerts: FfiConverterUInt32.read(from: &buf)
+                testMessageAlerts: FfiConverterUInt32.read(from: &buf),
+                limits: FfiConverterUInt32.read(from: &buf),
+                limitsPin: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -31928,6 +32044,8 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.devPeers, into: &buf)
         FfiConverterUInt32.write(value.devAdmins, into: &buf)
         FfiConverterUInt32.write(value.testMessageAlerts, into: &buf)
+        FfiConverterUInt32.write(value.limits, into: &buf)
+        FfiConverterUInt32.write(value.limitsPin, into: &buf)
     }
 }
 
@@ -36718,6 +36836,11 @@ public enum MobileDraftKind: Equatable, Hashable {
     case bluetooth
     case gnss
     case time
+    /**
+     * `UlcpManageCategory::Limits`, named apart from the core's own
+     * picker bounds (`MobileLimitsRecord`).
+     */
+    case deviceLimits
 
 
 
@@ -36758,6 +36881,8 @@ public struct FfiConverterTypeMobileDraftKind: FfiConverterRustBuffer {
         case 9: return .gnss
 
         case 10: return .time
+
+        case 11: return .deviceLimits
 
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -36805,6 +36930,10 @@ public struct FfiConverterTypeMobileDraftKind: FfiConverterRustBuffer {
 
         case .time:
             writeInt(&buf, Int32(10))
+
+
+        case .deviceLimits:
+            writeInt(&buf, Int32(11))
 
         }
     }
@@ -37504,6 +37633,8 @@ public enum MobileManagementDraft: Equatable, Hashable {
     )
     case time(draft: MobileTimeDraft
     )
+    case deviceLimits(draft: MobileDeviceLimitsDraft
+    )
 
 
 
@@ -37553,6 +37684,9 @@ public struct FfiConverterTypeMobileManagementDraft: FfiConverterRustBuffer {
         )
 
         case 10: return .time(draft: try FfiConverterTypeMobileTimeDraft.read(from: &buf)
+        )
+
+        case 11: return .deviceLimits(draft: try FfiConverterTypeMobileDeviceLimitsDraft.read(from: &buf)
         )
 
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -37611,6 +37745,11 @@ public struct FfiConverterTypeMobileManagementDraft: FfiConverterRustBuffer {
         case let .time(draft):
             writeInt(&buf, Int32(10))
             FfiConverterTypeMobileTimeDraft.write(draft, into: &buf)
+
+
+        case let .deviceLimits(draft):
+            writeInt(&buf, Int32(11))
+            FfiConverterTypeMobileDeviceLimitsDraft.write(draft, into: &buf)
 
         }
     }
@@ -44835,6 +44974,11 @@ public enum UlcpManageCategory: Equatable, Hashable {
      */
     case peerNodes
     /**
+     * How far the device's own interface is limited, and the PIN that
+     * lifts the limits there.
+     */
+    case limits
+    /**
      * Measurements from sensors fitted to the device. Read-only.
      */
     case sensors
@@ -44883,7 +45027,9 @@ public struct FfiConverterTypeUlcpManageCategory: FfiConverterRustBuffer {
 
         case 12: return .peerNodes
 
-        case 13: return .sensors
+        case 13: return .limits
+
+        case 14: return .sensors
 
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -44941,8 +45087,12 @@ public struct FfiConverterTypeUlcpManageCategory: FfiConverterRustBuffer {
             writeInt(&buf, Int32(12))
 
 
-        case .sensors:
+        case .limits:
             writeInt(&buf, Int32(13))
+
+
+        case .sensors:
+            writeInt(&buf, Int32(14))
 
         }
     }
@@ -50549,14 +50699,26 @@ public func mobileLimits() -> MobileLimitsRecord  {
  * leaves the list until the edit is discarded.
  *
  * Radio's bandwidth, spreading factor, coding rate and duty limit;
- * Identity's reported precision and advertisement and beacon intervals.
- * Every other draft has none.
+ * Identity's reported precision and advertisement and beacon intervals;
+ * the Limits level. Every other draft has none.
  */
 public func draftChoiceLists(draft: MobileManagementDraft) -> [MobileDraftChoiceRecord]  {
     return try!  FfiConverterSequenceTypeMobileDraftChoiceRecord.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_func_draft_choice_lists(
         FfiConverterTypeMobileManagementDraft_lower(draft),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether `pin` can be written as the Limits PIN: 4 to 8 ASCII digits,
+ * or empty for none. Judged as the device judges it.
+ */
+public func limitsPinAcceptable(pin: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_func_limits_pin_acceptable(
+        FfiConverterString.lower(pin),uniffiCallStatus
     )
 })
 }
@@ -51506,7 +51668,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_func_mobile_limits() != 9228) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_draft_choice_lists() != 21082) {
+    if (uniffi_umsh_mobile_core_checksum_func_draft_choice_lists() != 17167) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_func_limits_pin_acceptable() != 46578) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_draft_clear_position() != 28360) {
@@ -52062,6 +52227,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemanageddevice_set_keys() != 23447) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemanageddevice_set_limits_pin() != 63657) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemanageddevice_snapshot() != 51369) {

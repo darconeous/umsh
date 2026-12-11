@@ -276,6 +276,10 @@ impl SimDevice {
             Some(Effect::SetPairingPin { tid, .. }) => {
                 self.session.respond_pin_set(tid, Ok(()), &mut emit);
             }
+            Some(Effect::SetLimitsPin { tid }) => {
+                let kept = self.session.apply_limits_pin(tid, Ok([0x5a; 16]));
+                self.session.respond_limits_pin(tid, kept, &mut emit);
+            }
             Some(Effect::ClearBleBonds { tid }) => {
                 self.session.set_ble_bond_count(0, &mut emit);
                 self.session.respond_ble_bond_count(tid, Ok(()), &mut emit);

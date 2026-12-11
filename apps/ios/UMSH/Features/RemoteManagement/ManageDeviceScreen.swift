@@ -327,6 +327,11 @@ struct ManageDeviceCategory: Identifiable {
         ) { model, browsing in
             AnyView(RemotePeerNodesScreen(model: model, browsing: browsing))
         },
+        ManageDeviceCategory(
+            category: .limits,
+            title: "Limits",
+            symbol: "lock"
+        ) { model, _ in AnyView(RemoteLimitsScreen(model: model)) },
     ]
 }
 

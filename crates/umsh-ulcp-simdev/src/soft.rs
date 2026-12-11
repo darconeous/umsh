@@ -31,8 +31,8 @@ use umsh_ulcp::frame::SessionEndReason;
 use umsh_ulcp::{Frame, Status, hdlc};
 use umsh_ulcp_device::listeners::{Mirrors, Writes};
 use umsh_ulcp_device::{
-    AnnounceRequest, Effect, HELD_LISTS_MAX, IdentitySource, RadioRxInfo, SNAPSHOT_MAX,
-    SavedStatus, Session, SessionConfig, TxOutcome,
+    AnnounceRequest, Effect, HELD_LISTS_MAX, IdentitySource, LIMITS_RECORD_MAX, RadioRxInfo,
+    SNAPSHOT_MAX, SavedStatus, Session, SessionConfig, TxOutcome, Unlock,
 };
 
 /// What an HDLC-Lite decoder holds of one frame: the largest ULCP frame
@@ -101,6 +101,21 @@ pub trait SoftPlatform {
         reason = "public trait; a failed store carries nothing the device reports"
     )]
     fn store_lists(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
+        let _ = record;
+        Err(())
+    }
+
+    /// The limits record the platform keeps, if any.
+    fn load_limits(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+    /// Keep the limits record, or erase it with `None` (a factory reset
+    /// only). A platform that keeps nothing loses the limits at a reboot.
+    #[allow(
+        clippy::result_unit_err,
+        reason = "public trait; a failed store carries nothing the device reports"
+    )]
+    fn store_limits(&mut self, record: Option<&[u8]>) -> Result<(), ()> {
         let _ = record;
         Err(())
     }
@@ -199,6 +214,9 @@ impl<P: SoftPlatform> SoftDevice<P> {
             CryptoEngine::new(SoftwareAes, SoftwareSha256),
         );
         self.platform.on_boot(&mut self.session);
+        let limits = self.platform.load_limits();
+        self.session
+            .hold_limits(limits.as_deref(), self.device_ms());
         if let Some(defaults) = self.platform.held_lists() {
             let stored = self.platform.load_lists();
             self.session.hold_lists(defaults, stored.as_deref());
@@ -399,6 +417,7 @@ impl<P: SoftPlatform> SoftDevice<P> {
             self.keep_snapshot_in_step();
         }
         self.keep_lists();
+        let _ = self.keep_limits();
     }
 
     /// Serve one raw ULCP frame from a listed administrator, with a reply
@@ -431,6 +450,7 @@ impl<P: SoftPlatform> SoftDevice<P> {
             });
         self.queue_emitted(published);
         self.pay_debts();
+        let _ = self.keep_limits();
         emitted
     }
 
@@ -447,6 +467,45 @@ impl<P: SoftPlatform> SoftDevice<P> {
             .toggle_ble(&mut |frame| emitted.push(frame.to_vec()));
         self.queue_emitted(emitted);
         self.keep_snapshot_in_step();
+    }
+
+    /// Enter a PIN at the device's own interface, as its PIN screen does.
+    /// A wrong one is kept at once.
+    pub fn limits_unlock(&mut self, pin: &[u8]) -> Unlock {
+        let device_ms = self.device_ms();
+        let result = self.session.limits_unlock(pin, device_ms);
+        let _ = self.keep_limits();
+        result
+    }
+
+    /// The device locked.
+    pub fn limits_relock(&mut self) {
+        self.session.limits_relock();
+    }
+
+    /// A Meet exchange in person just completed with `peer`.
+    pub fn limits_admit_peer(&mut self, peer: [u8; 32]) {
+        self.session.limits_admit_peer(peer);
+    }
+
+    /// The Meet exchange closed without saving the peer it admitted.
+    pub fn limits_clear_admission(&mut self) {
+        self.session.limits_clear_admission();
+    }
+
+    /// Hand the platform the limits record when it changed, as the
+    /// firmware driver does after every event. False when one was owed
+    /// and the platform refused it.
+    fn keep_limits(&mut self) -> bool {
+        let mut buf = [0u8; LIMITS_RECORD_MAX];
+        let Some(len) = self.session.limits_to_keep(&mut buf) else {
+            return true;
+        };
+        if self.platform.store_limits(Some(&buf[..len])).is_err() {
+            return false;
+        }
+        self.session.note_limits_kept();
+        true
     }
 
     /// Hand the platform the device lists when one changed, as the
@@ -551,6 +610,7 @@ impl<P: SoftPlatform> SoftDevice<P> {
         self.queue_emitted(emitted);
         self.pay_debts();
         self.keep_lists();
+        let _ = self.keep_limits();
     }
 
     fn execute(&mut self, mut effect: Option<Effect>, emitted: &mut Vec<Vec<u8>>) {
@@ -610,6 +670,7 @@ impl<P: SoftPlatform> SoftDevice<P> {
                 if self.session.holds_lists() {
                     let _ = self.platform.store_lists(None);
                 }
+                let _ = self.platform.store_limits(None);
                 self.platform.erase();
                 self.boot_ms = self.now_ms;
                 self.boot();
@@ -640,6 +701,15 @@ impl<P: SoftPlatform> SoftDevice<P> {
                     .map(|secret| identity_blob(&self.session, &secret));
                 self.session
                     .respond_identity_blob(tid, form, blob.as_deref().ok_or(()), &mut emit);
+            }
+            // The PIN's digest is salted from the platform's generator,
+            // and the writer hears it took once the record is kept.
+            Effect::SetLimitsPin { tid } => {
+                const SALT_LEN: usize = umsh_ulcp_device::LIMITS_SALT_LEN;
+                let mut salt = [0u8; SALT_LEN];
+                salt.copy_from_slice(&self.platform.generate_secret()[..SALT_LEN]);
+                let kept = self.session.apply_limits_pin(tid, Ok(salt)) && self.keep_limits();
+                self.session.respond_limits_pin(tid, kept, &mut emit);
             }
             Effect::ReadTime { tid } => {
                 let epoch = self.platform.wall_clock();

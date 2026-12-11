@@ -13,6 +13,7 @@ use crate::avatar::Title;
 pub use crate::clock_settings::{ClockPage, DateParts, Part, ZoneFind};
 use crate::display_settings::GammaTest;
 use crate::keyboard::Field;
+pub use crate::limits::{Guarded, PinNote, PinText};
 #[cfg(feature = "directional")]
 use crate::model::Directions;
 use crate::model::{
@@ -105,6 +106,9 @@ pub mod keys {
     const WIFI_ROW: u32 = 0x2E00_0000;
     const LORA_CHOICE_ROW: u32 = 0x2F00_0000;
     const REPEAT_ROW: u32 = 0x3200_0000;
+    const LIMITS_KIND: u32 = 0x3600_0000;
+    const ADMIN_ROW: u32 = 0x3700_0000;
+    const ADMIN_PICK: u32 = 0x3800_0000;
     /// Add hop's known repeaters, then the repeater hints typed text fixes.
     const PICK: u32 = 0x3000_0000;
     const PICK_HINT: u32 = 0x100;
@@ -328,6 +332,36 @@ pub mod keys {
     pub const ABOUT: FocusKey = FocusKey(DEVICE | 13);
     pub const SOUNDS: FocusKey = FocusKey(DEVICE | 14);
     pub const TRACKBALL: FocusKey = FocusKey(DEVICE | 17);
+    pub const LIMITS: FocusKey = FocusKey(DEVICE | 18);
+    /// The Limits screen's rows after its levels, which are
+    /// [`limits_level`]'s.
+    pub const CHANGE_PIN: FocusKey = FocusKey(LIMITS_KIND | 0x10);
+    pub const ADMINISTRATORS: FocusKey = FocusKey(LIMITS_KIND | 0x11);
+    /// The PIN screen's digits, which take what is typed.
+    pub const PIN_PAD: FocusKey = FocusKey(LIMITS_KIND | 0x12);
+    /// Administrators' Add administrator, and removing one's
+    /// confirmation.
+    pub const ADD_ADMIN: FocusKey = FocusKey(LIMITS_KIND | 0x13);
+    pub const REMOVE_ADMIN_CONFIRM: FocusKey = FocusKey(LIMITS_KIND | 0x14);
+    pub const REMOVE_ADMIN_CANCEL: FocusKey = FocusKey(LIMITS_KIND | 0x15);
+
+    /// One of the Limits screen's levels.
+    #[must_use]
+    pub const fn limits_level(level: crate::model::LimitsLevel) -> FocusKey {
+        FocusKey(LIMITS_KIND | level as u32)
+    }
+
+    /// An administrator, by their place on Administrators.
+    #[must_use]
+    pub const fn admin(index: usize) -> FocusKey {
+        FocusKey(ADMIN_ROW | (index as u32 & !KIND))
+    }
+
+    /// A saved peer Add administrator offers.
+    #[must_use]
+    pub const fn admin_pick(peer: PeerId) -> FocusKey {
+        FocusKey(ADMIN_PICK | (peer & !KIND))
+    }
     /// A Device screen with nothing in it to focus, as a whole: turning
     /// scrolls it.
     pub const READING: FocusKey = FocusKey(0x2800_0000);
@@ -442,6 +476,7 @@ pub mod keys {
             FIND_FIELD | PEER_FIELD | GROUP_FIELD | WIFI_PASSWORD_FIELD | WIFI_NAME_FIELD
             | PICK_FIELD => Some(Field::Literal),
             POWER_FIELD | FREQUENCY_FIELD => Some(Field::Number),
+            PIN_PAD => Some(Field::Pin),
             _ => None,
         }
     }
@@ -891,6 +926,28 @@ pub enum DevicePage {
     About,
     /// What the firmware is built from, and its licenses.
     Credits,
+    /// How far the device's own interface is limited, and its PIN.
+    Limits,
+    /// The PIN, being entered to do `then`; `note` says how the last
+    /// went.
+    Pin {
+        pin: PinText,
+        then: Guarded,
+        note: PinNote,
+    },
+    /// A new PIN, typed twice: `first` holds it once it has been. Set, the
+    /// limits go to `level`, when there is one.
+    NewPin {
+        pin: PinText,
+        first: Option<PinText>,
+        level: Option<crate::model::LimitsLevel>,
+        note: PinNote,
+    },
+    /// Who may manage the device across the mesh; while `confirm`, removing
+    /// the one at that place asks to be confirmed.
+    Admins { confirm: Option<u8> },
+    /// The saved peers an administrator may be added from.
+    AddAdmin,
 }
 
 /// A screen a new device starts on.
@@ -1602,8 +1659,8 @@ impl State {
             .filter(|row| self.lists(*row))
             .or_else(|| match self.section {
                 Section::Chats if self.find_query().is_some() => Some(keys::FIND_FIELD),
-                Section::Chats if self.node.request_count() > 0 => Some(keys::REQUESTS),
-                Section::Chats => self.node.chat_at(0).map(keys::chat),
+                Section::Chats if self.shown_request_count() > 0 => Some(keys::REQUESTS),
+                Section::Chats => self.shown_chat_at(0).map(keys::chat),
                 Section::Peers => Some(keys::ADD_PEER),
                 // The map is a screen of its own; the rail holds its place.
                 Section::Map => Some(keys::rail(Section::Map)),
@@ -1618,11 +1675,12 @@ impl State {
             Section::Chats if self.find_query().is_some() => {
                 row == keys::FIND_FIELD || (0..self.found().0.len()).any(|i| row == keys::found(i))
             }
-            Section::Chats if row == keys::REQUESTS => self.node.request_count() > 0,
-            Section::Chats => keys::chat_of(row).is_some_and(|chat| self.node.chat(chat).is_some()),
+            Section::Chats if row == keys::REQUESTS => self.shown_request_count() > 0,
+            Section::Chats => keys::chat_of(row)
+                .is_some_and(|chat| self.node.chat(chat).is_some() && self.chat_shown(chat)),
             Section::Peers => {
                 row == keys::ADD_PEER
-                    || row == keys::DISCOVER
+                    || (row == keys::DISCOVER && !self.saved_only())
                     || keys::peer_of(row)
                         .is_some_and(|peer| self.listed(peer) || self.heard_listed(peer).is_some())
             }
@@ -1633,7 +1691,7 @@ impl State {
 
     /// Where the Heard section shows `peer`, when it does.
     fn heard_listed(&self, peer: PeerId) -> Option<usize> {
-        (0..self.node.heard_count()).find(|&index| self.node.heard_at(index) == Some(peer))
+        (0..self.shown_heard_count()).find(|&index| self.node.heard_at(index) == Some(peer))
     }
 
     /// Whether the Peers list shows `peer` among the saved peers.
@@ -1708,7 +1766,8 @@ impl State {
             _ = found.push(item);
         };
         let chats = (0..self.node.chat_count())
-            .filter_map(|index| self.node.chat(self.node.chat_at(index)?));
+            .filter_map(|index| self.node.chat(self.node.chat_at(index)?))
+            .filter(|chat| self.chat_shown(chat.id));
         for chat in chats {
             // By its name, or by what its row calls it: "fire" finds 🔥.
             let title = chat.title();
@@ -1735,7 +1794,12 @@ impl State {
                 });
             }
         }
-        for heard in self.node.find_heard(query) {
+        let heard = if self.saved_only() {
+            heapless::Vec::new()
+        } else {
+            self.node.find_heard(query)
+        };
+        for heard in heard {
             add(Found {
                 kind: FoundKind::Heard(heard.address),
                 avatar: heard.avatar,
@@ -1756,6 +1820,7 @@ impl State {
         match found.kind {
             FoundKind::Chat(chat) => self.open_chat(chat),
             FoundKind::Peer(peer) => self.open_peer(peer),
+            FoundKind::Heard(_) if self.saved_only() => {}
             FoundKind::Heard(address) => {
                 // A heard node's title is its name.
                 let name = found.title.as_ref();
@@ -1790,7 +1855,10 @@ impl State {
 
     /// Opens the conversation of `chat`, with its composer focused.
     pub fn open_chat(&mut self, chat: ChatId) {
-        if !self.keep_chat(chat) || self.screens.is_full() {
+        if !self.keep_chat(chat) || self.screens.is_full() || !self.chat_shown(chat) {
+            return;
+        }
+        if self.saved_only() && self.chat(chat).is_some_and(|c| c.request) {
             return;
         }
         self.load_conversation(chat);
@@ -1811,6 +1879,9 @@ impl State {
 
     /// Opens the requests, the newest focused.
     pub fn open_requests(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         let Some(first) = self.node.request_at(0) else {
             return;
         };
@@ -1829,6 +1900,9 @@ impl State {
 
     /// Takes up the request shown, saving its peer where it has one.
     pub fn save_request(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         let Some(chat) = self.shown_request() else {
             return;
         };
@@ -1900,6 +1974,9 @@ impl State {
     /// introduces: their page when they are saved, else what is known of
     /// them, on Message. Nothing is saved until Save peer is pressed.
     pub fn view_contact_from_actions(&mut self) {
+        if self.guard(crate::limits::Guarded::Contact) {
+            return;
+        }
         let Some(message) = self.close_actions() else {
             return;
         };
@@ -1925,12 +2002,13 @@ impl State {
             self.open_peer(peer);
             return;
         }
+        let on = self.member_focus(&member);
         _ = self.screens.push(Screen::Member {
             from: MemberFrom::Known,
             member,
             requested: false,
             confirm: None,
-            focus: FocusState::requesting(keys::MESSAGE_MEMBER),
+            focus: FocusState::requesting(on),
         });
     }
 
@@ -1940,7 +2018,7 @@ impl State {
         let Some(&Screen::Peer { peer, .. }) = self.screens.last() else {
             return;
         };
-        let Some(first) = self.node.chat_at(0) else {
+        let Some(first) = self.shown_chat_at(0) else {
             return;
         };
         _ = self.screens.push(Screen::ShareContact {
@@ -1955,7 +2033,7 @@ impl State {
         let Some(&Screen::ShareContact { peer, .. }) = self.screens.last() else {
             return;
         };
-        if self.airtime_wait.is_some() {
+        if self.airtime_wait.is_some() || !self.chat_shown(chat) {
             return;
         }
         if self.must_certify(chat) {
@@ -2219,6 +2297,9 @@ impl State {
     /// Shows the group the message whose actions menu is open invites to,
     /// before it is joined.
     pub fn join_from_actions(&mut self) {
+        if self.guard(crate::limits::Guarded::Invitation) {
+            return;
+        }
         let Some(message) = self.close_actions() else {
             return;
         };
@@ -2244,6 +2325,9 @@ impl State {
     /// Joins the group on the join screen, by the name given it, or its
     /// own when none is, and opens it.
     pub fn join(&mut self) {
+        if self.guard(crate::limits::Guarded::Join) {
+            return;
+        }
         let Some(Screen::Join { invite, name, .. }) = self.screens.last() else {
             return;
         };
@@ -2275,6 +2359,15 @@ impl State {
             return;
         };
         let alias = JoinName::with_text(detail.alias.clone().unwrap_or_default());
+        // Where the limits hide what `on` names, the page's code.
+        let hidden = !detail.saved
+            && self.saved_only()
+            && (on == keys::PEER_MESSAGE || on == keys::PEER_SAVE);
+        let on = match () {
+            () if !hidden => on,
+            () if self.may_save_peer(peer) => keys::PEER_SAVE,
+            () => keys::PEER_CODE,
+        };
         _ = self.screens.push(Screen::Peer {
             peer,
             detail,
@@ -2288,6 +2381,12 @@ impl State {
     /// Keeps the peer shown, not saved until now, among my peers. Focus on
     /// Save peer, which is no longer offered, moves to Message.
     pub fn save_shown_peer(&mut self) {
+        if self
+            .shown_peer()
+            .is_some_and(|peer| !self.may_save_peer(peer))
+        {
+            return;
+        }
         let node = self.node;
         let Some(Screen::Peer {
             peer,
@@ -2399,6 +2498,10 @@ impl State {
             return;
         };
         let peer = *peer;
+        // Naming a node saves it.
+        if !detail.saved && !self.may_save_peer(peer) {
+            return;
+        }
         let typed: String<32> = String::try_from(alias.text().trim()).unwrap_or_default();
         if detail.alias.as_deref().unwrap_or_default() != typed {
             self.node
@@ -2434,6 +2537,9 @@ impl State {
     /// Opens the direct chat with `peer`, at `address`, starting it if
     /// there is none.
     fn message_peer_at(&mut self, peer: PeerId, address: &str) {
+        if !self.can_reach(peer) {
+            return;
+        }
         let Some(summary) = self.peer(peer) else {
             return;
         };
@@ -2861,6 +2967,9 @@ impl State {
 
     /// Asks the saved peer shown for their identity.
     pub fn request_peer_identity(&mut self) {
+        if self.shown_peer().is_some_and(|peer| !self.can_reach(peer)) {
+            return;
+        }
         if let Some(Screen::Peer {
             peer, requested, ..
         }) = self.screens.last_mut()
@@ -2872,6 +2981,9 @@ impl State {
 
     /// Asks to confirm forgetting the saved peer shown, Cancel focused.
     pub fn ask_forget(&mut self) {
+        if self.guard(crate::limits::Guarded::Forget) {
+            return;
+        }
         self.ask(Ask::Remove, keys::FORGET_CANCEL);
     }
 
@@ -2943,15 +3055,25 @@ impl State {
     /// screen or an unsaved peer's, where it is last, the row above it.
     pub fn clear_messages(&mut self) {
         let chat = self.shown_chat();
+        let next = match self.screens.last() {
+            None => return,
+            Some(Screen::Member { member, .. }) if member.forwards => keys::MEMBER_NEIGHBORS,
+            Some(Screen::Member { member, .. }) if member.saved => keys::MESSAGE_MEMBER,
+            Some(Screen::Member { member, .. }) if self.may_save(member) => keys::SAVE_PEER,
+            Some(Screen::Member { .. }) => keys::READING,
+            Some(&Screen::Peer {
+                peer, ref detail, ..
+            }) if !detail.saved => {
+                if self.can_reach(peer) {
+                    keys::PEER_IDENTITY
+                } else {
+                    keys::PEER_CODE
+                }
+            }
+            Some(other) => other.removal_key().unwrap_or(keys::CLEAR_MESSAGES),
+        };
         let Some(screen) = self.screens.last_mut() else {
             return;
-        };
-        let next = match &*screen {
-            Screen::Member { member, .. } if member.forwards => keys::MEMBER_NEIGHBORS,
-            Screen::Member { member, .. } if !member.saved => keys::SAVE_PEER,
-            Screen::Member { .. } => keys::MESSAGE_MEMBER,
-            Screen::Peer { detail, .. } if !detail.saved => keys::PEER_IDENTITY,
-            other => other.removal_key().unwrap_or(keys::CLEAR_MESSAGES),
         };
         if let Some((confirm, focus)) = screen.ask_mut() {
             *confirm = None;
@@ -3030,6 +3152,9 @@ impl State {
 
     /// Shows this node, its name focused.
     pub fn open_identity(&mut self) {
+        if self.guard(crate::limits::Guarded::Identity) {
+            return;
+        }
         let name = NameText::with_text(self.status.device_name.clone());
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Identity { name },
@@ -3119,6 +3244,9 @@ impl State {
 
     /// Shows the radio's settings, its switch focused.
     pub fn open_radio(&mut self) {
+        if self.guard(crate::limits::Guarded::Radio) {
+            return;
+        }
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Radio {
                 settings: self.node.radio(),
@@ -3136,6 +3264,9 @@ impl State {
 
     /// Shows Bluetooth's settings, its switch focused.
     pub fn open_bluetooth(&mut self) {
+        if self.guard(crate::limits::Guarded::Bluetooth) {
+            return;
+        }
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Bluetooth { confirm: false },
             focus: FocusState::requesting(keys::BLUETOOTH_ENABLED),
@@ -3187,6 +3318,9 @@ impl State {
 
     /// Shows the GNSS receiver's switch and solution, its switch focused.
     pub fn open_gnss(&mut self) {
+        if self.guard(crate::limits::Guarded::Gnss) {
+            return;
+        }
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Gnss,
             focus: FocusState::requesting(keys::GNSS_ENABLED),
@@ -3396,6 +3530,7 @@ impl State {
     /// the radio's and the keyboard's settings. A name being edited on the
     /// Identity screen keeps what has been typed.
     pub(crate) fn refresh_settings(&mut self) {
+        self.sync_limits();
         let node = self.node;
         self.status.device_name = node.device_name();
         self.status.silent = node.sound_enabled() == Some(false);
@@ -3836,6 +3971,9 @@ impl State {
 
     /// Asks to confirm erasing the device.
     pub fn ask_factory_reset(&mut self) {
+        if self.guard(crate::limits::Guarded::FactoryReset) {
+            return;
+        }
         self.device_confirm(
             Some(DeviceConfirm::FactoryReset),
             keys::FACTORY_RESET_CANCEL,
@@ -4017,6 +4155,9 @@ impl State {
     /// Asks whom Discover nearby is to ask, All nodes focused; nothing
     /// while the last ask is still waiting out its turn.
     pub fn open_discover(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         if self.node.discovery_wait().is_some() {
             return;
         }
@@ -4035,6 +4176,9 @@ impl State {
     /// back on Discover nearby.
     pub fn discover(&mut self, filter: DiscoverFilter) {
         self.close_peers_menu();
+        if self.saved_only() {
+            return;
+        }
         if self.node.discover(filter) {
             self.node.sort_peers();
         }
@@ -4075,6 +4219,9 @@ impl State {
 
     /// Opens the direct chat with the heard node whose menu is open.
     pub fn message_heard(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         let Some(peer) = self.take_heard_menu() else {
             return;
         };
@@ -4086,6 +4233,9 @@ impl State {
     /// Saves the heard node whose menu is open. It moves up among the saved
     /// peers, and focus with it.
     pub fn save_heard(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         let Some(peer) = self.take_heard_menu() else {
             return;
         };
@@ -4132,15 +4282,19 @@ impl State {
         {
             let on = if summary.saved {
                 keys::PEER_MESSAGE
-            } else {
+            } else if self.may_save_peer(peer) {
                 keys::PEER_SAVE
+            } else {
+                keys::PEER_CODE
             };
             self.open_peer_on(peer, on);
         } else if let Some(member) = member {
             let focus = if member.saved {
                 keys::MESSAGE_MEMBER
-            } else {
+            } else if self.may_save(&member) {
                 keys::SAVE_PEER
+            } else {
+                keys::READING
             };
             _ = self.screens.push(Screen::Member {
                 from: MemberFrom::Chat(chat),
@@ -4155,6 +4309,12 @@ impl State {
     /// Asks to confirm deleting the chat whose menu is open, Cancel
     /// focused.
     pub fn ask_delete_chat(&mut self) {
+        // Leaving a group changes the device's own.
+        if self.menu_chat().is_some_and(|chat| self.is_group(chat))
+            && self.guard(crate::limits::Guarded::LeaveChat)
+        {
+            return;
+        }
         if let Some(Screen::Chats { focus, menu, .. }) = self.screens.last_mut()
             && let Some(ChatMenu::Open(chat)) = *menu
         {
@@ -4199,6 +4359,9 @@ impl State {
     }
 
     pub fn open_groups(&mut self) {
+        if self.guard(crate::limits::Guarded::Groups) {
+            return;
+        }
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Groups,
             focus: FocusState::requesting(keys::ADD_GROUP),
@@ -4322,6 +4485,9 @@ impl State {
 
     /// Asks to confirm leaving the group shown, Cancel focused.
     pub fn ask_leave(&mut self) {
+        if self.guard(crate::limits::Guarded::Leave) {
+            return;
+        }
         self.ask(Ask::Remove, keys::LEAVE_CANCEL);
     }
 
@@ -4418,6 +4584,9 @@ impl State {
     /// Opens the direct chat with the peer Enter address names, once it names one
     /// whole, called by the name its invitation gives, or by their hint.
     pub fn message_entry(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         let PeerEntry::Complete {
             avatar,
             hint,
@@ -5269,6 +5438,7 @@ impl State {
     pub fn press_neighbor(&mut self, index: usize) {
         let uptime = self.uptime;
         let node = self.node;
+        let saved_only = self.saved_only();
         let Some(Screen::Neighbors {
             repeater, asked, ..
         }) = self.screens.last_mut()
@@ -5282,6 +5452,10 @@ impl State {
             if let Some(member) = node.known_member(&address) {
                 self.show_known(member);
             }
+            return;
+        }
+        // Asking who it is reaches a node not saved.
+        if saved_only {
             return;
         }
         let hint = listed.hint;
@@ -5435,11 +5609,7 @@ impl State {
         let Some(member) = self.node.member(chat, message) else {
             return;
         };
-        let focus = if member.address.is_none() {
-            keys::REQUEST_IDENTITY
-        } else {
-            keys::MESSAGE_MEMBER
-        };
+        let focus = self.member_focus(&member);
         _ = self.screens.push(Screen::Member {
             from: MemberFrom::Message(message),
             member,
@@ -5451,6 +5621,9 @@ impl State {
 
     /// Asks the group for the identity of the member shown.
     pub fn request_identity(&mut self) {
+        if self.saved_only() {
+            return;
+        }
         let chat = self.conversation.as_ref().map(|c| c.chat);
         let Some(Screen::Member {
             from: MemberFrom::Message(message),
@@ -5520,6 +5693,9 @@ impl State {
         let Some(Screen::Member { member, .. }) = self.screens.last() else {
             return;
         };
+        if !self.can_reach_member(member) {
+            return;
+        }
         let Some(address) = member.address.as_ref() else {
             return;
         };
@@ -5536,6 +5712,11 @@ impl State {
     /// Keeps the member shown among my peers. Focus on Save peer, which is
     /// no longer offered, moves to Message.
     pub fn save_member(&mut self) {
+        if let Some(Screen::Member { member, .. }) = self.screens.last()
+            && !self.may_save(member)
+        {
+            return;
+        }
         let node = self.node;
         let Some(Screen::Member { member, focus, .. }) = self.screens.last_mut() else {
             return;
@@ -5543,7 +5724,9 @@ impl State {
         if member.address.is_none() || member.saved {
             return;
         }
-        _ = node.save_peer(member);
+        if node.save_peer(member).is_none() {
+            return;
+        }
         member.saved = true;
         focus.request(keys::MESSAGE_MEMBER);
         node.sort_peers();

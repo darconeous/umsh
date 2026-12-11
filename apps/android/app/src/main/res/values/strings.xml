@@ -3092,6 +3092,38 @@
     <string name="manage_category_bridge">Bridge</string>
     <!-- Managing a node: the category listing the nodes it talks to and the nodes that administer it. -->
     <string name="manage_category_peer_nodes">Peer nodes</string>
+    <!-- Managing a node: the category that limits what can be changed on the device itself until its PIN is entered there. -->
+    <string name="manage_category_limits">Limits</string>
+    <!-- Limits: the level picker's title; the values are Off, Settings and Supervised. -->
+    <string name="manage_limits_level">Limits</string>
+    <!-- Limits level: nothing on the device is limited. -->
+    <string name="manage_limits_off">Off</string>
+    <!-- Limits level: the device's settings need the PIN. -->
+    <string name="manage_limits_settings">Settings</string>
+    <!-- Limits level: settings and contacts need the PIN. -->
+    <string name="manage_limits_supervised">Supervised</string>
+    <!-- Limits: section header over setting and removing the PIN. -->
+    <string name="manage_limits_section_pin">PIN</string>
+    <!-- Limits: opens the dialog that sets the PIN entered on the device to lift its limits. -->
+    <string name="manage_limits_set_pin">Set PIN…</string>
+    <!-- Limits: what the PIN is for, under Set PIN. -->
+    <string name="manage_limits_pin_footer">Entered on the device to lift its limits.</string>
+    <!-- Limits: removes the PIN; opens a confirmation. -->
+    <string name="manage_limits_remove_pin">Remove PIN…</string>
+    <!-- Set PIN dialog: the title. -->
+    <string name="manage_limits_pin_title">Limits PIN</string>
+    <!-- Set PIN dialog: the field's label. -->
+    <string name="manage_limits_pin_label">PIN</string>
+    <!-- Set PIN dialog: under the field. -->
+    <string name="manage_limits_pin_supporting">4 to 8 digits.</string>
+    <!-- Set PIN dialog: the button that sends the PIN to the device; a verb. -->
+    <string name="manage_limits_pin_set">Set</string>
+    <!-- Remove PIN confirmation: the title. -->
+    <string name="manage_limits_remove_title">Remove the PIN?</string>
+    <!-- Remove PIN confirmation: the body. -->
+    <string name="manage_limits_remove_body">Without a PIN, only an administrator can lift the limits.</string>
+    <!-- Remove PIN confirmation: the button that removes it. -->
+    <string name="manage_limits_remove_confirm">Remove PIN</string>
     <!-- Bluetooth: whether the device's Bluetooth is on. -->
     <string name="manage_bluetooth_enabled">Bluetooth enabled</string>
     <!-- Bluetooth: section header over what the device reports about its Bluetooth. -->

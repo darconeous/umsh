@@ -921,6 +921,9 @@ impl State {
         let PlaceId::Node(address) = &placed.id else {
             return;
         };
+        if self.saved_only() && self.node.saved_peer(address).is_none() {
+            return;
+        }
         let Some(summary) = self.node.direct_chat(address, &placed.name, &placed.avatar) else {
             return;
         };
@@ -972,6 +975,13 @@ impl State {
             return false;
         };
         let first = match self.node.placed(index).map(|p| p.id) {
+            // Message is not offered for a node not saved while only saved
+            // peers are reached.
+            Some(PlaceId::Node(address))
+                if self.saved_only() && self.node.saved_peer(&address).is_none() =>
+            {
+                keys::MAP_SHOW
+            }
             Some(PlaceId::Node(_)) => keys::MAP_MESSAGE,
             Some(PlaceId::Hint(..)) => keys::MAP_SHOW,
             None => return false,

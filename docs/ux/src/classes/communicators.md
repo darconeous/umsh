@@ -344,6 +344,55 @@ wakes to the lock screen. Holding it still shuts down.
   message that would alert lights it again, with its tick, and restarts the
   15 s.
 
+## Limits
+
+**Device › Limits** puts settings, and under Supervised the peers, behind a
+PIN, for a radio handed to a child, lent out at an event, or issued to a
+troop. The row comes after Battery, its value the level, as the [Limits
+mockups](../hardware/mockups/communicator-limits.svg) draw it. The device
+session enforces them (`PROP_LIMITS`, in ULCP's Device Domain), so a screen
+that forgets a padlock still cannot write.
+
+- **Off** limits nothing. **Settings** covers every setting except how the
+  device looks, sounds and types: Display, Keyboard, Sounds, Trackball and
+  12/24-hour stay free, and so do a group's Notifications, saving and
+  forgetting peers, Shut down and Restart. Factory reset, joining and
+  leaving groups, and Limits itself are covered. **Supervised** covers that
+  and the peers too.
+- **A covered row** keeps its value and wears a padlock before its chevron.
+  Pressing it opens **Enter PIN**, named for where it leads, and then goes
+  there. The PIN is 4 to 8 digits, drawn as dots, never shown.
+- **Entering the PIN** lifts every limit, hidden rows included, until the
+  device next locks. Every way of locking puts the limits back and closes
+  covered pages.
+- **A wrong PIN** empties the dots. Five go free; after that each one doubles
+  a wait from 30 s up to an hour, shown as **Try again in m:ss**. The count
+  survives a restart, and the wait for it starts over.
+- **Choosing a level** with no PIN set asks for a new one first, typed twice.
+  **Change PIN** asks the same way. A level an administrator set with no PIN
+  can be lifted only by an administrator, and the PIN screen says so.
+- **Administrators** lists the nodes that may manage the device over the
+  mesh (`PROP_DEV_ADMINS`) by saved-peer name; **Add administrator** picks
+  from saved peers. Limits never apply to them: a forgotten PIN is replaced
+  remotely, from a phone's remote management or another administrator.
+
+**Supervised** trusts saved peers and joined groups, the Public group and
+`EMERGENCY` included:
+
+- **Direct messages** from unsaved senders are refused, whatever **Refuse
+  strangers** says. Turning Supervised off restores that setting's own effect.
+  Chats with unsaved peers from before are hidden, not erased, and left out
+  of unread counts and the lock screen.
+- **Hidden:** the Heard section, Discover nearby, Enter address, Requests,
+  and Message, Save peer and Request identity on an unsaved node's page,
+  map pins included.
+- **Padlocked:** contacts in chats and Forget peer. Group invitations, and
+  adding or leaving a group, are padlocked from Settings up, since joining
+  writes group keys.
+- **Adding a peer in person** still works: a completed exchange admits that
+  one key, once, and Save peer saves it. My code and Share contact stay
+  free.
+
 ## Clock
 
 **No time or date is shown anywhere until the clock is known.** Ages measured

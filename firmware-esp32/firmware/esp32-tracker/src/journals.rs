@@ -21,7 +21,9 @@
 //! - next pair down: protocol snapshot journal,
 //! - next pair down: device-identity journal,
 //! - next pair down: device-node counter journal,
-//! - next pair down: entropy-pool seed journal.
+//! - next pair down: entropy-pool seed journal,
+//! - next pair down: limits journal (communicators only; the pair is
+//!   reserved in every image).
 //!
 //! The placement is the same in every image. One built without
 //! Bluetooth leaves the topmost pair alone, so the bonds are still
@@ -91,8 +93,8 @@ impl RecordReader for JournalFlash {
 // ─── Journal placement inside the reserved tail ─────────────────────────
 
 const _: () = assert!(
-    JOURNAL_RESERVED >= 10 * PAGE_SIZE,
-    "five journal page pairs must fit inside the map carve-out"
+    JOURNAL_RESERVED >= 12 * PAGE_SIZE,
+    "six journal page pairs must fit inside the map carve-out"
 );
 
 /// Protocol snapshot journal: the pair below the BLE journal.
@@ -116,6 +118,14 @@ pub fn counter_page0(partition: &core::ops::Range<u32>) -> u32 {
 /// Entropy-pool seed journal: the pair below the counter journal.
 pub fn seed_page0(partition: &core::ops::Range<u32>) -> u32 {
     partition.end - 10 * PAGE_SIZE
+}
+
+/// Limits journal: the pair below the seed journal. Security state kept
+/// apart from the snapshot, so that nothing but a factory reset—which
+/// erases the whole partition—ever rotates it away.
+#[cfg(feature = "communicator")]
+pub fn limits_page0(partition: &core::ops::Range<u32>) -> u32 {
+    partition.end - 12 * PAGE_SIZE
 }
 
 // ─── Entropy-pool seed journal handle ───────────────────────────────────

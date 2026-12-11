@@ -6,7 +6,7 @@ turn 10
 press
 shot battery
 backspace
-turn 1
+turn 2
 press
 shot statistics
 turn 8
