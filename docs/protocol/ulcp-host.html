@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-c4e0c06f.js";
+            window.path_to_searchindex_js = "searchindex-e6d976df.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -768,13 +768,14 @@ if all of the following hold:</p>
 <li>The frame’s packet type requests acknowledgment: <code>UNAR</code>, or <code>GUAR</code>
 where the device also holds the frame’s group key.</li>
 <li>The frame is addressed to the host identity: its (possibly decrypted)
-destination hint matches <code>PROP_HOST_KEY</code>, and its source resolves to
-an entry in <code>PROP_HOST_PEER_KEYS</code>—by full public key when the <code>S</code>
-flag is set, or by unique 3-byte prefix match otherwise.</li>
-<li>The frame authenticates: its MIC verifies under the pairwise <code>K_MIC</code>
-for <code>UNAR</code>, or under the combined
+destination hint matches <code>PROP_HOST_KEY</code>, and its source names an
+entry in <code>PROP_HOST_PEER_KEYS</code>—by full public key when the <code>S</code> flag is
+set, or otherwise by its 3-byte hint, which may match several entries.</li>
+<li>The frame authenticates under one of those entries: its MIC verifies
+under that entry’s pairwise <code>K_MIC</code> for <code>UNAR</code>, or under the combined
 <a href="security.html#group-unicast-payload-keys">group unicast payload keys</a>
-for <code>GUAR</code>.</li>
+for <code>GUAR</code>. The device tries each matching entry, and the one that
+authenticates the frame is its source.</li>
 <li>The frame carries no
 <a href="packet-options.html#forwarding-and-delivery-criticality">delivery-critical</a>
 option the device does not recognize or cannot interpret.</li>

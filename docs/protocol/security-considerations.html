@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-c4e0c06f.js";
+            window.path_to_searchindex_js = "searchindex-e6d976df.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -208,7 +208,7 @@
 <h3 id="frame-counter-monotonicity"><a class="header" href="#frame-counter-monotonicity">Frame Counter Monotonicity</a></h3>
 <p>The frame counter must strictly increase for each packet a node address sends. Reusing a counter value with the same key undermines replay protection and, in the worst case, can leak information about plaintext differences (though the AES-SIV construction limits the damage). See <a href="security.html#frame-counter">Frame Counters</a>.</p>
 <h3 id="frame-counter-persistence"><a class="header" href="#frame-counter-persistence">Frame Counter Persistence</a></h3>
-<p>A node must not reuse frame counter values across reboots. Implementations must either persist the counter to non-volatile storage or advance it on startup by a margin large enough to pass every value used, yet smaller than the forward window. A node must likewise persist each known peer’s receive baseline and restore it at startup; one that loses a peer’s baseline accepts a replay of that peer’s earlier frames as first contact. If writing to non-volatile storage, care must be taken to avoid wearing out the storage medium. See <a href="security.html#counter-persistence">Counter Persistence</a> and <a href="security.html#counter-resynchronization">Counter Resynchronization</a>.</p>
+<p>A node must not reuse frame counter values across reboots. Implementations must either persist the counter to non-volatile storage or advance it on startup by a margin large enough to pass every value used, yet smaller than the forward window. A node must likewise persist each known peer’s receive baseline and restore it at startup; one that loses a peer’s baseline accepts a replay of an earlier frame from that peer as first contact, and replays of the frames in the backward window behind it. If writing to non-volatile storage, care must be taken to avoid wearing out the storage medium. See <a href="security.html#counter-persistence">Counter Persistence</a> and <a href="security.html#counter-resynchronization">Counter Resynchronization</a>.</p>
 <h3 id="ephemeral-key-erasure"><a class="header" href="#ephemeral-key-erasure">Ephemeral Key Erasure</a></h3>
 <p>PFS sessions derive their security from the guarantee that ephemeral private keys are erased when the session ends. Implementations must ensure that ephemeral keys are:</p>
 <ul>

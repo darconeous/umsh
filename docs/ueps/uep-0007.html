@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-cd3502ad.js";
+            window.path_to_searchindex_js = "searchindex-bb4f2860.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-936a1820.js"></script>
@@ -443,8 +443,12 @@ if the receiver has already accepted a frame with its counter, whatever its
 MIC, and is accepted otherwise.</li>
 <li>A receiver never accepts a frame behind the highest accepted counter if
 that counter was last advanced more than 5 minutes earlier.</li>
-<li>The first frame accepted from a peer sets its <strong>baseline</strong>. A receiver never
-accepts a frame behind the baseline.</li>
+<li>The first frame accepted from a peer sets its <strong>baseline</strong>. Frames behind a
+first-contact baseline are judged by the backward window, since the peer’s
+earlier frames may still be arriving out of order. A receiver never accepts
+a frame behind a baseline set by
+<a href="#counter-resynchronization">resynchronization</a> or restored from
+<a href="#counter-persistence">storage</a>.</li>
 </ul>
 <p>A sender SHOULD NOT have more packets awaiting acknowledgment from one peer
 than the suggested backward window, so that a retransmission of the earliest
@@ -455,8 +459,8 @@ signed broadcast has no MIC, so the receiver recognizes it by its counter and
 the first 16 bytes of its signature.</p>
 <ul>
 <li><strong>Known peer</strong>: the frame is judged against the peer’s baseline, as its
-unicast traffic is, and an accepted frame advances it. A frame behind the
-baseline or outside the window MAY prompt
+unicast traffic is, and an accepted frame advances it. A frame the window
+refuses MAY prompt
 <a href="#counter-resynchronization">resynchronization</a>, unless the receiver
 recognizes it as a late copy of a frame it accepted.</li>
 <li><strong>Stranger</strong>: a frame signed by an address that is not a known peer’s is
@@ -486,7 +490,8 @@ or advances it on startup past every value it may have used. It MUST advance
 it by less than the suggested forward window, or every peer would have to
 resynchronize.</p>
 <p>A node MUST persist each known peer’s baseline and restore it on startup, or
-it would accept a replay of that peer’s earlier frames as first contact.</p>
+it would accept a replay of an earlier frame from that peer as first contact,
+and replays of the frames in the backward window behind that frame.</p>
 <ul>
 <li>The persisted baseline MAY lag the live one, so that writes can be batched.
 A node SHOULD write a peer’s baseline once it has accepted 16 frames from
@@ -709,8 +714,10 @@ holds the sender’s address.</p>
 <p><strong>Counters.</strong> A node whose persisted baseline lags the live one accepts,
 after a restart, a replay of each frame it accepted since the last write. A
 node with no baseline for a peer accepts a replay of any earlier frame from
-it as first contact. A stranger’s frame is accepted at face value once after
-its window is discarded.</p>
+it as first contact, and then a replay of each frame in the backward window
+behind it, while the 5-minute bound of <a href="#replay-detection">Replay Detection</a>
+allows. A stranger’s window discarded is the same: its next frame is first
+contact again.</p>
 <p><strong>Resynchronization.</strong> A packet whose acknowledgment was lost can be
 delivered twice, if a retransmission arrives after the receiver has
 forgotten accepting it. Frame Verified shows only that the sender still
