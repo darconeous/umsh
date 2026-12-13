@@ -80,8 +80,12 @@ Play generates its own app signing key, and the choice is gone.
 
 ## Cutting a release
 
-1. **Raise the version.** Play refuses a `versionCode` it has seen. Both
-   `versionCode` and `versionName` are in `apps/android/app/build.gradle.kts`.
+1. **Set the version name**, `versionName` in
+   `apps/android/app/build.gradle.kts`, when it should change. The
+   `versionCode` is the commit count of HEAD, the same number `ios-archive`
+   gives the iOS build. Play refuses a `versionCode` it has seen, so a release
+   cut from a side branch shorter than an earlier one needs
+   `ANDROID_BUILD_NUMBER=<n>` on the `make` line in step 2.
 2. **Build and sign the bundle** with the upload key:
 
    ```bash

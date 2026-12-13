@@ -763,7 +763,14 @@ ifneq ($(JAVA_HOME),)
 export JAVA_HOME
 endif
 
-GRADLE := apps/android/gradlew -p apps/android
+# Every build's version code is the commit count of HEAD, as with
+# IOS_BUILD_NUMBER; Gradle reads it from git, so Android Studio's builds carry
+# it too. A shorter side branch reuses a number Play has accepted, and Play
+# rejects the duplicate. Override it for that case, or any one-off:
+#
+#     make android-sign-bundle UPLOAD_KEY_SLOT=9c ANDROID_BUILD_NUMBER=$(date -u +%s)
+ANDROID_BUILD_NUMBER ?=
+GRADLE := apps/android/gradlew -p apps/android $(if $(ANDROID_BUILD_NUMBER),-Pumsh.versionCode=$(ANDROID_BUILD_NUMBER))
 
 # The `.so` for each ABI and the Kotlin bindings, without the app.
 android-mobile-core:
@@ -817,6 +824,7 @@ android-sign-bundle: android-ykcs11-cfg
 		$(ANDROID_BUNDLE_DIR)/app-release.aab "$(UPLOAD_KEY_ALIAS)"
 	$(JAVA_BIN)jarsigner -verify $(ANDROID_BUNDLE_DIR)/app-release-signed.aab
 	$(JAVA_BIN)keytool -printcert -jarfile $(ANDROID_BUNDLE_DIR)/app-release-signed.aab | grep -E 'Owner|SHA256'
+	@echo "Version code $(or $(ANDROID_BUILD_NUMBER),$(shell git rev-list --count HEAD))"
 	@echo "Upload $(ANDROID_BUNDLE_DIR)/app-release-signed.aab with apps/android/app/build/outputs/mapping/release/mapping.txt"
 
 # The JVM unit tests, against a host build of the core, and the custom lint

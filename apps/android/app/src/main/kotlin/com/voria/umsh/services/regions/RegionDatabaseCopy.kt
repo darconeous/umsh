@@ -42,8 +42,8 @@ interface RegionDatabaseSource {
  * not an asset, so the bundled database is copied out into [directory].
  *
  * Copied again only when the bundled stamp differs from the one the copy
- * was made from (`versionCode` never changes, so a version check would
- * never recopy). The stamp is removed before a copy and written after the
+ * was made from: a new build need not carry a new database, and a build
+ * installed over a newer one may carry an older one. The stamp is removed before a copy and written after the
  * database is in place, each by an atomic rename, so a copy cut off at any
  * point is made again at the next start rather than opened half written.
  */
