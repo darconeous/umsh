@@ -49,6 +49,7 @@ name = "SenseCAP T1000-E"
 vendor = "Seeed Studio"
 category = "companion"
 status = "proven"
+status_note = "Get the “for Meshtastic” or “for MeshCore” edition. Avoid the “for LoRaWAN” edition if you can: its bootloader gets in the way of startup, so holding the button a moment too long when waking it drops it into update mode. The web flasher can’t update that edition, and its bootloader can’t be replaced."
 blurb = """
 A sealed, pocket-sized card tracker with a magnetic charging cable. No screen \
 and one button, so it pairs with the phone app rather than standing alone. \
