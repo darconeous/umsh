@@ -118,7 +118,10 @@ impl StatusLed {
         // The pairing blink yields to the alert: on one LED the two would
         // only fight.
         if !self.engine.alert_active() && ble::pairing_indicated() {
-            let (on, next) = umsh_ux_tracker::led::pairing_blink(now);
+            let (on, next) = umsh_ux_tracker::led::pairing_blink(
+                umsh_ux_tracker::led::PairingIndication::Window,
+                now,
+            );
             self.drive(on);
             return next;
         }
