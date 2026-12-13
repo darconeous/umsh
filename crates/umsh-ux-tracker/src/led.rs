@@ -138,34 +138,48 @@ fn dim_pulse_ms(pulse_ms: u64, dim_permille: u16) -> u64 {
     (pulse_ms * u64::from(dim_permille) / 1_000).max(1)
 }
 
-/// The BLE pairing-window indication: two 100 ms blinks, 500 ms apart,
-/// every two seconds. It replaces the heartbeat while the window is open.
+/// The Bluetooth pairing state the indicator shows in place of the
+/// heartbeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingIndication {
+    /// Nothing to show; the heartbeat runs.
+    Off,
+    /// The pairing window is open: two 100 ms blinks, 500 ms apart.
+    Window,
+    /// The bonds were just wiped and the window reopened: three 100 ms
+    /// blinks, 200 ms apart.
+    Wiped,
+}
+
+/// The pairing indication's blink, repeating every two seconds.
 ///
 /// Returns whether the LED is lit at `now_ms`, and when that next changes.
-/// A free function for the same reason as [`ambient_dim_permille`]: the
-/// firmware draws it outside the engine.
-pub fn pairing_blink(now_ms: u64) -> (bool, u64) {
+/// [`PairingIndication::Off`] is never lit.
+pub fn pairing_blink(indication: PairingIndication, now_ms: u64) -> (bool, u64) {
     const PERIOD_MS: u64 = 2_000;
-    // On 0–100, off 100–500, on 500–600, off 600–2000.
-    const EDGES_MS: [u64; 4] = [100, 500, 600, PERIOD_MS];
+    // Alternating on/off edges within one period, starting lit at 0.
+    let edges: &[u64] = match indication {
+        PairingIndication::Off => &[],
+        PairingIndication::Window => &[100, 500, 600],
+        PairingIndication::Wiped => &[100, 200, 300, 400, 500],
+    };
     let phase = now_ms % PERIOD_MS;
-    let on = phase < 100 || (500..600).contains(&phase);
-    let next = EDGES_MS
-        .into_iter()
-        .find(|&edge| edge > phase)
-        .unwrap_or(PERIOD_MS);
+    let passed = edges.iter().take_while(|&&edge| edge <= phase).count();
+    let on = !edges.is_empty() && passed % 2 == 0;
+    let next = edges.get(passed).copied().unwrap_or(PERIOD_MS);
     (on, now_ms - phase + next)
 }
 
 /// State-aware T1000-E LED policy. One-shot confirmations preempt persistent
-/// state; Charging and Low Battery preempt Attention; Attention replaces only
-/// the ordinary heartbeat.
+/// state; Charging and Low Battery preempt the pairing blink; the pairing
+/// blink preempts Attention; Attention replaces only the ordinary heartbeat.
 #[derive(Debug)]
 pub struct T1000eLedEngine {
     timings: LedTimings,
     heartbeat_anchor_ms: u64,
     battery: BatteryState,
     attention: bool,
+    pairing: PairingIndication,
     /// Most recent ambient light reading, for [`ambient_dim_permille`];
     /// `None` until one exists.
     ambient_millilux: Option<u32>,
@@ -181,6 +195,7 @@ impl T1000eLedEngine {
             heartbeat_anchor_ms: start_ms,
             battery: BatteryState::BatteryOnly,
             attention: false,
+            pairing: PairingIndication::Off,
             ambient_millilux: None,
             active: None,
             alert_since_ms: None,
@@ -210,6 +225,10 @@ impl T1000eLedEngine {
 
     pub fn set_attention(&mut self, attention: bool) {
         self.attention = attention;
+    }
+
+    pub fn set_pairing(&mut self, pairing: PairingIndication) {
+        self.pairing = pairing;
     }
 
     /// Feed the most recent ambient light reading. Everything the engine
@@ -276,6 +295,20 @@ impl T1000eLedEngine {
                 brightness: 0,
                 next_deadline_ms: now_ms.saturating_add(1_000),
             },
+            BatteryState::BatteryOnly
+            | BatteryState::BatteryCharged
+            | BatteryState::BatteryNotCharging
+                if self.pairing != PairingIndication::Off =>
+            {
+                let (on, next_deadline_ms) = pairing_blink(self.pairing, now_ms);
+                dim_decision(
+                    BrightnessDecision {
+                        brightness: if on { 1_000 } else { 0 },
+                        next_deadline_ms,
+                    },
+                    dim,
+                )
+            }
             BatteryState::BatteryOnly
             | BatteryState::BatteryCharged
             | BatteryState::BatteryNotCharging
@@ -825,13 +858,51 @@ mod tests {
 
     #[test]
     fn pairing_blink_is_two_blinks_every_two_seconds() {
-        assert_eq!(pairing_blink(4_000), (true, 4_100));
-        assert_eq!(pairing_blink(4_099), (true, 4_100));
-        assert_eq!(pairing_blink(4_100), (false, 4_500));
-        assert_eq!(pairing_blink(4_550), (true, 4_600));
-        assert_eq!(pairing_blink(4_600), (false, 6_000));
-        assert_eq!(pairing_blink(5_999), (false, 6_000));
-        assert_eq!(pairing_blink(6_000), (true, 6_100));
+        let blink = |t| pairing_blink(PairingIndication::Window, t);
+        assert_eq!(blink(4_000), (true, 4_100));
+        assert_eq!(blink(4_099), (true, 4_100));
+        assert_eq!(blink(4_100), (false, 4_500));
+        assert_eq!(blink(4_550), (true, 4_600));
+        assert_eq!(blink(4_600), (false, 6_000));
+        assert_eq!(blink(5_999), (false, 6_000));
+        assert_eq!(blink(6_000), (true, 6_100));
+    }
+
+    #[test]
+    fn wipe_blink_is_three_blinks_every_two_seconds() {
+        let blink = |t| pairing_blink(PairingIndication::Wiped, t);
+        assert_eq!(blink(0), (true, 100));
+        assert_eq!(blink(150), (false, 200));
+        assert_eq!(blink(250), (true, 300));
+        assert_eq!(blink(350), (false, 400));
+        assert_eq!(blink(450), (true, 500));
+        assert_eq!(blink(500), (false, 2_000));
+        assert_eq!(pairing_blink(PairingIndication::Off, 50), (false, 2_000));
+    }
+
+    #[test]
+    fn confirmation_shows_over_the_pairing_blink() {
+        let mut e = T1000eLedEngine::new(0);
+        e.set_pairing(PairingIndication::Window);
+        // 150 ms is a dark gap in the pairing blink.
+        assert_eq!(e.tick(150).brightness, 0);
+        e.play(LedSequence::ActionConfirm, 150);
+        assert_eq!(e.tick(150).brightness, 1_000);
+        // Once the flash ends the pairing blink resumes on its rhythm.
+        assert_eq!(e.tick(260).brightness, 0);
+        assert_eq!(e.tick(550).brightness, 1_000);
+    }
+
+    #[test]
+    fn pairing_blink_outranks_attention_but_not_charging() {
+        let mut e = T1000eLedEngine::new(0);
+        e.set_attention(true);
+        e.set_pairing(PairingIndication::Window);
+        // The attention swell is over by 550; the pairing blink is lit.
+        assert_eq!(e.tick(550).brightness, 1_000);
+        e.set_battery(BatteryState::BatteryCharging);
+        assert_eq!(e.tick(0).brightness, 0);
+        assert_eq!(e.tick(550).brightness, breathing(550, 3_000, 20).brightness);
     }
 
     #[test]

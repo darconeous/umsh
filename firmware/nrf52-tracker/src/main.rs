@@ -344,10 +344,10 @@ mod firmware {
     use umsh_ux_tracker::button::ButtonTimings;
     #[cfg(feature = "t1000e")]
     use umsh_ux_tracker::buzzer::melodies as buzzer_melodies;
-    #[cfg(feature = "t1000e")]
-    use umsh_ux_tracker::led::T1000eLedEngine;
     #[cfg(not(feature = "t1000e"))]
     use umsh_ux_tracker::led::{LedEngine, LedTimings};
+    #[cfg(feature = "t1000e")]
+    use umsh_ux_tracker::led::{PairingIndication, T1000eLedEngine};
     // The Solar P1's attention LED plays the same sequences from the
     // generic engine.
     #[cfg(any(feature = "t1000e", feature = "power-button"))]
@@ -1357,6 +1357,8 @@ mod firmware {
         BLE_RESTART_PENDING.store(true, Ordering::Release);
         BLE_CONTROLLER_STATE.invalidate_advertising();
         ADV_POLICY_CHANGED.signal(());
+        // Turning Bluetooth on or off shows or hides the pairing blink.
+        wake_pairing_indicator();
     }
 
     async fn next_local_irk(store: &BleStoreMutex) -> [u8; 16] {
@@ -1415,7 +1417,21 @@ mod firmware {
     #[cfg(feature = "has-display")]
     static DISPLAY_SHUTDOWN_DONE: Signal<ThreadModeRawMutex, ()> = Signal::new();
     /// 0 = normal heartbeat, 1 = pairing mode, 2 = BLE state wiped.
+    /// Written only through [`set_ble_led_mode`].
     static BLE_LED_MODE: AtomicU8 = AtomicU8::new(0);
+
+    fn set_ble_led_mode(mode: u8) {
+        BLE_LED_MODE.store(mode, Ordering::Release);
+        wake_pairing_indicator();
+    }
+
+    /// The T1000-E's LED task sleeps until its next deadline, which can be
+    /// a whole heartbeat away, so a change to what the pairing blink shows
+    /// wakes it.
+    fn wake_pairing_indicator() {
+        #[cfg(feature = "t1000e")]
+        umsh_bsp_t1000e::indicator::INDICATOR_CHANGED.signal(());
+    }
 
     /// Whether a locate alert (`PROP_ALERT`) is running. The session is
     /// authoritative; this is its board-side mirror, read by the LED
@@ -1725,7 +1741,7 @@ mod firmware {
     /// and the panel read the same fact.
     fn set_pairing_mode(open: bool) {
         let previous = PAIRING_MODE.swap(open, Ordering::AcqRel);
-        BLE_LED_MODE.store(u8::from(open), Ordering::Release);
+        set_ble_led_mode(u8::from(open));
         PAIRING_DEADLINE.lock(|d| {
             if open {
                 d.borrow_mut().open(
@@ -2435,7 +2451,7 @@ mod firmware {
             match select3(at(window), at(lockout), PAIRING_TIMER_RESET.wait()).await {
                 Either3::First(()) => {
                     set_pairing_mode(false);
-                    BLE_LED_MODE.store(0, Ordering::Release);
+                    set_ble_led_mode(0);
                     UI_REFRESH.signal(());
                     apply_pairing_gate(stack);
                 }
@@ -2515,7 +2531,7 @@ mod firmware {
                 Either3::Second(false) => {
                     debug_log(format_args!("pairing window closed on request"));
                     set_pairing_mode(false);
-                    BLE_LED_MODE.store(0, Ordering::Release);
+                    set_ble_led_mode(0);
                     UI_REFRESH.signal(());
                     apply_pairing_gate(stack);
                     // Closing always lands: there is no state the device
@@ -2535,7 +2551,7 @@ mod firmware {
                     // the request.
                     if !locked_out {
                         set_pairing_mode(true);
-                        BLE_LED_MODE.store(1, Ordering::Release);
+                        set_ble_led_mode(1);
                         PAIRING_TIMER_RESET.signal(());
                     }
                     let unavailable = locked_out
@@ -2594,7 +2610,7 @@ mod firmware {
                         PAIRING_PIN.store(u32::MAX, Ordering::Release);
                         clear_pairing_lockout();
                         set_pairing_mode(true);
-                        BLE_LED_MODE.store(2, Ordering::Release);
+                        set_ble_led_mode(2);
                         PAIRING_TIMER_RESET.signal(());
                         apply_pairing_gate(stack);
                         debug_log(format_args!("security wipe complete"));
@@ -3130,7 +3146,7 @@ mod firmware {
                     // protected GATT edge. Pairing success still resets the
                     // failure counter and closes the window in that case.
                     publish_pairing_runtime(pairing_runtime().pairing_succeeded());
-                    BLE_LED_MODE.store(0, Ordering::Release);
+                    set_ble_led_mode(0);
                     apply_pairing_gate(stack);
                 }
                 Either3::First(GattConnectionEvent::PassKeyDisplay(_)) => {
@@ -3170,7 +3186,7 @@ mod firmware {
                             Err(()) => debug_log(format_args!("bond lru touch=FAILED")),
                         }
                         publish_pairing_runtime(pairing_runtime().bonded_reconnect());
-                        BLE_LED_MODE.store(0, Ordering::Release);
+                        set_ble_led_mode(0);
                         apply_pairing_gate(stack);
                     }
                     // A bonded client caches attributes across connections,
@@ -3696,10 +3712,7 @@ mod firmware {
         // The force-on command above is queued, not yet applied. Seed the
         // requested pairing state; heartbeat gates visibility on live BLE
         // enablement so the blink appears as soon as force-on takes effect.
-        BLE_LED_MODE.store(
-            u8::from(PAIRING_MODE.load(Ordering::Acquire)),
-            Ordering::Release,
-        );
+        set_ble_led_mode(u8::from(PAIRING_MODE.load(Ordering::Acquire)));
         UI_REFRESH.signal(());
         BLE_PAIRING_CHANGED.signal(pairing_window_open());
         let mut recovery = ble_privacy::RestartBackoff::default();
@@ -5540,12 +5553,9 @@ mod firmware {
         umsh_bsp_t1000e::buzzer::run(pwm, enable, initially_silenced).await;
     }
 
-    /// Apply the T-1000E device profile: the unsupported single and quadruple
-    /// slots remain inert, double-click toggles persisted Silence State,
-    /// triple-click is reserved for unsupported GPS control, and the
-    /// three-second long press enters persisted Sleep State. A startup-held press has already
-    /// been consumed by the force-pairing ceremony, so it is ignored through
-    /// its release instead of becoming an immediate shutdown.
+    /// A startup-held press (`held_at_boot`) has already been consumed by
+    /// the force-pairing ceremony, so it is ignored through its release
+    /// instead of becoming an immediate shutdown.
     #[cfg(feature = "t1000e")]
     #[embassy_executor::task]
     async fn t1000e_button_task(
@@ -8117,48 +8127,12 @@ mod firmware {
             }
 
             // As above: a pairing blink on a transport that is off is a lie.
-            let ble_mode = match BLE_LED_MODE.load(Ordering::Acquire) {
-                1 if !BLE_ENABLED.load(Ordering::Acquire) => 0,
-                mode => mode,
-            };
-            if ble_mode != 0
-                && !alert_active()
-                && matches!(
-                    battery,
-                    umsh_ux_tracker::battery::BatteryState::BatteryOnly
-                        | umsh_ux_tracker::battery::BatteryState::BatteryCharged
-                        | umsh_ux_tracker::battery::BatteryState::BatteryNotCharging
-                )
-            {
-                let phase = Instant::now().as_millis() % 2_000;
-                let on = if ble_mode == 1 {
-                    phase < 100 || (500..600).contains(&phase)
-                } else {
-                    phase < 100 || (200..300).contains(&phase) || (400..500).contains(&phase)
-                };
-                // This branch bypasses the engine, so it applies the
-                // ambient dim itself—the connection blink dims with
-                // the room like everything else.
-                let brightness = if on {
-                    umsh_ux_tracker::led::ambient_dim_permille(
-                        umsh_bsp_t1000e::light::ambient_millilux(),
-                    )
-                } else {
-                    0
-                };
-                let duty = ((u32::from(led.max_duty()) * u32::from(brightness)) / 1_000) as u16;
-                write_led_duty(&mut led, duty);
-                maybe_request_ambient_sample(&mut last_ambient_sample, brightness);
-                match select(
-                    Timer::after_millis(50),
-                    umsh_bsp_t1000e::indicator::LED_BLANK_CHANGED.wait(),
-                )
-                .await
-                {
-                    Either::First(()) | Either::Second(()) => {}
-                }
-                continue;
-            }
+            // The wipe notice is a completed act and shows regardless.
+            engine.set_pairing(match BLE_LED_MODE.load(Ordering::Acquire) {
+                1 if BLE_ENABLED.load(Ordering::Acquire) => PairingIndication::Window,
+                2 => PairingIndication::Wiped,
+                _ => PairingIndication::Off,
+            });
 
             let decision = engine.tick(Instant::now().as_millis());
             let duty =
