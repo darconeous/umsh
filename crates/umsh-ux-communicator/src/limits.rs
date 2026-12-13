@@ -713,9 +713,11 @@ impl State {
             .is_some_and(|limits| limits.level != LimitsLevel::Off && limits.unlocked)
     }
 
-    /// Keeps what shows of the limits with the node: a PIN the device has
-    /// answered, and a level waiting for its PIN to be set.
+    /// Keeps what shows of the limits with the node: the strip's open
+    /// padlock, a PIN the device has answered, and a level waiting for its
+    /// PIN to be set.
     pub(crate) fn sync_limits(&mut self) {
+        self.status.limits_open = self.limits_open();
         let limits = self.limits();
         if let Some(Screen::Device {
             page:

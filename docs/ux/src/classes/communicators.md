@@ -363,8 +363,8 @@ that forgets a padlock still cannot write.
   Pressing it opens **Enter PIN**, named for where it leads, and then goes
   there. The PIN is 4 to 8 digits, drawn as dots, never shown.
 - **Entering the PIN** lifts every limit, hidden rows included, until the
-  device next locks. Every way of locking puts the limits back and closes
-  covered pages.
+  device next locks; a green open padlock leads the status strip meanwhile.
+  Every way of locking puts the limits back and closes covered pages.
 - **A wrong PIN** empties the dots. Five go free; after that each one doubles
   a wait from 30 s up to an hour, shown as **Try again in m:ss**. The count
   survives a restart, and the wait for it starts over.

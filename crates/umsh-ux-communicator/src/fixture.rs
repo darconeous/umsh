@@ -5846,6 +5846,7 @@ pub fn state(store: &'static Store, board: &'static Board) -> State {
         companion: false,
         silent: false,
         battery_low: false,
+        limits_open: false,
     };
     state.battery = BatteryReading {
         percent: Some(64),

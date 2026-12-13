@@ -28,7 +28,12 @@ def check(cx, cy, col):
 
 
 def strip(unlocked=False):
-    return g.status()
+    o = g.status()
+    if unlocked:
+        # An open padlock, set apart left of Bluetooth while the limits
+        # are lifted.
+        o += lock_glyph(362, 11, C["green"], open_=True, k=1.15)
+    return o
 
 
 def locked_row(x0, y, label, val=None, focused=False):
@@ -249,7 +254,7 @@ BOARDS = [
          "After that, each wrong PIN doubles the wait, up to an hour. The "
          "count survives a restart."),
         ("6 · Unlocked", screen_device(unlocked=True),
-         "Padlocks gone. Locking the device, "
+         "Padlocks gone, an open padlock in the strip. Locking the device, "
          "by button or timeout, puts every limit back."),
     ]),
     ("Limits", "The page itself, once unlocked.", [

@@ -93,6 +93,8 @@ pub struct StatusStrip {
     pub silent: bool,
     /// The charge is low enough to say so.
     pub battery_low: bool,
+    /// The device's limits are lifted by the PIN until it locks.
+    pub limits_open: bool,
 }
 
 /// Bluetooth, while it is on.

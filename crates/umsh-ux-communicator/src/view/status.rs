@@ -19,9 +19,13 @@ const GAP: u32 = 3;
 /// Between neighboring indicators' ink: icons are packed by what they
 /// draw, not by their square masks.
 const SPACING: u32 = 3;
-/// The most the strip shows at once: both keyboard modifiers, the bell,
-/// Wi-Fi, Bluetooth, the companion mark, GNSS, the bolt, and the battery.
-const CAPACITY: usize = 9;
+/// Further room on each side of the open padlock, which stands apart from
+/// the indicators beside it.
+const APART: u32 = 3;
+/// The most the strip shows at once: the open padlock, both keyboard
+/// modifiers, the bell, Wi-Fi, Bluetooth, the companion mark, GNSS, the
+/// bolt, and the battery.
+const CAPACITY: usize = 10;
 /// The longest device name shown, in graphemes.
 const NAME: usize = 24;
 
@@ -40,12 +44,10 @@ const FILL_INSET: u32 = 1 + FILL_GAP;
 /// One indicator.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Indicator {
-    Icon(&'static Mask, Ink, Rgb565),
+    /// With further room on each side.
+    Icon(&'static Mask, Ink, Rgb565, u32),
     /// Filled to its charge, in percent; amber while the charge is `low`.
-    Battery {
-        percent: u8,
-        low: bool,
-    },
+    Battery { percent: u8, low: bool },
 }
 
 impl Indicator {
@@ -53,7 +55,7 @@ impl Indicator {
     /// terminal.
     fn width(&self) -> u32 {
         match self {
-            Self::Icon(_, ink, _) => ink.width,
+            Self::Icon(_, ink, _, room) => ink.width + 2 * room,
             Self::Battery { .. } => BATTERY_WIDTH + 1 + TERMINAL_WIDTH,
         }
     }
@@ -133,8 +135,11 @@ fn strip(
             ui.row(|ui| {
                 for indicator in &row {
                     match *indicator {
-                        Indicator::Icon(mask, ink, color) => {
-                            ui.mask(mask).color(color).ink(ink.left, ink.width);
+                        Indicator::Icon(mask, ink, color, room) => {
+                            ui.mask(mask)
+                                .color(color)
+                                .ink(ink.left, ink.width)
+                                .margin_x(room);
                         }
                         Indicator::Battery { percent, low } => battery(ui, percent, low),
                     }
@@ -160,13 +165,19 @@ fn strip(
     .align(Alignment::TOP);
 }
 
-/// What the strip shows at its right, left to right: Shift's and Alt's
-/// states first, in the keyboard's order; the battery only where its charge
-/// is known.
+/// What the strip shows at its right, left to right: the open padlock
+/// first, then Shift's and Alt's states, in the keyboard's order; the
+/// battery only where its charge is known.
 fn indicators(s: &StatusStrip, shown: bool, (shift, alt): (Latch, Latch)) -> Row {
     let mut row = Row::new();
     // The capacity is every indicator there is.
-    let mut icon = |(mask, ink): Glyph, color| _ = row.push(Indicator::Icon(mask, ink, color));
+    //
+    // The device's limits, unlocked until it locks: first, and apart.
+    if shown && s.limits_open {
+        let (mask, ink) = glyph!(PADLOCK_STRIP);
+        _ = row.push(Indicator::Icon(mask, ink, theme::GREEN, APART));
+    }
+    let mut icon = |(mask, ink): Glyph, color| _ = row.push(Indicator::Icon(mask, ink, color, 0));
     if let Some(glyph) = latched(alt, glyph!(ALT_ONCE), glyph!(ALT_LOCK)) {
         icon(glyph, theme::ALT);
     }
@@ -341,6 +352,7 @@ mod tests {
             gnss: Some(Gnss::Searching),
             charging: true,
             battery_percent: Some(20),
+            limits_open: true,
             ..StatusStrip::default()
         };
         state.keyboard.report(Latch::Once, Latch::Locked);
@@ -390,6 +402,22 @@ mod tests {
         };
         let row = indicators(&state.status, true, (Latch::Off, Latch::Off));
         assert!(clears(&Board::TDECK.metrics, "14:32", &row));
+    }
+
+    /// Everything on at once fills the strip and no more.
+    #[test]
+    fn the_strip_holds_every_indicator() {
+        let state = state(&Board::TDECK, crowded);
+        let row = indicators(&state.status, true, state.keyboard.latches());
+        assert_eq!(row.len(), CAPACITY);
+    }
+
+    /// The open padlock comes first, with room of its own.
+    #[test]
+    fn the_open_padlock_stands_apart() {
+        let state = state(&Board::PAGER, crowded);
+        let row = indicators(&state.status, true, state.keyboard.latches());
+        assert!(matches!(row[0], Indicator::Icon(_, _, theme::GREEN, APART)));
     }
 
     /// On first run the strip shows the modifiers, the bolt, and the

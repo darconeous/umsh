@@ -730,6 +730,21 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
             ),
         ],
     ),
+    // The strip's while the device's limits are unlocked: the shackle
+    // lifted clear of the body on its right, and a keyhole.
+    (
+        "PADLOCK_STRIP",
+        18,
+        1.0,
+        &[
+            stroke("M-3 0 V-4.2 A3 3 0 0 1 3 -4.2 V-2.6", 1.7),
+            fill(
+                "M-3.6 -0.6 H3.6 Q5.4 -0.6 5.4 1.2 V5.6 Q5.4 7.4 3.6 7.4 H-3.6 Q-5.4 7.4 -5.4 5.6 V1.2 Q-5.4 -0.6 -3.6 -0.6 Z",
+            ),
+            cut("M-1.2 2.6 A1.2 1.2 0 1 0 1.2 2.6 A1.2 1.2 0 1 0 -1.2 2.6 Z"),
+            cut("M-0.55 2.6 H0.55 V5 H-0.55 Z"),
+        ],
+    ),
     // Under the unlock bar: which way to turn.
     ("DOWN", 12, 1.0, &[stroke("M-4 -2 L0 2 L4 -2", 1.6)]),
     // Over and under a part of the date and time being changed.
