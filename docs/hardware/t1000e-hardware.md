@@ -4,6 +4,23 @@ This document summarizes what can be inferred about the Seeed Studio SenseCAP T1
 
 The conclusions here are based primarily on firmware board-definition files and power-management code. They should be treated as a **firmware-level reconstruction**, not as a verified schematic.
 
+## Which edition to buy
+
+Get the “for Meshtastic” or “for MeshCore” edition. Avoid the “for LoRaWAN”
+edition if at all possible. UMSH runs on it, but it ships a different
+bootloader (`INFO_UF2.TXT` reads `Model: Seeed
+T1000-E for LoRaWAN`), and it gets in the way:
+
+- It runs on every reset, waits about a second, then reads the button. A
+  press still held at that point enters update mode instead of starting the
+  firmware, so holding the button a moment too long when waking the device
+  drops it into update mode.
+- It has no serial DFU and ignores the software DFU request, so the web
+  flasher can't update it. Only the UF2 drive works.
+- It can't be replaced from the device. While an application runs, it
+  write-protects its own region and the MBR parameter page, which rules out
+  an application-driven bootloader update.
+
 ## High-level hardware blocks
 
 The T1000-E appears to be built around:
