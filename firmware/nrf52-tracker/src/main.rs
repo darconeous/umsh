@@ -6380,14 +6380,28 @@ mod firmware {
         if t1000e_retained_state.battery_critical && t1000e_external_power {
             umsh_bsp_t1000e::preferences::set_battery_critical(false);
         }
-        // RESETREAS.OFF alone proves a button wake: P0.06 is the only GPIO
-        // DETECT source armed at System OFF entry (USB insertion wakes via
-        // the native VBUS detector and sets its own reason bit). The pin
-        // itself cannot be sampled this early—PIN_CNF resets to
-        // input-disconnected, so the IN register reads 0 regardless of the
-        // physical level.
+        // RESETREAS.OFF proves a button wake: P0.06 is the only GPIO DETECT
+        // source armed at System OFF entry (USB insertion wakes via the
+        // native VBUS detector and sets its own reason bit). The pin itself
+        // cannot be sampled this early—PIN_CNF resets to input-disconnected,
+        // so the IN register reads 0 regardless of the physical level.
+        //
+        // An empty RESETREAS with GPREGRET2 intact is a System OFF wake whose
+        // bit was erased. Seeed's "for LoRaWAN" bootloader is Nordic's nRF5
+        // SDK secure bootloader, which clears OFF (and only OFF) before
+        // starting the application. Power-on and brownout also leave
+        // RESETREAS empty, but they clear GPREGRET2 too, which is what keeps
+        // a Sleep State restored from flash after the cell ran flat asleep.
+        //
+        // Under that bootloader a cable insertion arrives empty as well, so
+        // the erased wake counts as a button press only on battery. With USB
+        // power present it falls through to charging sleep, where a press
+        // still wakes the device.
         #[cfg(feature = "t1000e")]
         let t1000e_wake_requested = hardware_reset_reasons.off()
+            || (hardware_reset_reasons.0 == 0
+                && t1000e_gpregret_state.is_some()
+                && !t1000e_external_power)
             || (hardware_reset_reasons.sreq()
                 && t1000e_gpregret_state.is_some_and(|preferences| !preferences.asleep));
         #[cfg(feature = "t1000e")]

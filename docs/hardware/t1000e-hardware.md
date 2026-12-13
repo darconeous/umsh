@@ -167,7 +167,8 @@ charging “breathing” LED indication from it.
   reset value: **input buffer disconnected**. The GPIO `IN` register reads 0
   while the buffer is disconnected, so the button **cannot be sampled during
   early boot** to detect the wake cause. With P0.06 as the only SENSE-armed
-  pin, `RESETREAS.OFF` alone is the proof of a button wake.
+  pin, `RESETREAS.OFF` is the proof of a button wake—unless the bootloader
+  erased it (next section).
 - Arming SENSE for DETECT wake only works on a **connected** input buffer with
   the proper pull. Write the complete `PIN_CNF` (input connect, pull-down,
   SENSE-high for P0.06) at System OFF entry. Read-modify-writing only the
@@ -175,6 +176,36 @@ charging “breathing” LED indication from it.
   boot, where the pin is still disconnected and floating.
 - The button is active-high: a high level at System OFF entry fires DETECT
   immediately (instant re-wake). Wait for release before entering System OFF.
+
+### Two bootloaders
+
+T1000-E units ship with one of two bootloaders at 0xF4000. Both accept the same
+UF2 application image, but they hand off to it differently.
+
+- **Adafruit-based** (the Meshtastic and MeshCore units; `INFO_UF2.TXT` reads
+  `UF2 Bootloader 0.9.x`). Passes `RESETREAS.OFF` through, takes the 1200-baud touch
+  (`GPREGRET` 0x57), and offers serial DFU alongside the UF2 drive.
+- **Seeed "for LoRaWAN"** (`Model: Seeed T1000-E for LoRaWAN`,
+  `UF2 Bootloader 1.00`). Nordic's nRF5 SDK secure bootloader with a UF2
+  front end. On every reset it lights the LED, waits about a second, then
+  reads the button and P0.05. Button and P0.05 both high opens the UF2
+  drive; the button alone enters the SDK's DFU mode, which resets after
+  120 s of inactivity. It never reads `GPREGRET`, so the 1200-baud touch
+  only reboots, and it has no serial DFU.
+
+The second one clears `RESETREAS.OFF`, and only that bit, before starting the
+application. A button wake therefore arrives with `RESETREAS` empty, and so
+does a cable insertion. The firmware counts an empty `RESETREAS` as a button
+wake when `GPREGRET2` still holds a valid preferences byte and USB power is
+absent. Power-on and brownout resets, the only other resets that leave
+`RESETREAS` empty, clear `GPREGRET2` too. With USB power present the wake goes
+to charging sleep, where a press wakes the device. The bootloader
+otherwise leaves `GPREGRET2` alone; it only rewrites values matching the SDK's
+skip-CRC pattern (`v & 0xF9 == 0xA9`), which the preferences encoding never
+produces.
+
+Any hold still down when the second bootloader samples the button belongs to
+it, so a hold through power-on never reaches the application on these units.
 
 ### LED PWM polarity
 
