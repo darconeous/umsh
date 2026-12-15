@@ -1,5 +1,12 @@
 [
   {
+    "version": "2026.12.14",
+    "tag": "fw-2026.12.14",
+    "date": "2026-12-13",
+    "channel": "preview",
+    "manifest": "/firmware/2026.12.14/manifest.json"
+  },
+  {
     "version": "2026.12.07",
     "tag": "fw-2026.12.07",
     "date": "2026-12-07",
@@ -12,12 +19,5 @@
     "date": "2026-12-02",
     "channel": "preview",
     "manifest": "/firmware/2026.12.02/manifest.json"
-  },
-  {
-    "version": "2026.11.29",
-    "tag": "fw-2026.11.29",
-    "date": "2026-11-29",
-    "channel": "preview",
-    "manifest": "/firmware/2026.11.29/manifest.json"
   }
 ]
