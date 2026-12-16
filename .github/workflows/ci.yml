@@ -365,8 +365,13 @@ jobs:
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
 
+      # The export updates the string catalogs in the checkout, so it also
+      # shows whether the committed ones were current.
       - name: Export strings for translation
         run: scripts/ios/export-localizations.sh
+
+      - name: Check the committed string catalogs are current
+        run: scripts/ios/check-string-catalogs.py
 
   android:
     name: Android / mobile-core

@@ -27,7 +27,7 @@
 	merged-bin-tbeam-supreme merged-bin-tlora-pager \
 	merged-bin-xiao-esp32s3 \
 	release-artifacts release-stage release-publish release-mirror \
-	ios-mobile-core ios-archive ios-upload \
+	ios-mobile-core ios-strings ios-archive ios-upload \
 	android-mobile-core android-debug android-release android-bundle android-sign-bundle android-upload-keys android-ykcs11-cfg android-test \
 	android-install android-avd android-emulator android-connected-test android-notification-ask-test android-shots android-bridge android-bridge-config \
 	android-ble-peripheral android-ble-device ble-test-peripheral-check ble-test-vectors \
@@ -723,6 +723,15 @@ IOS_UPLOAD_ARCHIVE ?= $(shell ls -dt $(IOS_ARCHIVES_ROOT)/*/UMSH*.xcarchive 2>/d
 
 ios-mobile-core:
 	scripts/ios/build-mobile-core.sh
+
+# Bring the string catalogs up to date with the code, with no need to open
+# Xcode. Run it after changing any text in the app, and commit the catalogs
+# with the change; CI fails on one that is out of date. The core is built only
+# if it never was, since the strings come from the Swift sources.
+ios-strings:
+	@test -d packages/UMSHMobileCore/Artifacts/UMSHMobileCoreFFI.xcframework || \
+		$(MAKE) ios-mobile-core
+	scripts/ios/export-localizations.sh
 
 ios-archive: ios-mobile-core
 	@test -f regions/dist/world.regiondb || \

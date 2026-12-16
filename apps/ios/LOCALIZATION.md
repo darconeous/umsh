@@ -3,8 +3,21 @@
 The app's text lives in string catalogs: `UMSH/Localizable.xcstrings` for the
 app, `UMSH/InfoPlist.xcstrings` for the permission prompts, and
 `UMSHLanRadio/Localizable.xcstrings` for the extension. English is the source
-language. Xcode fills the catalogs from the code on every build; nobody edits
-the English entries by hand.
+language. The catalogs are filled from the code; nobody edits the English
+entries by hand.
+
+## Keeping the catalogs current
+
+After changing any text in the app, run
+
+```sh
+make ios-strings
+```
+
+and commit the catalogs with the code. It adds the strings the code gained and
+drops the ones it lost, and leaves plural variants and translations alone.
+Building in the Xcode app does the same; `xcodebuild` from the command line
+does not. CI fails when a committed catalog is out of date.
 
 ## Handing strings to translators
 

@@ -3,6 +3,10 @@
 # each holding an XLIFF with every string, its translator comment, and any
 # translation already in the string catalogs.
 #
+# Exporting also brings the catalogs themselves up to date with the code, as
+# building in Xcode does: strings it gained are added, and ones it lost go.
+# `make ios-strings` runs this for that alone.
+#
 #   scripts/ios/export-localizations.sh [output-dir] [language...]
 #
 # The default output is target/ios-localizations, in English only, which is
