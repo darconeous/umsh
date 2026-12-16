@@ -130,6 +130,7 @@ pub(super) async fn apply(worker: &Rc<Worker>, engine: &Rc<Engine>, plan: Plan) 
                             &operation,
                             MobileKeyTable::Administrators,
                             &edits,
+                            &mut KeyTableDiff::default(),
                         )
                         .await?;
                         if !edits.is_empty() && !carrier.saves_table_edits() {

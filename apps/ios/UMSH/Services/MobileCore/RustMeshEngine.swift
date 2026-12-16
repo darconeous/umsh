@@ -180,3 +180,17 @@ actor RustMeshEngine: MeshEngine {
         return localIdentity
     }
 }
+
+extension MeshPublicIdentity {
+    /// The node a raw public key names, or nil when the bytes are not one.
+    init?(publicKey: Data) {
+        guard let record = try? inspectPublicIdentityBytes(publicKey: publicKey) else { return nil }
+        self.init(
+            canonicalAddress: record.canonicalAddress,
+            hint: MeshNodeHint(bytes: record.hint.bytes, text: record.hint.text)
+        )
+    }
+
+    /// The raw public key behind the address.
+    var publicKey: Data? { try? publicIdentityBytes(address: canonicalAddress) }
+}

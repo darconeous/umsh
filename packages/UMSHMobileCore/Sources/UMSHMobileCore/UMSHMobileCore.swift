@@ -6689,9 +6689,10 @@ public protocol MobileManagedDeviceProtocol: AnyObject, Sendable {
      * Bring one of the device's key tables to `desired`: what `desired`
      * changes in the table as it reads now is made to the table as it
      * reads when the command's turn comes, so edits queued behind one
-     * another all take. This phone's own administrator entry and the last
-     * administrator are never taken out (`Failed { InvalidRequest }`,
-     * nothing sent).
+     * another all take. Across the mesh, this phone's own administrator
+     * entry and the last administrator are never taken out
+     * (`Failed { InvalidRequest }`, nothing sent); over a local link both
+     * can be.
      */
     func setKeys(table: MobileKeyTable, desired: [Data]) async throws  -> MobileManagementOutcome
 
@@ -7270,9 +7271,10 @@ open func setClockNow()async throws  -> MobileManagementOutcome  {
      * Bring one of the device's key tables to `desired`: what `desired`
      * changes in the table as it reads now is made to the table as it
      * reads when the command's turn comes, so edits queued behind one
-     * another all take. This phone's own administrator entry and the last
-     * administrator are never taken out (`Failed { InvalidRequest }`,
-     * nothing sent).
+     * another all take. Across the mesh, this phone's own administrator
+     * entry and the last administrator are never taken out
+     * (`Failed { InvalidRequest }`, nothing sent); over a local link both
+     * can be.
      */
 open func setKeys(table: MobileKeyTable, desired: [Data])async throws  -> MobileManagementOutcome  {
     return
@@ -19222,11 +19224,21 @@ public func FfiConverterTypeMobileIntegerField_lower(_ value: MobileIntegerField
 public struct MobileKeyEntryRecord: Equatable, Hashable {
     public var key: Data
     public var isThisPhone: Bool
+    /**
+     * Whether the entry can be taken out over this link. Across the mesh,
+     * this phone's own administrator entry and the last administrator
+     * cannot.
+     */
     public var removable: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(key: Data, isThisPhone: Bool, removable: Bool) {
+    public init(key: Data, isThisPhone: Bool,
+        /**
+         * Whether the entry can be taken out over this link. Across the mesh,
+         * this phone's own administrator entry and the last administrator
+         * cannot.
+         */removable: Bool) {
         self.key = key
         self.isThisPhone = isThisPhone
         self.removable = removable
@@ -52226,7 +52238,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemanageddevice_set_clock_now() != 34220) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemanageddevice_set_keys() != 23447) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemanageddevice_set_keys() != 53285) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemanageddevice_set_limits_pin() != 63657) {

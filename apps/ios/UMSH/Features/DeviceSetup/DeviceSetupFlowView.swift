@@ -594,7 +594,7 @@ struct DeviceSetupFlowView: View {
     /// page they open anywhere else, minus the live radio and messaging
     /// context this sheet does not hold.
     private var setupBrowsing: RemotePeerBrowsing {
-        RemotePeerBrowsing(knownPeers: peerActions.knownPeers) { peer in
+        RemotePeerBrowsing(knownPeers: peerActions.knownPeers, lookUp: peerActions.fetchIdentity) { peer in
             AnyView(
                 PeerDetailView(
                     peer: peer,

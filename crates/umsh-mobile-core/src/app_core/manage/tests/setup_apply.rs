@@ -19,9 +19,9 @@ use crate::app_core::manage::MobileManagedDevice;
 use crate::app_core::manage::Retired;
 use crate::app_core::manage::records::{
     MobileKeyTable, MobileManagementLink, MobileManagementOutcome,
-    MobileManagementProblem as Problem, MobileRefusal, MobileRefusalReason,
+    MobileManagementProblem as Problem,
 };
-use crate::app_core::manage::refusal::Stop;
+use crate::app_core::manage::refusal::{Stop, classify};
 use crate::app_core::manage::setup::{
     MobileDeviceSetup, MobileSetupApplyOutcome, MobileSetupDraft, MobileSetupGoal,
     MobileSetupRadioParameter, MobileSetupResult, MobileSetupSetting, setup_set_radio_parameter,
@@ -309,16 +309,13 @@ async fn an_administrator_edit_refused_stops_the_rest() {
     // A refused administrator edit stops the edits after it and the clock.
     let bench = Bench::new(Repeater, &device()).await;
     let draft = bench.setup.remove_administrator(bench.draft(), key(0xa1));
-    bench.script.refuse_edit(Status::NOMEM.0);
+    bench.script.refuse_edit(Status::INVALID_STATE.0);
     let outcome = bench.apply(draft).await;
     assert_eq!(
         outcome.result,
         MobileSetupResult::AdministratorsNotApplied {
             problem: Problem::Refused {
-                refusal: MobileRefusal {
-                    reason: MobileRefusalReason::TooLarge,
-                    status: Some(Status::NOMEM.0),
-                }
+                refusal: classify(Some(Status::INVALID_STATE.0))
             }
         }
     );

@@ -227,7 +227,7 @@ final class ManagementLease {
     deinit { model?.release() }
 }
 
-/// The nodes this phone has saved, and how to open one.
+/// The nodes this phone has a record of, and how to open one.
 ///
 /// A device's peer and administrator lists are lists of nodes, so tapping
 /// one should land where tapping a node lands anywhere else. The page is
@@ -235,6 +235,8 @@ final class ManagementLease {
 /// screen is pushed from inside it.
 struct RemotePeerBrowsing {
     let knownPeers: [PeerSummary]
+    /// Ask a node who it is. Its answer reaches `knownPeers`.
+    let lookUp: ((PeerSummary) async throws -> Void)?
     let open: @MainActor (PeerSummary) -> AnyView
 }
 

@@ -48,8 +48,9 @@ import com.voria.umsh.designsystem.ReflowingRow
  * who the device talks to, and who may change it. Two tables of keys,
  * each change sent at once as the whole table (`set_keys`), so there is
  * no Apply. Long press offers Open peer page and Remove; Remove is not
- * offered where the core says the entry must stay (this phone's own, the
- * last administrator). Add a node lists saved peers not already listed.
+ * offered where the core says the entry must stay (across the mesh, this
+ * phone's own and the last administrator). Add a node lists saved peers not
+ * already listed.
  */
 @Composable
 internal fun ColumnScope.PeerNodesContent(

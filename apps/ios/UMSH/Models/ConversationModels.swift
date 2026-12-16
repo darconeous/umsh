@@ -115,6 +115,69 @@ struct PeerSummary: Identifiable, Hashable, Sendable {
     }
 }
 
+extension PeerSummary {
+    /// A node this phone holds no record of, as an ordinary node, so it can
+    /// be listed and opens the same page. Nothing is stored behind it.
+    static func unrecorded(
+        _ identity: MeshPublicIdentity,
+        advertisedIdentity: MeshNodeIdentity? = nil
+    ) -> PeerSummary {
+        PeerSummary(
+            id: 0,
+            identity: identity,
+            alias: nil,
+            advertisedName: advertisedIdentity?.name.flatMap { $0.isEmpty ? nil : $0 },
+            systemRole: nil,
+            storedRole: .unknown,
+            advertisedIdentity: advertisedIdentity,
+            isSaved: false
+        )
+    }
+
+    /// Neither saved nor ever heard to name itself: a list has nothing to
+    /// call it, and can offer to ask it who it is.
+    var isUnknown: Bool {
+        !isSaved && !isUlcpDevice && alias == nil && advertisedName == nil
+    }
+
+    /// What a list that can hold strangers calls this node.
+    var listName: String {
+        isUnknown
+            ? String(localized: "Unknown node", comment: "A node this phone has neither saved nor heard a name from.")
+            : displayName
+    }
+
+    /// When this node was last heard, as part of a row's second line.
+    var lastHeardLabel: String? {
+        lastHeard.map {
+            let age = AgePresentation.text(since: $0)
+            return String(localized: "heard \(age)", comment: "When a node was last heard. The placeholder is an age, such as 5 min. ago or just now.")
+        }
+    }
+
+    /// The node's role, then when it was last heard, as a row's second
+    /// line; whichever of them is known.
+    var roleAndLastHeard: String? {
+        guard let roleLabel else { return lastHeardLabel }
+        guard let lastHeardLabel else { return roleLabel }
+        return String(
+            localized: "\(roleLabel) · \(lastHeardLabel)",
+            comment: "A node row's second line: its role, then when it was last heard, such as “Repeater · heard 5 min. ago”."
+        )
+    }
+
+    /// Named nodes by name, then the nameless by address.
+    static func precedesByName(_ first: PeerSummary, _ second: PeerSummary) -> Bool {
+        let (firstIsNamed, secondIsNamed) = (!first.isUnknown, !second.isUnknown)
+        guard firstIsNamed == secondIsNamed else { return firstIsNamed }
+        if firstIsNamed {
+            let order = first.displayName.localizedCaseInsensitiveCompare(second.displayName)
+            if order != .orderedSame { return order == .orderedAscending }
+        }
+        return first.identity.canonicalAddress < second.identity.canonicalAddress
+    }
+}
+
 /// What a node says it is, named from the wire role byte in its advertised
 /// identity.
 ///

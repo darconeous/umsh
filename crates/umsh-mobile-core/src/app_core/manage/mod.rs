@@ -190,9 +190,10 @@ impl MobileManagedDevice {
     /// Bring one of the device's key tables to `desired`: what `desired`
     /// changes in the table as it reads now is made to the table as it
     /// reads when the command's turn comes, so edits queued behind one
-    /// another all take. This phone's own administrator entry and the last
-    /// administrator are never taken out (`Failed { InvalidRequest }`,
-    /// nothing sent).
+    /// another all take. Across the mesh, this phone's own administrator
+    /// entry and the last administrator are never taken out
+    /// (`Failed { InvalidRequest }`, nothing sent); over a local link both
+    /// can be.
     pub async fn set_keys(
         &self,
         table: MobileKeyTable,

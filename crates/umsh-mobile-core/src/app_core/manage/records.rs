@@ -235,6 +235,9 @@ pub struct MobileKeyTableRecord {
 pub struct MobileKeyEntryRecord {
     pub key: Vec<u8>,
     pub is_this_phone: bool,
+    /// Whether the entry can be taken out over this link. Across the mesh,
+    /// this phone's own administrator entry and the last administrator
+    /// cannot.
     pub removable: bool,
 }
 

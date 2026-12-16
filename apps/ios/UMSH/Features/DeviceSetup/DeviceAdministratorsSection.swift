@@ -21,12 +21,7 @@ struct DeviceAdministrator: Identifiable, Hashable {
     init(publicKey: Data, isThisPhone: Bool) {
         self.publicKey = publicKey
         self.isThisPhone = isThisPhone
-        identity = (try? inspectPublicIdentityBytes(publicKey: publicKey)).map {
-            MeshPublicIdentity(
-                canonicalAddress: $0.canonicalAddress,
-                hint: MeshNodeHint(bytes: $0.hint.bytes, text: $0.hint.text)
-            )
-        }
+        identity = MeshPublicIdentity(publicKey: publicKey)
     }
 
     /// What to call this entry, given the nodes the phone has saved.
@@ -63,10 +58,14 @@ struct DeviceAdministratorsSection: View {
     /// full list this phone is not on.
     let phoneSwitchEnabled: Bool
     let isFull: Bool
-    /// Nodes this phone has saved, to name entries and to add from.
+    /// Nodes this phone has a record of, to name entries and to add from.
     let knownPeers: [PeerSummary]
+    /// The device's own address, which it cannot list.
+    let deviceAddress: String?
     let add: (Data) -> Void
     let remove: (DeviceAdministrator) -> Void
+
+    @State private var isAdding = false
 
     var body: some View {
         Section {
@@ -79,16 +78,18 @@ struct DeviceAdministratorsSection: View {
                 }
             }
 
-            if !addable.isEmpty {
-                Menu {
-                    ForEach(addable) { peer in
-                        Button(peer.displayName) { add(peer.publicKey) }
-                    }
-                } label: {
-                    Label("Add a Node", systemImage: "plus")
+            Button {
+                isAdding = true
+            } label: {
+                Label {
+                    Text("Add Administrators", comment: "Button, and the title of the sheet it opens: choose nodes that may change a device's settings.")
+                } icon: {
+                    Image(systemName: "plus")
                 }
-                .disabled(isFull)
             }
+            .disabled(isFull)
+            .accessibilityIdentifier("deviceSetup.addAdministrators")
+            .sheet(isPresented: $isAdding) { picker }
         } header: {
             Text("Administrators")
         } footer: {
@@ -109,22 +110,16 @@ struct DeviceAdministratorsSection: View {
         }
     }
 
-    /// Saved nodes not already listed, and only those whose key this phone
-    /// can produce. Everything about administration is by public key, so a
-    /// node known by address alone cannot be added.
-    private var addable: [AddableNode] {
-        let listed = Set(administrators.map(\.publicKey))
-        return knownPeers.compactMap { peer in
-            guard let key = try? publicIdentityBytes(
-                address: peer.identity.canonicalAddress
-            ), !listed.contains(key) else { return nil }
-            return AddableNode(id: peer.identity.canonicalAddress, displayName: peer.displayName, publicKey: key)
+    private var picker: some View {
+        NodePickerSheet(
+            title: LocalizedStringResource("Add Administrators", comment: "Button, and the title of the sheet it opens: choose nodes that may change a device's settings."),
+            peers: knownPeers,
+            alreadyChosen: Set(administrators.compactMap { $0.identity?.canonicalAddress }),
+            excluded: Set([deviceAddress].compactMap { $0 }),
+            limit: deviceAdminCapacity,
+            startingFilter: .people
+        ) { picks in
+            for key in picks.compactMap(\.identity.publicKey) { add(key) }
         }
-    }
-
-    private struct AddableNode: Identifiable {
-        let id: String
-        let displayName: String
-        let publicKey: Data
     }
 }

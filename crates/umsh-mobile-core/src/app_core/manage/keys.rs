@@ -3,9 +3,11 @@
 
 use std::collections::BTreeSet;
 
+use umsh_ulcp::Status;
+
 use super::carrier::Carrier;
 use super::operation::Operation;
-use super::records::MobileKeyTable;
+use super::records::{MobileKeyTable, MobileManagementProblem};
 use super::refusal::Stop;
 use crate::app_core::worker::Worker;
 
@@ -68,23 +70,42 @@ pub(crate) fn key_table_diff(current: &[Vec<u8>], desired: &[Vec<u8>]) -> KeyTab
 }
 
 /// Make `diff`'s edits, removals first: a full table takes a removal but
-/// not an addition. The first failure stops the rest.
+/// not an addition. The first failure stops the rest; `made` collects the
+/// edits the device took before it. A key the device already holds, or
+/// already lacks, is as asked: an earlier edit's answer was lost.
 pub(super) async fn apply_key_table(
     carrier: &Carrier,
     worker: &Worker,
     operation: &Operation,
     table: MobileKeyTable,
     diff: &KeyTableDiff,
+    made: &mut KeyTableDiff,
 ) -> Result<(), Stop> {
     for key in &diff.removals {
-        carrier
+        let answer = carrier
             .table_edit(worker, operation, table, key.clone(), false)
-            .await?;
+            .await;
+        unless_status(answer, Status::ITEM_NOT_FOUND)?;
+        made.removals.push(key.clone());
     }
     for key in &diff.additions {
-        carrier
+        let answer = carrier
             .table_edit(worker, operation, table, key.clone(), true)
-            .await?;
+            .await;
+        unless_status(answer, Status::ALREADY)?;
+        made.additions.push(key.clone());
     }
     Ok(())
+}
+
+/// `answer`, with a refusal by `status` taken as done.
+fn unless_status(answer: Result<(), Stop>, status: Status) -> Result<(), Stop> {
+    match answer {
+        Err(Stop::Problem(MobileManagementProblem::Refused { refusal }))
+            if refusal.status == Some(status.0) =>
+        {
+            Ok(())
+        }
+        answer => answer,
+    }
 }

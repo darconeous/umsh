@@ -60,7 +60,7 @@ struct DeviceSettingsView: View {
         // RepeaterSettingsSection)—the typed text is already on screen
         // where the row lands.
         .animation(UMSHAnimation.list, value: model.draft.repeater.regions.value)
-        // Administrators are different: an entry comes out of a menu, not
+        // Administrators are different: an entry comes out of a sheet, not
         // out of text already sitting where the row lands, so here the new
         // row itself animates in (and out, on Remove).
         .animation(UMSHAnimation.list, value: model.draft.administrators.value)
@@ -191,6 +191,7 @@ struct DeviceSettingsView: View {
                 phoneSwitchEnabled: review?.phoneSwitchEnabled == true,
                 isFull: review?.administratorsFull == true,
                 knownPeers: peerActions.knownPeers,
+                deviceAddress: snapshot.deviceIdentity?.canonicalAddress,
                 add: { model.addAdministrator($0) },
                 remove: { model.removeAdministrator($0.publicKey) }
             )

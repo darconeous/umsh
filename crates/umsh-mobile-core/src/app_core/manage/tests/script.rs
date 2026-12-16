@@ -67,6 +67,8 @@ struct Device {
     dfu_status: Option<u32>,
     /// The device echoes the alert it holds, as over the mesh.
     alert_echo: bool,
+    /// Table edits to take before `edit_refusals` applies.
+    edits_before_refusal: usize,
     /// What the next table edits are refused with, in order.
     edit_refusals: VecDeque<u32>,
     /// What a configuration pass leaves in place of what it wrote: a
@@ -156,6 +158,13 @@ impl ScriptedCarrier {
     /// Refuse the next table edit with `status`.
     pub(in crate::app_core::manage) fn refuse_edit(&self, status: u32) {
         self.device().edit_refusals.push_back(status);
+    }
+
+    /// Take `taken` table edits, then refuse the next with `status`.
+    pub(in crate::app_core::manage) fn refuse_edit_after(&self, taken: usize, status: u32) {
+        let mut device = self.device();
+        device.edits_before_refusal = taken;
+        device.edit_refusals.push_back(status);
     }
 
     /// After each configuration pass, hold `value` for `property`
@@ -388,8 +397,16 @@ impl ScriptedCarrier {
         )
         .await?;
         let mut device = self.device();
-        if let Some(status) = device.edit_refusals.pop_front() {
-            return Err(Stop::Problem(refused(status)));
+        if device.edits_before_refusal > 0 {
+            device.edits_before_refusal -= 1;
+        } else if let Some(status) = device.edit_refusals.pop_front() {
+            // A local driver names a full table itself.
+            let problem = if self.saves_table_edits && status == Status::NOMEM.0 {
+                MobileManagementProblem::TableFull
+            } else {
+                refused(status)
+            };
+            return Err(Stop::Problem(problem));
         }
         let property = match table {
             MobileKeyTable::Peers => prop::DEV_PEERS,

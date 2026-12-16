@@ -255,10 +255,7 @@ struct AddHopScreen: View {
                         hint: peer.identity.hint,
                         shape: peer.avatarShape,
                         title: peer.displayName,
-                        subtitle: peer.lastHeard.map {
-                            let age = AgePresentation.text(since: $0)
-                            return String(localized: "heard \(age)", comment: "When a node was last heard. The placeholder is an age, such as 5 min. ago or just now.")
-                        },
+                        subtitle: peer.lastHeardLabel,
                         size: .compact,
                         showsFavoriteStar: peer.isFavorite,
                         trailing: {

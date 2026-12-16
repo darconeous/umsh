@@ -38,7 +38,7 @@
       }
     },
     "%@ · %@" : {
-      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA battery reading from an earlier connection to the radio, then its age, such as “78% · 12 min. ago”.\nA radio reading: signal strength, then signal-to-noise ratio.\nA radio's frequency and transmit power, such as “910.525 MHz · 22 dBm”.\nA radio's status, then its battery level, such as “Connected · 78%”.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.",
+      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA battery reading from an earlier connection to the radio, then its age, such as “78% · 12 min. ago”.\nA node row's second line: its role, then when it was last heard, such as “Repeater · heard 5 min. ago”.\nA radio reading: signal strength, then signal-to-noise ratio.\nA radio's frequency and transmit power, such as “910.525 MHz · 22 dBm”.\nA radio's status, then its battery level, such as “Connected · 78%”.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -380,6 +380,7 @@
       }
     },
     "%lld of %lld" : {
+      "comment" : "How many nodes a list holds, then the most it can.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -423,6 +424,9 @@
       }
     },
     "%lld unread" : {
+
+    },
+    "4 to 8 digits." : {
 
     },
     "4/%lld" : {
@@ -534,13 +538,13 @@
     "Add" : {
 
     },
+    "Add %lld" : {
+      "comment" : "Button: add the chosen nodes. The placeholder is how many are chosen."
+    },
     "Add %lld Missing" : {
 
     },
     "Add 1 Missing" : {
-
-    },
-    "Add a Node" : {
 
     },
     "Add a radio to enable access." : {
@@ -549,6 +553,9 @@
     },
     "Add a routing region to be able to tag traffic that arrives without one." : {
 
+    },
+    "Add Administrators" : {
+      "comment" : "Button, and the title of the sheet it opens: choose nodes that may change a device's settings."
     },
     "Add Another Radio…" : {
 
@@ -574,6 +581,9 @@
     "Add Peer" : {
       "comment" : "Title of the sheet that adds a peer."
     },
+    "Add Peers" : {
+      "comment" : "Button, and the title of the sheet it opens: choose nodes a device may reach on its own."
+    },
     "Add Radio…" : {
 
     },
@@ -582,6 +592,9 @@
     },
     "Add to Peers" : {
       "comment" : "Button: save a node this phone has only heard of."
+    },
+    "Added" : {
+      "comment" : "A node the list already holds."
     },
     "Address" : {
       "comment" : "Row label: a node's public address."
@@ -614,7 +627,7 @@
 
     },
     "All" : {
-      "comment" : "Diagnostics log filter: every line."
+      "comment" : "Diagnostics log filter: every line.\nNode picker filter: every node."
     },
     "All %lld phones paired with this device will be forgotten. The device then opens a pairing window so someone can pair again." : {
       "comment" : "Clear Pairings confirmation, device reached some other way than its own Bluetooth: the count of paired phones. Has plural variants.",
@@ -673,6 +686,9 @@
     },
     "Allow this radio in the iOS setup dialog." : {
       "comment" : "Companion Radio page footer while a saved radio still needs the iOS accessory setup."
+    },
+    "Alphabetical" : {
+      "comment" : "Sort order: by name."
     },
     "Already in the path." : {
 
@@ -1007,6 +1023,9 @@
     },
     "Camera viewfinder" : {
       "comment" : "Accessibility label of the scanner's camera view."
+    },
+    "Can change this device's settings over the mesh." : {
+      "comment" : "Footer under a device's administrators."
     },
     "Can't Manage This Device" : {
       "comment" : "Managing a node: title shown when a device's settings could not be opened."
@@ -1613,6 +1632,9 @@
     "Entered by hand · %@" : {
       "comment" : "Under a repeater typed into a manual path. The placeholder is its hint in hex."
     },
+    "Entered on the device to lift its limits." : {
+
+    },
     "Erase Everything" : {
       "comment" : "Dialog button: erase this phone's identity and every record."
     },
@@ -2147,6 +2169,12 @@
     "Leave untagged" : {
 
     },
+    "Limits" : {
+
+    },
+    "Limits PIN" : {
+
+    },
     "Link copied" : {
       "comment" : "Brief notice after a node's link was copied.\nBrief notice after a public group's link was copied."
     },
@@ -2528,6 +2556,9 @@
     "New Message…" : {
 
     },
+    "New node" : {
+      "comment" : "Section header: the node an address or code names, which this phone has never heard of."
+    },
     "New Private Group" : {
 
     },
@@ -2584,6 +2615,9 @@
     "No Log Entries" : {
       "comment" : "Shown on the Diagnostics page when there are no log lines to show."
     },
+    "No matches" : {
+      "comment" : "Node picker: no node matches the search and filter."
+    },
     "No messages yet" : {
 
     },
@@ -2631,6 +2665,9 @@
       "comment" : "A message that appears when a user is trying to connect to a radio but there is no saved radio.",
       "isCommentAutoGenerated" : true
     },
+    "No saved nodes" : {
+      "comment" : "Node picker: this phone has no saved nodes to choose from."
+    },
     "No saved nodes. Nodes heard over the air appear in search until you save them." : {
 
     },
@@ -2658,6 +2695,9 @@
     "Nodes that can read this device's identity are told a %@ area it is inside—never a more precise position than that." : {
       "comment" : "Device setup: positioning footer. The placeholder is a cell size such as 611 m."
     },
+    "Nodes this device can reach on its own." : {
+      "comment" : "Footer under a device's peers."
+    },
     "None" : {
       "comment" : "PFS session status: no session.\nPlaceholder in a group's region field: no region.\nTransmit limit value: the radio has no duty-cycle limit."
     },
@@ -2681,6 +2721,9 @@
     },
     "Not a group code" : {
       "comment" : "Scanner pill on Join Group: the code in view is not a group's."
+    },
+    "Not a node code" : {
+      "comment" : "Scanner pill: the code in view is not a node's."
     },
     "Not a node's link, address, or key." : {
       "comment" : "Enter Address: the text does not name a node."
@@ -2717,6 +2760,12 @@
     },
     "Not Resent" : {
       "comment" : "Alert title: an undelivered message was not sent again. The message says why."
+    },
+    "Not saved" : {
+      "comment" : "A node row's second line: the node is not saved on this phone."
+    },
+    "Not saved · %@" : {
+      "comment" : "A node row's second line. The placeholder is its role and when it was last heard, such as “Repeater · heard 5 min. ago”."
     },
     "Not Sent" : {
       "comment" : "Alert title: a request could not go out."
@@ -2755,7 +2804,7 @@
       "comment" : "Row title: what an adaptive forwarder is doing at the moment."
     },
     "Off" : {
-      "comment" : "An announcement interval of zero.\nDelegated acknowledgments are off.\nFlood allowance: the frame does not flood.\nForwarding mode: the device does not forward.\nState of a switch-like control.\nVoiceOver value of a switch-like control."
+      "comment" : "An announcement interval of zero.\nDelegated acknowledgments are off.\nFlood allowance: the frame does not flood.\nForwarding mode: the device does not forward.\nManaging a device: Limits level, nothing on the device is limited.\nState of a switch-like control.\nVoiceOver value of a switch-like control."
     },
     "Offline assistance" : {
       "comment" : "Section header: what the radio does for this phone while it is away."
@@ -2842,6 +2891,9 @@
     "Peer keys" : {
       "comment" : "Row label: how many peer keys the radio holds for this phone."
     },
+    "Peer Nodes" : {
+      "comment" : "Managing a node: the nodes it lists as administrators and peers."
+    },
     "Peer Not Deleted" : {
       "comment" : "Alert title."
     },
@@ -2854,11 +2906,17 @@
     "Peers" : {
 
     },
+    "People" : {
+      "comment" : "Node picker filter: nodes that exchange text messages."
+    },
     "Permanently erases the radio's saved settings, its device identity, and every Bluetooth pairing, then reboots it to a blank factory state. This cannot be undone—you will need to set the radio up again from scratch." : {
 
     },
     "PFS Session" : {
       "comment" : "Row label: the live PFS session with this peer. PFS is an acronym and is not translated.\nTitle of the page showing a peer's PFS session. PFS is an acronym and is not translated."
+    },
+    "PIN" : {
+
     },
     "Ping" : {
       "comment" : "Tile: check that the node answers. A verb.\nTitle of the ping sheet. A noun."
@@ -3092,6 +3150,9 @@
     "Receiver enabled" : {
 
     },
+    "Recently heard" : {
+      "comment" : "Sort order: the node heard last comes first."
+    },
     "Reception" : {
 
     },
@@ -3161,6 +3222,9 @@
     "Remove" : {
 
     },
+    "Remove %@" : {
+      "comment" : "Accessibility label: drop a chosen node from the choice. The placeholder is its name."
+    },
     "Remove %@?" : {
       "comment" : "Confirmation title. The placeholder is the node's name."
     },
@@ -3173,8 +3237,20 @@
     "Remove Peer…" : {
       "comment" : "Button: take this node off the Peers list or delete it."
     },
+    "Remove PIN" : {
+
+    },
+    "Remove PIN…" : {
+
+    },
     "Remove Radio" : {
 
+    },
+    "Remove the PIN?" : {
+
+    },
+    "Remove unknown node %@" : {
+      "comment" : "Accessibility label: drop a chosen node nobody has named from the choice. The placeholder is the start of its address, such as 7Nf*."
     },
     "Removes every node heard over the air that is not saved, has no conversation, and is not stored on the radio. Saved nodes are untouched." : {
 
@@ -3205,6 +3281,9 @@
     },
     "Repeater names are matched by a two-byte hint and may not be the node shown." : {
       "comment" : "Footer under a path whose repeaters were named by guessing from their short hints."
+    },
+    "Repeaters" : {
+      "comment" : "Node picker filter: nodes that forward traffic, bridges included."
     },
     "Repeaters give it priority" : {
       "comment" : "How the EMERGENCY group works."
@@ -3379,7 +3458,7 @@
 
     },
     "Saved" : {
-      "comment" : "A message request's sender, once saved as a peer.\nA peer kept in this phone's list."
+      "comment" : "A message request's sender, once saved as a peer.\nA peer kept in this phone's list.\nSection header in a search for nodes: the ones saved on this phone."
     },
     "Saved for restart" : {
       "comment" : "Row label: whether the radio has its settings saved for its next start."
@@ -3415,7 +3494,7 @@
       "comment" : "Radio status: new settings are being applied to the radio."
     },
     "Scan Code" : {
-      "comment" : "Add Peer tile: scan a node's or group's QR code.\nButton: scan a group's QR code into the field.\nTitle of the full-screen QR code scanner."
+      "comment" : "Add Peer tile: scan a node's or group's QR code.\nButton: scan a group's QR code into the field.\nButton: scan a node's QR code.\nTitle of the full-screen QR code scanner."
     },
     "Scan for Networks" : {
 
@@ -3461,6 +3540,9 @@
     },
     "Sensor names could not be read." : {
       "comment" : "Managing a node: its temperature sensor names were refused or not answered."
+    },
+    "Sensors" : {
+      "comment" : "Node picker filter: sensors and trackers."
     },
     "Sent" : {
       "comment" : "Action tile, briefly after this phone's identity was advertised."
@@ -3523,10 +3605,16 @@
     "Server identity" : {
 
     },
+    "Set" : {
+      "comment" : "Limits PIN sheet: sends the typed PIN to the device; a verb."
+    },
     "Set for this device. Nodes on different profiles cannot hear each other." : {
       "comment" : "Device setup: the operator chose a radio profile for the device."
     },
     "Set From iPhone" : {
+
+    },
+    "Set PIN…" : {
 
     },
     "Set Up a Device" : {
@@ -3569,7 +3657,7 @@
 
     },
     "Settings" : {
-
+      "comment" : "Managing a device: Limits level, its settings need the PIN."
     },
     "Settings Reported Differently" : {
       "comment" : "Device setup: headline of the result shown when the device reported a setting back other than what it was asked for."
@@ -3609,6 +3697,9 @@
     },
     "Show" : {
       "comment" : "Label of a list filter picker: Map, Peers, and the Diagnostics log."
+    },
+    "Show All" : {
+      "comment" : "Button: list every matching node, whatever kind it is."
     },
     "Show in Maps…" : {
 
@@ -3726,6 +3817,9 @@
     },
     "Suggested Groups" : {
 
+    },
+    "Supervised" : {
+      "comment" : "Managing a device: Limits level, settings and contacts need the PIN."
     },
     "Switch to the learned path?" : {
 
@@ -3867,9 +3961,6 @@
     },
     "The device answered in a form this app does not understand, so it may or may not have kept these settings. Its firmware and this app may be out of step—connect to it again and check." : {
       "comment" : "Device setup: the device's answer to the save could not be read."
-    },
-    "The device can reach these nodes without this phone in the middle." : {
-
     },
     "The device cannot use %@ on this network." : {
       "comment" : "Joining or editing a Wi-Fi network. The placeholder is a security mode, such as WPA3."
@@ -4410,7 +4501,10 @@
 
     },
     "This phone" : {
-      "comment" : "Device setup: this phone's own entry in a device's administrator list.\nThe first node on a drawn path: the phone the user holds."
+      "comment" : "Device setup: this phone's own entry in a device's administrator list.\nThe first node on a drawn path: the phone the user holds.\nThis phone's own entry in a device's list of nodes."
+    },
+    "This phone can only be removed over Bluetooth." : {
+      "comment" : "Footer under a device's administrators, while managing it over the mesh."
     },
     "This phone could not find where it is." : {
 
@@ -4599,6 +4693,9 @@
     "Unknown member" : {
       "comment" : "A group message's sender, when nothing names them."
     },
+    "Unknown node" : {
+      "comment" : "A node this phone has neither saved nor heard a name from."
+    },
     "Unknown node hint" : {
 
     },
@@ -4778,6 +4875,9 @@
     },
     "Within %@" : {
       "comment" : "Under a peer's map: the size of the area the location names."
+    },
+    "Without a PIN, only an administrator can lift the limits." : {
+
     },
     "Without this phone on the list, its settings can only be changed from here, over Bluetooth." : {
 

@@ -19,7 +19,7 @@ use umsh_ulcp::ids::prop;
 
 use super::carrier::Carrier;
 use super::draft;
-use super::keys::{apply_key_table, key_table_diff};
+use super::keys::{KeyTableDiff, apply_key_table, key_table_diff};
 use super::operation::Operation;
 use super::reading::{Failure, Reading, persistent};
 use super::records::MobileManagementDraft;
@@ -664,7 +664,9 @@ impl Engine {
                         MobileKeyEntryRecord {
                             key: key.clone(),
                             is_this_phone,
-                            removable: !administrators || (!is_this_phone && keys.len() > 1),
+                            removable: !administrators
+                                || self.link != MobileManagementLink::Mesh
+                                || (!is_this_phone && keys.len() > 1),
                         }
                     })
                     .collect(),
@@ -1612,9 +1614,12 @@ impl Engine {
     /// Bring one of the device's key tables to `desired`. The edits are
     /// what `desired` changes in the table as it reads now; they are made
     /// to the table as it reads when this command's turn comes, so edits
-    /// queued one behind another all take. This phone's own administrator
-    /// entry, and the last administrator, are never taken out. The table
-    /// is then the one the edits leave, without reading it back.
+    /// queued one behind another all take. Across the mesh, this phone's
+    /// own administrator entry and the last administrator are never taken
+    /// out: the device would stop answering before the save. A local link
+    /// is not authorized by the table, so there both can go. The table is
+    /// then the one the edits leave, without reading it back. Where the
+    /// device refuses one (a full table), those before it are kept.
     pub(super) async fn set_keys(
         self: &Rc<Self>,
         worker: &Rc<Worker>,
@@ -1640,7 +1645,9 @@ impl Engine {
                 if edits.is_empty() {
                     return Ok(());
                 }
-                if table == MobileKeyTable::Administrators {
+                if table == MobileKeyTable::Administrators
+                    && engine.link == MobileManagementLink::Mesh
+                {
                     let phone = engine.state.borrow().phone_node_key.clone();
                     let removes_this_phone = phone
                         .as_ref()
@@ -1650,7 +1657,25 @@ impl Engine {
                         return Err(Stop::Problem(Problem::InvalidRequest));
                     }
                 }
-                apply_key_table(&engine.carrier, &worker_, &operation, table, &edits).await?;
+                let mut made = KeyTableDiff::default();
+                let applied = apply_key_table(
+                    &engine.carrier,
+                    &worker_,
+                    &operation,
+                    table,
+                    &edits,
+                    &mut made,
+                )
+                .await;
+                let after = match &applied {
+                    Ok(()) => after,
+                    Err(Stop::Problem(Problem::Refused { .. } | Problem::TableFull))
+                        if !made.is_empty() =>
+                    {
+                        made.against(&current).1
+                    }
+                    Err(stop) => return Err(stop.clone()),
+                };
                 // A local link's session already saved behind each edit.
                 if !engine.carrier.saves_table_edits() {
                     engine.carrier.save(&worker_, &operation).await?;
@@ -1668,7 +1693,7 @@ impl Engine {
                     });
                 reading.absorb(&values, now, true, &BTreeMap::new(), revision);
                 state.set_reading(reading);
-                Ok(())
+                applied
             })
             .await,
         )

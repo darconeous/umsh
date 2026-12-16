@@ -668,7 +668,7 @@ struct PeerDetailView: View {
     /// How a screen opened from here opens another node: by pushing this
     /// same page for it.
     private var peerBrowsing: RemotePeerBrowsing {
-        RemotePeerBrowsing(knownPeers: actions.knownPeers) { peer in
+        RemotePeerBrowsing(knownPeers: actions.knownPeers, lookUp: actions.fetchIdentity) { peer in
             AnyView(
                 PeerDetailView(
                     peer: peer,
