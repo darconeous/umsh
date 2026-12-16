@@ -183,6 +183,13 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
         store.edit { it[PEERS_SORT] = sort }
     }
 
+    /** A node picker's order, by its name; null until one is chosen. Every picker shares it. */
+    val nodePickerSort: Flow<String?> = data.map { it[NODE_PICKER_SORT] }.distinctUntilChanged()
+
+    suspend fun setNodePickerSort(sort: String) {
+        store.edit { it[NODE_PICKER_SORT] = sort }
+    }
+
     /**
      * The map's filters (`map.svg` 3: kept across launches), by the meaning
      * of iOS's keys: the tier and recency by name, the capabilities as bits.
@@ -310,6 +317,7 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
         val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications.asked")
         val NOTIFICATIONS_BLOCKED = booleanPreferencesKey("permissions.notifications.blocked")
         val PEERS_SORT = stringPreferencesKey("peers.sort")
+        val NODE_PICKER_SORT = stringPreferencesKey("nodePicker.sort")
         val MAP_TIER = stringPreferencesKey("map.tier")
         val MAP_CAPABILITIES = intPreferencesKey("map.capabilities")
         val MAP_RECENCY = stringPreferencesKey("map.recency")

@@ -76,9 +76,9 @@ built app shows something its board does not draw.
 | 5 | [AF. Region suggestion](#af-region-suggestion) | Approved 2026-11-18; changed and approved 2026-11-25 |
 | 5 | [AG. Radio Detail](#ag-radio-detail) | Approved 2026-11-18 |
 | 5 | [AH. Choosing a radio](#ah-choosing-a-radio) | Approved 2026-11-18 |
-| 5 | [AI. Setting up a device](#ai-setting-up-a-device) | Approved 2026-11-18 |
+| 5 | [AI. Setting up a device](#ai-setting-up-a-device) | Approved 2026-11-18; choosing administrators superseded by the node picker |
 | 5 | [AJ. Remote management](#aj-remote-management) | Approved 2026-11-18; changed and approved 2026-11-25 |
-| 5 | [AK. Remote management, continued](#ak-remote-management-continued) | Approved 2026-11-18; changed and approved 2026-11-25 |
+| 5 | [AK. Remote management, continued](#ak-remote-management-continued) | Approved 2026-11-18; changed and approved 2026-11-25; Peer nodes and the node picker approved 2026-12-16 |
 | 5 | [AL. Settings](#al-settings) | Approved 2026-11-18; changed and approved 2026-11-25 |
 | 6a | [AO. Large-screen dialogs](#ao-large-screen-dialogs) | Approved 2026-11-29 |
 | 6a | [AP. App-level pages on large screens](#ap-app-level-pages-on-large-screens) | Approved 2026-11-29 |
@@ -676,6 +676,8 @@ screen in this batch shows or edits the radio's own group list.
 - A device row's long press offers **Remove**, which stops this phone listing
   it. A repeater's regions are filled from the phone only when location is
   already allowed, with **Undo** beside a one-line note.
+- **Add administrators** opens the [node picker](#ak-remote-management-continued),
+  in place of the **Add a node** menu these boards draw.
 - A session that ends on purpose (DFU, restart, factory reset, Bluetooth off,
   cleared pairings) returns to the goal; one that fails says why first.
 
@@ -708,11 +710,29 @@ screen in this batch shows or edits the radio's own group list.
 - Bluetooth, Wi-Fi, Network, Bridge, Peer nodes, and Time, each with iOS's
   rows and confirmations.
 - Joining or editing a Wi-Fi network is a full-screen dialog.
-- Peer nodes applies each change at once, so it has no Apply.
+- Peer nodes applies each change at once, so it has no Apply. Its rows and
+  how nodes are added are as the next board draws them.
 - Network's gateway is **Router**, the IP term. Bridge names a device that
   does not forward **Leaf**.
 - Time names the zone by its rule and offset, gives the device time with its
   date, and says which clock is ahead ("3 sec ahead of this phone").
+
+[![Peer nodes and node picker mockups: a device's administrators and peers across the mesh, choosing peers, three of them picked, a search reaching nodes not saved, a full administrator list, adding a node by its address, and a device's nodes over Bluetooth with this phone's menu](mockups/node-picker.svg)](mockups/node-picker.svg)
+
+- **Administrators** come first, with how many of the eight places are
+  taken. This phone heads a list it is on. Where it is missing it is dimmed,
+  after the nodes the device holds, with **Add** beside it.
+- A tap opens a node's page, a long press offers **Remove**. This phone
+  can't be removed as administrator over the mesh, and the footer says so.
+- An unknown node carries a button that asks it who it is.
+- The **node picker** is a full-screen dialog that any list of nodes can
+  open: Peer nodes and device setup do. It knows only the list's name, what
+  the list holds, what it never takes, and its limit.
+- It uses the Peers list's sort and filter chips. A search reaches every
+  node heard, and a whole address, or a scanned code, names one node this
+  phone may never have heard. Choosing a node doesn't save it.
+- The nodes picked wait in a bar at the bottom, above the keyboard. Back
+  clears the search first, then closes.
 
 ## AL. Settings
 

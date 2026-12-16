@@ -18,23 +18,32 @@ sealed interface ScanVerdict {
 
     /** Anything else, a bare address or key included: only `umsh:` codes are accepted. */
     data object NotUmsh : ScanVerdict
+
+    /** A group's code, where only a node will do. */
+    data object NotNode : ScanVerdict
 }
 
 /**
  * Which codes the scanner takes: the core sorts the link
  * (`classify_umsh_link`), and a node link must read as a node
  * (`inspect_peer_identity`), a group link as a group
- * (`inspect_group_uri`), to close the scanner. Pure and local.
+ * (`inspect_group_uri`), to close the scanner. A page that can use only a
+ * node takes no group's code. Pure and local.
  */
 object ScanCheck {
-    fun check(text: String): ScanVerdict {
+    fun check(text: String, nodesOnly: Boolean = false): ScanVerdict {
         val trimmed = text.trim()
-        val readable = when (classifyUmshLink(trimmed)) {
+        val kind = classifyUmshLink(trimmed)
+        val readable = when (kind) {
             MobileLinkKind.NODE -> PeerImport.check(trimmed) is ImportCheck.Node
             MobileLinkKind.GROUP -> isGroup(trimmed)
             MobileLinkKind.NOT_LINK -> false
         }
-        return if (readable) ScanVerdict.Accepted(trimmed) else ScanVerdict.NotUmsh
+        return when {
+            !readable -> ScanVerdict.NotUmsh
+            nodesOnly && kind != MobileLinkKind.NODE -> ScanVerdict.NotNode
+            else -> ScanVerdict.Accepted(trimmed)
+        }
     }
 
     private fun isGroup(link: String): Boolean = try {
@@ -54,7 +63,7 @@ object ScanCheck {
  * on one background thread; the flows are read anywhere.
  */
 class QrAnalyzer(
-    private val check: (String) -> ScanVerdict = ScanCheck::check,
+    private val check: (String) -> ScanVerdict = { ScanCheck.check(it) },
     private val clearAfterFrames: Int = CLEAR_AFTER_FRAMES,
 ) {
     private val decoder = QrDecoder()
@@ -68,7 +77,7 @@ class QrAnalyzer(
     /** The first accepted code's text; null until one is seen. */
     val accepted: StateFlow<String?> = _accepted.asStateFlow()
 
-    /** The refused code in the frame ([ScanVerdict.NotUmsh]); null with none. */
+    /** What the code in the frame was refused as; null with none. */
     val refusal: StateFlow<ScanVerdict?> = _refusal.asStateFlow()
 
     /** The camera stopped handing frames over: no code is in a frame that is not there. */

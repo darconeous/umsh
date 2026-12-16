@@ -1,7 +1,10 @@
 package com.voria.umsh.app
 
+import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
+import com.voria.umsh.R
 import com.voria.umsh.core.UlcpManageCategory
+import com.voria.umsh.features.peers.PeerFilter
 import com.voria.umsh.features.regions.RegionRequest
 import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ManageTarget
@@ -255,6 +258,22 @@ sealed interface UmshKey : NavKey {
     data class PlacePicker(val origin: String, val latitude: Double?, val longitude: Double?, val precision: Int?) : UmshKey
 
     /**
+     * Choose nodes for a list (`node-picker.svg` 2–6): a full-screen dialog
+     * above the shell. [use] says which list, [chosen] the addresses it
+     * already holds, [excluded] those it never takes, and [limit] the most
+     * it can hold. The nodes chosen go back to [origin], the page that
+     * opened it ([ShellState.deliverNodes]); nothing is sent from here.
+     */
+    @Serializable
+    data class NodePicker(
+        val origin: String,
+        val use: NodePickerUse,
+        val chosen: List<String>,
+        val excluded: List<String> = emptyList(),
+        val limit: Int? = null,
+    ) : UmshKey
+
+    /**
      * Set up a device (`device-setup.svg`): a full-screen flow above the
      * shell, from Settings, with its own inner stack. Nothing of the flow
      * is restored: after process death it opens at the goal chooser.
@@ -350,6 +369,22 @@ enum class ScanTarget {
 
     /** Join group's field: the field is filled and looked up (`groups.svg` 5). */
     JoinGroupField,
+
+    /** A node picker's search: the field is filled, and lists the node the code names. */
+    NodePickerField,
+}
+
+/**
+ * Which list a node picker chooses for: its title, and the filter it opens
+ * on. By name in saved state, so a name stays.
+ */
+@Serializable
+enum class NodePickerUse(@StringRes val title: Int, val startingFilter: PeerFilter?) {
+    /** The nodes a managed device reaches on its own. */
+    DevicePeers(R.string.manage_peer_nodes_add_peers, null),
+
+    /** The nodes that may change a managed device's settings. */
+    DeviceAdministrators(R.string.manage_peer_nodes_add_administrators, PeerFilter.People),
 }
 
 /**
@@ -382,6 +417,9 @@ sealed interface PendingResult {
      * only while the editor still holds the base it was computed against.
      */
     data class Regions(override val origin: String, val outcome: RegionsOutcome) : PendingResult
+
+    /** Nodes chosen for the list [use] names, by address, first chosen first. Added to whatever the list holds then. */
+    data class Nodes(override val origin: String, val use: NodePickerUse, val addresses: List<String>) : PendingResult
 }
 
 /**

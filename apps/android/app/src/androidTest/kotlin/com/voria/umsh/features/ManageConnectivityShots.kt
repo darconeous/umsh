@@ -4,11 +4,13 @@ import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.voria.umsh.app.AppRuntime
@@ -234,6 +236,55 @@ class ManageConnectivityShots {
         probe.release()
     }
 
+    /**
+     * `node-picker.svg`: the picker from Add administrators, with two nodes
+     * picked; a search; a node named by its address; then Peer nodes with a
+     * stranger among the peers and this phone missing from them.
+     */
+    @Test
+    fun nodePicker() {
+        val runtime = runtime()
+        val probe = probe(runtime)
+        runBlocking {
+            withTimeout(JOIN_TIMEOUT) {
+                probe.loadCard().await()
+                probe.refreshCategory(UlcpManageCategory.PEER_NODES).await()
+                probe.setKeys(MobileKeyTable.PEERS, emptyList()).await()
+            }
+        }
+        show(runtime, UlcpManageCategory.PEER_NODES)
+        refreshed()
+        shot("node-picker-1")
+        click(Tags.managePeerNodesAdd("admins"))
+        waitFor(Tags.NODE_PICKER_LIST)
+        shot("node-picker-2-open")
+        val people = runtime.appState.value!!.peers.filter { it.isSaved && it.offersTextMessages && !it.isCompanionRadio }
+        people.take(3).forEach { peer ->
+            compose.onNodeWithTag(Tags.NODE_PICKER_LIST).performScrollToNode(hasTestTag(Tags.nodePickerRow(peer.address)))
+            compose.onNodeWithTag(Tags.nodePickerRow(peer.address)).performClick()
+        }
+        shot("node-picker-2")
+        compose.onNodeWithTag(Tags.NODE_PICKER_SEARCH).performTextReplacement("ri")
+        shot("node-picker-3")
+        compose.onNodeWithTag(Tags.NODE_PICKER_SEARCH).performTextReplacement(STRANGER)
+        waitFor(Tags.nodePickerRow(STRANGER))
+        compose.onNodeWithTag(Tags.nodePickerRow(STRANGER)).performClick()
+        shot("node-picker-4")
+        compose.onNodeWithTag(Tags.DIALOG_CLOSE).performClick()
+        waitFor(Tags.managePeerNodesAdd("peers"))
+        runBlocking {
+            withTimeout(TIMEOUT) {
+                val keys = (people.drop(1).take(2).map { it.address } + STRANGER).map(::publicIdentityBytes)
+                probe.setKeys(MobileKeyTable.PEERS, keys).await()
+            }
+        }
+        refreshed()
+        compose.onNodeWithTag(Tags.managePeerNodesAdd("peers")).performScrollTo()
+        shot("node-picker-1-peers")
+        runBlocking { withTimeout(TIMEOUT) { probe.setKeys(MobileKeyTable.PEERS, emptyList()).await() } }
+        probe.release()
+    }
+
     private companion object {
         const val TAG = "ManageConnectivityShots"
         const val TIMEOUT = 30_000L
@@ -243,6 +294,9 @@ class ManageConnectivityShots {
         /** `wifi_link.state` Up. */
         const val LINK_UP = 2
         val OFFICE = "Field Office".toByteArray()
+
+        /** No staged node is made from this seed. */
+        val STRANGER = MobileIdentity.unlock(ByteArray(32) { 0x5d }).use { it.publicIdentity().canonicalAddress }
 
         /** WPA2, the weakest Field Office offers, which any station takes. */
         const val OFFICE_SECURITY = 2

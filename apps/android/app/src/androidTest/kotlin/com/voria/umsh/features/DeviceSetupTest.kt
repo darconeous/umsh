@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -221,7 +223,11 @@ class DeviceSetupTest {
         click(Tags.SETUP_THIS_PHONE)
         waitFor { toggled(Tags.SETUP_THIS_PHONE) == ToggleableState.On }
         click(Tags.SETUP_ADMIN_ADD)
-        click(Tags.managePeerNodeAddItem(0))
+        waitForTag(Tags.NODE_PICKER_LIST)
+        val administrator = runtime.appState.value!!.peers.first { it.isSaved && it.offersTextMessages }.address
+        compose.onNodeWithTag(Tags.NODE_PICKER_LIST).performScrollToNode(hasTestTag(Tags.nodePickerRow(administrator)))
+        click(Tags.nodePickerRow(administrator))
+        click(Tags.NODE_PICKER_ADD)
         waitForTag(Tags.setupAdmin(0))
 
         // Set up: the result replaces the form.

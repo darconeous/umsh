@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,7 @@ import com.voria.umsh.R
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.LocalRegionService
+import com.voria.umsh.app.NodePickerUse
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.UmshApplication
 import com.voria.umsh.app.runtimeViewModel
@@ -102,9 +104,12 @@ import com.voria.umsh.features.radio.presetLabel
 import com.voria.umsh.features.regions.RegionChips
 import com.voria.umsh.features.regions.RegionRequest
 import com.voria.umsh.features.regions.RegionsOutcome
-import com.voria.umsh.features.remotemanagement.AddNodeMenu
+import com.voria.umsh.features.peers.nodepicker.NodePickerRequest
+import com.voria.umsh.designsystem.rememberListEnvironment
+import com.voria.umsh.features.remotemanagement.AddNodesRow
 import com.voria.umsh.features.remotemanagement.EditorText
-import com.voria.umsh.features.remotemanagement.KeyRow
+import com.voria.umsh.features.remotemanagement.NodeKeyRow
+import com.voria.umsh.features.remotemanagement.PeerNodesListing
 import com.voria.umsh.features.remotemanagement.ManagementText
 import com.voria.umsh.features.remotemanagement.ModeChoice
 import com.voria.umsh.features.remotemanagement.TagMenu
@@ -130,17 +135,20 @@ import com.voria.umsh.designsystem.RowTrailing
  * Set up a device (`device-setup.svg` 1–7; iOS `DeviceSetupFlow`): a
  * full-screen flow above the shell with its own stack (§3.8), drawn from
  * [DeviceSetupViewModel.steps]. Manage device over the device it holds,
- * and Regions for this place over its form, open above it on the app
- * stack ([onOpenManagement], [onOpenRegions]); the regions accepted come
- * back as [regions], taken by [takeRegions].
+ * and Regions for this place and the node picker over its form, open
+ * above it on the app stack ([onOpenManagement], [onOpenRegions],
+ * [onOpenNodePicker]); what they hand back comes as [regions] and
+ * [administrators] (addresses), taken once by [takeResult].
  */
 @Composable
 fun DeviceSetupScreen(
     onClose: () -> Unit,
     onOpenManagement: () -> Unit,
     onOpenRegions: (RegionRequest) -> Unit,
+    onOpenNodePicker: (NodePickerRequest) -> Unit,
     regions: RegionsOutcome?,
-    takeRegions: () -> Unit,
+    administrators: List<String>?,
+    takeResult: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as UmshApplication
     val host = LocalAppCoreHost.current
@@ -173,8 +181,13 @@ fun DeviceSetupScreen(
     }
     LaunchedEffect(regions) {
         regions ?: return@LaunchedEffect
-        takeRegions()
+        takeResult()
         viewModel.adoptRegions(regions)
+    }
+    LaunchedEffect(administrators) {
+        administrators ?: return@LaunchedEffect
+        takeResult()
+        viewModel.addAdministrators(administrators)
     }
     // Every page above the goal chooser goes back within the flow; while
     // Set up writes, Back is held (§2.3). At the goal chooser Back leaves.
@@ -200,7 +213,7 @@ fun DeviceSetupScreen(
                 SetupStep.Goal -> GoalPage(onClose, viewModel::choose)
                 SetupStep.Scan -> ScanPage(viewModel)
                 SetupStep.Connecting -> ConnectingPage(viewModel)
-                SetupStep.Form -> FormPage(viewModel, onOpenRegions)
+                SetupStep.Form -> FormPage(viewModel, onOpenRegions, onOpenNodePicker)
                 SetupStep.Radio -> RadioPage(viewModel)
                 SetupStep.Result -> ResultPage(viewModel, onClose)
             }
@@ -504,7 +517,7 @@ private fun ConnectingPage(viewModel: DeviceSetupViewModel) {
 // --- The form (boards 4–5) ----------------------------------------------------
 
 @Composable
-private fun FormPage(viewModel: DeviceSetupViewModel, onOpenRegions: (RegionRequest) -> Unit) {
+private fun FormPage(viewModel: DeviceSetupViewModel, onOpenRegions: (RegionRequest) -> Unit, onOpenNodePicker: (NodePickerRequest) -> Unit) {
     val intent by viewModel.intent.collectAsStateWithLifecycle()
     val record by viewModel.snapshot.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
@@ -530,7 +543,7 @@ private fun FormPage(viewModel: DeviceSetupViewModel, onOpenRegions: (RegionRequ
         if (shown == null || snapshot == null) return@FullScreenDialogScaffold
         Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                FormContent(viewModel, snapshot, shown, review, applying, onOpenRegions)
+                FormContent(viewModel, snapshot, shown, review, applying, onOpenRegions, onOpenNodePicker)
             }
         }
     }
@@ -544,6 +557,7 @@ private fun ColumnScope.FormContent(
     review: MobileSetupReviewRecord?,
     applying: Boolean,
     onOpenRegions: (RegionRequest) -> Unit,
+    onOpenNodePicker: (NodePickerRequest) -> Unit,
 ) {
     val problems = remember(review) { review?.problems.orEmpty().associate { it.propertyId to ManagementText.field(it.problem) } }
     val problem = { property: UInt -> problems[property] }
@@ -702,7 +716,7 @@ private fun ColumnScope.FormContent(
     }
 
     if (MobileSetupSection.ADMINISTRATORS in sections && review != null) {
-        Administrators(viewModel, draft, review, applying)
+        Administrators(viewModel, review, applying, onOpenNodePicker)
     }
 
     review?.unshownProblems?.forEach { setting ->
@@ -814,14 +828,24 @@ private fun signed(value: Long, locale: java.util.Locale): String {
 
 /**
  * Administrators (board 5): This phone as a switch, then every other node
- * listed, with Add a node, and the board's footer.
+ * listed, then Add administrators, which opens the node picker, and the
+ * board's footer.
  */
 @Composable
-private fun Administrators(viewModel: DeviceSetupViewModel, draft: MobileSetupDraft, review: MobileSetupReviewRecord, applying: Boolean) {
+private fun Administrators(
+    viewModel: DeviceSetupViewModel,
+    review: MobileSetupReviewRecord,
+    applying: Boolean,
+    onOpenNodePicker: (NodePickerRequest) -> Unit,
+) {
     val runtime = LocalAppRuntime.current
     val state by runtime.appState.collectAsStateWithLifecycle()
-    val phone by runtime.identity.collectAsStateWithLifecycle()
+    val now by runtime.now.collectAsStateWithLifecycle()
     val peers = state?.peers.orEmpty()
+    val environment = rememberListEnvironment()
+    val listing = remember(review.administrators, peers, environment) {
+        PeerNodesListing.of(review.administrators, peers, environment.names, environment.collation)
+    }
     SectionHeader(stringResource(R.string.setup_section_administrators))
     val switchEnabled = review.phoneSwitchEnabled && !applying
     ReflowingRow(
@@ -833,20 +857,23 @@ private fun Administrators(viewModel: DeviceSetupViewModel, draft: MobileSetupDr
             .toggleable(value = review.phoneAdministers, enabled = switchEnabled, role = Role.Switch, onValueChange = viewModel::setPhoneAdministers)
             .testTag(Tags.SETUP_THIS_PHONE),
     )
-    review.administrators.filterNot { it.isThisPhone }.forEachIndexed { index, entry ->
-        KeyRow(
-            entry = entry,
-            peers = peers,
-            phone = phone,
-            busy = applying,
-            tag = Tags.setupAdmin(index),
-            onRemove = { viewModel.removeAdministrator(entry.key) },
-            onOpenPeer = {},
-        )
+    listing.rows.forEachIndexed { index, row ->
+        key(row.id) {
+            NodeKeyRow(
+                row = row,
+                names = environment.names,
+                now = now,
+                tag = Tags.setupAdmin(index),
+                onOpen = null,
+                onRemove = { viewModel.removeAdministrator(row.key) }.takeIf { row.removable && !applying },
+            )
+        }
     }
-    if (!review.administratorsFull) {
-        AddNodeMenu(draft.administrators.value, peers, applying, Tags.SETUP_ADMIN_ADD, viewModel::addAdministrator)
-    }
+    AddNodesRow(
+        stringResource(NodePickerUse.DeviceAdministrators.title),
+        enabled = !review.administratorsFull && !applying,
+        tag = Tags.SETUP_ADMIN_ADD,
+    ) { onOpenNodePicker(viewModel.administratorPickerRequest(listing.addresses)) }
     Text(
         stringResource(R.string.setup_administrators_footer),
         style = MaterialTheme.typography.bodySmall,

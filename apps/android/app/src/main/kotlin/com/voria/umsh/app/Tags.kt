@@ -286,6 +286,24 @@ object Tags {
     const val ROUTE_ASK_NEAR = "route_ask_near"
     const val ROUTE_EDIT = "route_edit"
 
+    // Node picker
+    const val NODE_PICKER = "node_picker"
+    const val NODE_PICKER_COUNT = "node_picker_count"
+    const val NODE_PICKER_SEARCH = "node_picker_search"
+    const val NODE_PICKER_CLEAR = "node_picker_clear"
+    const val NODE_PICKER_SCAN = "node_picker_scan"
+    const val NODE_PICKER_LIST = "node_picker_list"
+    const val NODE_PICKER_FAVORITES = "node_picker_favorites"
+    const val NODE_PICKER_SAVED = "node_picker_saved"
+    const val NODE_PICKER_DISCOVERED = "node_picker_discovered"
+    const val NODE_PICKER_NEW = "node_picker_new"
+    const val NODE_PICKER_EMPTY = "node_picker_empty"
+    const val NODE_PICKER_SHOW_ALL = "node_picker_show_all"
+    const val NODE_PICKER_BAR = "node_picker_bar"
+    const val NODE_PICKER_ADD = "node_picker_add"
+    fun nodePickerRow(address: String) = "node_picker_row/$address"
+    fun nodePickerChip(address: String) = "node_picker_chip/$address"
+
     // Manual path
     const val DIALOG_CLOSE = "dialog_close"
     const val MANUAL_PATH_PAGE = "manual_path_page"
@@ -792,7 +810,6 @@ object Tags {
     const val MANAGE_PEER_NODE_MENU = "manage_peer_node_menu"
     const val MANAGE_PEER_NODE_OPEN = "manage_peer_node_open"
     const val MANAGE_PEER_NODE_REMOVE = "manage_peer_node_remove"
-    const val MANAGE_PEER_NODE_ADD_MENU = "manage_peer_node_add_menu"
     const val MANAGE_REPEATER_MODE = "manage_repeater_mode"
     const val MANAGE_REPEATER_MODE_PROBLEM = "manage_repeater_mode_problem"
     const val MANAGE_REPEATER_NOW = "manage_repeater_now"
@@ -845,9 +862,11 @@ object Tags {
     fun manageResolver(index: Int) = "manage_resolver/$index"
     fun manageResolverRemove(index: Int) = "manage_resolver_remove/$index"
     fun managePeerNode(table: String, index: Int) = "manage_peer_node/$table/$index"
-    fun managePeerNodesEmpty(table: String) = "manage_peer_nodes_empty/$table"
+    fun managePeerNodesUnread(table: String) = "manage_peer_nodes_unread/$table"
     fun managePeerNodesAdd(table: String) = "manage_peer_nodes_add/$table"
-    fun managePeerNodeAddItem(index: Int) = "manage_peer_node_add_item/$index"
+    fun managePeerNodesCount(table: String) = "manage_peer_nodes_count/$table"
+    fun managePeerNodesPhone(table: String) = "manage_peer_nodes_phone/$table"
+    fun managePeerNodesAddPhone(table: String) = "manage_peer_nodes_add_phone/$table"
 
     // Device setup (`device-setup.svg`, P4k).
     const val SETTINGS_SET_UP_DEVICE = "settings_set_up_device"

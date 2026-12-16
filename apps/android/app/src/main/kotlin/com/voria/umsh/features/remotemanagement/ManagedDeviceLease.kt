@@ -8,6 +8,7 @@ import com.voria.umsh.core.MobileApplyResult
 import com.voria.umsh.core.MobileCategoryReadingRecord
 import com.voria.umsh.core.MobileDraftKind
 import com.voria.umsh.core.MobileDraftReviewRecord
+import com.voria.umsh.core.MobileKeyEntryRecord
 import com.voria.umsh.core.MobileKeyTable
 import com.voria.umsh.core.MobileManagedDevice
 import com.voria.umsh.core.MobileManagedDeviceRecord
@@ -306,6 +307,10 @@ class ManagedView private constructor(
 
     /** Whether the device says it restarts on command (`CAP_REBOOT`): DFU and a factory reset end in one too. */
     val supportsRestart: Boolean get() = record.card?.supportsReboot == true
+
+    /** What [table] holds; null until the device has said. */
+    fun keys(table: MobileKeyTable): List<MobileKeyEntryRecord>? =
+        (if (table == MobileKeyTable.PEERS) record.peers else record.administrators)?.entries
 
     /** What one category covers on this device; empty when it has none of it. */
     fun properties(category: UlcpManageCategory): List<UInt> =

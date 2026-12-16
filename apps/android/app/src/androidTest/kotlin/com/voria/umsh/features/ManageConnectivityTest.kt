@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -49,12 +52,14 @@ import com.voria.umsh.app.stagedAir
 import com.voria.umsh.core.MobileApplyWarning
 import com.voria.umsh.core.MobileDraftKind
 import com.voria.umsh.core.MobileIdentity
+import com.voria.umsh.core.MobileKeyTable
 import com.voria.umsh.core.MobileManagementDraft
 import com.voria.umsh.core.MobileManagementLink
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.inspectPublicIdentityBytes
 import com.voria.umsh.designsystem.LocalWindowOverride
 import com.voria.umsh.designsystem.UmshTheme
+import com.voria.umsh.features.peers.PeerFilter
 import com.voria.umsh.features.remotemanagement.BluetoothContent
 import com.voria.umsh.features.remotemanagement.CategoryPage
 import com.voria.umsh.features.remotemanagement.EditorText
@@ -641,81 +646,159 @@ class ManageConnectivityTest {
 
     // --- Peer nodes -------------------------------------------------------------
 
+    /** The addresses of the saved nodes a picker offers, other than Tallac Ridge itself. */
+    private fun offered(runtime: AppRuntime): List<String> =
+        runtime.appState.value!!.peers.filter { it.isSaved && it.address != TALLAC && !it.isCompanionRadio }.map { it.address }
+
+    /** Chooses [addresses] in the picker the row [add] opens, with no filter on, and adds them. */
+    private fun addThroughPicker(add: String, addresses: List<String>) {
+        click(add)
+        waitForTag(Tags.NODE_PICKER_LIST)
+        choose(addresses)
+        compose.onNodeWithTag(Tags.NODE_PICKER_ADD).performClick()
+        waitFor { !present(Tags.NODE_PICKER) }
+    }
+
+    private fun choose(addresses: List<String>) {
+        val people = Tags.peersFilter(PeerFilter.People.name)
+        if (compose.onAllNodesWithTag(people).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Selected) == true) {
+            compose.onNodeWithTag(people).performClick()
+        }
+        addresses.forEach { address ->
+            compose.onNodeWithTag(Tags.NODE_PICKER_LIST).performScrollToNode(hasTestTag(Tags.nodePickerRow(address)))
+            compose.onNodeWithTag(Tags.nodePickerRow(address)).performClick()
+            waitForTag(Tags.nodePickerChip(address))
+        }
+    }
+
+    /** Peer nodes over the mesh, read, with Peers emptied of whatever an earlier run left. */
+    private fun peerNodes(runtime: AppRuntime, probe: ManagedDeviceLease) {
+        show(runtime, UlcpManageCategory.PEER_NODES)
+        refreshed(probe, UlcpManageCategory.PEER_NODES)
+        waitFor { probe.view.value.record.administrators != null }
+        if (probe.view.value.record.peers?.entries.orEmpty().isNotEmpty()) clearPeers(probe)
+        waitFor { probe.view.value.record.peers?.entries?.isEmpty() == true }
+    }
+
+    private fun clearPeers(probe: ManagedDeviceLease) {
+        runBlocking { withTimeout(TIMEOUT) { probe.setKeys(MobileKeyTable.PEERS, emptyList()).await() } }
+        reread(probe, UlcpManageCategory.PEER_NODES)
+    }
+
     /**
-     * Board 6 on Tallac Ridge: This phone among the administrators, with
-     * neither Open peer page nor Remove; a saved peer added to Peers and to
-     * Administrators from Add a node, at once (no Apply); then removed from
-     * its long press menu, which also offers Open peer page.
+     * Tallac Ridge's lists: this phone heads the administrators with
+     * nothing to do to it across the mesh, and stands dimmed beside Add
+     * under Peers, which puts it there at once (no Apply). Two nodes chosen
+     * together join Peers; a long press takes one off; an administrator
+     * added is removable; and a tap opens a node's page.
      */
     @Test
     fun peerNodesAddAndRemove() {
         val runtime = runtime()
         val probe = probe(runtime)
-        show(runtime, UlcpManageCategory.PEER_NODES)
-        refreshed(probe, UlcpManageCategory.PEER_NODES)
+        peerNodes(runtime, probe)
         val record = { probe.view.value.record }
-        waitFor { record().administrators != null }
-        val phoneAt = record().administrators!!.entries.indexOfFirst { it.isThisPhone }
-        assertTrue("this phone administers Tallac Ridge", phoneAt >= 0)
-        assertFalse(record().administrators!!.entries[phoneAt].removable)
-        val phoneRow = Tags.managePeerNode("admins", phoneAt)
-        waitForTag(phoneRow)
-        assertTrue(shows(text(R.string.manage_peer_nodes_this_phone)))
-        longPress(phoneRow)
-        compose.waitForIdle()
-        assertFalse("This phone offers no Remove", present(Tags.MANAGE_PEER_NODE_REMOVE))
-        assertFalse("This phone is not a node to open", present(Tags.MANAGE_PEER_NODE_OPEN))
-        assertFalse(present(Tags.MANAGE_APPLY))
-
-        // Start Peers empty, whatever an earlier run left.
         val peers = { record().peers?.entries.orEmpty() }
-        if (peers().isNotEmpty()) {
-            runBlocking { withTimeout(TIMEOUT) { probe.setKeys(com.voria.umsh.core.MobileKeyTable.PEERS, emptyList()).await() } }
-            reread(probe, UlcpManageCategory.PEER_NODES)
-        }
-        waitForTag(Tags.managePeerNodesEmpty("peers"))
-
-        // Add a node: a saved peer, sent at once.
-        click(Tags.managePeerNodesAdd("peers"))
-        waitForTag(Tags.MANAGE_PEER_NODE_ADD_MENU)
-        compose.onNodeWithTag(Tags.managePeerNodeAddItem(0)).performClick()
-        waitFor { peers().size == 1 && !probe.view.value.busy }
-        waitForTag(Tags.managePeerNode("peers", 0))
-        assertTrue(shows(text(R.string.manage_peer_nodes_saved)))
+        val idle = { !probe.view.value.busy }
+        val phone = record().administrators!!.entries.first { it.isThisPhone }
+        assertFalse(phone.removable)
+        assertFalse(present(Tags.managePeerNodesAddPhone("admins")))
+        assertTrue(shows(text(R.string.manage_peer_nodes_phone_stays)))
+        longPress(Tags.managePeerNodesPhone("admins"))
+        compose.waitForIdle()
+        assertFalse("This phone offers nothing across the mesh", present(Tags.MANAGE_PEER_NODE_MENU))
         assertFalse(present(Tags.MANAGE_APPLY))
 
-        // Its long press: Open peer page and Remove; Remove takes it off.
+        // This phone, missing from Peers, joins with one tap, and leaves again.
+        click(Tags.managePeerNodesAddPhone("peers"))
+        waitFor { peers().singleOrNull()?.isThisPhone == true && idle() }
+        waitFor { !present(Tags.managePeerNodesAddPhone("peers")) }
+        longPress(Tags.managePeerNodesPhone("peers"))
+        waitForTag(Tags.MANAGE_PEER_NODE_REMOVE)
+        assertFalse("This phone is not a node to open", present(Tags.MANAGE_PEER_NODE_OPEN))
+        compose.onNodeWithTag(Tags.MANAGE_PEER_NODE_REMOVE).performClick()
+        waitFor { peers().isEmpty() && idle() }
+        waitForTag(Tags.managePeerNodesAddPhone("peers"))
+
+        // Two saved nodes chosen together, sent at once.
+        val two = offered(runtime).take(2)
+        assertEquals(2, two.size)
+        addThroughPicker(Tags.managePeerNodesAdd("peers"), two)
+        waitFor { peers().size == 2 && idle() }
+        waitForTag(Tags.managePeerNode("peers", 1))
+        assertEquals(two.toSet(), peers().map { inspectPublicIdentityBytes(it.key).canonicalAddress }.toSet())
+        assertFalse(present(Tags.MANAGE_APPLY))
+
+        // Chosen already: shown as added, and not to be chosen again.
+        click(Tags.managePeerNodesAdd("peers"))
+        waitForTag(Tags.NODE_PICKER_LIST)
+        assertFalse("the device is no peer of its own", present(Tags.nodePickerRow(TALLAC)))
+        compose.onNodeWithTag(Tags.NODE_PICKER_LIST).performScrollToNode(hasTestTag(Tags.nodePickerRow(two[0])))
+        compose.onNodeWithTag(Tags.nodePickerRow(two[0])).assertIsOn().assertIsNotEnabled()
+        assertFalse(present(Tags.NODE_PICKER_BAR))
+        compose.onNodeWithTag(Tags.DIALOG_CLOSE).performClick()
+        waitFor { !present(Tags.NODE_PICKER) }
+
+        // A long press takes one off.
         longPress(Tags.managePeerNode("peers", 0))
         waitForTag(Tags.MANAGE_PEER_NODE_MENU)
         assertTrue(present(Tags.MANAGE_PEER_NODE_OPEN))
         compose.onNodeWithTag(Tags.MANAGE_PEER_NODE_REMOVE).performClick()
-        waitFor { peers().isEmpty() && !probe.view.value.busy }
-        waitForTag(Tags.managePeerNodesEmpty("peers"))
+        waitFor { peers().size == 1 && idle() }
 
-        // An administrator added beside this phone is removable; this phone stays.
+        // An administrator added beside this phone is removable.
         val before = record().administrators!!.entries.size
-        click(Tags.managePeerNodesAdd("admins"))
-        waitForTag(Tags.MANAGE_PEER_NODE_ADD_MENU)
-        compose.onNodeWithTag(Tags.managePeerNodeAddItem(0)).performClick()
-        waitFor { record().administrators?.entries?.size == before + 1 && !probe.view.value.busy }
-        val added = record().administrators!!.entries.indexOfFirst { !it.isThisPhone && it.removable }
-        assertTrue(added >= 0)
-        longPress(Tags.managePeerNode("admins", added))
+        val newcomer = offered(runtime).first { address -> record().administrators!!.entries.none { inspectPublicIdentityBytes(it.key).canonicalAddress == address } }
+        addThroughPicker(Tags.managePeerNodesAdd("admins"), listOf(newcomer))
+        waitFor { record().administrators?.entries?.size == before + 1 && idle() }
+        val name = runtime.appState.value!!.peers.first { it.address == newcomer }.let { it.alias ?: it.advertisedName }!!
+        val index = (0 until before).first { compose.onAllNodes(hasTestTag(Tags.managePeerNode("admins", it)) and hasText(name)).fetchSemanticsNodes().isNotEmpty() }
+        longPress(Tags.managePeerNode("admins", index))
         waitForTag(Tags.MANAGE_PEER_NODE_REMOVE)
         compose.onNodeWithTag(Tags.MANAGE_PEER_NODE_REMOVE).performClick()
-        waitFor { record().administrators?.entries?.size == before && !probe.view.value.busy }
+        waitFor { record().administrators?.entries?.size == before && idle() }
         assertNotNull(record().administrators!!.entries.firstOrNull { it.isThisPhone })
 
-        // Open peer page from a listed node goes to its page on the same stack.
-        click(Tags.managePeerNodesAdd("peers"))
-        waitForTag(Tags.MANAGE_PEER_NODE_ADD_MENU)
-        compose.onNodeWithTag(Tags.managePeerNodeAddItem(0)).performClick()
-        waitFor { peers().size == 1 && !probe.view.value.busy }
-        longPress(Tags.managePeerNode("peers", 0))
-        waitForTag(Tags.MANAGE_PEER_NODE_OPEN)
-        compose.onNodeWithTag(Tags.MANAGE_PEER_NODE_OPEN).performClick()
+        // A tap opens a listed node's page on the same stack.
+        click(Tags.managePeerNode("peers", 0))
         waitFor { shell.stacks.getValue(Destination.Peers).last() is UmshKey.PeerPage }
-        runBlocking { withTimeout(TIMEOUT) { probe.setKeys(com.voria.umsh.core.MobileKeyTable.PEERS, emptyList()).await() } }
+        clearPeers(probe)
+        probe.release()
+    }
+
+    /**
+     * A node this phone has never heard of, by its address: found whatever
+     * the filter, added without being saved here, and listed as unknown;
+     * its tap records it, still unsaved, and opens its page.
+     */
+    @Test
+    fun aStrangerIsAddedByAddress() {
+        val runtime = runtime()
+        val probe = probe(runtime)
+        peerNodes(runtime, probe)
+        assertTrue(runtime.appState.value!!.peers.none { it.address == STRANGER })
+        click(Tags.managePeerNodesAdd("peers"))
+        waitForTag(Tags.NODE_PICKER_LIST)
+        compose.onNodeWithTag(Tags.NODE_PICKER_SEARCH).performTextReplacement(STRANGER)
+        waitForTag(Tags.nodePickerRow(STRANGER))
+        assertTrue(present(Tags.NODE_PICKER_NEW))
+        compose.onNodeWithTag(Tags.nodePickerRow(STRANGER)).performClick()
+        waitForTag(Tags.nodePickerChip(STRANGER))
+        // Back clears the search and keeps the choice.
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor { !present(Tags.nodePickerRow(STRANGER)) }
+        assertTrue(present(Tags.nodePickerChip(STRANGER)))
+        compose.onNodeWithTag(Tags.NODE_PICKER_ADD).performClick()
+        waitFor { probe.view.value.record.peers?.entries?.size == 1 && !probe.view.value.busy }
+
+        val row = Tags.managePeerNode("peers", 0)
+        waitForTag(row)
+        assertTrue(shows(text(R.string.unknown_node)))
+        assertTrue("choosing a node saves nothing", runtime.appState.value!!.peers.none { it.address == STRANGER })
+        click(row)
+        waitFor { (shell.stacks.getValue(Destination.Peers).last() as? UmshKey.PeerPage)?.address == STRANGER }
+        assertFalse(runtime.appState.value!!.peers.first { it.address == STRANGER }.isSaved)
+        clearPeers(probe)
         probe.release()
     }
 
@@ -725,5 +808,8 @@ class ManageConnectivityTest {
         const val JOIN_TIMEOUT = 45_000L
         val OFFICE = "Field Office".toByteArray()
         val TALLAC = MobileIdentity.unlock(ByteArray(32) { 0x22 }).use { it.publicIdentity().canonicalAddress }
+
+        /** No staged node is made from this seed. */
+        val STRANGER = MobileIdentity.unlock(ByteArray(32) { 0x5d }).use { it.publicIdentity().canonicalAddress }
     }
 }

@@ -21,6 +21,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import com.voria.umsh.R
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.groups.GroupKeyText
+import com.voria.umsh.features.peers.nodepicker.NodePickerRequest
 import com.voria.umsh.features.regions.RegionRequest
 import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ManageTarget
@@ -211,7 +212,7 @@ class ShellState(
     }
 
     /**
-     * Every page on a stack that a place, zone or region list can go back
+     * Every page on a stack that a place, zone, region list or nodes can go back
      * to: a management page by its [resultOrigin], Regions for this place
      * by its picker's origin.
      */
@@ -231,6 +232,7 @@ class ShellState(
     private fun orphaned(key: NavKey, live: Set<String>): Boolean = when (key) {
         is UmshKey.PlacePicker -> key.origin !in live
         is UmshKey.RegionSuggestion -> key.origin !in live
+        is UmshKey.NodePicker -> key.origin !in live
         else -> false
     }
 
@@ -271,6 +273,18 @@ class ShellState(
     fun deliverRegions(suggestion: UmshKey.RegionSuggestion, outcome: RegionsOutcome) {
         pendingResult = PendingResult.Regions(suggestion.origin, outcome)
         closeFrom(appStack, suggestion)
+    }
+
+    /** Choose nodes above the shell, for the list [origin]'s page shows; once. */
+    fun openNodePicker(origin: String, use: NodePickerUse, request: NodePickerRequest) = pushOnce(
+        appStack,
+        UmshKey.NodePicker(origin, use, request.chosen.toList(), request.excluded.toList(), request.limit),
+    )
+
+    /** [picker]'s nodes were chosen: it closes, and they wait for the page that opened it. */
+    fun deliverNodes(picker: UmshKey.NodePicker, addresses: List<String>) {
+        pendingResult = PendingResult.Nodes(picker.origin, picker.use, addresses)
+        closeFrom(appStack, picker)
     }
 
     /** Choose a radio is done: closed, back to whatever opened it. */
@@ -424,8 +438,8 @@ class ShellState(
     /**
      * The setup flow let its device go, or holds none (a key restored after
      * process death): every page naming [ManageTarget.Setup] closes, with
-     * whatever is above it, and so does Regions for this place over the
-     * form. The flow itself stays.
+     * whatever is above it, and so do Regions for this place and a node
+     * picker over the form. The flow itself stays.
      */
     fun closeSetupPages() {
         val stale = { key: NavKey ->
@@ -437,6 +451,7 @@ class ShellState(
                 is UmshKey.ManageTimeZones -> key.target == ManageTarget.Setup
                 is UmshKey.ManageMeshCore -> key.target == ManageTarget.Setup
                 is UmshKey.RegionSuggestion -> key.origin == SETUP_FORM_ORIGIN
+                is UmshKey.NodePicker -> key.origin == SETUP_FORM_ORIGIN
                 else -> false
             }
         }
@@ -824,6 +839,7 @@ private val PendingResultSaver: Saver<PendingResult?, Any> = Saver(
             )
             is PendingResult.Zone -> arrayListOf(ZONE, result.origin, result.rule)
             is PendingResult.Regions -> arrayListOf(REGIONS, result.origin, Json.encodeToString(RegionsOutcome.serializer(), result.outcome))
+            is PendingResult.Nodes -> arrayListOf(NODES, result.origin, result.use.name).apply { addAll(result.addresses) }
         }
     },
     restore = { saved ->
@@ -838,6 +854,7 @@ private val PendingResultSaver: Saver<PendingResult?, Any> = Saver(
             REGIONS -> runCatching { Json.decodeFromString(RegionsOutcome.serializer(), parts[2]) }.getOrNull()?.let {
                 PendingResult.Regions(parts[1], it)
             }
+            NODES -> NodePickerUse.entries.firstOrNull { it.name == parts[2] }?.let { PendingResult.Nodes(parts[1], it, parts.drop(3)) }
             else -> null
         }
     },
@@ -847,6 +864,7 @@ private const val SCAN = "scan"
 private const val PLACE = "place"
 private const val ZONE = "zone"
 private const val REGIONS = "regions"
+private const val NODES = "nodes"
 
 /**
  * Where a management page's results go back to: the page itself, by its
@@ -856,7 +874,7 @@ private const val REGIONS = "regions"
 val UmshKey.ManageCategory.resultOrigin: String
     get() = "manage/${destination?.name ?: "app"}/${target.originKey}/${category.name}"
 
-/** Where Regions for this place hands its list back to the setup flow's form. */
+/** Where Regions for this place and a node picker hand back to the setup flow's form. */
 const val SETUP_FORM_ORIGIN = "setup/form"
 
 private val ManageTarget.originKey: String

@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalRegionService
+import com.voria.umsh.app.NodePickerUse
 import com.voria.umsh.app.PendingResult
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
@@ -39,6 +40,7 @@ import com.voria.umsh.services.format.PhoneZone
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.rememberLocationAskers
 import com.voria.umsh.services.regions.RegionState
+import com.voria.umsh.features.peers.nodepicker.NodePickerRequest
 import com.voria.umsh.features.regions.RegionRequest
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -73,14 +75,18 @@ fun ManageCategoryScreen(
     LaunchedEffect(viewModel) { viewModel.shown() }
     // A place or zone handed back from above: taken once the draft exists to
     // take it (after process death, once the reading is back), so it is
-    // never dropped on a page still opening.
+    // never dropped on a page still opening; nodes chosen, once the list
+    // they join is read. The core queues the change behind whatever else is
+    // asked and makes it to the list as it is then, so it need not wait.
     val result = links.result
-    LaunchedEffect(result, draft != null) {
-        if (result == null || draft == null) return@LaunchedEffect
+    val takes = if (result is PendingResult.Nodes) view?.keys(result.use.keyTable) != null else draft != null
+    LaunchedEffect(result, takes) {
+        if (result == null || !takes) return@LaunchedEffect
         when (result) {
             is PendingResult.Place -> viewModel.place(result.latitude, result.longitude, result.precision)
             is PendingResult.Zone -> viewModel.chooseZone(result.rule)
             is PendingResult.Regions -> viewModel.adoptRegions(result.outcome)
+            is PendingResult.Nodes -> viewModel.addNodes(result.use.keyTable, result.addresses)
             is PendingResult.Scan -> Unit
         }
         links.takeResult()
@@ -92,6 +98,14 @@ fun ManageCategoryScreen(
         regionRequest?.let {
             links.openRegionSuggestion(it)
             viewModel.regionRequestShown()
+        }
+    }
+    // A listed node this phone had no record of, now that it has one.
+    val nodeToOpen by viewModel.nodeToOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(nodeToOpen) {
+        nodeToOpen?.let {
+            links.openPeer(it)
+            viewModel.nodeOpened()
         }
     }
     val activity = LocalActivity.current
@@ -158,8 +172,8 @@ fun ManageCategoryScreen(
                         page,
                         peers = viewModel.knownPeers.collectAsStateWithLifecycle().value,
                         phone = viewModel.phone.collectAsStateWithLifecycle().value,
-                        onChange = viewModel::changeKeys,
-                        onOpenPeer = links.openPeer,
+                        joining = viewModel.joining.collectAsStateWithLifecycle().value,
+                        actions = peerNodesActions(viewModel, links),
                     )
                     UlcpManageCategory.LIMITS -> LimitsContent(page, onSetPin = viewModel::setLimitsPin, onEdit = viewModel::edit)
                     UlcpManageCategory.REPEATER -> if (meshCore) {
@@ -176,8 +190,8 @@ fun ManageCategoryScreen(
 /**
  * What a category page reaches above it (§2.3): the place picker and the
  * time zone list, and what they hand back ([result], taken once with
- * [takeResult]); Wi-Fi's network dialogs; and a node's page, from Peer
- * nodes, on the stack the page is on.
+ * [takeResult]); Wi-Fi's network dialogs; and, from Peer nodes, a node's
+ * page on the stack the page is on, and the node picker above it.
  */
 class CategoryLinks(
     val result: PendingResult?,
@@ -188,6 +202,7 @@ class CategoryLinks(
     val openPeer: (address: String) -> Unit = {},
     val openMeshCore: () -> Unit = {},
     val openRegionSuggestion: (RegionRequest) -> Unit = {},
+    val openNodePicker: (NodePickerUse, NodePickerRequest) -> Unit = { _, _ -> },
 ) {
     companion object {
         val None = CategoryLinks(null, {}, { _, _, _ -> }, {})
@@ -210,6 +225,15 @@ private fun repeaterActions(viewModel: ManageCategoryViewModel, links: CategoryL
         onOpenMeshCore = links.openMeshCore,
     )
 }
+
+/** Peer nodes' actions: the ones the device takes at once, and the node picker above the page. */
+private fun peerNodesActions(viewModel: ManageCategoryViewModel, links: CategoryLinks) = PeerNodesActions(
+    onAddPhone = viewModel::addThisPhone,
+    onRemove = viewModel::removeKey,
+    onAdd = { use -> viewModel.nodePickerRequest(use)?.let { links.openNodePicker(use, it) } },
+    onOpen = viewModel::openNode,
+    onLookUp = viewModel::lookUpNode,
+)
 
 /** Wi-Fi's actions: the ones the device takes at once, and the network dialogs above the page. */
 private fun wifiActions(viewModel: ManageCategoryViewModel, links: CategoryLinks) = WifiActions(

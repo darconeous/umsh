@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.groups.GroupKeyText
+import com.voria.umsh.features.peers.nodepicker.NodePickerRequest
 import com.voria.umsh.features.regions.RegionRequest
 import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ManageTarget
@@ -863,5 +864,63 @@ class ShellStateTest {
         assertTrue(shell.holdsOrphanedResults)
         shell.closeOrphanedResults()
         assertEquals(null, shell.result(SETUP_FORM_ORIGIN))
+    }
+
+    /**
+     * Add administrators from Peer nodes: the picker opens above the shell
+     * once, and what it chose waits for that page alone, which takes it
+     * once, naming the list it is for.
+     */
+    @Test
+    fun chosenNodesGoBackToThePageThatOpenedThePicker() {
+        val target = ManageTarget.Peer("tallac")
+        val page = UmshKey.ManageCategory(target, UlcpManageCategory.PEER_NODES, Destination.Peers)
+        stack(Destination.Peers).add(page)
+        val request = NodePickerRequest(chosen = setOf("pat"), excluded = setOf("tallac"), limit = 8)
+        shell.openNodePicker(page.resultOrigin, NodePickerUse.DeviceAdministrators, request)
+        shell.openNodePicker(page.resultOrigin, NodePickerUse.DeviceAdministrators, request)
+        val picker = UmshKey.NodePicker(page.resultOrigin, NodePickerUse.DeviceAdministrators, listOf("pat"), listOf("tallac"), 8)
+        assertEquals(listOf(UmshKey.Shell, picker), shell.appStack.toList())
+        assertFalse(shell.holdsOrphanedResults)
+
+        // A code scanned for its search comes back to it, not to the page.
+        shell.openScanner(ScanTarget.NodePickerField, Destination.Peers)
+        shell.deliverScan(UmshKey.Scanner(ScanTarget.NodePickerField, Destination.Peers), "umsh:n:x")
+        assertEquals(picker, shell.appStack.last())
+        assertEquals(null, shell.result(page.resultOrigin))
+        assertEquals("umsh:n:x", shell.takeScan(ScanTarget.NodePickerField, Destination.Peers))
+
+        shell.deliverNodes(picker, listOf("alex", "bea"))
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+        assertFalse(shell.holdsOrphanedResults)
+        val nodes = PendingResult.Nodes(page.resultOrigin, NodePickerUse.DeviceAdministrators, listOf("alex", "bea"))
+        assertEquals(nodes, shell.takeResult(page.resultOrigin))
+        assertEquals(null, shell.takeResult(page.resultOrigin))
+    }
+
+    /** A node picker goes with the page that opened it, and with the device the setup flow let go. */
+    @Test
+    fun aNodePickerGoesWithWhatOpenedIt() {
+        val target = ManageTarget.Radio("link-1")
+        val page = UmshKey.ManageCategory(target, UlcpManageCategory.PEER_NODES, Destination.Settings)
+        stack(Destination.Settings).addAll(listOf(UmshKey.RadioDetail, page))
+        shell.openNodePicker(page.resultOrigin, NodePickerUse.DevicePeers, NodePickerRequest())
+        shell.closeRadioManagementNotFor("link-2")
+        assertTrue(shell.holdsOrphanedResults)
+        shell.closeOrphanedResults()
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+
+        shell.openDeviceSetup()
+        shell.openNodePicker(SETUP_FORM_ORIGIN, NodePickerUse.DeviceAdministrators, NodePickerRequest())
+        assertFalse(shell.holdsOrphanedResults)
+        shell.closeSetupPages()
+        assertEquals(listOf(UmshKey.Shell, UmshKey.DeviceSetup), shell.appStack.toList())
+    }
+
+    @Test
+    fun theNodePickerKeyRoundTrips() {
+        val json = kotlinx.serialization.json.Json
+        val key: UmshKey = UmshKey.NodePicker("manage/Peers/peer:x/PEER_NODES", NodePickerUse.DevicePeers, listOf("a", "b"), listOf("c"), 8)
+        assertEquals(key, json.decodeFromString(UmshKey.serializer(), json.encodeToString(UmshKey.serializer(), key)))
     }
 }

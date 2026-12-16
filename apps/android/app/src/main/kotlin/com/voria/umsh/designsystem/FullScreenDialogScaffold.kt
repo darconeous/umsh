@@ -61,6 +61,9 @@ fun FullScreenDialogScaffold(
     onNavigate: () -> Unit,
     action: DialogAction?,
     modifier: Modifier = Modifier,
+    /** Under the title, at the bar's small size (a node picker's "5 of 8"). */
+    subtitle: String? = null,
+    subtitleTag: String? = null,
     /** Icon actions before the text action (the place picker's My location). */
     iconActions: @Composable () -> Unit = {},
     /** The content spans the dialog, as the place picker's map does, rather than a 600 dp column. */
@@ -79,7 +82,7 @@ fun FullScreenDialogScaffold(
         modifier = modifier.nestedScroll(titleRows.nestedScrollConnection()),
         topBar = {
             ProvideTitleRowsScroll(titleRows) {
-                TitleRowsBar(title, subtitle = null, titleTag = null, subtitleTag = null, titleLeading = null, rowsColor = container) { barTitle ->
+                TitleRowsBar(title, subtitle = subtitle, titleTag = null, subtitleTag = subtitleTag, titleLeading = null, rowsColor = container) { barTitle ->
                     TopAppBar(
                         title = barTitle,
                         navigationIcon = {

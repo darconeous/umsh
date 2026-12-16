@@ -74,15 +74,15 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
 /** The scanner's analysis, kept across a rotation: a code accepted once is never delivered twice. */
-class ScannerViewModel : ViewModel() {
-    val analyzer = QrAnalyzer()
+class ScannerViewModel(nodesOnly: Boolean) : ViewModel() {
+    val analyzer = QrAnalyzer({ ScanCheck.check(it, nodesOnly) })
 }
 
 /**
  * The QR scanner (`qr-scanner.svg` 1–2, `permissions.svg` 2–3): a
  * full-bleed viewfinder, Close and the title above it, the torch below
- * when the camera has a flash. Only `umsh:` node codes close it
- * ([onScanned]); any other code is a pill that clears once the code leaves
+ * when the camera has a flash. Only `umsh:` codes close it ([onScanned]),
+ * and with [nodesOnly] only a node's; any other code is a pill that clears once the code leaves
  * the frame. The camera is asked for the first time the scanner opens; with
  * it refused, or camera access off, the page says so, with Allow camera;
  * a camera that fails otherwise is "Camera unavailable", with Try again. A
@@ -90,9 +90,9 @@ class ScannerViewModel : ViewModel() {
  * place. Always drawn dark, as a camera page is.
  */
 @Composable
-fun ScannerScreen(onClose: () -> Unit, onScanned: (String) -> Unit) {
+fun ScannerScreen(onClose: () -> Unit, onScanned: (String) -> Unit, nodesOnly: Boolean = false) {
     val context = LocalContext.current
-    val viewModel = viewModel { ScannerViewModel() }
+    val viewModel = viewModel { ScannerViewModel(nodesOnly) }
     val analyzer = viewModel.analyzer
     val accepted by analyzer.accepted.collectAsStateWithLifecycle()
     val refusal by analyzer.refusal.collectAsStateWithLifecycle()
@@ -184,7 +184,9 @@ fun ScannerScreen(onClose: () -> Unit, onScanned: (String) -> Unit) {
             )
         }
         TopRow(onClose)
-        if (open != null && refusal != null) ScannerPill(stringResource(R.string.scanner_not_umsh), Tags.SCANNER_PILL)
+        refusal?.takeIf { open != null }?.let {
+            ScannerPill(stringResource(if (it == ScanVerdict.NotNode) R.string.scanner_not_node else R.string.scanner_not_umsh), Tags.SCANNER_PILL)
+        }
         if (granted && held && heldShown) ScannerPill(stringResource(R.string.scanner_camera_in_use), Tags.SCANNER_IN_USE)
         if (open?.hasFlash == true) {
             Torch(

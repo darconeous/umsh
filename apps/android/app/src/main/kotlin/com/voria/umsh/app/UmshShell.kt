@@ -116,6 +116,8 @@ import com.voria.umsh.features.peers.PeersScreen
 import com.voria.umsh.features.peers.RouteScreen
 import com.voria.umsh.features.peers.RuntimeExchangeHost
 import com.voria.umsh.features.peers.manualpath.ManualPathScreen
+import com.voria.umsh.features.peers.nodepicker.NodePickerRequest
+import com.voria.umsh.features.peers.nodepicker.NodePickerScreen
 import com.voria.umsh.features.radio.RadioDetailScreen
 import com.voria.umsh.features.radio.RadioPickerScreen
 import com.voria.umsh.features.regions.RegionSuggestionScreen
@@ -423,6 +425,19 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                         )
                     }
                 }
+                entry<UmshKey.NodePicker>(metadata = dialogSurface()) { key ->
+                    // A full-screen dialog above the shell, with the radio control; no banner.
+                    AppPage(radioControl) {
+                        NodePickerScreen(
+                            title = stringResource(key.use.title),
+                            request = remember(key) { NodePickerRequest(key.chosen.toSet(), key.excluded.toSet(), key.limit, key.use.startingFilter) },
+                            onClose = { shell.popAppPage() },
+                            onAdd = { shell.deliverNodes(key, it) },
+                            onScan = { shell.openScanner(ScanTarget.NodePickerField, Destination.Peers) },
+                            scanned = shell.scanned(ScanTarget.NodePickerField, Destination.Peers),
+                        )
+                    }
+                }
                 entry<UmshKey.ManageDfu> { key ->
                     // A full-screen dialog above the shell, wherever Manage device is.
                     AppPage { DfuDialog(key.target, onClose = { shell.popAppPage() }) }
@@ -460,19 +475,25 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                 entry<UmshKey.Scanner> { key ->
                     // Full screen above the shell; a code it takes goes back to where the scan began.
                     AppPage {
-                        ScannerScreen(onClose = { shell.popAppPage() }, onScanned = { shell.deliverScan(key, it) })
+                        ScannerScreen(
+                            onClose = { shell.popAppPage() },
+                            onScanned = { shell.deliverScan(key, it) },
+                            nodesOnly = key.target == ScanTarget.NodePickerField,
+                        )
                     }
                 }
                 entry<UmshKey.DeviceSetup> {
                     // A full-screen flow above the shell, with the radio control; no banner.
                     AppPage(radioControl) {
-                        val waiting = shell.result(SETUP_FORM_ORIGIN) as? PendingResult.Regions
+                        val waiting = shell.result(SETUP_FORM_ORIGIN)
                         DeviceSetupScreen(
                             onClose = { shell.popAppPage() },
                             onOpenManagement = shell::openSetupManagement,
                             onOpenRegions = shell::openSetupRegionSuggestion,
-                            regions = waiting?.outcome,
-                            takeRegions = { shell.takeResult(SETUP_FORM_ORIGIN) },
+                            onOpenNodePicker = { shell.openNodePicker(SETUP_FORM_ORIGIN, NodePickerUse.DeviceAdministrators, it) },
+                            regions = (waiting as? PendingResult.Regions)?.outcome,
+                            administrators = (waiting as? PendingResult.Nodes)?.addresses,
+                            takeResult = { shell.takeResult(SETUP_FORM_ORIGIN) },
                         )
                     }
                 }
@@ -1166,6 +1187,7 @@ private fun ShellState.categoryLinks(key: UmshKey.ManageCategory): CategoryLinks
         openPeer = { address -> openPeer(address, key.destination) },
         openMeshCore = { openMeshCore(key) },
         openRegionSuggestion = { request -> openRegionSuggestion(key, request) },
+        openNodePicker = { use, request -> openNodePicker(origin, use, request) },
     )
 }
 

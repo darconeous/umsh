@@ -537,6 +537,24 @@
     <string name="group_kind_public">Public</string>
     <!-- A group's kind, under its name: joined with a secret key. -->
     <string name="group_kind_private">Private</string>
+    <!-- Title, in a list that can hold nodes this phone has not saved, of one it has neither saved nor heard a name from. -->
+    <string name="unknown_node">Unknown node</string>
+    <!-- A node's second line: its role, then when it was last heard, such as "Repeater · heard 4 min ago". -->
+    <string name="node_role_heard"><xliff:g id="role" example="Repeater">%1$s</xliff:g> · heard <xliff:g id="age" example="4 min ago">%2$s</xliff:g></string>
+    <!-- How many nodes a list holds, of the most it can, such as "3 of 8". -->
+    <string name="node_count_of_limit"><xliff:g id="count" example="3">%1$d</xliff:g> of <xliff:g id="limit" example="8">%2$d</xliff:g></string>
+    <!-- Choosing nodes for a list, section header: a node this phone has no record of, named by the address searched for. -->
+    <string name="node_picker_section_new">New node</string>
+    <!-- Choosing nodes for a list: second line of a node the list already holds. -->
+    <string name="node_picker_added">Added</string>
+    <!-- Choosing nodes for a list, button: adds the nodes chosen, with how many. -->
+    <string name="node_picker_add">Add <xliff:g id="count" example="3">%1$d</xliff:g></string>
+    <!-- TalkBack: a chosen node's chip, which takes it back out of the choice. -->
+    <string name="node_picker_remove">Remove <xliff:g id="name" example="Alex Moreno">%1$s</xliff:g></string>
+    <!-- Choosing nodes for a list: there are nodes to show, with or without a search, but none passes the filter chip that is on. -->
+    <string name="node_picker_filtered">No matches</string>
+    <!-- Choosing nodes for a list, button under "No matches": turns the filter chip off. -->
+    <string name="node_picker_show_all">Show all</string>
     <!-- Title of a node that has no alias and advertised no name. -->
     <string name="unnamed_node">Unnamed node</string>
     <!-- Title and role line of this phone's own companion radio among the peers. -->
@@ -2233,6 +2251,8 @@
     <string name="scanner_viewfinder_description">Camera viewfinder. Hold a UMSH code inside the frame.</string>
     <!-- Pill over the QR scanner's picture: the code in the frame is not a UMSH code; the scanner keeps running. -->
     <string name="scanner_not_umsh">Not a UMSH code</string>
+    <!-- Pill over the QR scanner's picture, while choosing nodes: the code in the frame is a group's; the scanner keeps running. -->
+    <string name="scanner_not_node">Not a node code</string>
     <!-- QR scanner without a camera picture: the camera permission is refused, or camera access is turned off on the phone. -->
     <string name="scanner_camera_off">Camera access is off for UMSH</string>
     <!-- Button under "Camera access is off for UMSH": asks for the camera again, or opens the app's settings. -->
@@ -3454,16 +3474,24 @@
     <string name="manage_peer_nodes_administrators">Administrators</string>
     <!-- Peer nodes: under the Administrators section. -->
     <string name="manage_peer_nodes_administrators_footer">These nodes can change this device\'s settings over the mesh.</string>
-    <!-- Peer nodes: a listed node this phone has saved. -->
-    <string name="manage_peer_nodes_saved">Saved</string>
-    <!-- Peer nodes: a listed node this phone has not saved; its hint is under it. -->
-    <string name="manage_peer_nodes_unsaved">Unsaved node</string>
+    <!-- Peer nodes: under the Administrators section, while managing the device over the mesh. -->
+    <string name="manage_peer_nodes_phone_stays">This phone can only be removed over Bluetooth.</string>
     <!-- Peer nodes: this phone's own entry. -->
     <string name="manage_peer_nodes_this_phone">This phone</string>
+    <!-- Peer nodes, button beside This phone: puts this phone on the device's list. -->
+    <string name="manage_peer_nodes_add_phone">Add</string>
+    <!-- TalkBack: This phone is being put on the device's list. -->
+    <string name="manage_peer_nodes_adding_phone">Adding</string>
     <!-- Peer nodes: an entry whose bytes are not a key. -->
     <string name="manage_peer_nodes_unrecognized">Unrecognized key</string>
-    <!-- Peer nodes: opens a menu of saved nodes to add. -->
-    <string name="manage_peer_nodes_add">Add a node</string>
+    <!-- Peer nodes, second line of a node this phone has not saved. -->
+    <string name="manage_peer_nodes_not_saved">Not saved</string>
+    <!-- Peer nodes, second line of a node this phone has not saved: then its role and when it was last heard, such as "Chat · heard 4 min ago". -->
+    <string name="manage_peer_nodes_not_saved_detail">Not saved · <xliff:g id="detail" example="Chat · heard 4 min ago">%1$s</xliff:g></string>
+    <!-- Peer nodes, button, and the title of the page it opens: choose nodes the device may reach without this phone. -->
+    <string name="manage_peer_nodes_add_peers">Add peers</string>
+    <!-- Peer nodes and device setup, button, and the title of the page it opens: choose nodes that may change the device's settings. -->
+    <string name="manage_peer_nodes_add_administrators">Add administrators</string>
     <!-- Peer nodes: an entry's menu item and TalkBack action that opens the node's page. -->
     <string name="manage_peer_nodes_open">Open peer page</string>
     <!-- Peer nodes: an entry's menu item and TalkBack action that takes it off the device's list. -->

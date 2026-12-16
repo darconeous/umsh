@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voria.umsh.app.AppRuntime
+import com.voria.umsh.app.NodePickerUse
 import com.voria.umsh.core.MobileAppException
 import com.voria.umsh.core.MobileDeviceSetupRecord
 import com.voria.umsh.core.MobileRegionPositionRecord
@@ -13,11 +14,14 @@ import com.voria.umsh.core.MobileSetupRefusal
 import com.voria.umsh.core.MobileSetupReviewRecord
 import com.voria.umsh.core.MobileStagedDeviceRecord
 import com.voria.umsh.core.draftAdoptRegions
+import com.voria.umsh.core.publicIdentityBytes
 import com.voria.umsh.features.onboarding.FoundRadio
 import com.voria.umsh.features.onboarding.RadioScanSource
+import com.voria.umsh.features.peers.nodepicker.NodePickerRequest
 import com.voria.umsh.features.regions.RegionRequest
 import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ValueFormats
+import com.voria.umsh.features.remotemanagement.capacity
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.radio.AdminFailure
@@ -595,9 +599,22 @@ class DeviceSetupViewModel(private val runtime: AppRuntime, private val services
         edit { setup.setPhoneAdministers(it, administers) }
     }
 
-    fun addAdministrator(key: ByteArray) {
+    /**
+     * What a node picker needs to know to choose administrators, with
+     * [listed] already among them. Never offered: the device itself, and
+     * this phone, which has its switch.
+     */
+    fun administratorPickerRequest(listed: Set<String>) = NodePickerRequest(
+        chosen = listed,
+        excluded = setOfNotNull(attached?.device?.address, runtime.identity.value.address),
+        limit = NodePickerUse.DeviceAdministrators.capacity,
+    )
+
+    /** The nodes at [addresses] put on the draft's list. */
+    fun addAdministrators(addresses: List<String>) {
         val setup = attached?.setup ?: return
-        edit { setup.addAdministrator(it, key) }
+        val keys = addresses.mapNotNull { runCatching { publicIdentityBytes(it) }.getOrNull() }
+        edit { draft -> keys.fold(draft) { listed, key -> setup.addAdministrator(listed, key) } }
     }
 
     fun removeAdministrator(key: ByteArray) {
