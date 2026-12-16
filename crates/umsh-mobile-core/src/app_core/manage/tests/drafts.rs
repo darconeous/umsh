@@ -252,6 +252,7 @@ impl Fixture {
             phone_stands_for_device: false,
             supports_wifi_station: false,
             supports_bluetooth_pairing: false,
+            companion_host: None,
             peers: None,
             administrators: None,
         }

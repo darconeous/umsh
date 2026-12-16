@@ -4,14 +4,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use umsh_ulcp::ble::BleLinkState;
 use umsh_ulcp::ids::prop;
 
 use super::{OWNER_SEED, reading, until};
 use crate::app_core::MobileAppError;
 use crate::app_core::manage::MobileManagedDevice;
 use crate::app_core::manage::records::{
-    MobileApplyOutcome, MobileApplyResult, MobileKeyTable, MobileManagementLink,
-    MobileManagementOutcome, MobileManagementProblem as Problem,
+    MobileApplyOutcome, MobileApplyResult, MobileCompanionHostRecord, MobileKeyTable,
+    MobileManagementLink, MobileManagementOutcome, MobileManagementProblem as Problem,
 };
 use crate::app_core::manage::setup::{
     MobileSetupGoal, MobileSetupProfile, MobileSetupRadioParameter, MobileSetupRefusal,
@@ -47,6 +48,39 @@ async fn forward_pushes(driver: &MobileRadioDriver, device: &MobileManagedDevice
 fn ble_enabled(device: &MobileManagedDevice) -> Option<bool> {
     reading(&device.snapshot(), UlcpManageCategory::Bluetooth)
         .and_then(|reading| reading.properties.ble_enabled)
+}
+
+/// Over Bluetooth, the one attached is this phone, which is there to
+/// administer: the device's host is not.
+#[tokio::test]
+async fn an_administrators_own_link_is_not_the_hosts() {
+    let host = [0xC4; 32];
+    for (uses_bluetooth, connected) in [(true, false), (false, true)] {
+        let core = Core::new();
+        let (link, driver) = administrative_linked_driver();
+        {
+            let mut device = link.device.lock().unwrap();
+            let mut frame = [0u8; 64];
+            let length = umsh_ulcp::frame::prop_set(&mut frame, 1, prop::HOST_KEY, &host).unwrap();
+            let session = device.session_mut();
+            session.handle_frame(&frame[..length], 0, &mut |_: &[u8]| {});
+            session.set_ble_link(BleLinkState::Attached, &mut |_: &[u8]| {});
+        }
+        let device = core
+            .core
+            .manage_administered(driver, Some(PHONE_KEY.to_vec()), uses_bluetooth)
+            .await
+            .unwrap();
+        device.load_card().await.unwrap();
+        assert_eq!(
+            device.snapshot().companion_host,
+            Some(MobileCompanionHostRecord {
+                key: host.to_vec(),
+                is_this_phone: false,
+                connected: Some(connected),
+            })
+        );
+    }
 }
 
 #[tokio::test]

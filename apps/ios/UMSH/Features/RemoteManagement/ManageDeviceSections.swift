@@ -1,4 +1,5 @@
 import SwiftUI
+import UMSHMobileCore
 
 struct ManageDeviceIdentitySection: View {
     let model: ManageDeviceModel
@@ -25,10 +26,10 @@ struct ManageDeviceIdentitySection: View {
                     .foregroundStyle(.secondary)
             }
         } footer: {
-            if let asOf = model.cardAsOf {
-                AgeLabel(since: asOf) { age in
-                    Text("Asked \(age).", comment: "When the device was last asked what it is. The placeholder is an age, such as 5 min. ago or just now.")
-                }
+            // The companion section below is part of the same answer, and
+            // carries the age where there is one.
+            if model.companionHost == nil {
+                ManageDeviceAskedLabel(model: model)
             }
         }
     }
@@ -42,6 +43,90 @@ struct ManageDeviceIdentitySection: View {
                 systemImage: model.alert == .locating ? "bell.slash" : "bell"
             )
         }
+    }
+}
+
+/// When the device was last asked what it is.
+private struct ManageDeviceAskedLabel: View {
+    let model: ManageDeviceModel
+
+    var body: some View {
+        if let asOf = model.cardAsOf {
+            AgeLabel(since: asOf) { age in
+                Text("Asked \(age).", comment: "When the device was last asked what it is. The placeholder is an age, such as 5 min. ago or just now.")
+            }
+        }
+    }
+}
+
+/// The node this device is the companion radio of, and whether that node is
+/// connected to it. The node opens its own page, as a node does everywhere;
+/// this phone has none.
+struct ManageDeviceCompanionSection: View {
+    let host: MobileCompanionHostRecord
+    let model: ManageDeviceModel
+    let browsing: RemotePeerBrowsing
+
+    var body: some View {
+        // The core reports only a key that reads as one.
+        if let identity = MeshPublicIdentity(publicKey: host.key) {
+            Section {
+                if host.isThisPhone {
+                    row(
+                        hint: identity.hint,
+                        shape: .circle,
+                        title: String(localized: "This phone", comment: "Managing a node: the device is this phone's own companion radio.")
+                    )
+                } else {
+                    let peer = browsing.peer(with: identity)
+                    NavigationLink {
+                        browsing.open(peer)
+                    } label: {
+                        row(hint: identity.hint, shape: peer.avatarShape, title: peer.listName)
+                    }
+                }
+            } header: {
+                Text("Companion Radio For", comment: "Managing a node: section header over the node whose companion radio this device is.")
+            } footer: {
+                ManageDeviceAskedLabel(model: model)
+            }
+        }
+    }
+
+    private func row(hint: MeshNodeHint, shape: PeerAvatarShape, title: String) -> some View {
+        IdentityRowLayout {
+            PeerAvatar(hint: hint, shape: shape, diameter: IdentityRowSize.compact.avatarDiameter)
+        } title: {
+            Text(verbatim: title)
+        } subtitle: {
+            if let connected = host.connected {
+                HStack(spacing: 6) {
+                    ConnectionDot(isConnected: connected)
+                    if connected {
+                        Text("Connected", comment: "Managing a node: the node whose companion radio this device is has it connected.")
+                    } else {
+                        Text("Detached", comment: "Managing a node: the node whose companion radio this device is does not have it connected.")
+                    }
+                }
+            }
+        } trailing: {
+            EmptyView()
+        }
+        .accessibilityIdentifier("manageDevice.companionHost")
+    }
+}
+
+/// Filled while connected and hollow while not, so the two differ by more
+/// than color.
+private struct ConnectionDot: View {
+    let isConnected: Bool
+
+    var body: some View {
+        Circle()
+            .strokeBorder(isConnected ? RadioStatusTone.connected.color : Color(uiColor: .tertiaryLabel), lineWidth: 1.5)
+            .background { if isConnected { Circle().fill(RadioStatusTone.connected.color) } }
+            .frame(width: 8, height: 8)
+            .accessibilityHidden(true)
     }
 }
 

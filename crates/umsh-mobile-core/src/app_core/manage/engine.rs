@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::Notify;
+use umsh_ulcp::ble::BleLinkState;
 use umsh_ulcp::ids::prop;
 
 use super::carrier::Carrier;
@@ -24,11 +25,11 @@ use super::operation::Operation;
 use super::reading::{Failure, Reading, persistent};
 use super::records::MobileManagementDraft;
 use super::records::{
-    MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileHeardNetworkRecord,
-    MobileKeyEntryRecord, MobileKeyTable, MobileKeyTableRecord, MobileManagedDeviceRecord,
-    MobileManagementLink, MobileManagementOutcome, MobileManagementProblem as Problem,
-    MobileOfferedCategoryRecord, MobileRefusal, MobileWifiOutcome, MobileWifiRefusal,
-    MobileWifiStep,
+    MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileCompanionHostRecord,
+    MobileHeardNetworkRecord, MobileKeyEntryRecord, MobileKeyTable, MobileKeyTableRecord,
+    MobileManagedDeviceRecord, MobileManagementLink, MobileManagementOutcome,
+    MobileManagementProblem as Problem, MobileOfferedCategoryRecord, MobileRefusal,
+    MobileWifiOutcome, MobileWifiRefusal, MobileWifiStep,
 };
 use super::refusal::{Stop, classify};
 use super::wifi::{classify_join, classify_update};
@@ -250,6 +251,30 @@ impl Registry {
     }
 }
 
+/// What the device says of the host it serves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct HostReport {
+    /// `PROP_HOST_KEY` verbatim.
+    key: Option<Vec<u8>>,
+    /// `PROP_BLE_LINK`.
+    ble_link: Option<u8>,
+}
+
+impl HostReport {
+    /// Take in what `values` holds of the two, leaving the rest.
+    fn absorb(&mut self, values: &BTreeMap<u32, Vec<u8>>) {
+        if let Some(key) = values.get(&prop::HOST_KEY) {
+            self.key = Some(key.clone());
+        }
+        if let Some(link) = values.get(&prop::BLE_LINK) {
+            self.ble_link = match link[..] {
+                [code] => Some(code),
+                _ => None,
+            };
+        }
+    }
+}
+
 /// The engine's own state. Never borrowed across an await.
 struct State {
     /// What the cache is keyed by, once known.
@@ -257,6 +282,8 @@ struct State {
     card: Option<UlcpDeviceCardRecord>,
     card_as_of_ms: Option<i64>,
     card_is_fresh: bool,
+    /// Asked for with the card, and kept with it.
+    host: HostReport,
     readings: Vec<Reading>,
     /// The values each category's last write was refused.
     refusals: Vec<(UlcpManageCategory, BTreeMap<u32, MobileRefusal>)>,
@@ -329,6 +356,7 @@ impl State {
     /// Fold reported values into every reading that covers them, fresh,
     /// at `instant`. Answers whether any reading did.
     fn fold(&mut self, values: &BTreeMap<u32, Vec<u8>>, instant: i64) -> bool {
+        self.host.absorb(values);
         let mut affected = false;
         for index in 0..self.readings.len() {
             let covered: BTreeMap<u32, Vec<u8>> = values
@@ -475,6 +503,7 @@ impl Engine {
             card: None,
             card_as_of_ms: None,
             card_is_fresh: false,
+            host: HostReport::default(),
             readings: Vec::new(),
             refusals: Vec::new(),
             alert: UlcpAlertState::None,
@@ -517,6 +546,7 @@ impl Engine {
                     phone_stands_for_device: false,
                     supports_wifi_station: false,
                     supports_bluetooth_pairing: false,
+                    companion_host: None,
                     peers: None,
                     administrators: None,
                 }),
@@ -703,6 +733,7 @@ impl Engine {
                 UlcpManageCategory::Bluetooth,
                 prop::BLE_BOND_COUNT,
             ),
+            companion_host: self.companion_host(&state),
             peers: table(
                 prop::DEV_PEERS,
                 properties.and_then(|properties| properties.dev_peer_keys.as_ref()),
@@ -714,6 +745,31 @@ impl Engine {
                 true,
             ),
         }
+    }
+
+    /// The node this device is a companion radio for. A radio managed over
+    /// its own link is this phone's while that link is up, which the rest
+    /// of the app already shows.
+    fn companion_host(&self, state: &State) -> Option<MobileCompanionHostRecord> {
+        if self.link == MobileManagementLink::Companion {
+            return None;
+        }
+        let key = state
+            .host
+            .key
+            .as_ref()
+            .filter(|key| key.len() == umsh_ulcp::items::PUBLIC_KEY_LEN)?;
+        let link = state.host.ble_link.and_then(BleLinkState::from_code);
+        Some(MobileCompanionHostRecord {
+            key: key.clone(),
+            is_this_phone: state.phone_node_key.as_ref() == Some(key),
+            // A device serves one host over Bluetooth at a time. Where this
+            // administrative link is the one attached, the host is not.
+            connected: link.map(|link| {
+                link.is_attached()
+                    && !(self.link == MobileManagementLink::Administrative && self.uses_bluetooth)
+            }),
+        })
     }
 
     /// Publish the record when it changed, then say so in the changes.
@@ -957,6 +1013,10 @@ impl Engine {
             device_name: stored.device_name,
             ..decoded
         });
+        state.host = HostReport {
+            key: stored.host_key,
+            ble_link: stored.ble_link,
+        };
         state.card_as_of_ms = Some(stored.fetched_at_ms);
     }
 
@@ -973,11 +1033,19 @@ impl Engine {
                     .carrier
                     .fetch(&worker_, &operation, ulcp_card_properties(), true)
                     .await?;
+                let mut host = HostReport::default();
+                host.absorb(&values(&answers));
                 let fetched = inspect_ulcp_device_card(
                     crate::mobile_mesh::ulcp_records_from_answers(answers),
                 )
                 .map_err(|_| Stop::Problem(Problem::Unreadable))?;
                 let now = worker_.clock.now_ms();
+                // Read over this phone's own link, the pair describes that
+                // link, which is gone by the time a kept card is shown.
+                let kept = match engine.link {
+                    MobileManagementLink::Companion => HostReport::default(),
+                    _ => host.clone(),
+                };
                 engine.save_card(
                     &worker_,
                     MobileStoredManagementCardRecord {
@@ -985,6 +1053,8 @@ impl Engine {
                         device_version: fetched.device_version.clone(),
                         device_model: fetched.device_model.clone(),
                         device_name: fetched.device_name.clone(),
+                        host_key: kept.key,
+                        ble_link: kept.ble_link,
                         fetched_at_ms: now,
                     },
                 );
@@ -998,6 +1068,7 @@ impl Engine {
                     state.refusals.clear();
                 }
                 state.card = Some(fetched);
+                state.host = host;
                 state.card_as_of_ms = Some(now);
                 state.card_is_fresh = true;
                 Ok(())
@@ -1121,6 +1192,7 @@ impl Engine {
                     }
                     reading.absorb(&reported, now, true, &BTreeMap::new(), revision);
                     state.set_reading(reading);
+                    state.host.absorb(&reported);
                     Ok(())
                 },
             )
@@ -1517,6 +1589,7 @@ impl Engine {
             let mut state = self.state.borrow_mut();
             state.card = None;
             state.card_as_of_ms = None;
+            state.host = HostReport::default();
             state.readings.clear();
             state.refusals.clear();
         }

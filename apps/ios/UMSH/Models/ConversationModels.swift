@@ -135,7 +135,7 @@ extension PeerSummary {
     }
 
     /// Neither saved nor ever heard to name itself: a list has nothing to
-    /// call it, and can offer to ask it who it is.
+    /// call it.
     var isUnknown: Bool {
         !isSaved && !isUlcpDevice && alias == nil && advertisedName == nil
     }

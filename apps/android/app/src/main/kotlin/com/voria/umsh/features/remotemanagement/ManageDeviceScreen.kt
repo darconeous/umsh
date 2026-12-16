@@ -1,5 +1,8 @@
 package com.voria.umsh.features.remotemanagement
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -18,9 +22,11 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,26 +37,36 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
+import com.voria.umsh.core.MobileCompanionHostRecord
 import com.voria.umsh.core.UlcpManageCategory
+import com.voria.umsh.core.inspectPublicIdentityBytes
 import com.voria.umsh.designsystem.ActionRow
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.PeerAvatar
+import com.voria.umsh.designsystem.PeerAvatarShape
+import com.voria.umsh.designsystem.ReflowingRow
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.UmshColors
 import com.voria.umsh.designsystem.ageText
+import com.voria.umsh.designsystem.reflowLines
 import com.voria.umsh.designsystem.rememberDisplayNames
 import com.voria.umsh.features.peers.PeerVerb
 import com.voria.umsh.features.peers.PeerVerbs
+import com.voria.umsh.features.peers.nodepicker.nodeTitle
 import com.voria.umsh.models.PeerSummary
+import com.voria.umsh.models.isUnknown
+import com.voria.umsh.models.unrecordedPeer
+import com.voria.umsh.services.mobilecore.RecordMapping
 import com.voria.umsh.services.radio.RadioSnapshot
 import java.time.Instant
-import com.voria.umsh.designsystem.ReflowingRow
 
 /** The confirmations Manage device asks for, kept across a rotation. */
 private enum class ManageConfirmation { Restart, FactoryReset }
@@ -73,6 +89,8 @@ fun ManageDeviceScreen(
     onOpenCategory: (UlcpManageCategory) -> Unit,
     /** The node's Neighboring repeaters, on this page's stack; offered for a node whose page offers it. */
     onOpenNeighbors: () -> Unit,
+    /** The page of the node this device is the companion radio of, on this page's stack. */
+    onOpenPeer: (address: String) -> Unit,
     onEnterDfu: () -> Unit,
 ) {
     val viewModel = runtimeViewModel { ManageDeviceViewModel(it, target) }
@@ -83,6 +101,18 @@ fun ManageDeviceScreen(
     val now by viewModel.now.collectAsStateWithLifecycle()
     var confirming by rememberSaveable { mutableStateOf<ManageConfirmation?>(null) }
     LaunchedEffect(viewModel) { viewModel.shown() }
+    // A node this phone had no record of, now that it has one.
+    val nodeToOpen by viewModel.nodeToOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(nodeToOpen) {
+        nodeToOpen?.let {
+            onOpenPeer(it)
+            viewModel.nodeOpened()
+        }
+    }
+    val activity = LocalActivity.current
+    DisposableEffect(viewModel) {
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.pageHidden() }
+    }
 
     val title = stringResource(R.string.manage_device_title)
     val shown = view
@@ -104,6 +134,7 @@ fun ManageDeviceScreen(
         Box(Modifier.padding(padding).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
                 DeviceCard(shown, peer, name, now, onLocate = viewModel::toggleLocating)
+                shown.companionHost?.let { CompanionHostRow(it, viewModel.knownPeers.collectAsStateWithLifecycle().value, onOpen = viewModel::openNode) }
                 if (shown.enteredDfu) {
                     DfuEntered()
                 } else if (shown.card != null) {
@@ -242,6 +273,59 @@ private fun DeviceCard(view: ManagedView, peer: PeerSummary?, name: String, now:
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+    }
+}
+
+/**
+ * The node this device is the companion radio of, and whether that node is
+ * connected to it. A tap opens the node's page; this phone has none.
+ */
+@Composable
+private fun CompanionHostRow(host: MobileCompanionHostRecord, peers: List<PeerSummary>, onOpen: (address: String) -> Unit) {
+    val names = rememberDisplayNames()
+    // The core reports only a key that reads as one.
+    val identity = remember(host) { runCatching { inspectPublicIdentityBytes(host.key) }.getOrNull() } ?: return
+    val hint = RecordMapping.hint(identity)
+    val peer = if (host.isThisPhone) {
+        null
+    } else {
+        peers.firstOrNull { it.address == identity.canonicalAddress } ?: unrecordedPeer(identity.canonicalAddress, hint)
+    }
+    SectionHeader(stringResource(R.string.manage_section_companion))
+    ReflowingRow(
+        headlineContent = {
+            Text(
+                peer?.let { nodeTitle(it, names) } ?: stringResource(R.string.manage_companion_this_phone),
+                maxLines = reflowLines(1),
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = host.connected?.let { { ConnectionLine(it) } },
+        leadingContent = {
+            if (peer != null) PeerAvatar(peer, describe = peer.isUnknown) else PeerAvatar(hint, PeerAvatarShape.Circle, describe = false)
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .then(if (peer != null) Modifier.clickable(role = Role.Button) { onOpen(peer.address) } else Modifier)
+            .semantics(mergeDescendants = true) {}
+            .testTag(Tags.MANAGE_COMPANION_HOST),
+    )
+}
+
+/** Connected or Detached, its dot filled or hollow so the two differ by more than color. */
+@Composable
+private fun ConnectionLine(connected: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val dot = if (connected) {
+            Modifier.background(UmshColors.fixed.connected, CircleShape)
+        } else {
+            Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+        }
+        Box(Modifier.size(8.dp).then(dot))
+        Text(
+            stringResource(if (connected) R.string.manage_companion_connected else R.string.manage_companion_detached),
+            modifier = Modifier.testTag(Tags.MANAGE_COMPANION_HOST_STATE),
+        )
     }
 }
 

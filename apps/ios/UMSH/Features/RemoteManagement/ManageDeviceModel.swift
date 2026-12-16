@@ -90,6 +90,9 @@ final class ManageDeviceModel: ManagedDeviceObserver {
 
     var card: UlcpDeviceCardRecord? { snapshot.card }
     var cardAsOf: Date? { snapshot.cardAsOfMs.map(Date.init(storeMilliseconds:)) }
+    /// The node this device is the companion radio of. Nothing once the
+    /// device is leaving UMSH, when what it last said no longer holds.
+    var companionHost: MobileCompanionHostRecord? { enteredDfu ? nil : snapshot.companionHost }
     var alert: RadioAlertState { RadioAlertState(snapshot.alert) }
     var isBusy: Bool { snapshot.busy }
     var enteredDfu: Bool { snapshot.enteredDfu }

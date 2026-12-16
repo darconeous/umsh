@@ -23,10 +23,7 @@ fun unrecordedPeer(address: String, hint: NodeHint, advertised: AdvertisedIdenti
     notifyWhenHeard = false,
 )
 
-/**
- * Neither saved nor ever heard to name itself: a list has nothing to call
- * it, and can offer to ask it who it is.
- */
+/** Neither saved nor ever heard to name itself: a list has nothing to call it. */
 val PeerSummary.isUnknown: Boolean
     get() = !isSaved && !isCompanionRadio && DisplayNames.given(this) == null
 

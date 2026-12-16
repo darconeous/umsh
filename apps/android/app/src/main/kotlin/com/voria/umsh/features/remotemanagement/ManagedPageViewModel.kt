@@ -98,6 +98,54 @@ open class ManagedPageViewModel(protected val runtime: AppRuntime, val target: M
 
     val now: StateFlow<Instant> = runtime.now
 
+    /** Every node this phone knows, to name the ones a device reports. */
+    val knownPeers: StateFlow<List<PeerSummary>> = runtime.appState
+        .map { it?.peers.orEmpty() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private var openingJob: Job? = null
+    private val _nodeToOpen = MutableStateFlow<String?>(null)
+
+    /** A node the device reports whose page is to open, by address: here, so a rotation while it is recorded still opens it. The page opens it, then calls [nodeOpened]. */
+    val nodeToOpen: StateFlow<String?> = _nodeToOpen.asStateFlow()
+
+    /**
+     * A node the device reports's page. One this phone has no record of is recorded
+     * first, unsaved, as an opened link's is: a page is about a stored node.
+     */
+    fun openNode(address: String) {
+        openingJob?.cancel()
+        if (knownPeers.value.any { it.address == address }) {
+            _nodeToOpen.value = address
+            return
+        }
+        openingJob = viewModelScope.launch {
+            try {
+                _nodeToOpen.value = runtime.recordLinkPeer(address).await()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.w(TAG, "reported node not opened: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    fun nodeOpened() {
+        _nodeToOpen.value = null
+    }
+
+    /**
+     * The page is no longer shown (Back, a page above it, another tab; not
+     * a rotation): a node still being recorded is let go, so its page never
+     * opens later on an unrelated return to this one.
+     */
+    open fun pageHidden() {
+        openingJob?.cancel()
+        openingJob = null
+        _nodeToOpen.value = null
+    }
+
     init {
         viewModelScope.launch {
             _state.value = try {
@@ -335,12 +383,6 @@ class ManageCategoryViewModel(
             ?: current
     }
 
-    /** Every node this phone knows, to name Peer nodes' rows. */
-    val knownPeers: StateFlow<List<PeerSummary>> = runtime.appState
-        .map { it?.peers.orEmpty() }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     /** This phone's own identity: Peer nodes' This phone row. */
     val phone: StateFlow<LocalIdentity> get() = runtime.identity
 
@@ -438,40 +480,6 @@ class ManageCategoryViewModel(
         return lease.setKeys(table, change(held.map { it.key }))
     }
 
-    private var openingJob: Job? = null
-    private val _nodeToOpen = MutableStateFlow<String?>(null)
-
-    /** A listed node whose page is to open, by address: here, so a rotation while it is recorded still opens it. The page opens it, then calls [nodeOpened]. */
-    val nodeToOpen: StateFlow<String?> = _nodeToOpen.asStateFlow()
-
-    /**
-     * A listed node's page. One this phone has no record of is recorded
-     * first, unsaved, as an opened link's is: a page is about a stored node.
-     */
-    fun openNode(address: String) {
-        openingJob?.cancel()
-        if (knownPeers.value.any { it.address == address }) {
-            _nodeToOpen.value = address
-            return
-        }
-        openingJob = viewModelScope.launch {
-            try {
-                _nodeToOpen.value = runtime.recordLinkPeer(address).await()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                AppLog.w(TAG, "listed node not opened: ${error.javaClass.simpleName}")
-            }
-        }
-    }
-
-    fun nodeOpened() {
-        _nodeToOpen.value = null
-    }
-
-    /** Ask a listed node who it is. */
-    fun lookUpNode(address: String): Deferred<Unit> = runtime.fetchIdentity(address)
-
     // --- Repeater -------------------------------------------------------
 
     /**
@@ -532,15 +540,11 @@ class ManageCategoryViewModel(
     private var findingJob: Job? = null
 
     /**
-     * The page is no longer shown (Back, MeshCore above it, another tab;
-     * not a rotation): an Update based on location still loading, or a
-     * node still being recorded, is let go, so Regions for this place or
-     * the node's page never opens later on an unrelated return to the page.
+     * An Update based on location still loading is let go too, so Regions
+     * for this place never opens later on an unrelated return to the page.
      */
-    fun pageHidden() {
-        openingJob?.cancel()
-        openingJob = null
-        _nodeToOpen.value = null
+    override fun pageHidden() {
+        super.pageHidden()
         findingJob?.cancel()
         findingJob = null
         _regionRequest.value = null

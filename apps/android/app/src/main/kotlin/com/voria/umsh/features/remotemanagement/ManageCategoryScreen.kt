@@ -232,7 +232,6 @@ private fun peerNodesActions(viewModel: ManageCategoryViewModel, links: Category
     onRemove = viewModel::removeKey,
     onAdd = { use -> viewModel.nodePickerRequest(use)?.let { links.openNodePicker(use, it) } },
     onOpen = viewModel::openNode,
-    onLookUp = viewModel::lookUpNode,
 )
 
 /** Wi-Fi's actions: the ones the device takes at once, and the network dialogs above the page. */

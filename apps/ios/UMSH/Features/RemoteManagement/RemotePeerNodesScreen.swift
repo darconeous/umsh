@@ -185,12 +185,7 @@ struct RemotePeerNodesScreen: View {
                         shape: peer.avatarShape,
                         title: peer.listName,
                         subtitle: node.subtitle,
-                        size: .compact,
-                        trailing: {
-                            if peer.isUnknown, let lookUp = browsing.lookUp {
-                                HintDiscoveryButton { try await lookUp(peer) }
-                            }
-                        }
+                        size: .compact
                     )
                 }
             } else {

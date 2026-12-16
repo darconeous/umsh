@@ -1536,7 +1536,7 @@ struct ConversationThreadView: View {
     /// How a sheet opened from here opens a node: the same peer page a
     /// member's sheet leads to.
     private var peerBrowsing: RemotePeerBrowsing {
-        RemotePeerBrowsing(knownPeers: peerActions.knownPeers, lookUp: peerActions.fetchIdentity) { peer in
+        RemotePeerBrowsing(knownPeers: peerActions.knownPeers) { peer in
             AnyView(
                 PeerDetailView(
                     peer: peer,

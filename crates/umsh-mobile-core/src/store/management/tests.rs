@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::super::MobilePeerUpsertRecord;
+use super::super::{BASELINE, MIGRATIONS, MobilePeerUpsertRecord};
 use super::*;
 
 const OWNER: &str = "alice";
@@ -39,6 +39,8 @@ fn card(version: Option<&str>, fetched_at_ms: i64) -> MobileStoredManagementCard
         device_version: version.map(Into::into),
         device_model: Some("T1000-E".into()),
         device_name: Some("Ridge".into()),
+        host_key: Some(vec![0xC4; 32]),
+        ble_link: Some(2),
         fetched_at_ms,
     }
 }
@@ -108,12 +110,52 @@ fn a_card_round_trips_for_its_own_identity_only() {
         device_version: None,
         device_model: None,
         device_name: None,
+        host_key: None,
+        ble_link: None,
         fetched_at_ms: 9,
     };
     save_card(&store, OWNER, blank.clone());
     assert_eq!(
         store.management_card(OWNER.into(), DEVICE.into()).unwrap(),
         Some(blank)
+    );
+}
+
+#[test]
+fn a_card_kept_before_hosts_were_opens_with_none() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory
+        .path()
+        .join("application.sqlite")
+        .display()
+        .to_string();
+    {
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection.execute_batch(BASELINE).unwrap();
+        for step in MIGRATIONS.iter().take_while(|step| step.version < 38) {
+            connection.execute_batch(step.sql).unwrap();
+        }
+        connection.pragma_update(None, "user_version", 37).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO local_identity (id, public_address, created_at_ms)
+                    VALUES ('{OWNER}', 'owner-public', 1);
+                INSERT INTO node (id, owner_identity_id, public_address)
+                    VALUES (1, '{OWNER}', '{DEVICE}');
+                INSERT INTO node_mgmt_card (node_id, capabilities, device_version,
+                        device_model, device_name, fetched_at_ms)
+                    VALUES (1, x'8102', '1.2', 'T1000-E', 'Ridge', 5);"
+            ))
+            .unwrap();
+    }
+    let store = MobileAppStore::open(path).unwrap();
+    assert_eq!(
+        store.management_card(OWNER.into(), DEVICE.into()).unwrap(),
+        Some(MobileStoredManagementCardRecord {
+            host_key: None,
+            ble_link: None,
+            ..card(Some("1.2"), 5)
+        })
     );
 }
 

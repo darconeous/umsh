@@ -2605,6 +2605,14 @@
     <string name="manage_find_device">Find this device</string>
     <!-- Managing a node: stops the device beeping or blinking. -->
     <string name="manage_stop_locating">Stop locating</string>
+    <!-- Managing a node: heading over the node whose companion radio this device is. -->
+    <string name="manage_section_companion">Companion radio for</string>
+    <!-- Managing a node: the device is this phone's own companion radio. -->
+    <string name="manage_companion_this_phone">This phone</string>
+    <!-- Managing a node: the node whose companion radio this device is has it connected. -->
+    <string name="manage_companion_connected">Connected</string>
+    <!-- Managing a node: the node whose companion radio this device is does not have it connected. -->
+    <string name="manage_companion_detached">Detached</string>
     <!-- Managing a node: heading over the categories of settings. -->
     <string name="manage_section_settings">Settings</string>
     <!-- Managing a node: heading over firmware update, restart and factory reset. -->

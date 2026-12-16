@@ -8,6 +8,7 @@ import com.voria.umsh.core.MobileApplyResult
 import com.voria.umsh.core.MobileCategoryReadingRecord
 import com.voria.umsh.core.MobileDraftKind
 import com.voria.umsh.core.MobileDraftReviewRecord
+import com.voria.umsh.core.MobileCompanionHostRecord
 import com.voria.umsh.core.MobileKeyEntryRecord
 import com.voria.umsh.core.MobileKeyTable
 import com.voria.umsh.core.MobileManagedDevice
@@ -303,6 +304,9 @@ class ManagedView private constructor(
     val busy: Boolean get() = record.busy
     val enteredDfu: Boolean get() = record.enteredDfu
     val problem: MobileManagementProblem? get() = record.problem ?: refusedCall
+
+    /** The node this device is the companion radio of. Null once the device is leaving UMSH, when what it last said no longer holds. */
+    val companionHost: MobileCompanionHostRecord? get() = record.companionHost.takeUnless { enteredDfu }
     val locating: Boolean get() = record.alert == UlcpAlertState.LOCATE
 
     /** Whether the device says it restarts on command (`CAP_REBOOT`): DFU and a factory reset end in one too. */

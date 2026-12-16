@@ -392,6 +392,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             onBack = { shell.popAppPage() },
                             onOpenCategory = { shell.openManageCategory(key, it) },
                             onOpenNeighbors = { shell.openNeighbors(key) },
+                            onOpenPeer = { shell.openPeer(it, key.destination) },
                             onEnterDfu = { shell.openManageDfu(key.target) },
                         )
                     }
@@ -982,6 +983,7 @@ private fun Destinations(shell: ShellState, viewModel: ShellViewModel) {
                 onBack = { shell.pop() },
                 onOpenCategory = { shell.openManageCategory(key, it) },
                 onOpenNeighbors = { shell.openNeighbors(key) },
+                onOpenPeer = { shell.openPeer(it, key.destination) },
                 onEnterDfu = { shell.openManageDfu(key.target) },
             )
         }

@@ -20,7 +20,8 @@ use super::{MobileAppStore, MobileStoreError};
 /// The four things worth learning once: a device's capabilities and firmware
 /// version change only when it is reflashed, its hardware never, and its name
 /// rarely. Holding them means a later open of a device's settings puts
-/// nothing on the air at all. Instants are Unix milliseconds.
+/// nothing on the air at all. The host it serves is kept with them, as
+/// something it said at that instant. Instants are Unix milliseconds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MobileStoredManagementCardRecord {
     /// `PROP_CAPS` verbatim, planned against without asking the device
@@ -32,6 +33,10 @@ pub struct MobileStoredManagementCardRecord {
     pub device_version: Option<String>,
     pub device_model: Option<String>,
     pub device_name: Option<String>,
+    /// `PROP_HOST_KEY` verbatim; `None` when the device did not answer.
+    pub host_key: Option<Vec<u8>>,
+    /// `PROP_BLE_LINK`; `None` when the device did not answer.
+    pub ble_link: Option<u8>,
     pub fetched_at_ms: i64,
 }
 
@@ -58,7 +63,7 @@ impl MobileAppStore {
             .connection()
             .query_row(
                 "SELECT c.capabilities, c.device_version, c.device_model, c.device_name,
-                    c.fetched_at_ms
+                    c.host_key, c.ble_link, c.fetched_at_ms
                 FROM node_mgmt_card c JOIN node n ON n.id = c.node_id
                 WHERE n.owner_identity_id = ? AND n.public_address = ?",
                 params![owner_identity_id, public_address],
@@ -68,7 +73,9 @@ impl MobileAppStore {
                         device_version: row.get(1)?,
                         device_model: row.get(2)?,
                         device_name: row.get(3)?,
-                        fetched_at_ms: row.get(4)?,
+                        host_key: row.get(4)?,
+                        ble_link: row.get(5)?,
+                        fetched_at_ms: row.get(6)?,
                     })
                 },
             )
@@ -112,14 +119,16 @@ impl MobileAppStore {
             transaction.execute(
                 "INSERT INTO node_mgmt_card (
                     node_id, capabilities, device_version, device_model, device_name,
-                    fetched_at_ms
+                    host_key, ble_link, fetched_at_ms
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(node_id) DO UPDATE SET
                     capabilities = excluded.capabilities,
                     device_version = excluded.device_version,
                     device_model = excluded.device_model,
                     device_name = excluded.device_name,
+                    host_key = excluded.host_key,
+                    ble_link = excluded.ble_link,
                     fetched_at_ms = excluded.fetched_at_ms",
                 params![
                     node_id,
@@ -129,6 +138,8 @@ impl MobileAppStore {
                     card.device_version,
                     card.device_model,
                     card.device_name,
+                    card.host_key,
+                    card.ble_link,
                     card.fetched_at_ms,
                 ],
             )?;

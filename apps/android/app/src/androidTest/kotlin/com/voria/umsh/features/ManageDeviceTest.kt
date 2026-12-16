@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
@@ -235,6 +236,30 @@ class ManageDeviceTest {
     }
 
     /**
+     * Tallac Ridge is Jules's companion radio, and Jules is not connected
+     * to it: the row under the card says both, and opens Jules's page on
+     * the same stack. The staged radio is this phone's own, so it has none.
+     */
+    @Test
+    fun theNodeADeviceIsTheCompanionRadioForOpensItsPage() {
+        val runtime = runtime()
+        show(runtime)
+        openTallac()
+        waitForTag(Tags.MANAGE_COMPANION_HOST)
+        compose.onNodeWithTag(Tags.MANAGE_COMPANION_HOST).assert(hasText("Jules Whitaker"))
+        assertEquals(text(R.string.manage_companion_detached), textOf(Tags.MANAGE_COMPANION_HOST_STATE))
+        click(Tags.MANAGE_COMPANION_HOST)
+        waitFor { (shell.stacks.getValue(Destination.Peers).last() as? UmshKey.PeerPage)?.address == JULES }
+
+        compose.runOnUiThread {
+            shell.select(Destination.Settings)
+            shell.openManageDevice(ManageTarget.Radio(runtime.radio.value!!.linkId!!), Destination.Settings)
+        }
+        waitFor { textOf(Tags.MANAGE_CARD_ASKED).isNotEmpty() }
+        assertFalse(present(Tags.MANAGE_COMPANION_HOST))
+    }
+
+    /**
      * Made unreachable, Refresh ends Unreachable in the strip, which its
      * close clears; Maintenance waits while the device is asked; Cancel while
      * waiting clears the strip at once; reachable again, a later Refresh
@@ -438,5 +463,8 @@ class ManageDeviceTest {
         fun address(seed: Int) = MobileIdentity.unlock(ByteArray(32) { seed.toByte() }).use { it.publicIdentity().canonicalAddress }
 
         val TALLAC = address(0x22)
+
+        /** Whose companion radio Tallac Ridge is. */
+        val JULES = address(0x44)
     }
 }

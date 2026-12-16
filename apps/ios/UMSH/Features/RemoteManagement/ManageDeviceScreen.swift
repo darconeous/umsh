@@ -84,6 +84,9 @@ private struct ManageDeviceContent: View {
     var body: some View {
         Form {
             ManageDeviceIdentitySection(model: model)
+            if let host = model.companionHost {
+                ManageDeviceCompanionSection(host: host, model: model, browsing: browsing)
+            }
             if model.enteredDfu {
                 Section {
                     Label("DFU entry confirmed", systemImage: "checkmark.circle")
@@ -235,9 +238,12 @@ final class ManagementLease {
 /// screen is pushed from inside it.
 struct RemotePeerBrowsing {
     let knownPeers: [PeerSummary]
-    /// Ask a node who it is. Its answer reaches `knownPeers`.
-    let lookUp: ((PeerSummary) async throws -> Void)?
     let open: @MainActor (PeerSummary) -> AnyView
+
+    /// The node with this identity, recorded here or not.
+    func peer(with identity: MeshPublicIdentity) -> PeerSummary {
+        knownPeers.first { $0.identity.canonicalAddress == identity.canonicalAddress } ?? .unrecorded(identity)
+    }
 }
 
 /// One category row: what it is called, and what it opens.

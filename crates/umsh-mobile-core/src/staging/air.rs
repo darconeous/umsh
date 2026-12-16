@@ -36,6 +36,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use umsh_core::{PayloadType, PublicKey};
+use umsh_crypto::NodeIdentity;
+use umsh_crypto::software::SoftwareIdentity;
 use umsh_node::location::NodeLocation;
 use umsh_node_mgmt::{Admission, Admitted, Answer, Responder, admit, authorize};
 use umsh_ulcp::battery::{BatteryChargeState, BatteryStatus};
@@ -133,6 +135,9 @@ const _: () = assert!(matches!(NODES[SPEAKER].role, Role::Chat));
 const MANAGED_SEED: u8 = 0x22;
 const MANAGED: usize = place(MANAGED_SEED);
 const _: () = assert!(matches!(NODES[MANAGED].role, Role::Repeater));
+/// Whose companion radio the managed repeater is: Jules Whitaker, who is
+/// never connected to it.
+const MANAGED_HOST_SEED: u8 = 0x44;
 
 /// The place in [`NODES`] of the node with `seed`. A seed no node has
 /// fails the build.
@@ -1115,8 +1120,8 @@ impl Managed {
     /// The repeater's receive tap: admit Node Management Requests against
     /// the device's administrators, as the firmware's responder does, and
     /// hand them to the air. It claims nothing, so every other observer
-    /// still sees the packet. The repeater is never tethered, so it has no
-    /// host to hear beside its administrators.
+    /// still sees the packet. The repeater's host is never connected and
+    /// never asks it anything, so only its administrators are heard.
     fn tap(&self, requests: mpsc::UnboundedSender<Management>) -> ReceiveTap {
         let admins = self.admins.clone();
         Box::new(move |packet| {
@@ -1150,18 +1155,22 @@ impl Managed {
             self.device.session().dev_admins().collect();
     }
 
-    /// List `phone` as an administrator and save, as the repeater's owner
-    /// would over USB before going up the ridge.
+    /// Make the repeater its host's companion radio, list `phone` as an
+    /// administrator and save, as the repeater's owner would over USB
+    /// before going up the ridge.
     fn administer(&mut self, phone: [u8; 32], now_ms: u64) {
         if self.device.session().dev_admins().any(|key| key == phone) {
             return;
         }
         self.device.attach();
+        let host = SoftwareIdentity::from_secret_bytes(&[MANAGED_HOST_SEED; 32]);
         let mut frame = [0u8; 64];
-        let inserted = ulcp_frame::prop_insert(&mut frame, 1, prop::DEV_ADMINS, &phone);
+        let hosted = ulcp_frame::prop_set(&mut frame, 1, prop::HOST_KEY, &host.public_key().0);
+        self.ingest(hosted.map(|len| &frame[..len]), now_ms);
+        let inserted = ulcp_frame::prop_insert(&mut frame, 2, prop::DEV_ADMINS, &phone);
         self.ingest(inserted.map(|len| &frame[..len]), now_ms);
         let mut frame = [0u8; 8];
-        let saved = ulcp_frame::save(&mut frame, 2);
+        let saved = ulcp_frame::save(&mut frame, 3);
         self.ingest(saved.map(|len| &frame[..len]), now_ms);
         while self.device.take_outbound().is_some() {}
         self.device.detach();

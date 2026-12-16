@@ -10,9 +10,10 @@ use super::{Bench, device_values, name, reading, time, until};
 use crate::app_core::MobileAppError;
 use crate::app_core::clock::Clock;
 use crate::app_core::manage::records::{
-    MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileManagementLink,
-    MobileManagementOutcome, MobileManagementProblem as Problem, MobilePropertyState,
-    MobileRefusal, MobileRefusalReason, MobileTemperatureNames, MobileTemperatureValue,
+    MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileCompanionHostRecord,
+    MobileManagementLink, MobileManagementOutcome, MobileManagementProblem as Problem,
+    MobilePropertyState, MobileRefusal, MobileRefusalReason, MobileTemperatureNames,
+    MobileTemperatureValue,
 };
 use crate::app_core::manage::refusal::Stop;
 use crate::mobile_mesh::MobileMeshResetScope;
@@ -430,6 +431,121 @@ async fn over_the_mesh_a_second_open_asks_nothing() {
     assert!(!identity.is_fresh);
     // A cache-built reading refused nothing, so it answers every id.
     assert_eq!(identity.answered, identity.property_ids);
+}
+
+// MARK: The companion host
+
+fn host(key: &[u8], is_this_phone: bool, connected: Option<bool>) -> MobileCompanionHostRecord {
+    MobileCompanionHostRecord {
+        key: key.to_vec(),
+        is_this_phone,
+        connected,
+    }
+}
+
+#[tokio::test]
+async fn the_card_says_whose_companion_radio_a_device_is_and_is_remembered() {
+    let bench = Bench::new(MESH).await;
+    bench.script.set(prop::HOST_KEY, vec![0xC4; 32]);
+    bench.script.set(prop::BLE_LINK, vec![2]);
+    bench.device.load_card().await.unwrap();
+    let connected = Some(host(&[0xC4; 32], false, Some(true)));
+    assert_eq!(bench.snapshot().companion_host, connected);
+    assert_eq!(fetches(&bench.script.asked()).len(), 1);
+    bench.device.release();
+
+    bench.script.clear_asked();
+    let reopened = bench.handle(MESH).await;
+    reopened.load_card().await.unwrap();
+    assert_eq!(bench.script.asked(), Vec::<Call>::new());
+    assert_eq!(reopened.snapshot().companion_host, connected);
+
+    // A central that has not attached is not the host.
+    for link in [0, 1] {
+        bench.script.set(prop::BLE_LINK, vec![link]);
+        reopened.refresh_card().await.unwrap();
+        assert_eq!(
+            reopened.snapshot().companion_host,
+            Some(host(&[0xC4; 32], false, Some(false)))
+        );
+    }
+
+    // The device serves no one now.
+    bench.script.set(prop::HOST_KEY, Vec::new());
+    reopened.refresh_card().await.unwrap();
+    assert_eq!(reopened.snapshot().companion_host, None);
+}
+
+#[tokio::test]
+async fn a_host_is_shown_without_a_state_the_device_does_not_report() {
+    let bench = Bench::new(MESH).await;
+    bench.device.load_card().await.unwrap();
+    assert_eq!(bench.snapshot().companion_host, None, "no host key");
+
+    bench
+        .script
+        .set(prop::HOST_KEY, super::script::PHONE_NODE_KEY.to_vec());
+    bench
+        .script
+        .refuse(prop::BLE_LINK, Some(Status::PROP_NOT_FOUND.0));
+    bench.device.refresh_card().await.unwrap();
+    assert_eq!(
+        bench.snapshot().companion_host,
+        Some(host(&super::script::PHONE_NODE_KEY, true, None))
+    );
+
+    bench.script.unrefuse(prop::BLE_LINK);
+    bench.script.set(prop::BLE_LINK, vec![9]);
+    bench.device.refresh_card().await.unwrap();
+    assert_eq!(
+        bench.snapshot().companion_host,
+        Some(host(&super::script::PHONE_NODE_KEY, true, None))
+    );
+
+    bench.script.refuse(prop::HOST_KEY, None);
+    bench.device.refresh_card().await.unwrap();
+    assert_eq!(bench.snapshot().companion_host, None);
+}
+
+#[tokio::test]
+async fn this_phones_own_radio_names_no_host() {
+    let bench = Bench::new(COMPANION).await;
+    bench
+        .script
+        .set(prop::HOST_KEY, super::script::PHONE_NODE_KEY.to_vec());
+    bench.script.set(prop::BLE_LINK, vec![2]);
+    bench.device.load_card().await.unwrap();
+    assert_eq!(bench.snapshot().companion_host, None);
+    bench.device.release();
+
+    // Let go and opened across the mesh from what was kept, it does not say
+    // this phone is still connected.
+    bench.script.clear_asked();
+    let across = bench.handle(MESH).await;
+    across.load_card().await.unwrap();
+    assert_eq!(bench.script.asked(), Vec::<Call>::new());
+    assert!(across.snapshot().card.is_some());
+    assert_eq!(across.snapshot().companion_host, None);
+}
+
+/// Anything the device says of its Bluetooth afterwards moves the host's
+/// state too, from whichever screen asked.
+#[tokio::test]
+async fn a_later_link_report_moves_the_host() {
+    let bench = Bench::station(MobileManagementLink::Administrative).await;
+    bench.script.set(prop::HOST_KEY, vec![0xC4; 32]);
+    bench.device.load_card().await.unwrap();
+    let away = Some(host(&[0xC4; 32], false, Some(false)));
+    let here = Some(host(&[0xC4; 32], false, Some(true)));
+    assert_eq!(bench.snapshot().companion_host, away);
+
+    bench.script.set(prop::BLE_LINK, vec![2]);
+    bench
+        .device
+        .refresh_category(UlcpManageCategory::Bluetooth)
+        .await
+        .unwrap();
+    assert_eq!(bench.snapshot().companion_host, here);
 }
 
 #[tokio::test]

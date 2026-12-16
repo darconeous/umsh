@@ -18360,6 +18360,81 @@ public func FfiConverterTypeMobileChoiceList_lower(_ value: MobileChoiceList) ->
 
 
 /**
+ * The node a device is a companion radio for.
+ */
+public struct MobileCompanionHostRecord: Equatable, Hashable {
+    /**
+     * Its node key, 32 octets.
+     */
+    public var key: Data
+    public var isThisPhone: Bool
+    /**
+     * Whether it is on the device's Bluetooth. `None` when the device has
+     * none, or did not say.
+     */
+    public var connected: Bool?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its node key, 32 octets.
+         */key: Data, isThisPhone: Bool,
+        /**
+         * Whether it is on the device's Bluetooth. `None` when the device has
+         * none, or did not say.
+         */connected: Bool?) {
+        self.key = key
+        self.isThisPhone = isThisPhone
+        self.connected = connected
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileCompanionHostRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileCompanionHostRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileCompanionHostRecord {
+        return
+            try MobileCompanionHostRecord(
+                key: FfiConverterData.read(from: &buf),
+                isThisPhone: FfiConverterBool.read(from: &buf),
+                connected: FfiConverterOptionBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileCompanionHostRecord, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.key, into: &buf)
+        FfiConverterBool.write(value.isThisPhone, into: &buf)
+        FfiConverterOptionBool.write(value.connected, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileCompanionHostRecord_lift(_ buf: RustBuffer) throws -> MobileCompanionHostRecord {
+    return try FfiConverterTypeMobileCompanionHostRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileCompanionHostRecord_lower(_ value: MobileCompanionHostRecord) -> RustBuffer {
+    return FfiConverterTypeMobileCompanionHostRecord.lower(value)
+}
+
+
+/**
  * How far the device's own interface is limited. The PIN is not a
  * field: it is write-only, and set on its own.
  */
@@ -19785,6 +19860,12 @@ public struct MobileManagedDeviceRecord: Equatable, Hashable {
      */
     public var supportsBluetoothPairing: Bool
     /**
+     * The node this device is a companion radio for, as the card last
+     * told. `None` when it serves none or did not say, and for this
+     * phone's own attached radio.
+     */
+    public var companionHost: MobileCompanionHostRecord?
+    /**
      * The peer-nodes reading's peer table, once read.
      */
     public var peers: MobileKeyTableRecord?
@@ -19841,6 +19922,11 @@ public struct MobileManagedDeviceRecord: Equatable, Hashable {
          * The device answered for its Bluetooth bonds.
          */supportsBluetoothPairing: Bool,
         /**
+         * The node this device is a companion radio for, as the card last
+         * told. `None` when it serves none or did not say, and for this
+         * phone's own attached radio.
+         */companionHost: MobileCompanionHostRecord?,
+        /**
          * The peer-nodes reading's peer table, once read.
          */peers: MobileKeyTableRecord?,
         /**
@@ -19866,6 +19952,7 @@ public struct MobileManagedDeviceRecord: Equatable, Hashable {
         self.phoneStandsForDevice = phoneStandsForDevice
         self.supportsWifiStation = supportsWifiStation
         self.supportsBluetoothPairing = supportsBluetoothPairing
+        self.companionHost = companionHost
         self.peers = peers
         self.administrators = administrators
     }
@@ -19906,6 +19993,7 @@ public struct FfiConverterTypeMobileManagedDeviceRecord: FfiConverterRustBuffer 
                 phoneStandsForDevice: FfiConverterBool.read(from: &buf),
                 supportsWifiStation: FfiConverterBool.read(from: &buf),
                 supportsBluetoothPairing: FfiConverterBool.read(from: &buf),
+                companionHost: FfiConverterOptionTypeMobileCompanionHostRecord.read(from: &buf),
                 peers: FfiConverterOptionTypeMobileKeyTableRecord.read(from: &buf),
                 administrators: FfiConverterOptionTypeMobileKeyTableRecord.read(from: &buf)
         )
@@ -19932,6 +20020,7 @@ public struct FfiConverterTypeMobileManagedDeviceRecord: FfiConverterRustBuffer 
         FfiConverterBool.write(value.phoneStandsForDevice, into: &buf)
         FfiConverterBool.write(value.supportsWifiStation, into: &buf)
         FfiConverterBool.write(value.supportsBluetoothPairing, into: &buf)
+        FfiConverterOptionTypeMobileCompanionHostRecord.write(value.companionHost, into: &buf)
         FfiConverterOptionTypeMobileKeyTableRecord.write(value.peers, into: &buf)
         FfiConverterOptionTypeMobileKeyTableRecord.write(value.administrators, into: &buf)
     }
@@ -46167,6 +46256,30 @@ fileprivate struct FfiConverterOptionTypeMobileChatChangesRecord: FfiConverterRu
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeMobileChatChangesRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeMobileCompanionHostRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileCompanionHostRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobileCompanionHostRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobileCompanionHostRecord.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

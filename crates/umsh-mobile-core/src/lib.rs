@@ -35,28 +35,29 @@ mod virtual_radio;
 pub use app_core::{
     MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileApplyWarning,
     MobileBluetoothDraft, MobileBridgeDraft, MobileCategoryReadingRecord, MobileChoiceField,
-    MobileChoiceList, MobileDeviceLimitsDraft, MobileDeviceSetup, MobileDeviceSetupRecord,
-    MobileDraftChoiceRecord, MobileDraftDetails, MobileDraftKind, MobileDraftReviewRecord,
-    MobileFieldProblem, MobileFieldProblemRecord, MobileGnssDraft, MobileHeardNetworkRecord,
-    MobileIdentityDraft, MobileIntegerField, MobileKeyEntryRecord, MobileKeyListField,
-    MobileKeyTable, MobileKeyTableRecord, MobileManagedDevice, MobileManagedDeviceRecord,
-    MobileManagementDraft, MobileManagementLink, MobileManagementOutcome, MobileManagementProblem,
-    MobileMeshCoreDraft, MobileNetworkDraft, MobileOfferedCategoryRecord,
-    MobileOptionalIntegerField, MobilePositionField, MobilePropertyRefusalRecord,
-    MobilePropertyState, MobilePropertyStateRecord, MobilePropertyValueRecord, MobileRadioDraft,
-    MobileRefusal, MobileRefusalReason, MobileRegionEntryProblem, MobileRepeaterDraft,
-    MobileSetupApplyOutcome, MobileSetupChoicesRecord, MobileSetupCompanionRecord,
-    MobileSetupDraft, MobileSetupGoal, MobileSetupNote, MobileSetupProfile, MobileSetupProfileGap,
-    MobileSetupRadioParameter, MobileSetupRefusal, MobileSetupResult, MobileSetupReviewRecord,
-    MobileSetupSection, MobileSetupSetting, MobileSetupUnreadable, MobileTemperatureNames,
-    MobileTemperatureRowRecord, MobileTemperatureSummaryRecord, MobileTemperatureValue,
-    MobileTextField, MobileTextListField, MobileTimeDraft, MobileToggleField, MobileWifiDraft,
-    MobileWifiEntryCheckRecord, MobileWifiEntryProblem, MobileWifiJoinPlanRecord,
-    MobileWifiOutcome, MobileWifiRefusal, MobileWifiStep, draft_add_meshcore_region,
-    draft_add_repeater_region, draft_adopt_preset, draft_adopt_regions, draft_choice_lists,
-    draft_clear_position, draft_place, draft_place_from_phone, draft_set_precision,
-    limits_pin_acceptable, setup_adopt_preset, setup_set_radio_parameter, wifi_edit_plan,
-    wifi_entry_check, wifi_join_plan, wifi_offered_modes,
+    MobileChoiceList, MobileCompanionHostRecord, MobileDeviceLimitsDraft, MobileDeviceSetup,
+    MobileDeviceSetupRecord, MobileDraftChoiceRecord, MobileDraftDetails, MobileDraftKind,
+    MobileDraftReviewRecord, MobileFieldProblem, MobileFieldProblemRecord, MobileGnssDraft,
+    MobileHeardNetworkRecord, MobileIdentityDraft, MobileIntegerField, MobileKeyEntryRecord,
+    MobileKeyListField, MobileKeyTable, MobileKeyTableRecord, MobileManagedDevice,
+    MobileManagedDeviceRecord, MobileManagementDraft, MobileManagementLink,
+    MobileManagementOutcome, MobileManagementProblem, MobileMeshCoreDraft, MobileNetworkDraft,
+    MobileOfferedCategoryRecord, MobileOptionalIntegerField, MobilePositionField,
+    MobilePropertyRefusalRecord, MobilePropertyState, MobilePropertyStateRecord,
+    MobilePropertyValueRecord, MobileRadioDraft, MobileRefusal, MobileRefusalReason,
+    MobileRegionEntryProblem, MobileRepeaterDraft, MobileSetupApplyOutcome,
+    MobileSetupChoicesRecord, MobileSetupCompanionRecord, MobileSetupDraft, MobileSetupGoal,
+    MobileSetupNote, MobileSetupProfile, MobileSetupProfileGap, MobileSetupRadioParameter,
+    MobileSetupRefusal, MobileSetupResult, MobileSetupReviewRecord, MobileSetupSection,
+    MobileSetupSetting, MobileSetupUnreadable, MobileTemperatureNames, MobileTemperatureRowRecord,
+    MobileTemperatureSummaryRecord, MobileTemperatureValue, MobileTextField, MobileTextListField,
+    MobileTimeDraft, MobileToggleField, MobileWifiDraft, MobileWifiEntryCheckRecord,
+    MobileWifiEntryProblem, MobileWifiJoinPlanRecord, MobileWifiOutcome, MobileWifiRefusal,
+    MobileWifiStep, draft_add_meshcore_region, draft_add_repeater_region, draft_adopt_preset,
+    draft_adopt_regions, draft_choice_lists, draft_clear_position, draft_place,
+    draft_place_from_phone, draft_set_precision, limits_pin_acceptable, setup_adopt_preset,
+    setup_set_radio_parameter, wifi_edit_plan, wifi_entry_check, wifi_join_plan,
+    wifi_offered_modes,
 };
 pub use app_core::{
     MobileAppChangesRecord, MobileAppChatRequest, MobileAppConfigRecord, MobileAppCore,
@@ -159,7 +160,7 @@ uniffi::setup_scaffolding!();
 ///
 /// Increment this when a binding-visible operation, record, or error contract
 /// changes incompatibly. It is independent of the UMSH wire version.
-pub const MOBILE_API_VERSION: u16 = 110;
+pub const MOBILE_API_VERSION: u16 = 111;
 
 /// Stable error categories consumed by platform adapters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]

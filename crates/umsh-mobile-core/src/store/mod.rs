@@ -247,6 +247,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 37,
         sql: include_str!("migration_v37.sql"),
     },
+    Migration {
+        version: 38,
+        sql: include_str!("migration_v38.sql"),
+    },
 ];
 
 /// How long a statement waits on another connection's lock before failing.

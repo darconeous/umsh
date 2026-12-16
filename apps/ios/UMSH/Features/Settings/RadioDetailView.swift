@@ -816,7 +816,7 @@ struct RadioDetailView: View {
     /// How the management sheet's peer lists open a node from here: the
     /// same peer page they open anywhere else.
     private var companionBrowsing: RemotePeerBrowsing {
-        RemotePeerBrowsing(knownPeers: peerActions.knownPeers, lookUp: peerActions.fetchIdentity) { peer in
+        RemotePeerBrowsing(knownPeers: peerActions.knownPeers) { peer in
             AnyView(
                 PeerDetailView(
                     peer: peer,

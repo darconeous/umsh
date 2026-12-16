@@ -698,6 +698,8 @@ object Tags {
     const val MANAGE_CARD_ASKED = "manage_card_asked"
     const val MANAGE_CARD_STATE = "manage_card_state"
     const val MANAGE_CATEGORY = "manage_category"
+    const val MANAGE_COMPANION_HOST = "manage_companion_host"
+    const val MANAGE_COMPANION_HOST_STATE = "manage_companion_host_state"
     const val MANAGE_DEVICE = "manage_device"
     const val MANAGE_DFU = "manage_dfu"
     const val MANAGE_DFU_BLE_RANGE = "manage_dfu_ble_range"

@@ -6942,9 +6942,10 @@ mod tests {
         assert_eq!(asked_in_order, keys);
     }
 
-    /// The identity card: capabilities, firmware version, name and model
-    /// in a single exchange, which is what every later screen is planned
-    /// against and what caching it saves on every reopen.
+    /// The identity card: capabilities, firmware version, name, model and
+    /// the host it serves in a single exchange, which is what every later
+    /// screen is planned against and what caching it saves on every
+    /// reopen.
     #[test]
     fn the_identity_card_is_one_exchange() {
         let card = crate::ulcp::ulcp_card_properties();
@@ -6954,7 +6955,7 @@ mod tests {
 
         crawl.receive(&are_reply(&card)).unwrap();
         assert!(crawl.pending.is_empty(), "one exchange covered the card");
-        assert_eq!(crawl.answers.len(), 4);
+        assert_eq!(crawl.answers.len(), card.len());
         assert!(crawl.next_request().unwrap().is_none());
     }
 

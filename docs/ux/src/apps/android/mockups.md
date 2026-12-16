@@ -699,6 +699,10 @@ screen in this batch shows or edits the radio's own group list.
   attached, as Radio Detail does.
 - In a detail pane, Manage device and its pages draw the pane's card; beside
   the rail they draw without one (batch 6a).
+- **Phase 5:** under the device card, **Companion radio for** names the node
+  whose companion radio the device is, and says **Connected** or
+  **Detached** when the device does. A tap opens that node's page; **This
+  phone** has none. This phone's own radio has no such section.
 - **Phase 5:** altitude follows the locale's measurement system: a US or UK
   English phone shows and takes feet. The time-zone list draws the
   pane's card like the rest of Manage.
@@ -724,7 +728,7 @@ screen in this batch shows or edits the radio's own group list.
   after the nodes the device holds, with **Add** beside it.
 - A tap opens a node's page, a long press offers **Remove**. This phone
   can't be removed as administrator over the mesh, and the footer says so.
-- An unknown node carries a button that asks it who it is.
+- An unknown node lists last. Its own page can ask it who it is.
 - The **node picker** is a full-screen dialog that any list of nodes can
   open: Peer nodes and device setup do. It knows only the list's name, what
   the list holds, what it never takes, and its limit.

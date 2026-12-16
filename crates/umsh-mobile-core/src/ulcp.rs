@@ -5543,7 +5543,9 @@ pub fn ulcp_managed_property_ids() -> UlcpManagedPropertyIds {
     }
 }
 
-/// The four properties a device is identified by, asked for together.
+/// What a device is asked on sight: the four properties it is identified
+/// by, and the two that say which node it is a companion radio for and
+/// whether that node is on its Bluetooth.
 ///
 /// Capabilities first, so a device that declines the batch teaches the
 /// crawl to ask one at a time before the rest.
@@ -5553,6 +5555,8 @@ pub fn ulcp_card_properties() -> Vec<u32> {
         prop::DEV_VERSION,
         prop::DEV_MODEL,
         prop::DEV_NAME,
+        prop::HOST_KEY,
+        prop::BLE_LINK,
     ]
 }
 

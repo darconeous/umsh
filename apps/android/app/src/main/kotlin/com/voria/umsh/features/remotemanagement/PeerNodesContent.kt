@@ -47,7 +47,6 @@ import com.voria.umsh.core.MobileKeyEntryRecord
 import com.voria.umsh.core.MobileKeyTable
 import com.voria.umsh.core.ulcpMaxDevAdmins
 import com.voria.umsh.designsystem.AvatarSize
-import com.voria.umsh.designsystem.HintLookupButton
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.PeerAvatarShape
 import com.voria.umsh.designsystem.ReflowingRow
@@ -66,7 +65,6 @@ import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.isUnknown
 import java.time.Instant
-import kotlinx.coroutines.Deferred
 
 /** What Peer nodes asks for: what the device takes at once, and what opens above the page. */
 internal class PeerNodesActions(
@@ -75,7 +73,6 @@ internal class PeerNodesActions(
     /** Choose the nodes to add. */
     val onAdd: (NodePickerUse) -> Unit,
     val onOpen: (address: String) -> Unit,
-    val onLookUp: (address: String) -> Deferred<Unit>,
 )
 
 /**
@@ -154,7 +151,6 @@ private fun KeyTableSection(
                     tag = Tags.managePeerNode(tag, index),
                     onOpen = actions.onOpen,
                     onRemove = { actions.onRemove(table, row.key) }.takeIf { row.removable && !page.busy },
-                    onLookUp = actions.onLookUp,
                 )
             }
         }
@@ -239,8 +235,7 @@ private fun PhoneRow(phone: LocalIdentity, listed: Boolean, modifier: Modifier =
 
 /**
  * One key a device holds, as a node: by the name this phone knows it by,
- * or as Unknown node, which [onLookUp] can ask who it is. Bytes that are no
- * key have no page. Shared with device setup, which opens no pages.
+ * or as Unknown node. Bytes that are no key have no page. Shared with device setup, which opens no pages.
  */
 @Composable
 internal fun NodeKeyRow(
@@ -250,7 +245,6 @@ internal fun NodeKeyRow(
     tag: String,
     onOpen: ((address: String) -> Unit)?,
     onRemove: (() -> Unit)?,
-    onLookUp: ((address: String) -> Deferred<Unit>)? = null,
 ) {
     val peer = row.peer
     val open = if (peer != null && onOpen != null) ({ onOpen(peer.address) }) else null
@@ -270,12 +264,6 @@ internal fun NodeKeyRow(
                 } else {
                     PeerAvatar(NodeHint(Octets(ByteArray(0)), ""), PeerAvatarShape.Hexagon, describe = false)
                 }
-            },
-            trailing = RowTrailing.Beside,
-            trailingContent = if (peer != null && peer.isUnknown && onLookUp != null) {
-                { HintLookupButton({ onLookUp(peer.address) }, Modifier.testTag(Tags.hintLookup(peer.hint.octets.hex()))) }
-            } else {
-                null
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = modifier,

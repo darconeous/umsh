@@ -59,10 +59,25 @@ pub struct MobileManagedDeviceRecord {
     pub supports_wifi_station: bool,
     /// The device answered for its Bluetooth bonds.
     pub supports_bluetooth_pairing: bool,
+    /// The node this device is a companion radio for, as the card last
+    /// told. `None` when it serves none or did not say, and for this
+    /// phone's own attached radio.
+    pub companion_host: Option<MobileCompanionHostRecord>,
     /// The peer-nodes reading's peer table, once read.
     pub peers: Option<MobileKeyTableRecord>,
     /// The peer-nodes reading's administrators, once read.
     pub administrators: Option<MobileKeyTableRecord>,
+}
+
+/// The node a device is a companion radio for.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MobileCompanionHostRecord {
+    /// Its node key, 32 octets.
+    pub key: Vec<u8>,
+    pub is_this_phone: bool,
+    /// Whether it is on the device's Bluetooth. `None` when the device has
+    /// none, or did not say.
+    pub connected: Option<bool>,
 }
 
 /// A category this device offers, with the properties it covers.

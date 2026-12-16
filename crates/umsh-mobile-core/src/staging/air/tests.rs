@@ -583,7 +583,16 @@ async fn the_managed_repeater_is_read_written_and_saved() {
 
     let read = phone
         .session
-        .begin_management_fetch(tallac.clone(), vec![prop::DEV_KEY, prop::DEV_NAME], true)
+        .begin_management_fetch(
+            tallac.clone(),
+            vec![
+                prop::DEV_KEY,
+                prop::DEV_NAME,
+                prop::HOST_KEY,
+                prop::BLE_LINK,
+            ],
+            true,
+        )
         .unwrap();
     let read = phone.managed(read, limit).await;
     assert_eq!(read.outcome, MobileMeshManagementOutcome::Replied);
@@ -595,6 +604,16 @@ async fn the_managed_repeater_is_read_written_and_saved() {
     assert_eq!(
         answered(&read, prop::DEV_NAME).as_deref(),
         Some(NODES[MANAGED].name.as_bytes())
+    );
+    assert_eq!(
+        answered(&read, prop::HOST_KEY),
+        Some(public_identity_bytes(address_of(MANAGED_HOST_SEED)).unwrap()),
+        "it is Jules's companion radio"
+    );
+    assert_eq!(
+        answered(&read, prop::BLE_LINK),
+        Some(vec![0]),
+        "who is not connected to it"
     );
 
     let written = phone

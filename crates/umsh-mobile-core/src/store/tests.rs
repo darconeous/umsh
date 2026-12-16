@@ -671,6 +671,8 @@ fn fill_every_table(store: &MobileAppStore) {
                 device_version: None,
                 device_model: None,
                 device_name: None,
+                host_key: None,
+                ble_link: None,
                 fetched_at_ms: 1,
             },
         )
