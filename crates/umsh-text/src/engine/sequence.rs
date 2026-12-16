@@ -127,16 +127,6 @@ impl EditRing {
             .unwrap_or(id)
     }
 
-    /// The IDs of earlier edits recorded against `original`.
-    pub fn edits_of(&self, original: u8) -> heapless::Vec<u8, 8> {
-        let original = self.resolve(original);
-        self.entries
-            .iter()
-            .filter(|(_, entry_original)| *entry_original == original)
-            .map(|(edit_id, _)| *edit_id)
-            .collect()
-    }
-
     /// Retire any mapping involving `id`, in either position.
     pub fn retire(&mut self, id: u8) {
         self.entries
@@ -279,6 +269,8 @@ impl InboundStream {
 #[derive(Clone, Debug)]
 pub struct OutboundStream {
     pub next_id: u8,
+    /// The generation of `next_id`. Advancing past 255 starts the next
+    /// generation locally without sending a Sequence Reset.
     pub epoch: u16,
     /// Include Sequence Reset on the next message sent in this conversation.
     pub announce_reset: bool,
@@ -291,7 +283,22 @@ pub struct OutboundStream {
     /// request is answered only for one of these; one older than the ring
     /// or the resend window goes unanswered. Kept only in memory: anything
     /// from before a restart counts as long ago.
-    pub recent: heapless::Deque<(u8, u64), RECENT_SENDS>,
+    pub(super) recent: heapless::Deque<RecentSend, RECENT_SENDS>,
+}
+
+/// Keep the edit relationship for exactly as long as the ID can be
+/// requested, independently of the receiver's cache of reference aliases.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RecentSend {
+    id: u8,
+    editing: Option<u8>,
+    at: u64,
+}
+
+/// Generation of the last assignment of an ID behind the checkpoint.
+/// Callers separately bound the serial distance appropriate to the action.
+pub(super) fn assigned_epoch(next_id: u8, epoch: u16, id: u8) -> u16 {
+    epoch.wrapping_sub(u16::from(id >= next_id))
 }
 
 /// Assigned IDs remembered per outbound stream, for the resend service.
@@ -312,7 +319,7 @@ impl OutboundStream {
 
     /// When this node last assigned an ID here, if since it started.
     pub fn last_sent_ms(&self) -> Option<u64> {
-        self.recent.back().map(|&(_, at)| at)
+        self.recent.back().map(|send| send.at)
     }
 
     /// Whether `message_id` was assigned here within `window_ms` of
@@ -322,21 +329,45 @@ impl OutboundStream {
         self.recent
             .iter()
             .rev()
-            .find(|&&(id, _)| id == message_id)
-            .is_some_and(|&(_, at)| now_ms.saturating_sub(at) <= window_ms)
+            .find(|send| send.id == message_id)
+            .is_some_and(|send| now_ms.saturating_sub(send.at) <= window_ms)
+    }
+
+    pub(super) fn can_reference(&self, id: u8, epoch: Option<u16>) -> bool {
+        !self.announce_reset
+            && (1..=128).contains(&self.next_id.wrapping_sub(id))
+            && epoch.is_none_or(|e| e == assigned_epoch(self.next_id, self.epoch, id))
+    }
+
+    /// Each revision retires its predecessor, so at most the newest
+    /// edit still has material in the resend archive.
+    pub(super) fn latest_edit(&self, original: u8) -> Option<u8> {
+        self.recent
+            .iter()
+            .rev()
+            .find(|send| send.editing == Some(original))
+            .map(|send| send.id)
     }
 
     /// Allocate the next wire ID, retiring any wrapped mapping.
-    pub fn allocate(&mut self, now_ms: u64) -> u8 {
+    pub(super) fn allocate(&mut self, now_ms: u64, editing: Option<u8>) {
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
+        if self.next_id == 0 {
+            self.epoch = self.epoch.wrapping_add(1);
+        }
+        self.announce_reset = false;
+        self.last_active_ms = now_ms;
         self.refs.retire(id);
         self.edit_refs.retire(id);
         if self.recent.is_full() {
             self.recent.pop_front();
         }
-        let _ = self.recent.push_back((id, now_ms));
-        id
+        let _ = self.recent.push_back(RecentSend {
+            id,
+            editing,
+            at: now_ms,
+        });
     }
 }
 

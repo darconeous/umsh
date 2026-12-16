@@ -526,10 +526,9 @@ pub enum Output {
         payload: heapless::Vec<u8, MAX_FRAME>,
     },
     /// Delete every archived fragment stored under this message ID (the
-    /// unfragmented entry included). Emitted before an edit's replacement
-    /// [`Output::StoreArchive`]s—so stale fragments of a differently
-    /// fragmented original can never be served—and on delete, where the
-    /// retracted content must no longer be resendable at all.
+    /// unfragmented entry included). Precedes the first transmission of
+    /// each newly allocated ID and any replacement [`Output::StoreArchive`]s.
+    /// A deletion leaves no replacement for the original.
     DeleteArchive {
         conversation: ConversationKey,
         message_id: u8,
@@ -556,6 +555,7 @@ pub enum ArchiveResult<'a> {
 pub struct StreamCheckpoint {
     pub conversation: ConversationKey,
     pub next_id: u8,
+    /// Local generation of `next_id`, incremented when that ID wraps.
     pub epoch: u16,
 }
 
@@ -602,10 +602,9 @@ pub enum ComposeRef {
     /// A message composed by this engine instance.
     Handle(MessageHandle),
     /// A persisted original from an earlier process: the wire ID and epoch
-    /// recorded when it was composed. Valid only while the outbound stream
-    /// is still in that epoch—a Sequence Reset invalidates older wire IDs
-    /// as reference targets—and while the ID is within the recently
-    /// allocated serial half-space.
+    /// recorded when it was composed. The most recent assignment must
+    /// belong to that epoch and lie within the allocated serial half-space.
+    /// IDs just before rollover still belong to the preceding epoch.
     Wire { message_id: u8, epoch: u16 },
 }
 
@@ -1006,41 +1005,25 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                     stream
                         .refs
                         .lookup_handle(handle)
+                        .filter(|&id| stream.can_reference(id, None))
                         .ok_or(ComposeError::UnknownOriginal)?,
                 )
             }
             Some(ComposeRef::Wire { message_id, epoch }) => {
                 let stream = self.outbound.get(&conversation).expect("just ensured");
-                if stream.epoch != epoch || stream.announce_reset {
-                    // The original predates a Sequence Reset (or the stream
-                    // lost continuity and will announce one); receivers have
-                    // discarded its wire ID as a reference target.
-                    return Err(ComposeError::UnknownOriginal);
-                }
-                // Best-effort recency guard: the ID must lie in the already
-                // allocated serial half-space. Receivers only retain refs
-                // for recent messages, so anything older dangles anyway.
-                let delta = stream.next_id.wrapping_sub(message_id);
-                if delta == 0 || delta > 128 {
+                if !stream.can_reference(message_id, Some(epoch)) {
                     return Err(ComposeError::UnknownOriginal);
                 }
                 Some(message_id)
             }
         };
 
-        let stream = self.outbound.get_mut(&conversation).expect("just ensured");
-        stream.last_active_ms = now_ms;
-        let message_id = stream.allocate(now_ms);
-        let announce_reset = core::mem::take(&mut stream.announce_reset);
-        let next_id = stream.next_id;
+        let stream = self.outbound.get(&conversation).expect("just ensured");
+        let message_id = stream.next_id;
+        let announce_reset = stream.announce_reset;
+        // ID 255 belongs to the generation before the checkpoint wraps.
         let epoch = stream.epoch;
-
-        // Commit the checkpoint advancement before any frame is released.
-        self.push_output(Output::StoreCheckpoint {
-            conversation,
-            next_id,
-            epoch,
-        });
+        let previous_edit = editing.and_then(|original| stream.latest_edit(original));
 
         let message_type = if status_type {
             MessageType::Status
@@ -1072,26 +1055,15 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         };
 
         let handle = self.alloc_handle();
-        self.encode_and_queue(
-            conversation,
-            handle,
-            &template,
-            body.as_bytes(),
-            message_id,
-            budget,
-        )?;
+        self.encode_and_queue(conversation, handle, &template, message_id, budget, now_ms)?;
 
         // Record the mapping only for original messages; edit IDs must not
         // become reference targets. They do get remembered as aliases, so a
         // peer that references the edit still reaches the original.
         let stream = self.outbound.get_mut(&conversation).expect("present");
-        let mut superseded_edits: heapless::Vec<u8, 8> = heapless::Vec::new();
         match editing {
             None => stream.refs.record(message_id, handle),
             Some(original_id) => {
-                // An earlier edit of the same message is superseded by this
-                // one; its own archived frame must not be served either.
-                superseded_edits = stream.edit_refs.edits_of(original_id);
                 stream.edit_refs.record(message_id, original_id);
             }
         }
@@ -1103,16 +1075,10 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         // delete goes first so stale fragments of a differently fragmented
         // original can never be served alongside the replacement.
         if let Some(original_id) = editing {
-            for edit_id in superseded_edits {
-                self.push_output(Output::DeleteArchive {
-                    conversation,
-                    message_id: edit_id,
-                });
+            if let Some(edit_id) = previous_edit {
+                self.retire_archive(conversation, edit_id);
             }
-            self.push_output(Output::DeleteArchive {
-                conversation,
-                message_id: original_id,
-            });
+            self.retire_archive(conversation, original_id);
             if !body.is_empty() {
                 self.archive_replacement(conversation, original_id, body.as_bytes(), budget);
             }
@@ -1446,7 +1412,10 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 .map(|&(_, next_id, epoch)| (next_id, epoch, true))?,
         };
         let behind = usize::from(next_id.wrapping_sub(message_id));
-        if !continues || current != epoch || !(1..=sequence::REF_WINDOW).contains(&behind) {
+        if !continues
+            || sequence::assigned_epoch(next_id, current, message_id) != epoch
+            || !(1..=sequence::REF_WINDOW).contains(&behind)
+        {
             return None;
         }
         self.ensure_outbound(conversation, now_ms);
@@ -3559,15 +3528,54 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
     // Outbound encoding
     // ------------------------------------------------------------------
 
+    /// Ignore replies to outstanding lookups of the retired content.
+    fn retire_archive(&mut self, conversation: ConversationKey, message_id: u8) {
+        self.lookups.retain(|lookup| {
+            lookup.conversation != conversation || lookup.sequence.message_id != message_id
+        });
+        self.push_output(Output::DeleteArchive {
+            conversation,
+            message_id,
+        });
+    }
+
+    /// Commit once the first frame fits, before releasing any fragments.
+    fn commit_send(
+        &mut self,
+        conversation: ConversationKey,
+        message_id: u8,
+        editing: Option<u8>,
+        now_ms: u64,
+    ) {
+        let stream = self.outbound.get_mut(&conversation).expect("present");
+        debug_assert_eq!(message_id, stream.next_id);
+        stream.allocate(now_ms, editing);
+        let (next_id, epoch) = (stream.next_id, stream.epoch);
+
+        // A pending lookup must not outlive the record of what it edited.
+        let window = self.config.resend_window_ms;
+        self.lookups.retain(|lookup| {
+            lookup.conversation != conversation
+                || stream.sent_recently(lookup.sequence.message_id, now_ms, window)
+        });
+        self.push_output(Output::StoreCheckpoint {
+            conversation,
+            next_id,
+            epoch,
+        });
+        self.retire_archive(conversation, message_id);
+    }
+
     fn encode_and_queue(
         &mut self,
         conversation: ConversationKey,
         handle: MessageHandle,
         template: &TextMessage<'_>,
-        body: &[u8],
         message_id: u8,
         budget: usize,
+        now_ms: u64,
     ) -> Result<(), ComposeError> {
+        let body = template.body;
         let destination = destination_for(&conversation);
         let mut buffer = [0u8; MAX_FRAME];
         let Some(plan) = FrameRoom::of(template, budget)
@@ -3575,14 +3583,13 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             .plan(body.len())
             .map_err(|_| ComposeError::TooLarge)?
         else {
-            let mut message = *template;
-            message.body = body;
-            let len = codec::encode(&message, &mut buffer).map_err(ComposeError::Encode)?;
+            let len = codec::encode(template, &mut buffer).map_err(ComposeError::Encode)?;
             // The plan sizes bodies only: a message with none, such as a
             // delete, can still have options that outgrow the budget.
             if len > budget {
                 return Err(ComposeError::TooLarge);
             }
+            self.commit_send(conversation, message_id, template.editing, now_ms);
             let mut frame = heapless::Vec::new();
             let _ = frame.extend_from_slice(&buffer[..len]);
             self.queue_transmit(
@@ -3623,6 +3630,9 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             let len = codec::encode(&message, &mut buffer).map_err(ComposeError::Encode)?;
             if len > budget {
                 return Err(ComposeError::TooLarge);
+            }
+            if index == 0 {
+                self.commit_send(conversation, message_id, template.editing, now_ms);
             }
             let mut frame = heapless::Vec::new();
             let _ = frame.extend_from_slice(&buffer[..len]);
@@ -3765,6 +3775,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         let multicast = conversation.uses_multicast_references();
         if let Some(stream) = self.outbound.get(&conversation)
             && let Some(id) = stream.refs.lookup_handle(handle)
+            && stream.can_reference(id, None)
         {
             return Some(if multicast {
                 Regarding::Multicast {
@@ -3830,14 +3841,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                     .outbound
                     .get(&conversation)
                     .ok_or(ComposeError::UnknownRegarding)?;
-                // A reference that predates a Sequence Reset names an ID the
-                // receiver has already discarded as a target.
-                if stream.announce_reset || epoch.is_some_and(|epoch| stream.epoch != epoch) {
-                    return Err(ComposeError::UnknownRegarding);
-                }
-                // The ID must lie in the already allocated serial half-space.
-                let delta = stream.next_id.wrapping_sub(message_id);
-                if delta == 0 || delta > 128 {
+                if !stream.can_reference(message_id, epoch) {
                     return Err(ComposeError::UnknownRegarding);
                 }
             }
@@ -4063,6 +4067,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             if let Some(stream) = self.outbound.remove(&oldest)
                 && !stream.announce_reset
             {
+                self.lookups.retain(|lookup| lookup.conversation != oldest);
                 self.stash_checkpoint(oldest, stream.next_id, stream.epoch);
             }
             self.push_output(Output::Diagnostic(Diagnostic::StreamEvicted));

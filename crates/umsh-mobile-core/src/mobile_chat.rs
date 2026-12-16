@@ -326,8 +326,7 @@ pub enum MobileChatArchiveResultKind {
 pub struct MobileChatComposeBatchRecord {
     pub batch_id: u64,
     pub checkpoint: MobileChatCheckpointRecord,
-    /// Applied before `archives`: archive retirements for superseded
-    /// (edited or deleted) message IDs.
+    /// Clear newly assigned IDs and superseded content before storing `archives`.
     pub archive_deletes: Vec<MobileChatArchiveDeleteRecord>,
     /// These exact payloads must be committed with the checkpoint before the
     /// batch is released to the radio.

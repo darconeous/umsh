@@ -1448,22 +1448,15 @@ fn edit_target_rowid(
     ) else {
         return Ok(None);
     };
-    Ok(connection
-        .query_row(
-            "SELECT rowid FROM chat_message
-            WHERE owner_identity_id = ? AND conversation_address = ?
-                AND direction = ? AND wire_id = ?
-            ORDER BY epoch DESC, created_at_ms DESC, rowid DESC
-            LIMIT 1",
-            params![
-                owner_identity_id,
-                address,
-                direction_code(direction),
-                wire_id
-            ],
-            |row| row.get(0),
-        )
-        .optional()?)
+    wire_target_row(
+        connection,
+        owner_identity_id,
+        address,
+        direction,
+        wire_id,
+        nullable_blob(mutation.original_sender_hint.as_deref()),
+        |row| row.get(0),
+    )
 }
 
 /// Aim an outbound message's delivery pointer at a new transmission of it:
@@ -1716,41 +1709,50 @@ fn resolve_regarding_target(
     else {
         return Ok(None);
     };
-    let found = regarding_target_row(
+    let read = |row: &rusqlite::Row<'_>| {
+        Ok(MobileStoredChatMessageRefRecord {
+            session_id: row.get(1)?,
+            handle: row.get(2)?,
+        })
+    };
+    let found = wire_target_row(
         connection,
         owner_identity_id,
         conversation_address,
         direction,
         wire_id,
         nullable_blob(mutation.regarding_sender_hint.as_deref()),
+        read,
     )?;
     if found.is_some() || direction != MobileChatDirection::Outbound {
         return Ok(found);
     }
-    regarding_target_row(
+    wire_target_row(
         connection,
         owner_identity_id,
         conversation_address,
         MobileChatDirection::Inbound,
         wire_id,
         None,
+        read,
     )
 }
 
 /// The newest non-reaction row holding `wire_id` on one stream.
-fn regarding_target_row(
+fn wire_target_row<T>(
     connection: &Connection,
     owner_identity_id: &str,
     conversation_address: &str,
     direction: MobileChatDirection,
     wire_id: u8,
     sender_hint: Option<&[u8]>,
-) -> Result<Option<MobileStoredChatMessageRefRecord>, MobileStoreError> {
+    read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> Result<Option<T>, MobileStoreError> {
     // `IS` rather than `=`, so a conversation without hints (every direct
     // one, and our own side of a group) matches NULL against NULL.
     Ok(connection
         .query_row(
-            "SELECT session_id, handle FROM chat_message
+            "SELECT rowid, session_id, handle FROM chat_message
             WHERE owner_identity_id = ? AND conversation_address = ?
                 AND direction = ? AND wire_id = ? AND is_reaction = 0
                 AND sender_hint IS ?
@@ -1763,12 +1765,7 @@ fn regarding_target_row(
                 wire_id,
                 sender_hint
             ],
-            |row| {
-                Ok(MobileStoredChatMessageRefRecord {
-                    session_id: row.get(0)?,
-                    handle: row.get(1)?,
-                })
-            },
+            read,
         )
         .optional()?)
 }

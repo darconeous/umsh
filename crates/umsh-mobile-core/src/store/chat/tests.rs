@@ -202,6 +202,50 @@ fn archived(store: &MobileAppStore, message_id: u8) -> Vec<(i64, Vec<u8>)> {
 }
 
 #[test]
+fn reassigning_a_wire_id_replaces_the_entire_archive() {
+    use crate::mobile_chat::MobileChatState;
+    use umsh_core::PublicKey;
+    use umsh_text::chat::Seeds;
+    use umsh_text::engine::MAX_FRAME;
+    use umsh_text::model::ConversationKey;
+
+    let (_directory, store) = open();
+    let conversation = ConversationKey::Direct {
+        peer: PublicKey([0x11; 32]),
+    };
+    let mut chat = MobileChatState::new(
+        PublicKey([0xaa; 32]),
+        Seeds {
+            session_id: 1,
+            jitter_seed: 1,
+        },
+    );
+    let large = "x".repeat(400);
+    for id in 0..=512 {
+        let body = if id == 256 { large.as_str() } else { "short" };
+        let batch = chat
+            .compose_text(conversation, id, body, MAX_FRAME, u64::from(id))
+            .unwrap()
+            .record;
+        let batch_id = batch.batch_id;
+        // Only ID zero needs to reach storage to exercise both transitions.
+        if id % 256 == 0 {
+            let expected: Vec<_> = batch
+                .archives
+                .iter()
+                .map(|a| (a.fragment_index.map_or(-1, i64::from), a.payload.clone()))
+                .collect();
+            assert_eq!(expected.len(), if id == 256 { 3 } else { 1 });
+            store
+                .commit_chat_compose_batch(OWNER.into(), batch, NOW + i64::from(id))
+                .unwrap();
+            assert_eq!(archived(&store, 0), expected);
+        }
+        chat.commit(batch_id).unwrap();
+    }
+}
+
+#[test]
 fn a_compose_commits_its_checkpoint_archive_and_rows_together() {
     let (_directory, store) = open();
     store
@@ -770,6 +814,58 @@ fn an_inbound_edit_is_marked_but_keeps_no_original() {
 }
 
 #[test]
+fn group_wire_revisions_follow_the_original_sender() {
+    let (_directory, store) = open();
+    let group = "group:ridge";
+    let alice = vec![1, 2, 3];
+    let bob = vec![4, 5, 6];
+    apply(
+        &store,
+        vec![
+            MobileChatMutationRecord {
+                sender_hint: Some(alice.clone()),
+                ..inbound(10, 1, group, 3, "Alice")
+            },
+            MobileChatMutationRecord {
+                sender_hint: Some(bob),
+                ..inbound(10, 2, group, 3, "Bob")
+            },
+        ],
+    );
+    let revise = |kind, handle, body| MobileChatMutationRecord {
+        original_handle: None,
+        original_wire_id: Some(3),
+        original_direction: Some(MobileChatDirection::Inbound),
+        original_sender_hint: Some(alice.clone()),
+        ..revision(kind, 20, handle, group, 0, body)
+    };
+    apply(
+        &store,
+        vec![revise(MobileChatMutationKind::Edit, 1, Some("Revised"))],
+    );
+    let rows = transcript(&store, group);
+    assert_eq!(rows[0].body, "Revised");
+    assert_eq!(rows[1].body, "Bob");
+    // A missing hint must not match either group member.
+    apply(
+        &store,
+        vec![MobileChatMutationRecord {
+            original_sender_hint: None,
+            ..revise(MobileChatMutationKind::Delete, 3, None)
+        }],
+    );
+    assert!(transcript(&store, group).iter().all(|row| !row.is_deleted));
+    apply(
+        &store,
+        vec![revise(MobileChatMutationKind::Delete, 2, None)],
+    );
+    let rows = transcript(&store, group);
+    assert!(rows[0].is_deleted);
+    assert_eq!(rows[1].body, "Bob");
+    assert!(!rows[1].is_deleted);
+}
+
+#[test]
 fn an_edit_or_delete_finds_its_original_by_wire_reference() {
     let (_directory, store) = open();
     // Two generations of wire ID 3 on our stream: the newer is the one a
@@ -932,14 +1028,8 @@ fn an_edit_of_a_message_never_stored_arrives_as_that_message() {
 
     // Applied again, it is nothing new.
     assert_eq!(apply(&store, vec![edit]), vec![]);
-    // A later edit naming the same wire ID revises it.
-    apply(
-        &store,
-        vec![MobileChatMutationRecord {
-            original_sender_hint: None,
-            ..orphan_edit(3, 5, "the whole message, again")
-        }],
-    );
+    // A later edit naming the same member and wire ID revises it.
+    apply(&store, vec![orphan_edit(3, 5, "the whole message, again")]);
     assert_eq!(
         transcript(&store, PEER)
             .into_iter()

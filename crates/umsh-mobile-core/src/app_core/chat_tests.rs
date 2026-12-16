@@ -1826,6 +1826,20 @@ async fn sent(core: &Core, owner: &str, peer: &str) -> MobileStoredChatMessageRe
         .find(|message| message.outbound)
         .unwrap()
         .reference;
+    // A late failure from the simulated radio would undo the acknowledgment.
+    until("the pipeline has failed the message", || {
+        messages(core, owner, peer).iter().any(|row| {
+            row.reference == message
+                && matches!(
+                    row.delivery_state,
+                    Some(
+                        MobileStoredChatDeliveryState::Failed
+                            | MobileStoredChatDeliveryState::Undelivered
+                    )
+                )
+        })
+    })
+    .await;
     rusqlite::Connection::open(core.directory.path().join("app.sqlite"))
         .unwrap()
         .execute(

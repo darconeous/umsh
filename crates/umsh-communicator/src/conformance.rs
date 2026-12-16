@@ -662,9 +662,8 @@ pub fn interruption<H: Harness>(harness: &mut H) {
     assert_eq!(state(unsent), Some(DeliveryState::Undelivered));
 }
 
-/// A reference that outlives the engine's handles finds the newest
-/// message with its wire ID, and a recycled ID's resend material is the
-/// newest message's.
+/// An epoch distinguishes successive uses of the same wire ID. An
+/// unqualified reference and the resend archive follow the newest use.
 pub fn wire_aliases<H: Harness>(harness: &mut H) {
     let mut store = harness.fresh();
     let mut rig = Rig::new();
@@ -685,7 +684,10 @@ pub fn wire_aliases<H: Harness>(harness: &mut H) {
     while record(&store, last).wire_id != Some(alias.wire_id) || last == first {
         last = rig.say(&mut store, direct(), "again").1;
     }
-    assert_eq!(store.resolve_wire(&alias), Some(last));
+    let latest = record(&store, last).alias(direct()).unwrap();
+    assert_eq!(latest.epoch, Some(alias.epoch.unwrap().wrapping_add(1)));
+    assert_eq!(store.resolve_wire(&alias), Some(first));
+    assert_eq!(store.resolve_wire(&latest), Some(last));
     assert_eq!(
         store.resolve_wire(&WireAlias {
             epoch: None,

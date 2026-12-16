@@ -266,12 +266,16 @@ fn compose_commits_checkpoint_before_transmit_and_announces_reset_once() {
         outputs[0],
         Drained::StoreCheckpoint { next_id: 1, .. }
     ));
+    assert!(matches!(
+        outputs[1],
+        Drained::DeleteArchive { message_id: 0 }
+    ));
     let Drained::Transmit {
         destination,
         payload,
-    } = &outputs[1]
+    } = &outputs[2]
     else {
-        panic!("expected transmit, got {:?}", outputs[1]);
+        panic!("expected transmit, got {:?}", outputs[2]);
     };
     assert_eq!(*destination, Destination::Peer(PEER));
     let message = parse_payload(payload);
@@ -283,7 +287,7 @@ fn compose_commits_checkpoint_before_transmit_and_announces_reset_once() {
         client_token,
         wire_id,
         ..
-    } = &outputs[2]
+    } = &outputs[3]
     else {
         panic!("expected insert mutation");
     };
@@ -303,7 +307,7 @@ fn compose_commits_checkpoint_before_transmit_and_announces_reset_once() {
         )
         .unwrap();
     let outputs = drain(&mut engine);
-    let Drained::Transmit { payload, .. } = &outputs[1] else {
+    let Drained::Transmit { payload, .. } = &outputs[2] else {
         panic!("expected transmit");
     };
     let message = parse_payload(payload);
@@ -334,7 +338,7 @@ fn restore_checkpoint_continues_without_reset() {
         )
         .unwrap();
     let outputs = drain(&mut engine);
-    let Drained::Transmit { payload, .. } = &outputs[1] else {
+    let Drained::Transmit { payload, .. } = &outputs[2] else {
         panic!("expected transmit");
     };
     let message = parse_payload(payload);
@@ -361,6 +365,17 @@ fn compose_fragments_large_body() {
         )
         .unwrap();
     let outputs = drain(&mut engine);
+    assert!(matches!(
+        outputs[1],
+        Drained::DeleteArchive { message_id: 0 }
+    ));
+    assert!(matches!(outputs[2], Drained::Transmit { .. }));
+    assert!(
+        !outputs[2..]
+            .iter()
+            .any(|output| matches!(output, Drained::DeleteArchive { .. })),
+        "retire the previous archive exactly once before fragment zero"
+    );
 
     let transmits: Vec<_> = outputs
         .iter()
@@ -417,7 +432,7 @@ fn a_me_prefix_makes_typed_text_status_text() {
         .compose(direct_conv(), 7, ComposeIntent::typed("/me waves"), 0)
         .unwrap();
     let outputs = drain(&mut engine);
-    let Drained::Transmit { payload, .. } = &outputs[1] else {
+    let Drained::Transmit { payload, .. } = &outputs[2] else {
         panic!("expected transmit");
     };
     let message = parse_payload(payload);
@@ -473,7 +488,7 @@ fn compose_edit_and_delete_reuse_original_reference() {
         )
         .unwrap();
     let outputs = drain(&mut engine);
-    let Drained::Transmit { payload, .. } = &outputs[1] else {
+    let Drained::Transmit { payload, .. } = &outputs[2] else {
         panic!("expected transmit");
     };
     let message = parse_payload(payload);
@@ -495,7 +510,7 @@ fn compose_edit_and_delete_reuse_original_reference() {
         )
         .unwrap();
     let outputs = drain(&mut engine);
-    let Drained::Transmit { payload, .. } = &outputs[1] else {
+    let Drained::Transmit { payload, .. } = &outputs[2] else {
         panic!("expected transmit");
     };
     let message = parse_payload(payload);
@@ -536,7 +551,10 @@ fn a_bodyless_message_is_held_to_the_budget() {
     let outputs = drain(&mut engine);
     assert!(!outputs.iter().any(|output| matches!(
         output,
-        Drained::Transmit { .. } | Drained::DeleteArchive { .. } | Drained::Delete { .. }
+        Drained::StoreCheckpoint { .. }
+            | Drained::Transmit { .. }
+            | Drained::DeleteArchive { .. }
+            | Drained::Delete { .. }
     )));
 
     // Within the budget, the same delete goes out.
@@ -555,6 +573,189 @@ fn a_bodyless_message_is_held_to_the_budget() {
         outputs
             .iter()
             .any(|output| matches!(output, Drained::DeleteArchive { .. }))
+    );
+}
+
+#[test]
+fn wire_references_distinguish_generations_across_rollover() {
+    let mut first = engine();
+    let conversation = direct_conv();
+    first.restore(
+        &[StreamCheckpoint {
+            conversation,
+            next_id: 255,
+            epoch: 3,
+        }],
+        0,
+    );
+    let mut checkpoint = None;
+    for (i, expected_epoch) in [3, 4].into_iter().enumerate() {
+        first
+            .compose(conversation, 1, ComposeIntent::typed("hi"), i as u64)
+            .unwrap();
+        let mut retired = false;
+        while let Some(output) = first.poll_output() {
+            match output {
+                Output::StoreCheckpoint { next_id, epoch, .. } => {
+                    checkpoint = Some(StreamCheckpoint {
+                        conversation,
+                        next_id,
+                        epoch,
+                    });
+                }
+                Output::DeleteArchive { message_id, .. } => {
+                    assert_eq!(message_id, 255u8.wrapping_add(i as u8));
+                    retired = true;
+                }
+                Output::Transmit(tx) => {
+                    assert!(retired);
+                    assert!(!parse_payload(&tx.payload).sequence_reset);
+                }
+                Output::StoreMessage(m) => {
+                    let MutationKind::Insert { epoch, .. } = m.kind else {
+                        panic!()
+                    };
+                    assert_eq!(epoch, expected_epoch);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(checkpoint.unwrap().epoch, 4);
+    }
+    let mut restored = engine();
+    restored.restore(&[checkpoint.unwrap()], 0);
+    let delete = |message_id, epoch| ComposeIntent::Delete {
+        original: ComposeRef::Wire { message_id, epoch },
+    };
+    assert_eq!(
+        restored.compose(conversation, 2, delete(0, 3), 2),
+        Err(ComposeError::UnknownOriginal)
+    );
+    let reply = |message_id, epoch| ComposeIntent::Reply {
+        body: "reply",
+        status: false,
+        regarding: RegardingRef::Wire {
+            message_id,
+            direction: Direction::Outbound,
+            sender_hint: None,
+            epoch: Some(epoch),
+        },
+    };
+    assert_eq!(
+        restored.compose(conversation, 2, reply(0, 3), 2),
+        Err(ComposeError::UnknownRegarding)
+    );
+    assert!(restored.adopt(conversation, 0, 3, 2).is_none());
+    assert!(restored.adopt(conversation, 255, 3, 2).is_some());
+    restored.compose(conversation, 2, reply(255, 3), 2).unwrap();
+    restored
+        .compose(conversation, 3, delete(255, 3), 3)
+        .unwrap();
+    restored.compose(conversation, 4, delete(0, 4), 4).unwrap();
+}
+
+#[test]
+fn edits_advance_the_reference_window_even_when_handles_are_still_cached() {
+    let mut engine = engine();
+    let original = engine
+        .compose(direct_conv(), 1, ComposeIntent::typed("first"), 0)
+        .unwrap();
+    drain(&mut engine);
+    let edit = ComposeIntent::Edit {
+        original: ComposeRef::Handle(original),
+        body: "updated",
+    };
+    for now in 1..=128 {
+        engine.compose(direct_conv(), 2, edit, now).unwrap();
+        drain(&mut engine);
+    }
+    assert_eq!(
+        engine.compose(direct_conv(), 3, edit, 129),
+        Err(ComposeError::UnknownOriginal)
+    );
+}
+
+#[test]
+fn a_revision_cancels_a_lookup_of_the_superseded_body() {
+    let mut engine = engine();
+    let original = engine
+        .compose(direct_conv(), 1, ComposeIntent::typed("old"), 0)
+        .unwrap();
+    let archived = drain(&mut engine)
+        .into_iter()
+        .find_map(|o| match o {
+            Drained::Transmit { payload, .. } => Some(payload),
+            _ => None,
+        })
+        .unwrap();
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &resend_request(0, false),
+        1000,
+    );
+    let request = drain(&mut engine)
+        .into_iter()
+        .find_map(|o| match o {
+            Drained::LookupOutbound { request_id, .. } => Some(request_id),
+            _ => None,
+        })
+        .unwrap();
+    engine
+        .compose(
+            direct_conv(),
+            2,
+            ComposeIntent::Delete {
+                original: ComposeRef::Handle(original),
+            },
+            1001,
+        )
+        .unwrap();
+    drain(&mut engine);
+    engine.archive_result(request, ArchiveResult::Found { payload: &archived }, 1002);
+    assert!(
+        !drain(&mut engine)
+            .iter()
+            .any(|o| matches!(o, Drained::Transmit { .. }))
+    );
+}
+
+#[test]
+fn unrelated_edits_do_not_orphan_a_resendable_revision() {
+    let mut engine = engine();
+    let first = engine
+        .compose(direct_conv(), 1, ComposeIntent::typed("first"), 0)
+        .unwrap();
+    let edit = |original| ComposeIntent::Edit {
+        original: ComposeRef::Handle(original),
+        body: "revised",
+    };
+    engine.compose(direct_conv(), 2, edit(first), 1).unwrap();
+    let other = engine
+        .compose(direct_conv(), 3, ComposeIntent::typed("other"), 2)
+        .unwrap();
+    drain(&mut engine);
+    for i in 0..8 {
+        engine
+            .compose(direct_conv(), 4, edit(other), 3 + i)
+            .unwrap();
+        drain(&mut engine);
+    }
+    engine
+        .compose(
+            direct_conv(),
+            5,
+            ComposeIntent::Delete {
+                original: ComposeRef::Handle(first),
+            },
+            12,
+        )
+        .unwrap();
+    assert!(
+        drain(&mut engine)
+            .iter()
+            .any(|o| matches!(o, Drained::DeleteArchive { message_id: 1 }))
     );
 }
 
@@ -726,7 +927,7 @@ fn compose_reply_uses_conversation_reference_form() {
     let Drained::Transmit {
         destination,
         payload,
-    } = &outputs[1]
+    } = &outputs[2]
     else {
         panic!("expected transmit");
     };
@@ -1913,10 +2114,10 @@ fn a_second_edit_retires_the_first_edits_archive() {
         .unwrap();
     let outputs = drain(&mut engine);
     assert!(
-        !outputs
+        !outputs[3..]
             .iter()
             .any(|output| matches!(output, Drained::DeleteArchive { message_id: 1 })),
-        "the first edit is still current"
+        "the first edit must remain archived after its transmission"
     );
 
     engine
@@ -3636,7 +3837,7 @@ fn resend_service_answers_found_and_unavailable() {
     let outputs = drain(&mut engine);
     let Drained::Transmit {
         payload: archived, ..
-    } = &outputs[1]
+    } = &outputs[2]
     else {
         panic!("expected transmit");
     };
