@@ -92,12 +92,24 @@ jobs:
       - name: cargo test (umsh-ulcp-runtime device-link)
         run: cargo test --locked -p umsh-ulcp-runtime --features gnss,device-node,device-link
 
+      # What only some boards build: the links, I2C, the LAN bearer, the
+      # MeshCore forwarder, and the station. No host crate turns these on.
+      - name: cargo test (umsh-ulcp-runtime links and networks)
+        run: cargo test --locked -p umsh-ulcp-runtime --features gnss,device-node,device-link,node-msg,uart-link,i2c,lan-bearer,meshcore-forwarder,wifi,bridge-client
+      - name: cargo test (umsh-ulcp-runtime communicator)
+        run: cargo test --locked -p umsh-ulcp-runtime --features gnss,device-node,communicator
+      - name: cargo test (umsh-mac admission)
+        run: cargo test --locked -p umsh-mac --features payload-admission,sender-admission
+
       # The board features. The workspace build has the device session
       # serve all of them (the simulated device does), so the session is
       # also tested without them; and the communicator reads the trackball
       # and the sounder only with features no host crate turns on.
       - name: cargo test (umsh-ulcp-device without board features)
         run: cargo test --locked -p umsh-ulcp-device --lib
+      # The largest snapshot a device can be configured into, among others.
+      - name: cargo test (umsh-ulcp-device links and networks)
+        run: cargo test --locked -p umsh-ulcp-device --lib --features wifi,bridge-client,node-msg,uart-link,display,sound
       - name: cargo test (board features)
         run: cargo test --locked -p umsh-ulcp-device -p umsh-ux-communicator -p umsh-communicator --features umsh-communicator/directional,umsh-communicator/sound
 
@@ -107,6 +119,9 @@ jobs:
       # The same feature gap as the test run above.
       - name: cargo clippy (umsh-ulcp-runtime gnss, device-node)
         run: cargo clippy -p umsh-ulcp-runtime --all-targets --features gnss,device-node -- -D warnings
+
+      - name: cargo clippy (umsh-ulcp-runtime links and networks)
+        run: cargo clippy -p umsh-ulcp-runtime --all-targets --features gnss,device-node,device-link,node-msg,uart-link,i2c,lan-bearer,meshcore-forwarder,wifi,bridge-client -- -D warnings
 
       - name: cargo clippy (umsh-ulcp-device without board features)
         run: cargo clippy -p umsh-ulcp-device --all-targets -- -D warnings
