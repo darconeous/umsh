@@ -1034,7 +1034,19 @@ impl State {
             keys::GROUP_FIELD => self.group_text_mut().map(of),
             keys::POWER_FIELD => self.power_text_mut().map(of),
             keys::FREQUENCY_FIELD => self.frequency_text_mut().map(of),
-            _ => None,
+            keys::IDENTITY_NAME => self.identity_name_mut().map(of),
+            keys::GROUP_NAME => self.group_name_mut().map(of),
+            keys::PEER_ALIAS => self.peer_alias_mut().map(of),
+            keys::WIFI_PASSWORD_FIELD => self.wifi_password_mut().map(of),
+            keys::WIFI_NAME_FIELD => self.wifi_name_mut().map(of),
+            key => {
+                // Add hop's field and the PIN pad have no cursor.
+                debug_assert!(
+                    matches!(key, keys::PICK_FIELD | keys::PIN_PAD) || keys::field(key).is_none(),
+                    "a text field held Backspace and capitals miss"
+                );
+                None
+            }
         }
     }
 }

@@ -4264,6 +4264,62 @@ fn a_held_backspace_stops_at_the_start_of_the_text() {
     assert_eq!(draft(app.state(), TRAIL_CREW), "C");
 }
 
+/// Every name and password field erases while Backspace is held, as the
+/// composer does.
+#[test]
+fn a_held_backspace_erases_in_every_text_field() {
+    let text = |app: &App| match app.state().screen() {
+        Screen::Device {
+            page: DevicePage::Identity { name },
+            ..
+        } => name.text().to_string(),
+        Screen::Peer { alias, .. } => alias.text().to_string(),
+        Screen::Group { name, .. } => name.text().to_string(),
+        other => panic!("no field on {other:?}"),
+    };
+    let held = |app: &mut App| {
+        run(app, &[Input::Backspace]);
+        run(app, &[Input::Repeat; 40]);
+        assert_eq!(text(app), "");
+        // Emptied, it takes a name's capital again.
+        run(app, &keys_for("ab"));
+        assert_eq!(text(app), "Ab");
+    };
+
+    let mut app = app!();
+    open_category(&mut app, keys::IDENTITY);
+    run(&mut app, &[Input::Press]);
+    held(&mut app);
+
+    let mut app = app!();
+    show_trail_crew(&mut app);
+    turn_to(&mut app, keys::GROUP_NAME);
+    run(&mut app, &[Input::Press]);
+    held(&mut app);
+
+    let mut app = app!();
+    open_pat(&mut app);
+    turn_to(&mut app, keys::PEER_ALIAS);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &keys_for("pat"));
+    held(&mut app);
+
+    let mut app = app!();
+    open_wifi(&mut app);
+    let index = nearby(app.state(), b"NETGEAR47");
+    turn_to(&mut app, keys::wifi_nearby(index));
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &keys_for("router"));
+    let password = |app: &mut App| {
+        let mut state = app.state_mut();
+        let password = state.wifi_password_mut().expect("its sheet");
+        password.text().to_string()
+    };
+    assert_eq!(password(&mut app), "router");
+    run(&mut app, &[Input::Backspace, Input::Repeat, Input::Repeat]);
+    assert_eq!(password(&mut app), "rou");
+}
+
 #[test]
 fn nothing_repeats_outside_a_field_being_edited() {
     let mut app = app!();
