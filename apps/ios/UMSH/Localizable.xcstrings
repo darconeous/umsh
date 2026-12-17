@@ -798,6 +798,9 @@
     "Asking the device what it is" : {
 
     },
+    "Asks for the missing parts" : {
+      "comment" : "Accessibility hint on a message's Part Missing label."
+    },
     "Assertion" : {
       "comment" : "Reset cause: the device's software found itself in an impossible state."
     },
@@ -2882,6 +2885,9 @@
     "Pairing mode lets another phone pair without pressing anything on the device. It closes by itself after a short while, or when a phone pairs. Clearing forgets every paired phone and the pairing PIN." : {
 
     },
+    "Part Missing" : {
+      "comment" : "Inside a message that came in part, where a part of it never arrived."
+    },
     "Parts Not Requested" : {
       "comment" : "Alert title: asking for a message's missing parts did not go out. The message says why."
     },
@@ -4790,6 +4796,9 @@
           }
         }
       }
+    },
+    "Waiting for a missing part" : {
+      "comment" : "Spinner inside a message that came in part, where a part of it is still to come."
     },
     "Waiting for a reply" : {
       "comment" : "VoiceOver label for a request in flight."

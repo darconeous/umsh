@@ -16,6 +16,8 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 
+use umsh_text::gaps::{Gaps, Piece};
+
 use crate::mobile_chat::MobileChatPresence;
 
 use super::chat::{
@@ -179,13 +181,72 @@ pub struct MobileStoredChatMessageRecord {
 }
 
 /// The parts of a message that came in parts, while some are missing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct MobileStoredChatPartsRecord {
     /// One bit per part that came, by its index.
     pub present: u16,
     pub count: u8,
     /// No more of it will come without being asked for.
     pub finalized: bool,
+    /// The body taken apart where it is missing some of itself. Empty
+    /// when where that is was not kept: then only the body says.
+    #[uniffi(default)]
+    pub pieces: Vec<MobileStoredChatPiece>,
+}
+
+/// A stretch of a message that came in part.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MobileStoredChatPiece {
+    Text { text: String },
+    Gap { gap: MobileStoredChatGap },
+}
+
+/// How a run of missing parts stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MobileStoredChatGap {
+    /// Still arriving, or asked for.
+    Coming,
+    /// It did not come, and may be asked for.
+    Missing,
+    /// Its sender no longer has it.
+    Unavailable,
+}
+
+impl MobileStoredChatPartsRecord {
+    /// Nothing that is missing can still be had.
+    pub(crate) fn is_settled(&self) -> bool {
+        !self.pieces.is_empty()
+            && !self.pieces.iter().any(|piece| {
+                matches!(
+                    piece,
+                    MobileStoredChatPiece::Gap {
+                        gap: MobileStoredChatGap::Coming | MobileStoredChatGap::Missing
+                    }
+                )
+            })
+    }
+}
+
+/// `body` taken apart at its gaps; empty when it has none.
+fn pieces(body: &str, gaps: &Gaps, finalized: bool) -> Vec<MobileStoredChatPiece> {
+    let mut torn = false;
+    let pieces = gaps
+        .pieces(body)
+        .map(|piece| match piece {
+            Piece::Text(text) => MobileStoredChatPiece::Text { text: text.into() },
+            Piece::Gap { unavailable } => {
+                torn = true;
+                MobileStoredChatPiece::Gap {
+                    gap: match (unavailable, finalized) {
+                        (true, _) => MobileStoredChatGap::Unavailable,
+                        (false, true) => MobileStoredChatGap::Missing,
+                        (false, false) => MobileStoredChatGap::Coming,
+                    },
+                }
+            }
+        })
+        .collect();
+    if torn { pieces } else { Vec::new() }
 }
 
 impl MobileStoredChatMessageRecord {
@@ -372,6 +433,28 @@ impl MobileAppStore {
             .optional()?)
     }
 
+    /// The text a message that came in part shows before anything is
+    /// missing.
+    pub(crate) fn chat_message_lead(
+        &self,
+        owner_identity_id: &str,
+        message: &MobileStoredChatMessageRefRecord,
+    ) -> Result<String, MobileStoreError> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT body, gaps FROM chat_message
+                WHERE owner_identity_id = ? AND session_id = ? AND handle = ?",
+                params![owner_identity_id, message.session_id, message.handle],
+                |row| {
+                    let body: String = row.get(0)?;
+                    Ok(super::gaps::read(row.get(1)?).lead(&body).to_owned())
+                },
+            )
+            .optional()?
+            .unwrap_or_default())
+    }
+
     /// [`Self::chat_message`], with its live reactions, folded as a page's
     /// are.
     pub(crate) fn chat_message_with_reactions(
@@ -411,7 +494,7 @@ fn message_columns() -> String {
         unknown_original,
         {is_status} AS is_status,
         COALESCE(forward_secret, 0) AS is_forward_secret,
-        complete, present_fragments, fragment_count, finalized",
+        complete, present_fragments, fragment_count, finalized, gaps",
         is_status = is_status_sql("message_type"),
     )
 }
@@ -643,10 +726,17 @@ fn parts(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<MobileStoredChatPar
     ) else {
         return Ok(None);
     };
-    Ok((count > 1).then_some(MobileStoredChatPartsRecord {
+    if count <= 1 {
+        return Ok(None);
+    }
+    let finalized = row.get::<_, Option<i64>>("finalized")?.unwrap_or(0) != 0;
+    let body: String = row.get("body")?;
+    let gaps = super::gaps::read(row.get("gaps")?);
+    Ok(Some(MobileStoredChatPartsRecord {
         present,
         count,
-        finalized: row.get::<_, Option<i64>>("finalized")?.unwrap_or(0) != 0,
+        finalized,
+        pieces: pieces(&body, &gaps, finalized),
     }))
 }
 

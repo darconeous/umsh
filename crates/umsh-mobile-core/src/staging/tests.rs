@@ -383,7 +383,7 @@ async fn each_staged_conversation_of_ours_continues_its_stream_at_zero() {
     streams.sort();
     let expected: Vec<(String, u8, u16)> = with_ours
         .into_iter()
-        .map(|address| (address, 0, 0))
+        .map(|address| (address, 0, 1))
         .collect();
     assert_eq!(streams, expected);
 }

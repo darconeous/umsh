@@ -60,13 +60,20 @@ draw it. The rules match the phones.
 
 ## Missing parts
 
-A long message arrives in parts, and some may never come. Its menu offers
-**Ask for missing parts** after Reply while its sender can be asked: their
-full address is known, and the message is recent enough for them to keep
-it. One press asks for every missing part, as the
-[missing parts mockups](../hardware/mockups/communicator-repair.svg) draw it.
-The missing dots go back to waiting while the answers come; if none does,
-they go back to missing. On EMERGENCY, asking waits on its warning.
+A long message arrives in parts, and some may never come. Its bubble is torn
+where a part is missing, with **Part missing** at the tear, or three moving
+dots while the part is still to come. A status message, with no bubble to
+tear, has a jagged line there.
+
+The message's menu offers **Ask for missing parts** after Reply while its
+sender can be asked: their full address is known, the message is recent
+enough for them to keep it, and some of what is missing may still be had
+from them. The label is then in the accent color, with an arrow, at each
+tear whose part can still be asked for; at one whose part the sender said is
+gone, it stays gray. One press asks for every missing part, from the menu in
+the [missing parts mockups](../hardware/mockups/communicator-repair.svg).
+The dots show while the answers come; if none does, the label is back. On
+EMERGENCY, asking waits on its warning.
 
 ## Adding peers
 

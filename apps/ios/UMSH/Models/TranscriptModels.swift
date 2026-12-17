@@ -120,8 +120,9 @@ struct TranscriptWindow: Equatable {
     /// not be captioned as the latest thing this phone sent.
     private(set) var lastOutboundID: String?
     /// The first instant a held row stops offering what it offers now: its
-    /// edit, or a resend in place. Nothing in storage changes then, so the
-    /// window is read again at that instant rather than on a new revision.
+    /// edit, a resend in place, or asking for its missing parts. Nothing in
+    /// storage changes then, so the window is read again at that instant
+    /// rather than on a new revision.
     private(set) var nextActionExpiry: Date?
 
     var hasOlder = false
@@ -196,7 +197,7 @@ struct TranscriptWindow: Equatable {
             : messages.last { $0.isOutbound && !$0.isDeleted }?.id
         nextActionExpiry = messages
             .lazy
-            .filter { $0.actions.edit || $0.actions.resend == .inPlace }
+            .filter { $0.actions.edit || $0.actions.resend == .inPlace || $0.actions.requestParts }
             .compactMap(\.reviseUntilMilliseconds)
             .min()
             .map(Date.init(storeMilliseconds:))

@@ -25,11 +25,13 @@ pub(super) const GROUP_ADDRESS_PREFIX: &str = "ch:";
 impl Worker {
     /// The repairs a session needs before anything runs: the identity row
     /// `knows_identity` looks for, sends a previous run left unfinished,
-    /// and gaps nobody can fill now that their session is gone.
+    /// and gaps and missing parts nobody can fill now that their session is
+    /// gone.
     pub(super) fn repair_store(&self, owner: &str) -> Result<(), MobileStoreError> {
         self.store
             .upsert_identity(owner.to_owned(), owner.to_owned(), self.clock.now_ms())?;
         self.store.settle_interrupted_deliveries(owner.to_owned())?;
+        self.store.settle_parts(owner)?;
         self.store.resolve_gaps_unavailable(owner.to_owned(), None)
     }
 

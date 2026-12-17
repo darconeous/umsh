@@ -1,7 +1,7 @@
-# What can become of a message, in Sam's chat: one missing, parts still to
-# come, a reply quoting another, one sent under forward secrecy and not
+# What can become of a message, in Sam's chat: one missing, one missing its
+# end, a reply missing its middle, one sent under forward secrecy and not
 # delivered, one unavailable, one received late, one on its way again, one
-# deleted, and one edited.
+# deleted, one edited, and one still arriving.
 turn 6
 press
 shot states

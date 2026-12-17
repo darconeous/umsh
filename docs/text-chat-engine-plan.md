@@ -57,11 +57,11 @@ Review fixes (2026-07-17), from an independent review of increments 0–3:
   *not* yet carried through reassembly—nor by `MutationKind::Insert`
   for unfragmented messages—that plumbing is increment 4/6 scope (room
   Timestamp/Sender Sequence).
-- **Absent runs split by repair state**: an unavailable portion renders
-  `[UNAVAILABLE]` immediately even when adjacent to still-repairable
-  fragments (which stay `[PENDING]`, or `[MISSING]` at final render).
-  Alternating states can produce up to one sentinel per absent fragment;
-  that chatter is bounded by the fragment count and accepted for honesty.
+- **Gaps are told apart from the text**: each run of absent fragments
+  renders as one `…`, and the body's status carries where those marks are
+  (`umsh_text::gaps`), so a sender's own words are never taken for one. A
+  gap also says whether the sender reported all of it unavailable; whether
+  the rest can still come is the status's `finalized`.
 - **Outbound sequence continuity survives displacement**: restored
   checkpoints and streams evicted from the 8-entry active map are held in
   a 24-entry cold stash and resumed on reactivation, instead of silently
@@ -529,12 +529,11 @@ may emit both a partial rendered-message change for `M` and a complete
 rendered-message change for `M+1`.
 
 Keep the UI contract simple: the Rust renderer writes a display string and a
-completeness state. While repair remains possible, it inserts a stable sentinel
-such as `[PENDING]` at each missing run, skipping UTF-8 code points damaged by
-the missing byte boundary. If repair expires or the sender answers
-`Message Unavailable`, a later rendering replaces that sentinel with the final
-missing/unavailable sentinel. These are rendered projections, not bytes added
-to the sender's canonical message body.
+completeness state. It writes `…` at each missing run, skipping UTF-8 code
+points damaged by the missing byte boundary, and the completeness state says
+where those marks are, which of them the sender reported unavailable, and
+whether repair may still fill the rest. These are rendered projections, not
+bytes added to the sender's canonical message body.
 
 The engine does not retain another rendered copy per conversation. It renders
 from the shared raw-fragment pool into an allocated `String` in the mobile

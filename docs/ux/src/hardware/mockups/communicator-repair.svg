@@ -9,13 +9,11 @@
 <g transform="translate(92,392) scale(2)"><g clip-path="url(#scr1)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl34"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl34)">
-<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
-<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
-<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
-<text x="208.0" y="102.0" font-size="20" fill="#F5B544" font-weight="700">⋯</text>
-<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
-<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<text x="12.0" y="73.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M8 91Q8 77 22 77L199.44 77Q213.44 77 213.44 91L213.4 109L206.6 115L199.7 109L192.9 115L186.0 109L179.2 115L172.4 109L165.5 115L158.7 109L151.8 115L145.0 109L138.1 115L131.3 109L124.4 115L117.6 109L110.7 115L103.9 109L97.0 115L90.2 109L83.3 115L76.5 109L69.6 115L62.8 109L55.9 115L49.1 109L42.2 115L35.4 109L28.5 115L21.7 109L14.8 115L8.0 109Z" fill="#23272E"/>
+<path d="M59.07151999999999 119.0V129.0M55.07151999999999 125.0L59.07151999999999 129.0L63.07151999999999 125.0" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="115.7" y="129.0" font-size="16" fill="#4DA3FF" font-weight="600" text-anchor="middle">Part missing</text>
+<text x="19.0" y="99.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
 <path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
 <text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
 <text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
@@ -52,22 +50,20 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="878.0" font-size="17" fill="#3A3A3C">Only the first of three parts came, and the dots past the words and under the bubble say the rest were given up on. Nothing asks</text>
-<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">for them by itself in a Group Chat unless I sent there lately.</text>
+<text x="82.0" y="878.0" font-size="17" fill="#3A3A3C">Only the first of three parts came, so the bubble is torn where the rest should be. The label at the tear is blue, with an arrow, while</text>
+<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">they can be asked for. Nothing asks for them by itself in a Group Chat unless I sent there lately.</text>
 <text x="1128.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">2 · Its menu</text>
 <rect x="1128.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr2"><rect width="480" height="222"/></clipPath>
 <g transform="translate(1140,392) scale(2)"><g clip-path="url(#scr2)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl35"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl35)">
-<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
-<path d="M21.5 76.5 H218.2 Q235.2 76.5 235.2 93.5 V98.5 Q235.2 115.5 218.2 115.5 H21.5 Q4.5 115.5 4.5 98.5 V93.5 Q4.5 76.5 21.5 76.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
-<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
-<text x="208.0" y="102.0" font-size="20" fill="#F5B544" font-weight="700">⋯</text>
-<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
-<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<text x="12.0" y="73.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 73.5 H199.9 Q216.9 73.5 216.9 90.5 V119.5 Q216.9 136.5 199.9 136.5 H21.5 Q4.5 136.5 4.5 119.5 V90.5 Q4.5 73.5 21.5 73.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 91Q8 77 22 77L199.44 77Q213.44 77 213.44 91L213.4 109L206.6 115L199.7 109L192.9 115L186.0 109L179.2 115L172.4 109L165.5 115L158.7 109L151.8 115L145.0 109L138.1 115L131.3 109L124.4 115L117.6 109L110.7 115L103.9 109L97.0 115L90.2 109L83.3 115L76.5 109L69.6 115L62.8 109L55.9 115L49.1 109L42.2 115L35.4 109L28.5 115L21.7 109L14.8 115L8.0 109Z" fill="#23272E"/>
+<path d="M59.07151999999999 119.0V129.0M55.07151999999999 125.0L59.07151999999999 129.0L63.07151999999999 125.0" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="115.7" y="129.0" font-size="16" fill="#4DA3FF" font-weight="600" text-anchor="middle">Part missing</text>
+<text x="19.0" y="99.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
 <path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
 <text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
 <text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
@@ -132,14 +128,13 @@
 <g transform="translate(2188,392) scale(2)"><g clip-path="url(#scr3)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl36"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl36)">
-<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
-<path d="M21.5 76.5 H218.2 Q235.2 76.5 235.2 93.5 V98.5 Q235.2 115.5 218.2 115.5 H21.5 Q4.5 115.5 4.5 98.5 V93.5 Q4.5 76.5 21.5 76.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
-<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
-<text x="208.0" y="102.0" font-size="20" fill="#7F8995" font-weight="700">⋯</text>
-<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#7F8995" stroke-width="1.6"/>
-<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<text x="12.0" y="73.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 73.5 H199.9 Q216.9 73.5 216.9 90.5 V119.5 Q216.9 136.5 199.9 136.5 H21.5 Q4.5 136.5 4.5 119.5 V90.5 Q4.5 73.5 21.5 73.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 91Q8 77 22 77L199.44 77Q213.44 77 213.44 91L213.4 109L206.6 115L199.7 109L192.9 115L186.0 109L179.2 115L172.4 109L165.5 115L158.7 109L151.8 115L145.0 109L138.1 115L131.3 109L124.4 115L117.6 109L110.7 115L103.9 109L97.0 115L90.2 109L83.3 115L76.5 109L69.6 115L62.8 109L55.9 115L49.1 109L42.2 115L35.4 109L28.5 115L21.7 109L14.8 115L8.0 109Z" fill="#23272E"/>
+<circle cx="100.7" cy="124.0" r="2.5" fill="#9AA3AE"/>
+<circle cx="110.7" cy="124.0" r="2.5" fill="#7F8995"/>
+<circle cx="120.7" cy="124.0" r="2.5" fill="#4B535E"/>
+<text x="19.0" y="99.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
 <path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
 <text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
 <text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
@@ -176,8 +171,8 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="2178.0" y="878.0" font-size="17" fill="#3A3A3C">One press asks for every missing part, one request each, paced as repair is. The missing dots go back to waiting; the words fill in</text>
-<text x="2178.0" y="902.0" font-size="17" fill="#3A3A3C">as the parts come.</text>
+<text x="2178.0" y="878.0" font-size="17" fill="#3A3A3C">One press asks for every missing part, one request each, paced as repair is. Dots move at the tear while the answers come, and</text>
+<text x="2178.0" y="902.0" font-size="17" fill="#3A3A3C">the words fill in as they do.</text>
 <text x="80.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">4 · Arrived</text>
 <rect x="80.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr4"><rect width="480" height="222"/></clipPath>
@@ -225,22 +220,20 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">Every part came: the bubble holds the whole message and the dots are gone. Its answer went to the whole group, so everyone</text>
-<text x="82.0" y="1528.0" font-size="17" fill="#3A3A3C">else missing those parts has them too.</text>
+<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">Every part came, and the bubble is whole. Its answer went to the whole group, so everyone else missing those parts has them</text>
+<text x="82.0" y="1528.0" font-size="17" fill="#3A3A3C">too.</text>
 <text x="1128.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">5 · Not answered</text>
 <rect x="1128.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr5"><rect width="480" height="222"/></clipPath>
 <g transform="translate(1140,1018) scale(2)"><g clip-path="url(#scr5)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl38"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl38)">
-<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
-<path d="M21.5 76.5 H218.2 Q235.2 76.5 235.2 93.5 V98.5 Q235.2 115.5 218.2 115.5 H21.5 Q4.5 115.5 4.5 98.5 V93.5 Q4.5 76.5 21.5 76.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
-<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
-<text x="208.0" y="102.0" font-size="20" fill="#F5B544" font-weight="700">⋯</text>
-<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
-<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<text x="12.0" y="73.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 73.5 H199.9 Q216.9 73.5 216.9 90.5 V119.5 Q216.9 136.5 199.9 136.5 H21.5 Q4.5 136.5 4.5 119.5 V90.5 Q4.5 73.5 21.5 73.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 91Q8 77 22 77L199.44 77Q213.44 77 213.44 91L213.4 109L206.6 115L199.7 109L192.9 115L186.0 109L179.2 115L172.4 109L165.5 115L158.7 109L151.8 115L145.0 109L138.1 115L131.3 109L124.4 115L117.6 109L110.7 115L103.9 109L97.0 115L90.2 109L83.3 115L76.5 109L69.6 115L62.8 109L55.9 115L49.1 109L42.2 115L35.4 109L28.5 115L21.7 109L14.8 115L8.0 109Z" fill="#23272E"/>
+<path d="M59.07151999999999 119.0V129.0M55.07151999999999 125.0L59.07151999999999 129.0L63.07151999999999 125.0" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="115.7" y="129.0" font-size="16" fill="#4DA3FF" font-weight="600" text-anchor="middle">Part missing</text>
+<text x="19.0" y="99.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
 <path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
 <text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
 <text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
@@ -277,6 +270,57 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="1130.0" y="1504.0" font-size="17" fill="#3A3A3C">The sender no longer keeps it, or no answer came: the dots go back to missing, and the menu offers asking again while the</text>
-<text x="1130.0" y="1528.0" font-size="17" fill="#3A3A3C">message is recent enough. On EMERGENCY, asking waits on its warning, as asking for a missing message does.</text>
+<text x="1130.0" y="1504.0" font-size="17" fill="#3A3A3C">No answer came: the label is back, and the menu offers asking again while the message is recent enough. On EMERGENCY,</text>
+<text x="1130.0" y="1528.0" font-size="17" fill="#3A3A3C">asking waits on its warning, as asking for a missing message does.</text>
+<text x="2176.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">6 · Gone for good</text>
+<rect x="2176.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr6"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,1018) scale(2)"><g clip-path="url(#scr6)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl39"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl39)">
+<text x="12.0" y="35.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 35.5 H199.9 Q216.9 35.5 216.9 52.5 V119.5 Q216.9 136.5 199.9 136.5 H21.5 Q4.5 136.5 4.5 119.5 V52.5 Q4.5 35.5 21.5 35.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 53Q8 39 22 39L199.44 39Q213.44 39 213.44 53L213.4 71L206.6 77L199.7 71L192.9 77L186.0 71L179.2 77L172.4 71L165.5 77L158.7 71L151.8 77L145.0 71L138.1 77L131.3 71L124.4 77L117.6 71L110.7 77L103.9 71L97.0 77L90.2 71L83.3 77L76.5 71L69.6 77L62.8 71L55.9 77L49.1 71L42.2 77L35.4 71L28.5 77L21.7 71L14.8 77L8.0 71Z" fill="#23272E"/>
+<text x="110.7" y="91.0" font-size="16" fill="#9AA3AE" font-weight="600" text-anchor="middle">Part missing</text>
+<path d="M8 95L8.0 95L14.8 101L21.7 95L28.5 101L35.4 95L42.2 101L49.1 95L55.9 101L62.8 95L69.6 101L76.5 95L83.3 101L90.2 95L97.0 101L103.9 95L110.7 101L117.6 95L124.4 101L131.3 95L138.1 101L145.0 95L151.8 101L158.7 95L165.5 101L172.4 95L179.2 101L186.0 95L192.9 101L199.7 95L206.6 101L213.4 95L213.44 119Q213.44 133 199.44 133L13 133Q8 133 8 128Z" fill="#23272E"/>
+<text x="19.0" y="123.0" font-size="20" fill="#EEF1F5">so take the ridge</text>
+<text x="19.0" y="61.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
+<path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
+<text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
+<text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
+<text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
+<text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
+<rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
+<path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
+<path d="M11 215 L12 211 L19 204 L22 207 L15 214 Z M17 206 L20 209" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30.0" y="215.5" font-size="16" fill="#7F8995">Message Trail Crew</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="1504.0" font-size="17" fill="#3A3A3C">Here the middle part is missing, so the bubble is in two pieces. The sender said they no longer have it: the label is gray, and</text>
+<text x="2178.0" y="1528.0" font-size="17" fill="#3A3A3C">asking is not offered.</text>
 </svg>

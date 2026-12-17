@@ -688,7 +688,7 @@ def layout_items(items):
     prev = None
     for it in items:
         k = it["k"]
-        if k in ("date", "status", "tomb", "parts"):
+        if k in ("date", "status", "tomb"):
             h = 21
         elif k == "invite":
             h = 64
@@ -702,15 +702,20 @@ def layout_items(items):
                 h += QUOTE_H
             if it.get("sender"):
                 h += 18
+            if it.get("torn"):
+                h += TEAR_H
+            if it.get("after"):
+                it["_after"] = wrap(it["after"], B_FS, B_MAX - 2 * B_PX)
+                h += len(it["_after"]) * B_LH + 2 * B_PY + TOOTH_H
             h += reaction_reserve(it)
-        if prev is None or k in ("date", "status", "parts"):
-            gap = 0 if k in ("status", "parts") else 3
+        if prev is None or k in ("date", "status"):
+            gap = 0 if k == "status" else 3
         elif k == "date" or prev["k"] == "date":
             gap = 6
         else:
             same = (prev["k"] == k and prev.get("who") == it.get("who"))
             gap = 3 if same else 8
-        if k not in ("status", "parts"):
+        if k != "status":
             prev = it
         out.append((it, h, gap))
     return out
@@ -741,19 +746,57 @@ def quote_width(who, snippet):
                10 + max(tw(who, F_SMALL, True), tw(snippet, F_SMALL)))
 
 
-def part_dots(x, cy, present, count, missing=()):
-    """One dot per part of a message arriving in pieces: filled when
-    received, hollow while awaited, amber once given up on."""
-    o = []
-    for i in range(count):
-        cx = x + 5 + i * 13
-        if i in missing:
-            o.append(CIRC(cx, cy, 4, stroke=C["amber"], sw=1.6))
-        elif i < present:
-            o.append(CIRC(cx, cy, 4.5, C["text2"]))
-        else:
-            o.append(CIRC(cx, cy, 4, stroke=C["text3"], sw=1.6))
-    return o
+# A message that came in part is torn where a part is missing, with a label
+# at the tear.
+TOOTH_W, TOOTH_H = 14, 6
+LABEL_H = 18
+TEAR_H = TOOTH_H + LABEL_H
+PART_MISSING = "Part missing"
+
+
+def teeth(x, y, w):
+    """A tear's line from left to right, its teeth pointing down."""
+    n = max(2, round(w / TOOTH_W))
+    half = w / (2 * n)
+    return [(x + i * half, y + (TOOTH_H if i % 2 else 0))
+            for i in range(2 * n + 1)]
+
+
+def torn_piece(x, y, w, h, fill, top=False, bottom=False):
+    """A stretch of a bubble, torn at its top, its bottom or both; `h`
+    reaches to the points of the teeth."""
+    r, tail = 14, 5
+    d = []
+    if top:
+        d += [f"M{x} {y}"] + [f"L{a:.1f} {b}" for a, b in teeth(x, y, w)]
+    else:
+        d += [f"M{x} {y + r}Q{x} {y} {x + r} {y}L{x + w - r} {y}"
+              f"Q{x + w} {y} {x + w} {y + r}"]
+    if bottom:
+        line = teeth(x, y + h - TOOTH_H, w)
+        d += [f"L{a:.1f} {b}" for a, b in reversed(line)]
+    else:
+        d += [f"L{x + w} {y + h - r}Q{x + w} {y + h} {x + w - r} {y + h}"
+              f"L{x + tail} {y + h}Q{x} {y + h} {x} {y + h - tail}"]
+    return P("".join(d) + "Z", fill=fill)
+
+
+def tear_label(cx, y, state):
+    """What stands at a tear: dots while the part is to come, and words
+    that it is missing, in the accent color while it can be asked for."""
+    cy = y + LABEL_H / 2
+    if state == "coming":
+        return [CIRC(cx + i * 10, cy, 2.5, shade) for i, shade in
+                zip((-1, 0, 1), (C["text2"], C["text3"], "#4B535E"))]
+    half = tw(PART_MISSING, F_SMALL, True) / 2
+    if state == "gone":
+        return [T(cx, cy + 5, PART_MISSING, F_SMALL, C["text2"], 600,
+                  "middle")]
+    ax = cx - half - 5
+    return [P(f"M{ax} {cy - 5}V{cy + 5}M{ax - 4} {cy + 1}L{ax} {cy + 5}"
+              f"L{ax + 4} {cy + 1}", C["accent"], sw=1.6),
+            T(cx + 5, cy + 5, PART_MISSING, F_SMALL, C["accent"], 600,
+              "middle")]
 
 
 def invite_card(x, y, focused, name="Trail Crew", kind="group",
@@ -807,9 +850,6 @@ def transcript(items, top, bottom, group=False):
             else:
                 o.append(T(W - 8, y + 18, it["text"], F_SMALL, col, 600,
                            "end"))
-        elif k == "parts":
-            o += part_dots(in_x + 2, y + 12, it["present"], it["count"],
-                           it.get("missing", ()))
         elif k == "tomb":
             # Mine stands where my bubble stood.
             mine = it.get("side") == "out"
@@ -832,8 +872,11 @@ def transcript(items, top, bottom, group=False):
         else:
             lines = it["_lines"]
             bw = max(tw(line, B_FS) for line in lines) + 2 * B_PX
-            if it.get("pending"):
-                bw += tw(" ", B_FS) + tw("\u22ef", B_FS, True)
+            if it.get("torn"):
+                bw = max([bw, tw(PART_MISSING, F_SMALL, True) + 10
+                          + 2 * B_PX]
+                         + [tw(line, B_FS) + 2 * B_PX
+                            for line in it.get("_after", ())])
             if it.get("quote"):
                 bw = max(bw, quote_width(*it["quote"]) + 2 * B_PX)
             by = y
@@ -855,23 +898,30 @@ def transcript(items, top, bottom, group=False):
                 fill = C["inb"]
                 if group and it.get("avatar"):
                     o += avatar(20, by + bh - 15, 15, it["who"], "peer")
+            whole = y + h - by
             if it.get("focused"):
-                o.append(P(rrect(bx - 3.5, by - 3.5, bw + 7, bh + 7, 17, 17,
-                                 17, 17), C["accent"], sw=2.2))
-            o.append(P(d, fill=fill))
+                o.append(P(rrect(bx - 3.5, by - 3.5, bw + 7, whole + 7, 17,
+                                 17, 17, 17), C["accent"], sw=2.2))
+            if it.get("torn"):
+                o.append(torn_piece(bx, by, bw, bh + TOOTH_H, fill,
+                                    bottom=True))
+                ly = by + bh + TOOTH_H
+                o += tear_label(bx + bw / 2, ly, it["torn"])
+                if it.get("after"):
+                    ay = ly + LABEL_H
+                    o.append(torn_piece(bx, ay, bw, y + h - ay, fill,
+                                        top=True))
+                    for li, line in enumerate(it["_after"]):
+                        o.append(T(bx + B_PX, ay + TOOTH_H + B_PY + 18
+                                   + li * B_LH, line, B_FS, C["text"]))
+            else:
+                o.append(P(d, fill=fill))
             if qh:
                 o += quote_block(bx + B_PX, by, bw - 2 * B_PX, k == "out",
                                  *it["quote"], secret=it.get("secret"))
             for li, line in enumerate(lines):
                 o.append(T(bx + B_PX, by + qh + B_PY + 18 + li * B_LH, line,
                            B_FS, "#fff" if k == "out" else C["text"]))
-            if it.get("pending"):
-                # Where the parts still to come will go.
-                lx = bx + B_PX + tw(lines[-1], B_FS) + tw(" ", B_FS)
-                ly = by + qh + B_PY + 18 + (len(lines) - 1) * B_LH
-                o.append(T(lx, ly, "\u22ef", B_FS,
-                           C["amber"] if it["pending"] == "missing"
-                           else C["text3"], 700))
             if it.get("reactions"):
                 o += reaction_cluster(bx, by, bw, k == "out",
                                       it["reactions"])
@@ -1473,9 +1523,7 @@ def screen_parts(missing=False):
         {"k": "status", "text": "Delivered"},
         {"k": "in", "who": "rm",
          "text": "Washed out past the second crossing, so take the ridge",
-         "pending": "missing" if missing else "waiting"},
-        {"k": "parts", "present": 2, "count": 3,
-         "missing": (2,) if missing else ()},
+         "torn": "ask" if missing else "coming"},
     ]
     tr, _ = transcript(items, TOP, COMP_Y)
     o += tr
@@ -3067,13 +3115,12 @@ def main(path, native_dir=None):
              "late. Below, its sender could no longer supply the next one, "
              "and a line marks the loss."),
             ("Arriving in parts", screen_parts(),
-             "A long message shows as its parts arrive. The dots count them, "
-             "filled as each comes in, and the ellipsis marks where the rest "
-             "will go."),
+             "A long message shows as its parts arrive. Its bubble is torn "
+             "where the rest will go, and dots move there while it comes."),
             ("Part missing", screen_parts(missing=True),
-             "A part that never came: the message is shown without it, the "
-             "ellipsis and its dot turn amber, and the message no longer "
-             "waits."),
+             "A part that never came: the message is shown without it, and "
+             "the tear says so, in blue while its sender can still be asked "
+             "for it."),
         ]),
         ("Forward secrecy", [
             ("Typing under forward secrecy",

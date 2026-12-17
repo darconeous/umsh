@@ -303,6 +303,56 @@ fn the_group_rename_keeps_every_row_cascade_and_row_id_sequence() {
 }
 
 #[test]
+fn markers_in_bodies_become_gaps() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = path_in(&directory);
+    {
+        let connection = raw(&path);
+        connection.execute_batch(BASELINE).unwrap();
+        for step in MIGRATIONS.iter().take_while(|step| step.version < 39) {
+            connection.execute_batch(step.sql).unwrap();
+        }
+        connection.pragma_update(None, "user_version", 38).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO local_identity (id, public_address, created_at_ms)
+                    VALUES ('alice', 'alice-public', 1);
+                INSERT INTO chat_message (owner_identity_id, session_id, handle,
+                        conversation_address, direction, body, complete,
+                        present_fragments, fragment_count, finalized, edited, created_at_ms)
+                    VALUES
+                    ('alice', '1', 1, 'peer', 0, 'one [MISSING] three', 0, 5, 3, 1, 0, 1),
+                    ('alice', '1', 2, 'peer', 0, 'a [MISSING] b [MISSING] c', 0, 5, 3, 1, 0, 2),
+                    ('alice', '1', 3, 'peer', 0, 'I typed [PENDING]', 1, 1, 1, 1, 0, 3),
+                    ('alice', '1', 4, 'peer', 0, 'reworded [MISSING]', 0, 1, 2, 1, 1, 4),
+                    ('alice', '1', 5, 'other', 0, x'6FFF', 0, 1, 2, 1, 0, 5),
+                    ('alice', '1', 6, 'other', 0, 'one [MISSING]', 0, 1.5, 2, 1, 0, 6);",
+            )
+            .unwrap();
+    }
+    let store = MobileAppStore::open(path).unwrap();
+    let rows = store
+        .chat_message_page_newest("alice".into(), "peer".into(), 10)
+        .unwrap()
+        .messages;
+    let bodies: Vec<_> = rows.iter().map(|row| row.body.as_str()).collect();
+    assert_eq!(
+        bodies,
+        [
+            "one … three",
+            "a [MISSING] b [MISSING] c",
+            "I typed [PENDING]",
+            "reworded [MISSING]",
+        ]
+    );
+    let pieces: Vec<_> = rows
+        .iter()
+        .map(|row| row.parts.as_ref().map(|parts| parts.pieces.len()))
+        .collect();
+    assert_eq!(pieces, [Some(3), Some(0), None, None]);
+}
+
+#[test]
 fn reopening_keeps_the_schema_and_the_data() {
     let directory = tempfile::tempdir().unwrap();
     let path = path_in(&directory);

@@ -1,0 +1,17 @@
+# Messages that came in part, in Sam's chat: one whose end can be asked for,
+# one whose middle Sam no longer has, and one still arriving. Then the first
+# is asked for.
+turn 6
+press
+turn -2
+shot parts-end
+turn -1
+shot parts-middle
+turn -6
+shot parts-arriving
+turn 7
+press
+shot parts-menu
+turn 1
+press
+shot parts-asked

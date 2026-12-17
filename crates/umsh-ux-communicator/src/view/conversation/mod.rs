@@ -24,6 +24,7 @@ mod composer;
 mod head;
 mod history;
 mod over;
+mod torn;
 
 /// From the screen's edges to the bubbles.
 const SIDE: u32 = 8;

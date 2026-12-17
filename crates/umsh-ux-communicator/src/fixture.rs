@@ -11,7 +11,7 @@ use crate::map::World;
 use crate::model::{
     About, AskEnd, BatteryReading, Bluetooth, BluetoothReading, Card, Charge, ChatId, ChatKind,
     ChatSummary, Chats, ClockSettings, ClockSource, Contact, ContactUri, Delivery, Details,
-    Direction, DiscoverFilter, EventQueue, Exchange, ExchangeEnd, Filters, Fix, Forwarding,
+    Direction, DiscoverFilter, EventQueue, Exchange, ExchangeEnd, Filters, Fix, Forwarding, Gaps,
     GaugeReading, Gnss, GnssReading, GroupAccess, GroupChats, GroupEntry, Heard, HintRead, Invite,
     KeyboardFirmware, KeyboardSettings, KnownRepeater, LearnedRoute, Leg, Links, Listed, Listing,
     ListingAsk, MAX_CHATS, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_NEARBY, MAX_NEARBY_NETWORKS,
@@ -320,7 +320,8 @@ fn messages(chat: ChatId) -> &'static [(From, &'static str)] {
         ],
         STATES => &[
             (From::Me, "Leaving at 7"),
-            (From::Peer, "Stove is lit"),
+            // Still arriving.
+            (From::Peer, "Stove is lit. Kettle is…"),
             (From::Peer, "Coffee in ten"),
             // Taken back.
             (From::Peer, ""),
@@ -330,8 +331,13 @@ fn messages(chat: ChatId) -> &'static [(From, &'static str)] {
             // Not to come.
             (From::Peer, ""),
             (From::Me, "How is the trail past the creek?"),
-            (From::Peer, "Washed out past the second crossing"),
-            (From::Peer, "Snow starts above the hut, so bring boots"),
+            // Its middle no longer to be had from Sam.
+            (
+                From::Peer,
+                "Washed out past the second crossing. Go around by…before dark, it is marked",
+            ),
+            // Its end missing, to be asked for.
+            (From::Peer, "Snow starts above the hut, so bring…"),
             // Missing, to be asked for.
             (From::Peer, ""),
         ],
@@ -779,6 +785,7 @@ fn condition(chat: ChatId, index: usize) -> Condition {
     };
     if chat == STATES {
         match index {
+            1 => condition.parts = Some(parts(chat, index, true, false)),
             2 => condition.edited = true,
             3 => condition.deleted = true,
             4 => condition.presence = Presence::PendingRepair,
@@ -786,18 +793,32 @@ fn condition(chat: ChatId, index: usize) -> Condition {
             6 => condition.presence = Presence::Unavailable,
             10 => condition.presence = Presence::Missing,
             7 => condition.forward_secret = true,
-            8 => condition.reply = Some(7),
-            9 => {
-                condition.parts = Some(Parts {
-                    count: 3,
-                    received: 0b001,
-                    lost: 0b100,
-                });
+            8 => {
+                condition.reply = Some(7);
+                condition.parts = Some(parts(chat, index, false, true));
             }
+            9 => condition.parts = Some(parts(chat, index, false, false)),
             _ => {}
         }
     }
     condition
+}
+
+/// What message `index` of `chat` is missing: a part at each mark in it.
+fn parts(chat: ChatId, index: usize, coming: bool, unavailable: bool) -> Parts {
+    let (_, text) = messages(chat)[index];
+    let mut gaps = Gaps::default();
+    for (at, _) in text.match_indices(umsh_text::gaps::GAP_MARK) {
+        gaps.push(umsh_text::gaps::Gap {
+            at: at as u16,
+            unavailable,
+        });
+    }
+    Parts {
+        gaps,
+        coming,
+        askable: !coming && !unavailable,
+    }
 }
 
 /// What a reply quotes of `message`, in the chat called `chat_name`.
@@ -3500,7 +3521,8 @@ impl Store {
             }
             // Missing parts asked for are awaited again.
             if let Some(parts) = &mut message.parts {
-                parts.lost = 0;
+                parts.coming = true;
+                parts.askable = false;
             }
         }
         if self.without_secrecy.borrow().contains(&message.id) {
@@ -4041,10 +4063,9 @@ impl Node for Store {
     }
 
     fn repairable(&self, chat: ChatId, message: MessageId) -> bool {
-        self.message(chat, message).is_some_and(|found| {
-            found.direction == Direction::Inbound
-                && found.parts.is_some_and(|parts| parts.lost != 0)
-        })
+        self.message(chat, message)
+            .and_then(|found| found.parts)
+            .is_some_and(|parts| parts.askable)
     }
 
     fn revisable(&self, chat: ChatId, message: MessageId) -> Revisable {

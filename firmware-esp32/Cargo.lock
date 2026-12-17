@@ -4247,6 +4247,7 @@ dependencies = [
  "umsh-hal",
  "umsh-map-tiles",
  "umsh-sound",
+ "umsh-text",
  "umsh-ux-display-tracker",
 ]
 

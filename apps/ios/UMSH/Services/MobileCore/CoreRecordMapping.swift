@@ -291,9 +291,29 @@ extension ChatMessageSummary {
                     progressAt: repeats.progressAt
                 )
             },
+            pieces: stored.pieces.map(MessagePiece.init),
             reviseUntilMilliseconds: record.reviseUntilMs,
             actions: MessageActions(record.actions)
         )
+    }
+}
+
+extension MessagePiece {
+    init(_ record: MobileStoredChatPiece) {
+        switch record {
+        case let .text(text): self = .text(text)
+        case let .gap(gap): self = .gap(MessageGap(gap))
+        }
+    }
+}
+
+extension MessageGap {
+    init(_ record: MobileStoredChatGap) {
+        switch record {
+        case .coming: self = .coming
+        case .missing: self = .missing
+        case .unavailable: self = .unavailable
+        }
     }
 }
 

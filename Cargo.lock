@@ -5090,6 +5090,7 @@ dependencies = [
  "umsh-hal",
  "umsh-map-tiles",
  "umsh-sound",
+ "umsh-text",
  "umsh-ulcp",
  "umsh-ux-communicator",
  "umsh-ux-display-tracker",

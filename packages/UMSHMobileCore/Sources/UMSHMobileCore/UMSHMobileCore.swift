@@ -3553,6 +3553,13 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
     func settleInterruptedDeliveries(ownerIdentityId: String) throws
 
     /**
+     * Stop awaiting the missing parts of every message of the identity
+     * that came in part: what a past session awaited, or asked for, never
+     * comes once the session is gone.
+     */
+    func settleParts(ownerIdentityId: String) throws
+
+    /**
      * Every radio still recorded as holding this identity, most recent
      * first, forgetting in the same transaction those whose record has
      * lapsed by `now_ms`.
@@ -4264,6 +4271,20 @@ open func resolveGapsUnavailable(ownerIdentityId: String, rows: [MobileStoredCha
 open func settleInterruptedDeliveries(ownerIdentityId: String)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_method_mobileappstore_settle_interrupted_deliveries(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Stop awaiting the missing parts of every message of the identity
+     * that came in part: what a past session awaited, or asked for, never
+     * comes once the session is gone.
+     */
+open func settleParts(ownerIdentityId: String)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_settle_parts(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
     )
@@ -15585,7 +15606,8 @@ public struct MobileAppMessageRecord: Equatable, Hashable {
     public var reactions: [MobileReaction?]
     /**
      * Until when a message of ours, not deleted, may be edited or resent
-     * in place; `None` for any other.
+     * in place, or one that came in part may be asked for the rest of;
+     * `None` for any other.
      */
     public var reviseUntilMs: Int64?
     /**
@@ -15611,7 +15633,8 @@ public struct MobileAppMessageRecord: Equatable, Hashable {
          */reactions: [MobileReaction?],
         /**
          * Until when a message of ours, not deleted, may be edited or resent
-         * in place; `None` for any other.
+         * in place, or one that came in part may be asked for the rest of;
+         * `None` for any other.
          */reviseUntilMs: Int64?,
         /**
          * What the row offers now. Read again once `revise_until_ms` passes.
@@ -25353,6 +25376,11 @@ public struct MobileStagedChatMessageRecord: Equatable, Hashable {
      * whose epoch only the session that heard it knew.
      */
     public var epoch: UInt16?
+    /**
+     * Came in part: what came and what did not, a part each, in place of
+     * `body`.
+     */
+    public var pieces: [MobileStoredChatPiece]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -25380,7 +25408,11 @@ public struct MobileStagedChatMessageRecord: Equatable, Hashable {
         /**
          * Its stream's epoch, for one of ours; `None` for one that arrived,
          * whose epoch only the session that heard it knew.
-         */epoch: UInt16? = nil) {
+         */epoch: UInt16? = nil,
+        /**
+         * Came in part: what came and what did not, a part each, in place of
+         * `body`.
+         */pieces: [MobileStoredChatPiece] = []) {
         self.handle = handle
         self.body = body
         self.outbound = outbound
@@ -25395,6 +25427,7 @@ public struct MobileStagedChatMessageRecord: Equatable, Hashable {
         self.isDeleted = isDeleted
         self.wireId = wireId
         self.epoch = epoch
+        self.pieces = pieces
     }
 
 
@@ -25426,7 +25459,8 @@ public struct FfiConverterTypeMobileStagedChatMessageRecord: FfiConverterRustBuf
                 regarding: FfiConverterOptionTypeMobileStagedChatRegarding.read(from: &buf),
                 isDeleted: FfiConverterBool.read(from: &buf),
                 wireId: FfiConverterOptionUInt8.read(from: &buf),
-                epoch: FfiConverterOptionUInt16.read(from: &buf)
+                epoch: FfiConverterOptionUInt16.read(from: &buf),
+                pieces: FfiConverterSequenceTypeMobileStoredChatPiece.read(from: &buf)
         )
     }
 
@@ -25445,6 +25479,7 @@ public struct FfiConverterTypeMobileStagedChatMessageRecord: FfiConverterRustBuf
         FfiConverterBool.write(value.isDeleted, into: &buf)
         FfiConverterOptionUInt8.write(value.wireId, into: &buf)
         FfiConverterOptionUInt16.write(value.epoch, into: &buf)
+        FfiConverterSequenceTypeMobileStoredChatPiece.write(value.pieces, into: &buf)
     }
 }
 
@@ -26272,6 +26307,11 @@ public struct MobileStoredChatPartsRecord: Equatable, Hashable {
      * No more of it will come without being asked for.
      */
     public var finalized: Bool
+    /**
+     * The body taken apart where it is missing some of itself. Empty
+     * when where that is was not kept: then only the body says.
+     */
+    public var pieces: [MobileStoredChatPiece]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -26281,10 +26321,15 @@ public struct MobileStoredChatPartsRecord: Equatable, Hashable {
          */present: UInt16, count: UInt8,
         /**
          * No more of it will come without being asked for.
-         */finalized: Bool) {
+         */finalized: Bool,
+        /**
+         * The body taken apart where it is missing some of itself. Empty
+         * when where that is was not kept: then only the body says.
+         */pieces: [MobileStoredChatPiece] = []) {
         self.present = present
         self.count = count
         self.finalized = finalized
+        self.pieces = pieces
     }
 
 
@@ -26305,7 +26350,8 @@ public struct FfiConverterTypeMobileStoredChatPartsRecord: FfiConverterRustBuffe
             try MobileStoredChatPartsRecord(
                 present: FfiConverterUInt16.read(from: &buf),
                 count: FfiConverterUInt8.read(from: &buf),
-                finalized: FfiConverterBool.read(from: &buf)
+                finalized: FfiConverterBool.read(from: &buf),
+                pieces: FfiConverterSequenceTypeMobileStoredChatPiece.read(from: &buf)
         )
     }
 
@@ -26313,6 +26359,7 @@ public struct FfiConverterTypeMobileStoredChatPartsRecord: FfiConverterRustBuffe
         FfiConverterUInt16.write(value.present, into: &buf)
         FfiConverterUInt8.write(value.count, into: &buf)
         FfiConverterBool.write(value.finalized, into: &buf)
+        FfiConverterSequenceTypeMobileStoredChatPiece.write(value.pieces, into: &buf)
     }
 }
 
@@ -42857,6 +42904,166 @@ public func FfiConverterTypeMobileStoredChatDeliveryState_lower(_ value: MobileS
 
 
 /**
+ * How a run of missing parts stands.
+ */
+
+public enum MobileStoredChatGap: Equatable, Hashable {
+
+    /**
+     * Still arriving, or asked for.
+     */
+    case coming
+    /**
+     * It did not come, and may be asked for.
+     */
+    case missing
+    /**
+     * Its sender no longer has it.
+     */
+    case unavailable
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileStoredChatGap: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileStoredChatGap: FfiConverterRustBuffer {
+    typealias SwiftType = MobileStoredChatGap
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredChatGap {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .coming
+
+        case 2: return .missing
+
+        case 3: return .unavailable
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobileStoredChatGap, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .coming:
+            writeInt(&buf, Int32(1))
+
+
+        case .missing:
+            writeInt(&buf, Int32(2))
+
+
+        case .unavailable:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredChatGap_lift(_ buf: RustBuffer) throws -> MobileStoredChatGap {
+    return try FfiConverterTypeMobileStoredChatGap.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredChatGap_lower(_ value: MobileStoredChatGap) -> RustBuffer {
+    return FfiConverterTypeMobileStoredChatGap.lower(value)
+}
+
+
+
+/**
+ * A stretch of a message that came in part.
+ */
+
+public enum MobileStoredChatPiece: Equatable, Hashable {
+
+    case text(text: String
+    )
+    case gap(gap: MobileStoredChatGap
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileStoredChatPiece: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileStoredChatPiece: FfiConverterRustBuffer {
+    typealias SwiftType = MobileStoredChatPiece
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredChatPiece {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .text(text: try FfiConverterString.read(from: &buf)
+        )
+
+        case 2: return .gap(gap: try FfiConverterTypeMobileStoredChatGap.read(from: &buf)
+        )
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobileStoredChatPiece, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case let .text(text):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(text, into: &buf)
+
+
+        case let .gap(gap):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeMobileStoredChatGap.write(gap, into: &buf)
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredChatPiece_lift(_ buf: RustBuffer) throws -> MobileStoredChatPiece {
+    return try FfiConverterTypeMobileStoredChatPiece.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredChatPiece_lower(_ value: MobileStoredChatPiece) -> RustBuffer {
+    return FfiConverterTypeMobileStoredChatPiece.lower(value)
+}
+
+
+
+/**
  * How a group's key was established, which decides what may be shared.
  * Stored as lowercase TEXT; a [`Self::Public`] row says `named`.
  */
@@ -50327,6 +50534,31 @@ fileprivate struct FfiConverterSequenceTypeMobileSetupUnreadable: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMobileStoredChatPiece: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileStoredChatPiece]
+
+    public static func write(_ value: [MobileStoredChatPiece], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileStoredChatPiece.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileStoredChatPiece] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileStoredChatPiece]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileStoredChatPiece.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceOptionUInt16: FfiConverterRustBuffer {
     typealias SwiftType = [UInt16?]
 
@@ -52838,6 +53070,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_settle_interrupted_deliveries() != 32495) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_settle_parts() != 22901) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_claimed_radios() != 33687) {

@@ -561,12 +561,20 @@ fn picker_touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: 
 /// up: the interface presses what it is held on, and a finger left
 /// resting wakes the board no more.
 ///
-/// Add peer's arc turns by painting its canvas again, when its step is all
-/// that is due: the screen is not built again for it.
+/// Add peer's arc, and the dots of a message still arriving, move by
+/// painting their canvases again, when their step is all that is due: the
+/// screen is not built again for it.
 pub fn expire(app: &mut impl Interface, now: u64) {
     if let Some(key) = app.state().meet_arc_tick(now) {
         app.state_mut().untracked().uptime = now;
         app.invalidate(key);
+        return;
+    }
+    if let Some(dots) = app.state().arriving_tick(now) {
+        app.state_mut().untracked().uptime = now;
+        for key in dots {
+            app.invalidate(key);
+        }
         return;
     }
     #[cfg(feature = "touch")]

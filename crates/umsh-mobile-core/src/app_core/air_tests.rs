@@ -1694,8 +1694,9 @@ async fn the_phone_s_first_message_continues_the_staged_stream() {
         message.outbound && message.body == "Back at the trailhead"
     })
     .await;
-    // The staged messages of ours end at 255; no Sequence Reset between.
-    assert_eq!((sent.wire_id, sent.epoch), (Some(0), Some(0)));
+    // The staged messages of ours end at 255, so this begins the next
+    // generation; no Sequence Reset between.
+    assert_eq!((sent.wire_id, sent.epoch), (Some(0), Some(1)));
     let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     while staged.air.peer_reacts("+1".to_owned()).await
         == Err(MobileStagingAirError::NothingToAnswer)

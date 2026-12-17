@@ -69,7 +69,12 @@ extension AppRuntime {
                 record = try await read { try $0.state(conversationsOnly: false) }
             }
             var loaded = MappedApplicationState(record, chatRevisions: coordinator.chatRevisions)
-            let requests = try await read { try $0.messageRequests() }
+            let requests = try await read { try $0.messageRequests() }.map {
+                MessageRequestSummary(
+                    record: $0,
+                    messageRevision: coordinator.chatRevisions[$0.conversationAddress] ?? 0
+                )
+            }
             guard localIdentity?.id == owner, !Task.isCancelled else { return }
             for index in loaded.conversations.indices {
                 let key = ConversationDraftKey(owner: owner, address: loaded.conversations[index].conversationAddress)

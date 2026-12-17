@@ -8,13 +8,14 @@
 //! may have changed: the store is written through [`Watched`], which counts
 //! every write, and what the chats keep beside the store calls
 //! [`Watched::changed`] as it changes. A count other than the one the rows
-//! were kept at drops them all.
+//! were kept at drops them all. What time alone changes,
+//! [`Chats::lapse_offers`] watches for.
 
 use alloc::vec::Vec;
 use core::ops::{Deref, DerefMut};
 
 use umsh_text::MessageType;
-use umsh_ux_communicator::model::{self, Message, Neighbor};
+use umsh_ux_communicator::model::{self, Message, Neighbor, NodeEvent};
 
 use super::{Chats, direction, presence};
 use crate::ids::{ChatId, MessageId};
@@ -85,6 +86,12 @@ pub(super) struct Shown {
     rows: Vec<Kept>,
     /// What each use is stamped with: the row used longest ago goes first.
     clock: u32,
+    /// When the first of the rows to have missing parts that can be asked
+    /// for no longer can, on the uptime clock, and whose they are.
+    offer_ends: Option<(u64, MessageId)>,
+    /// Whether the time was known when the messages were read: how long ago a
+    /// message from before the start came is not, until then.
+    timed: bool,
 }
 
 /// One message of the chat, by where it stands among the chat's.
@@ -107,6 +114,8 @@ impl Shown {
             changes: 0,
             rows: Vec::with_capacity(SHOWN_KEPT),
             clock: 0,
+            offer_ends: None,
+            timed: false,
         }
     }
 
@@ -123,6 +132,7 @@ impl<S: ChatStore> Chats<S> {
         let changes = self.store.changes();
         if shown.chat != Some(chat) || shown.changes != changes {
             shown.rows.clear();
+            shown.offer_ends = None;
             shown.chat = Some(chat);
             shown.changes = changes;
         }
@@ -185,19 +195,51 @@ impl<S: ChatStore> Chats<S> {
         Some(self.id_at(chat, sent)?.0)
     }
 
-    pub fn row_message(&self, chat: model::ChatId, row: usize) -> Option<Message> {
+    pub fn row_message(
+        &self,
+        chat: model::ChatId,
+        row: usize,
+        now_ms: u64,
+        time: Option<u32>,
+    ) -> Option<Message> {
         let at = self.at_row(chat, row)?;
-        let mut shown = self.shown.borrow_mut();
-        let index = self.keep(&mut shown, chat, at)?;
+        let shown = &mut *self.shown.borrow_mut();
+        if shown.timed != time.is_some() {
+            shown.timed = time.is_some();
+            for kept in &mut shown.rows {
+                kept.message = None;
+            }
+            shown.offer_ends = None;
+        }
+        let index = self.keep(shown, chat, at)?;
         let kept = &mut shown.rows[index];
         if kept.message.is_none() {
             let record = self.store.message(kept.id).ok()??;
             if record.chat.0 != chat {
                 return None;
             }
-            kept.message = Some(self.message_of(&record, &self.conversation(chat)?)?);
+            let (message, offer) = self.row_of(&record, now_ms, time)?;
+            kept.message = Some(message);
+            if let Some(left) = offer {
+                let ends = (now_ms + left, kept.id);
+                shown.offer_ends = Some(shown.offer_ends.map_or(ends, |first| first.min(ends)));
+            }
         }
         kept.message.clone()
+    }
+
+    /// Has the rows read again once the missing parts of one can no longer
+    /// be asked for.
+    pub(super) fn lapse_offers(&mut self, now_ms: u64, events: &mut dyn FnMut(NodeEvent)) {
+        let shown = self.shown.get_mut();
+        let ended = shown.offer_ends.take_if(|(ends, _)| *ends <= now_ms);
+        if let (Some((_, message)), Some(chat)) = (ended, shown.chat) {
+            self.store.changed();
+            events(NodeEvent::MessageChanged {
+                chat,
+                message: message.0,
+            });
+        }
     }
 
     /// The message `message` of `chat` as its row last showed it, while

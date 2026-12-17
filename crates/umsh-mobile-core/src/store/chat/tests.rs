@@ -1,8 +1,13 @@
 use crate::RepeaterHintRecord;
 use crate::mobile_chat::MobileChatRxMetadataRecord;
 
+use umsh_text::gaps::Gaps;
+
 use super::super::chat_test_support::*;
-use super::super::{MobileStoredChatPartsRecord, MobileStoredChatReceptionRecord};
+use super::super::{
+    MobileStoredChatGap, MobileStoredChatPartsRecord, MobileStoredChatPiece,
+    MobileStoredChatReceptionRecord,
+};
 use super::*;
 
 const PEER: &str = "peer";
@@ -2097,6 +2102,7 @@ fn a_message_asked_for_again_is_revised_through_its_alias() {
             present: 0b001,
             count: 3,
             finalized: true,
+            pieces: Vec::new(),
         })
     );
     assert_eq!(
@@ -2129,6 +2135,150 @@ fn a_message_asked_for_again_is_revised_through_its_alias() {
         scalar::<i64>(&store, "SELECT count(*) FROM chat_message"),
         2
     );
+}
+
+/// The first and last of three parts, with a gap where the second goes.
+fn torn(session_id: u64, handle: u32, finalized: bool) -> MobileChatMutationRecord {
+    MobileChatMutationRecord {
+        complete: Some(false),
+        present_fragments: Some(0b101),
+        fragment_count: Some(3),
+        finalized: Some(finalized),
+        gaps: Gaps::from_packed([4]).unwrap(),
+        ..inbound(session_id, handle, PEER, 4, "one … three")
+    }
+}
+
+/// How the one message of the conversation comes apart.
+fn pieces(store: &MobileAppStore) -> Vec<MobileStoredChatPiece> {
+    let row = transcript(store, PEER).remove(0);
+    row.parts.map(|parts| parts.pieces).unwrap_or_default()
+}
+
+fn torn_by(gap: MobileStoredChatGap) -> Vec<MobileStoredChatPiece> {
+    vec![
+        MobileStoredChatPiece::Text { text: "one".into() },
+        MobileStoredChatPiece::Gap { gap },
+        MobileStoredChatPiece::Text {
+            text: "three".into(),
+        },
+    ]
+}
+
+#[test]
+fn a_message_that_came_in_part_comes_apart_where_a_part_is_missing() {
+    let (_directory, store) = open();
+    apply(&store, vec![torn(10, 1, false)]);
+    let row = transcript(&store, PEER).remove(0);
+    // The body reads as it is, wherever only text will do.
+    assert_eq!(row.body, "one … three");
+    assert_eq!(pieces(&store), torn_by(MobileStoredChatGap::Coming));
+    assert_eq!(
+        store.chat_message_lead(OWNER, &row.reference).unwrap(),
+        "one "
+    );
+
+    apply(
+        &store,
+        vec![MobileChatMutationRecord {
+            kind: MobileChatMutationKind::UpdateBody,
+            revision: 1,
+            ..torn(10, 1, true)
+        }],
+    );
+    assert_eq!(pieces(&store), torn_by(MobileStoredChatGap::Missing));
+
+    // Once here whole, it is like any other.
+    apply(
+        &store,
+        vec![MobileChatMutationRecord {
+            kind: MobileChatMutationKind::UpdateBody,
+            revision: 2,
+            ..inbound(10, 1, PEER, 4, "one two three")
+        }],
+    );
+    let row = transcript(&store, PEER).remove(0);
+    assert_eq!((row.body.as_str(), row.parts), ("one two three", None));
+    assert_eq!(
+        scalar::<Option<Vec<u8>>>(&store, "SELECT gaps FROM chat_message"),
+        None
+    );
+}
+
+#[test]
+fn missing_parts_are_awaited_from_when_they_are_asked_for_to_when_that_ends() {
+    let (_directory, store) = open();
+    apply(&store, vec![torn(10, 1, true)]);
+    store
+        .alias_chat_message(OWNER.into(), 11, 5, reference("10", 1))
+        .unwrap();
+    let request = |state| {
+        store
+            .apply_chat_parts_requests(
+                OWNER.into(),
+                vec![MobileChatPartsRequestRecord {
+                    session_id: 11,
+                    handle: 5,
+                    state,
+                }],
+            )
+            .unwrap();
+        pieces(&store)
+    };
+    use MobileChatPartsRequestState::{Asked, Ended, Unavailable};
+    assert_eq!(request(Asked), torn_by(MobileStoredChatGap::Coming));
+    assert_eq!(request(Ended), torn_by(MobileStoredChatGap::Missing));
+    assert_eq!(request(Asked), torn_by(MobileStoredChatGap::Coming));
+    assert_eq!(
+        request(Unavailable),
+        torn_by(MobileStoredChatGap::Unavailable)
+    );
+    assert!(
+        transcript(&store, PEER)[0]
+            .parts
+            .as_ref()
+            .unwrap()
+            .is_settled()
+    );
+
+    // A message here whole is past asking about.
+    apply(&store, vec![inbound(10, 2, PEER, 5, "whole")]);
+    store
+        .apply_chat_parts_requests(
+            OWNER.into(),
+            vec![MobileChatPartsRequestRecord {
+                session_id: 10,
+                handle: 2,
+                state: Asked,
+            }],
+        )
+        .unwrap();
+    assert_eq!(message(&store, PEER, "whole").parts, None);
+}
+
+#[test]
+fn parts_awaited_when_a_session_ended_are_missing_in_the_next() {
+    let (_directory, store) = open();
+    apply(&store, vec![torn(10, 1, false)]);
+    store.settle_parts(OWNER).unwrap();
+    assert_eq!(pieces(&store), torn_by(MobileStoredChatGap::Missing));
+}
+
+#[test]
+fn an_edit_of_a_message_that_came_in_part_is_all_of_it() {
+    let (_directory, store) = open();
+    apply(&store, vec![torn(10, 1, true)]);
+    apply(
+        &store,
+        vec![MobileChatMutationRecord {
+            kind: MobileChatMutationKind::Edit,
+            original_handle: Some(1),
+            ..inbound(10, 2, PEER, 5, "the whole of it, reworded")
+        }],
+    );
+    let row = transcript(&store, PEER).remove(0);
+    assert_eq!(row.body, "the whole of it, reworded");
+    assert_eq!(row.parts, None);
 }
 
 /// Through its alias a message asked for again takes edits and deletes

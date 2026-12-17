@@ -30,7 +30,7 @@ struct ConversationsView: View {
     var groupManagementActions: GroupActions = .unavailable
     /// What senders the user has not accepted sent, kept out of the list
     /// and its unread counts behind one row.
-    var requests: [MobileAppMessageRequestRecord] = []
+    var requests: [MessageRequestSummary] = []
     var requestActions: MessageRequestActions = .unavailable
     /// Owned by the app root so a notification can open it.
     @Binding var showsRequests: Bool

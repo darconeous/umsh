@@ -19,11 +19,11 @@ use crate::model::Directions;
 use crate::model::{
     AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChatId, ChatKind, ChatSummary, Details,
     DiscoverFilter, Draft, Found, FoundKind, GroupAccess, GroupEntry, HintRead, Invite, KeyRepeat,
-    KeyboardSettings, Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH,
-    MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId,
-    PingView, PlaceId, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings,
-    Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS,
-    TRANSMIT_POWER, word_match,
+    KeyboardSettings, Listing, LoraChoice, MAX_ARRIVING, MAX_FOUND, MAX_HINT_READS, MAX_LISTED,
+    MAX_PATH, MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry,
+    PeerId, PingView, PlaceId, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES,
+    RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State,
+    TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -52,6 +52,9 @@ const IDENTIFY_WAIT_MS: u64 = 15_000;
 /// each is shown.
 pub const SPIN_PHASES: u8 = 8;
 const SPIN_STEP_MS: u64 = 125;
+/// The dots standing for a part still to come, and how long each is lit.
+pub const ARRIVING_DOTS: u8 = 3;
+const ARRIVING_STEP_MS: u64 = 300;
 // Add peer's arc turns with the spinners.
 const _: () = assert!(crate::radar::ARC_STEP_MS == SPIN_STEP_MS);
 
@@ -109,6 +112,7 @@ pub mod keys {
     const LIMITS_KIND: u32 = 0x3600_0000;
     const ADMIN_ROW: u32 = 0x3700_0000;
     const ADMIN_PICK: u32 = 0x3800_0000;
+    const ARRIVING: u32 = 0x3900_0000;
     /// Add hop's known repeaters, then the repeater hints typed text fixes.
     const PICK: u32 = 0x3000_0000;
     const PICK_HINT: u32 = 0x100;
@@ -699,6 +703,13 @@ pub mod keys {
     #[must_use]
     pub const fn message(message: MessageId) -> FocusKey {
         FocusKey(MESSAGE | (message & !KIND))
+    }
+
+    /// The dots standing for the part still to come at a message's `gap`th
+    /// gap, of at most eight. Never focused.
+    #[must_use]
+    pub const fn arriving(message: MessageId, gap: usize) -> FocusKey {
+        FocusKey(ARRIVING | ((message << 3 | gap as u32) & !KIND))
     }
 
     /// A repeater's row on the details screen, by its place.
@@ -5538,6 +5549,27 @@ impl State {
             .unwrap_or_default()
     }
 
+    /// Which of the dots standing for a part still to come is lit, by the
+    /// board's clock, counting on forever.
+    pub(crate) fn arriving_phase(&self) -> u32 {
+        (self.uptime / ARRIVING_STEP_MS) as u32
+    }
+
+    /// When those dots next step, while any can be seen.
+    fn arriving_step(&self) -> Option<u64> {
+        let seen = !self.dark && !self.lock.locked && !self.arriving.borrow().is_empty();
+        seen.then(|| (self.uptime / ARRIVING_STEP_MS + 1) * ARRIVING_STEP_MS)
+    }
+
+    /// The dots to paint again at `now`, when their step is all that is
+    /// due: they move without the screen being built again.
+    pub(crate) fn arriving_tick(&self, now: u64) -> Option<heapless::Vec<FocusKey, MAX_ARRIVING>> {
+        let stepped = matches!(self.screen(), Screen::Conversation { .. })
+            && self.arriving_step().is_some_and(|step| step <= now)
+            && self.deadline(false).is_none_or(|due| due > now);
+        stepped.then(|| self.arriving.borrow().clone())
+    }
+
     /// Where the spinner of a repeater asked who it is stands, by the
     /// board's clock.
     #[must_use]
@@ -5547,11 +5579,15 @@ impl State {
 
     /// When the screen shown next changes by itself: a spinner's next step
     /// while it waits on a repeater or a ping, when it gives up on a
-    /// repeater, and what Add peer animates, its arc only if `arc`.
-    pub(crate) fn screen_deadline(&self, arc: bool) -> Option<u64> {
+    /// repeater, what Add peer animates, and the dots of a message still
+    /// arriving: those and Add peer's arc only if `repaints`.
+    pub(crate) fn screen_deadline(&self, repaints: bool) -> Option<u64> {
         let screen = self.screens.last()?;
         if let Screen::Nearby { .. } = screen {
-            return self.meet_deadline(arc);
+            return self.meet_deadline(repaints);
+        }
+        if let Screen::Conversation { .. } = screen {
+            return self.arriving_step().filter(|_| repaints);
         }
         let step = (self.uptime / SPIN_STEP_MS + 1) * SPIN_STEP_MS;
         if let Screen::Ping {

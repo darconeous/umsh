@@ -30,7 +30,8 @@ const REMEMBERED: u16 = 16;
 
 /// What every row of the history reads beyond its own message.
 #[derive(Clone, Copy)]
-struct Row {
+struct Row<'a> {
+    state: &'a State,
     m: &'static Metrics,
     node: &'static dyn Node,
     chat: ChatId,
@@ -67,7 +68,9 @@ pub(super) fn history(
     let m = state.metrics();
     let node = state.node;
     let sent = state.conversation(chat).map_or(0, |c| c.sent);
+    state.arriving.borrow_mut().clear();
     let row = Row {
+        state,
         m,
         node,
         chat,
@@ -136,7 +139,7 @@ struct Run {
 
 /// Where the message in row `i` stands. A status message names its sender
 /// and has no bubble: it joins no run.
-fn run(row: &Row, i: usize, message: &Message) -> Run {
+fn run(row: &Row<'_>, i: usize, message: &Message) -> Run {
     let status = message.status.is_some();
     let same = |n: &Neighbor| {
         !status && !n.status && n.direction == message.direction && n.sender == message.sender
@@ -172,7 +175,7 @@ fn run(row: &Row, i: usize, message: &Message) -> Run {
 /// it shows. In a group, each run of messages from one member has the
 /// member's name over its first and their avatar beside its last.
 #[inline(never)]
-fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
+fn item(ui: &mut Ui, row: &Row<'_>, message: &Message, i: usize, key: FocusKey) {
     let m = row.m;
     let run = run(row, i, message);
     let status = message.status.is_some();
@@ -188,9 +191,7 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
             // A deleted one has nothing left to deliver.
             let delivery = !message.deleted
                 && delivery_shows(message.delivery, Some(message.id) == row.latest, row.group);
-            let caption = caption(message, delivery);
-            let parts = message.parts;
-            (caption.is_some() || parts.is_some()).then_some(Notes::Below { caption, parts })
+            caption(message, delivery).map(Notes::Below)
         }
     };
     let sender = message
@@ -223,7 +224,6 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
             if shown {
                 bubble(
                     ui,
-                    m,
                     key,
                     message,
                     if row.editing == Some(message.id) {
@@ -234,6 +234,7 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
                         Mark::None
                     },
                     Context {
+                        state: row.state,
                         open: row.open,
                         card_limited: match message.card {
                             Some(crate::model::Card::Group(_)) => row.limited.0,

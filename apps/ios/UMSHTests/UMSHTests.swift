@@ -777,6 +777,11 @@ struct TranscriptActionExpiryTests {
             Self.message(1, reviseUntil: 500, actions: MessageActions(delete: true)),
         ]), revision: 2)
         #expect(window.nextActionExpiry == nil)
+
+        window.replace(with: TranscriptPage(messages: [
+            Self.message(1, reviseUntil: 1_500, actions: MessageActions(requestParts: true)),
+        ]), revision: 3)
+        #expect(window.nextActionExpiry == Date(storeMilliseconds: 1_500))
     }
 }
 
@@ -852,6 +857,36 @@ struct GroupAliasDraftTests {
     @Test func aNewGroupWithAnEmptyFieldJoinsUnnamed() {
         let draft = GroupAliasDraft()
         #expect(draft.outcome(for: nil) == (nil, false))
+    }
+}
+
+/// What an open request redraws on: a gap that stops waiting, or a change
+/// to an older message, moves nothing else the list of requests reads.
+@Suite @MainActor
+struct MessageRequestRevisionTests {
+    @Test func aChangedMessageMovesTheRequestsRevision() async throws {
+        let fixture = try await StoreFixture()
+        defer { fixture.remove() }
+        let vault = MemorySecretVault()
+        try await seedStaging(
+            store: fixture.store.coreStore,
+            vault: vault,
+            ownerIdentityId: fixture.identity.id,
+            nowMs: Date.now.storeMilliseconds
+        )
+        let runtime = AppRuntime(
+            radioConnection: NoRadioConnection(),
+            opened: .success(try AppCoreHost.radioLess(over: fixture.store, vault: vault))
+        )
+        runtime.localIdentity = fixture.identity
+        await runtime.reloadApplicationState()
+        let before = try #require(runtime.messageRequests.first)
+
+        runtime.coordinator.bumpChatRevisions([before.record.conversationAddress])
+        await runtime.reloadConversationState()
+        let after = try #require(runtime.messageRequests.first)
+        #expect(after.record == before.record)
+        #expect(after.messageRevision == before.messageRevision + 1)
     }
 }
 

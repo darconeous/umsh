@@ -109,10 +109,29 @@ data class MessageActions(
     val requestParts: Boolean = false,
 )
 
+/** How a run of a message's missing parts stands. */
+enum class PartGap {
+    /** Still arriving, or asked for. */
+    Coming,
+
+    /** It did not come. */
+    Missing,
+
+    /** Its sender no longer has it. */
+    Unavailable,
+}
+
+/** A stretch of a message that came in part. */
+sealed interface MessagePiece {
+    data class Text(val text: String) : MessagePiece
+    data class Gap(val gap: PartGap) : MessagePiece
+}
+
 /** One stored message, mapped. */
 data class ChatMessage(
     val ref: MessageRef,
     val cursor: TranscriptCursor,
+    /** Reads sensibly as it is wherever only text will do: "…" stands where a part is missing. */
     val body: String,
     val isOutbound: Boolean,
     val delivery: DeliveryState?,
@@ -136,8 +155,14 @@ data class ChatMessage(
     val reactions: List<Reaction>,
     val quote: Quote?,
     val repeats: Repeats?,
+    /**
+     * Until when mine may be edited or resent in place, or one that came in
+     * part may be asked for the rest of; [actions] are to be read again after.
+     */
     val reviseUntilMs: Long?,
     val actions: MessageActions = MessageActions(),
+    /** [body] taken apart where parts of it are missing; empty when it is to be drawn whole. */
+    val pieces: List<MessagePiece> = emptyList(),
 ) {
     val createdAtMs: Long get() = cursor.createdAtMs
 }

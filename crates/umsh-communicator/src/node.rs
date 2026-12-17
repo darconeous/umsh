@@ -782,7 +782,9 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn message(&self, chat: ChatId, message: MessageId) -> Option<Message> {
-        self.chats.borrow().message(chat, message)
+        self.chats
+            .borrow()
+            .message(chat, message, self.clock.now_ms(), self.clock.wall())
     }
 
     fn rows(&self, chat: ChatId) -> usize {
@@ -794,7 +796,9 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     }
 
     fn row_message(&self, chat: ChatId, row: usize) -> Option<Message> {
-        self.chats.borrow().row_message(chat, row)
+        self.chats
+            .borrow()
+            .row_message(chat, row, self.clock.now_ms(), self.clock.wall())
     }
 
     fn neighbor(&self, chat: ChatId, row: usize) -> Option<Neighbor> {

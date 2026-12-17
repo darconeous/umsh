@@ -550,6 +550,9 @@ struct ChatMessageSummary: Identifiable, Hashable, Sendable {
     var reply: MessageQuote? = nil
     /// The repeaters heard carrying an outbound message, once it is sent.
     var repeats: MessageRepeats? = nil
+    /// The body taken apart where it is missing some of itself; empty when it
+    /// is drawn as it is. Text and gaps always alternate.
+    var pieces: [MessagePiece] = []
 
     /// The reaction this user has on this message, if any: what the picker
     /// shows as chosen. Whether a tap withdraws it is the core's to decide
@@ -567,8 +570,9 @@ struct ChatMessageSummary: Identifiable, Hashable, Sendable {
     }
 
     /// Until when this message, one of ours not deleted, may be edited or
-    /// resent as itself, as the core reports it; nil for any other. Past
-    /// it, ``actions`` is out of date and the row is read again.
+    /// resent as itself, or one that came in part may be asked for the rest
+    /// of, as the core reports it; nil for any other. Past it, ``actions``
+    /// is out of date and the row is read again.
     var reviseUntilMilliseconds: Int64? = nil
     /// What the row offers, as the core decided when it was read.
     var actions = MessageActions()
@@ -605,6 +609,28 @@ struct MessageActions: Hashable, Sendable {
     var requestMissing = false
     /// A message that came in part, whose missing parts may be asked for.
     var requestParts = false
+}
+
+/// A stretch of a message that came in part.
+enum MessagePiece: Hashable, Sendable {
+    case text(String)
+    case gap(MessageGap)
+
+    var text: String? {
+        if case let .text(text) = self { return text }
+        return nil
+    }
+}
+
+/// How a run of missing parts stands.
+enum MessageGap: Hashable, Sendable {
+    /// Still arriving, or asked for.
+    case coming
+    /// It did not come, and may be asked for while
+    /// ``MessageActions/requestParts`` says so.
+    case missing
+    /// Its sender no longer has it.
+    case unavailable
 }
 
 /// A reply's quote of the message it answers, as that message reads now.

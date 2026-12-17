@@ -4,7 +4,7 @@ import UMSHMobileCore
 /// What arrived from senders the user has not accepted, kept apart from
 /// the conversations until the user accepts or deletes it.
 struct RequestsView: View {
-    let requests: [MobileAppMessageRequestRecord]
+    let requests: [MessageRequestSummary]
     let actions: MessageRequestActions
     /// Open the conversation an accepted request became.
     let openConversation: (DirectConversationSummary) -> Void
@@ -22,7 +22,7 @@ struct RequestsView: View {
                     description: Text("Messages from people you haven't accepted appear here.")
                 )
             } else {
-                ForEach(requests, id: \.conversationAddress) { request in
+                ForEach(requests.map(\.record), id: \.conversationAddress) { request in
                     NavigationLink {
                         RequestThreadView(
                             address: request.conversationAddress,
@@ -50,7 +50,7 @@ struct RequestsView: View {
                 }
             }
         }
-        .animation(UMSHAnimation.list, value: requests.map(\.conversationAddress))
+        .animation(UMSHAnimation.list, value: requests.map(\.record.conversationAddress))
         .navigationTitle("Requests")
         .toolbar {
             if !requests.isEmpty {
@@ -170,7 +170,7 @@ private struct RequestRow: View {
 /// One request's messages, read-only, over what can be done with it.
 private struct RequestThreadView: View {
     let address: String
-    let requests: [MobileAppMessageRequestRecord]
+    let requests: [MessageRequestSummary]
     let actions: MessageRequestActions
     let openConversation: (DirectConversationSummary) -> Void
 
@@ -184,9 +184,11 @@ private struct RequestThreadView: View {
     private static let shown = 100
 
     /// The request as listed now; `nil` once it is gone.
-    private var request: MobileAppMessageRequestRecord? {
-        requests.first { $0.conversationAddress == address }
+    private var summary: MessageRequestSummary? {
+        requests.first { $0.record.conversationAddress == address }
     }
+
+    private var request: MobileAppMessageRequestRecord? { summary?.record }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -212,8 +214,10 @@ private struct RequestThreadView: View {
         }
         .navigationTitle(Text(verbatim: requestHint(request?.senderAddress ?? address)?.text ?? address))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: request?.lastMessage?.stored.createdAtMs) {
-            messages = await transcriptLoader.newest(address, Self.shown).messages
+        .task(id: summary?.messageRevision) {
+            let page = await transcriptLoader.newest(address, Self.shown)
+            guard !Task.isCancelled else { return }
+            messages = page.messages
             if let request { await actions.markRead(request) }
         }
         .onChange(of: request == nil) { _, gone in

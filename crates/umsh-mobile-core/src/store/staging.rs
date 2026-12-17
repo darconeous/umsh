@@ -7,10 +7,13 @@
 //! compiled; whether to offer staging is the platform's decision.
 
 use rusqlite::{Statement, params};
+use umsh_text::gaps::{GAP_MARK, Gap, Gaps};
 
 use super::chat::{MobileStoredChatDeliveryState, nullable_blob, pack_route_hints};
-use super::transcript::MobileStoredChatReceptionRecord;
-use super::{MobileAppStore, MobileStoreError};
+use super::transcript::{
+    MobileStoredChatGap, MobileStoredChatPiece, MobileStoredChatReceptionRecord,
+};
+use super::{MobileAppStore, MobileStoreError, gaps};
 
 /// Handles at or above this belong to staged reaction rows: far above any
 /// handle a staged transcript gives its messages, so the two ranges cannot
@@ -80,6 +83,46 @@ pub struct MobileStagedChatMessageRecord {
     /// whose epoch only the session that heard it knew.
     #[uniffi(default)]
     pub epoch: Option<u16>,
+    /// Came in part: what came and what did not, a part each, in place of
+    /// `body`.
+    #[uniffi(default)]
+    pub pieces: Vec<MobileStoredChatPiece>,
+}
+
+/// A staged message that came in part, as the store keeps it.
+struct Torn {
+    body: String,
+    present: u16,
+    finalized: bool,
+    gaps: Gaps,
+}
+
+impl Torn {
+    fn of(pieces: &[MobileStoredChatPiece]) -> Self {
+        let mut torn = Self {
+            body: String::new(),
+            present: 0,
+            finalized: true,
+            gaps: Gaps::default(),
+        };
+        for (index, piece) in pieces.iter().enumerate() {
+            match piece {
+                MobileStoredChatPiece::Text { text } => {
+                    torn.present |= 1 << index;
+                    torn.body.push_str(text);
+                }
+                MobileStoredChatPiece::Gap { gap } => {
+                    torn.finalized &= *gap != MobileStoredChatGap::Coming;
+                    torn.gaps.push(Gap {
+                        at: torn.body.len() as u16,
+                        unavailable: *gap == MobileStoredChatGap::Unavailable,
+                    });
+                    torn.body.push_str(GAP_MARK);
+                }
+            }
+        }
+        torn
+    }
 }
 
 #[uniffi::export]
@@ -175,6 +218,24 @@ impl MobileAppStore {
                     }
                 }
             }
+            for message in messages.iter().filter(|message| !message.pieces.is_empty()) {
+                let torn = Torn::of(&message.pieces);
+                transaction.execute(
+                    "UPDATE chat_message SET body = ?4, complete = 0, present_fragments = ?5,
+                        fragment_count = ?6, finalized = ?7, gaps = ?8
+                    WHERE owner_identity_id = ?1 AND session_id = ?2 AND handle = ?3",
+                    params![
+                        owner_identity_id,
+                        session_id,
+                        message.handle,
+                        torn.body,
+                        torn.present,
+                        message.pieces.len(),
+                        torn.finalized,
+                        gaps::column(&torn.gaps),
+                    ],
+                )?;
+            }
             // The newest of ours, by when it was written, then by handle.
             let newest = messages
                 .iter()
@@ -188,6 +249,9 @@ impl MobileAppStore {
                 })
                 .max_by_key(|(order, _, _)| *order);
             if let Some(((created_at_ms, _), wire_id, epoch)) = newest {
+                let next_id = wire_id.wrapping_add(1);
+                // The next ID is of the next generation once IDs wrap.
+                let epoch = epoch.wrapping_add(u16::from(next_id == 0));
                 transaction.execute(
                     "INSERT OR IGNORE INTO chat_stream_checkpoint (
                         owner_identity_id, conversation_address, next_id, epoch, updated_at_ms
@@ -195,7 +259,7 @@ impl MobileAppStore {
                     params![
                         owner_identity_id,
                         conversation_address,
-                        wire_id.wrapping_add(1),
+                        next_id,
                         epoch,
                         created_at_ms
                     ],

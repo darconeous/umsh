@@ -11,6 +11,7 @@ use alloc::vec::Vec;
 
 use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::engine::{CompletionStatus, Direction, Presence, StreamCheckpoint};
+use umsh_text::gaps::{GAPS_MAX, Gaps};
 use umsh_text::{ConversationKey, MessageType, SenderScope};
 
 use super::{
@@ -48,7 +49,7 @@ pub const RECORD_MAX: usize = {
         + 1 // type
         + 5 // regarding
         + 2 * 4 // colors
-        + 5 // status
+        + 1 + 2 + 1 + 1 + 2 * GAPS_MAX // status
         + 1 // presence
         + 1 // flags
         + 11 // delivery, its fragment count, undelivered and flooded last
@@ -174,12 +175,16 @@ pub(super) fn record(disk: &Disk, key: &RecordKey, out: &mut Vec<u8>) -> bool {
                 CompletionStatus::Partial {
                     present,
                     count,
-                    finalized,
+                    gaps,
+                    ..
                 } => {
-                    out.u8(1);
+                    out.u8(2);
                     out.u16(present);
                     out.u8(count);
-                    out.flag(finalized);
+                    out.u8(gaps.len() as u8);
+                    for &gap in gaps.packed() {
+                        out.u16(gap);
+                    }
                 }
             }
             out.u8(match record.presence {
@@ -458,11 +463,28 @@ fn message(id: u32, input: &mut In<'_>) -> Option<MessageEntry> {
     let text_color = input.option(In::array)?;
     let status = match input.u8()? {
         0 => CompletionStatus::Complete,
-        1 => CompletionStatus::Partial {
-            present: input.u16()?,
-            count: input.u8()?,
-            finalized: input.flag()?,
-        },
+        form @ (1 | 2) => {
+            let (present, count) = (input.u16()?, input.u8()?);
+            let gaps = if form == 1 {
+                // Kept before gaps were: whether it was final, and markers
+                // in its body.
+                input.flag()?;
+                Gaps::default()
+            } else {
+                let mut packed = heapless::Vec::<u16, GAPS_MAX>::new();
+                for _ in 0..input.u8()? {
+                    packed.push(input.u16()?).ok()?;
+                }
+                Gaps::from_packed(packed)?
+            };
+            CompletionStatus::Partial {
+                present,
+                count,
+                // What was reassembling it went with the last session.
+                finalized: true,
+                gaps,
+            }
+        }
         _ => return None,
     };
     let presence = match input.u8()? {

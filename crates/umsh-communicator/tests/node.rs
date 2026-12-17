@@ -5,7 +5,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 mod support;
 
@@ -30,8 +30,8 @@ use umsh_node::{
     IdentityUpdate, NodeCapabilities, NodeIdentityPayload, NodeRole, PfsEndReason, PfsFailure,
 };
 use umsh_text::ConversationKey;
-use umsh_text::chat::ChatFacade;
-use umsh_text::engine::{ComposeIntent, EngineConfig, RegardingRef};
+use umsh_text::chat::{ChatFacade, ChatOutput, TextSource};
+use umsh_text::engine::{ArchiveResult, ComposeIntent, EngineConfig, RegardingRef};
 use umsh_text::node_adapter::{
     Inbound, InboundText, RxSummary, Sent, WellKnownGroups, inbound_text,
 };
@@ -44,29 +44,35 @@ use umsh_ulcp_simdev::{SessionConfig, SimulatedDevice, TimeConfig};
 use umsh_ux_communicator::model::{
     ChatKind, Chats, Delivery, Direction, DiscoverFilter, Forwarding, GroupAccess, GroupEntry,
     HintRead, KeyboardSettings, Leg, Limits, LimitsLevel, ListingAsk, MESSAGE_LEN, Node, NodeEvent,
-    PeerEntry, PeerSummary, PingView, Presence, Profile, Reaction, RouteKind, Rule, SecrecyOutcome,
-    SecrecyStatus, Setting, Shareable, Signal, Unlock,
+    Parts, PeerEntry, PeerSummary, PingView, Presence, Profile, Reaction, RouteKind, Rule,
+    SecrecyOutcome, SecrecyStatus, Setting, Shareable, Signal, Unlock,
 };
 
 /// 14:32 UTC, when the test clock starts.
 const STARTED: u32 = 1_792_247_520;
 
 /// A clock the test moves by hand.
-struct TestClock(AtomicU64);
+#[derive(Default)]
+struct TestClock {
+    ms: AtomicU64,
+    /// The time of day is not known.
+    unset: AtomicBool,
+}
 
 impl TestClock {
     fn set(&self, ms: u64) {
-        self.0.store(ms, Ordering::Relaxed);
+        self.ms.store(ms, Ordering::Relaxed);
     }
 }
 
 impl Clock for TestClock {
     fn now_ms(&self) -> u64 {
-        self.0.load(Ordering::Relaxed)
+        self.ms.load(Ordering::Relaxed)
     }
 
     fn wall(&self) -> Option<u32> {
-        Some(STARTED + (self.now_ms() / 1_000) as u32)
+        let known = !self.unset.load(Ordering::Relaxed);
+        known.then(|| STARTED + (self.now_ms() / 1_000) as u32)
     }
 }
 
@@ -88,7 +94,7 @@ fn node_with<S: ChatStore>(
     sim: &Rc<RefCell<SimulatedDevice>>,
     store: S,
 ) -> (CommunicatorNode<Port, S>, &'static TestClock) {
-    let clock: &'static TestClock = Box::leak(Box::new(TestClock(AtomicU64::new(0))));
+    let clock: &'static TestClock = Box::leak(Box::new(TestClock::default()));
     let node = CommunicatorNode::new(
         Port(sim.clone()),
         store,
@@ -993,7 +999,7 @@ fn a_group_the_device_will_not_hold_goes_again() {
 fn a_chat_evicted_for_room_is_removed() {
     let sim = device();
     identify(&sim);
-    let clock: &'static TestClock = Box::leak(Box::new(TestClock(AtomicU64::new(0))));
+    let clock: &'static TestClock = Box::leak(Box::new(TestClock::default()));
     // Public and EMERGENCY, and one more; no requests.
     let quota = Quota {
         chats: 3,
@@ -1755,7 +1761,7 @@ fn node_and_clock_on(
     CommunicatorNode<Port, FlashMapStore<SharedFlash>>,
     &'static TestClock,
 ) {
-    let clock: &'static TestClock = Box::leak(Box::new(TestClock(AtomicU64::new(0))));
+    let clock: &'static TestClock = Box::leak(Box::new(TestClock::default()));
     let buffer = Box::leak(vec![0u8; umsh_communicator::FLASH_BUFFER_LEN].into_boxed_slice());
     let size = flash.0.borrow().bytes().len() as u32;
     let store = FlashMapStore::mount(
@@ -4414,7 +4420,16 @@ fn a_build_read_again_reads_nothing_from_the_store() {
     let (store, reads) = Counted::new();
     let (node, clock) = started_with(&sim, store);
     let chat = long_public(&node, clock, 60);
-    assert_eq!(node.rows(chat), 60);
+    // One more, torn, whose missing parts can be asked for.
+    let public = WellKnownGroups::derive().public;
+    let wren = PublicKey([0x3A; 32]);
+    let (mut facade, conversation) = member_session(wren, public, "Wren");
+    let said = "The upper trail is washed out past the second crossing. ".repeat(6);
+    let parts = spoken_in_parts(&mut facade, conversation, text(&said));
+    node.arrive(Arrival::Text(received(&public, wren, &parts[0])));
+    clock.set(200_000);
+    node.tick();
+    assert_eq!(node.rows(chat), 61);
 
     let window = 20..50;
     let first = store_reads(&reads, || _ = build(&node, chat, window.clone()));
@@ -4432,6 +4447,12 @@ fn a_build_read_again_reads_nothing_from_the_store() {
     eprintln!("store reads: turned a row {turned}");
     assert!(turned > 0 && turned * 10 < first, "{turned} of {first}");
     assert_eq!(store_reads(&reads, || _ = build(&node, chat, 21..51)), 0);
+
+    let first = store_reads(&reads, || _ = build(&node, chat, 55..61));
+    let again = store_reads(&reads, || shown = build(&node, chat, 55..61));
+    assert!(first > 0);
+    assert_eq!(again, 0);
+    assert!(shown[5].0.parts.unwrap().askable);
 }
 
 /// Asking for the ids of rows not built, as the engine does for the heights
@@ -5491,8 +5512,8 @@ fn the_missing_parts_of_a_message_are_asked_for_after_a_restart() {
     assert!(!second.repairable(chat, partial), "asked already");
     let shown = second.message(chat, partial).unwrap();
     assert_eq!(
-        shown.parts.map(|parts| parts.lost),
-        Some(0),
+        shown.parts.map(|parts| parts.coming),
+        Some(true),
         "awaited again"
     );
 
@@ -5517,6 +5538,204 @@ fn the_missing_parts_of_a_message_are_asked_for_after_a_restart() {
     assert_eq!(&*whole.text, said.as_str());
     assert_eq!(whole.parts, None);
     assert_eq!(second.rows(chat), 1, "{:?}", row_ids(&second, chat));
+}
+
+/// What `facade`, a member with nothing left to send again, answers
+/// `request` from `node` with.
+fn refused(
+    facade: &mut ChatFacade,
+    conversation: ConversationKey,
+    node: PublicKey,
+    request: &[u8],
+    now_ms: u64,
+) -> Vec<Vec<u8>> {
+    let ConversationKey::GroupChat { group } = conversation else {
+        panic!("a member's conversation");
+    };
+    let source = TextSource::GroupDirect { group, peer: node };
+    facade.receive(source, request, now_ms).unwrap();
+    let mut answers = Vec::new();
+    loop {
+        let drain = facade.drain();
+        if drain.is_empty() {
+            return answers;
+        }
+        for output in &drain.outputs {
+            if let ChatOutput::Lookup(lookup) = output {
+                facade.archive_result(lookup.request_id, ArchiveResult::Unknown, now_ms);
+            }
+        }
+        let sent = drain.outbound.transmissions().iter();
+        answers.extend(sent.map(|transmission| transmission.payload.to_vec()));
+    }
+}
+
+/// A member who no longer has a message answers so for each part asked
+/// for, and the missing ones are not offered to be asked for again.
+#[test]
+fn missing_parts_their_sender_no_longer_has_are_not_asked_for_again() {
+    let sim = device();
+    identify(&sim);
+    let flash = SharedFlash::new(64 * 4096);
+    let public = WellKnownGroups::derive().public;
+    let key = PublicKey([0x37; 32]);
+    let (mut robin, conversation) = member_session(key, public, "Robin");
+    let said = "The upper trail is washed out past the second crossing. ".repeat(6);
+    let parts = spoken_in_parts(&mut robin, conversation, text(&said));
+    _ = robin.drain();
+    let first = node_on(&sim, &flash);
+    first.arrive(Arrival::Text(received(&public, key, &parts[0])));
+    let chat = public_chat(&first);
+    let partial = first.row_id(chat, 0).unwrap();
+    drop(first);
+
+    let (second, clock) = node_and_clock_on(&sim, &flash);
+    let device = PublicKey(umsh_core::base58::decode(second.address().as_bytes()).unwrap());
+    assert!(second.request_repair(chat, partial));
+    let mut refusals = 0;
+    for at in 1..=2 * parts.len() as u64 + 2 {
+        clock.set(at * 1_000);
+        second.tick();
+        while let Some(departure) = second.depart() {
+            let request = departure.payload().to_vec();
+            second.departed(departure, Sent::Unsendable);
+            for answer in refused(&mut robin, conversation, device, &request, at * 1_000) {
+                let message = umsh_text::codec::parse(&answer).unwrap();
+                assert_eq!(
+                    message.message_type,
+                    umsh_text::MessageType::MessageUnavailable
+                );
+                assert!(message.sequence.unwrap().fragment.is_some());
+                refusals += 1;
+                second.arrive(Arrival::Text(received(&public, key, &answer)));
+            }
+        }
+    }
+    assert!(refusals > 0);
+
+    let settled = |shown: Parts| {
+        assert!(!shown.coming);
+        assert!(!shown.askable);
+        assert!(shown.gaps.is_settled(), "{shown:?}");
+    };
+    settled(second.row_message(chat, 0).unwrap().parts.unwrap());
+    assert!(!second.repairable(chat, partial));
+    drop(second);
+    let third = node_on(&sim, &flash);
+    settled(third.row_message(chat, 0).unwrap().parts.unwrap());
+    assert!(!third.repairable(chat, partial));
+}
+
+/// A message edited or deleted while it was still arriving stays so once
+/// what was reassembling it would have given up.
+#[test]
+fn a_revision_of_a_message_still_arriving_stands() {
+    let public = WellKnownGroups::derive().public;
+    let key = PublicKey([0x37; 32]);
+    let said = "The upper trail is washed out past the second crossing. ".repeat(6);
+    for body in ["The upper trail is out", ""] {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let (mut robin, conversation) = member_session(key, public, "Robin");
+        let batch = robin
+            .compose(conversation, 1, text(&said), None, 0)
+            .unwrap();
+        let original = umsh_text::engine::ComposeRef::Handle(batch.mutations[0].handle);
+        let outbound = robin.commit(batch).unwrap();
+        let part = &outbound.transmissions()[0].payload;
+        node.arrive(Arrival::Text(received(&public, key, part)));
+        let chat = public_chat(&node);
+        assert!(node.row_message(chat, 0).unwrap().parts.unwrap().coming);
+
+        let intent = if body.is_empty() {
+            ComposeIntent::Delete { original }
+        } else {
+            ComposeIntent::Edit { original, body }
+        };
+        let (_, payload) = spoken(&mut robin, conversation, intent);
+        node.arrive(Arrival::Text(received(&public, key, &payload)));
+        for at in [1_000, 100_000, 200_000] {
+            clock.set(at);
+            node.tick();
+            let shown = node.row_message(chat, 0).unwrap();
+            assert_eq!(&*shown.text, body);
+            assert_eq!(shown.deleted, body.is_empty());
+            assert_eq!(shown.parts, None);
+        }
+    }
+}
+
+/// The missing parts of a message can be asked for until its sender no
+/// longer answers for it, and the row says so when they cannot.
+#[test]
+fn a_row_is_read_again_once_its_missing_parts_cannot_be_asked_for() {
+    const WINDOW_MS: u64 = 15 * 60 * 1_000;
+    let sim = device();
+    let (store, reads) = Counted::new();
+    let (node, clock) = started_with(&sim, store);
+    let public = WellKnownGroups::derive().public;
+    let key = PublicKey([0x37; 32]);
+    let (mut robin, conversation) = member_session(key, public, "Robin");
+    let said = "The upper trail is washed out past the second crossing. ".repeat(6);
+    let parts = spoken_in_parts(&mut robin, conversation, text(&said));
+    node.arrive(Arrival::Text(received(&public, key, &parts[0])));
+    let chat = public_chat(&node);
+    let partial = node.row_id(chat, 0).unwrap();
+    let askable = || node.row_message(chat, 0).unwrap().parts.unwrap().askable;
+    assert!(!askable(), "still arriving");
+    clock.set(100_000);
+    node.tick();
+    assert!(askable());
+
+    assert!(node.request_repair(chat, partial));
+    assert!(!askable(), "asked for");
+    while let Some(departure) = node.depart() {
+        node.departed(departure, Sent::Unsendable);
+    }
+    for at in 101..300 {
+        clock.set(at * 1_000);
+        node.tick();
+    }
+    assert!(askable(), "with no answer");
+
+    clock.set(WINDOW_MS - 1);
+    node.tick();
+    events(&node);
+    assert_eq!(store_reads(&reads, || assert!(askable())), 0);
+    clock.set(WINDOW_MS);
+    node.tick();
+    let changed = NodeEvent::MessageChanged {
+        chat,
+        message: partial,
+    };
+    assert_eq!(events(&node), [changed]);
+    assert!(!askable());
+    assert!(!node.repairable(chat, partial));
+}
+
+/// How long ago a message from before a restart came is not known until
+/// the time is, and neither is whether its sender may still be asked.
+#[test]
+fn a_row_is_read_again_once_the_time_is_known() {
+    let sim = device();
+    identify(&sim);
+    let flash = SharedFlash::new(64 * 4096);
+    let public = WellKnownGroups::derive().public;
+    let key = PublicKey([0x37; 32]);
+    let (mut robin, conversation) = member_session(key, public, "Robin");
+    let said = "The upper trail is washed out past the second crossing. ".repeat(6);
+    let parts = spoken_in_parts(&mut robin, conversation, text(&said));
+    let first = node_on(&sim, &flash);
+    first.arrive(Arrival::Text(received(&public, key, &parts[0])));
+    let chat = public_chat(&first);
+    drop(first);
+
+    let (second, clock) = node_and_clock_on(&sim, &flash);
+    let askable = || second.row_message(chat, 0).unwrap().parts.unwrap().askable;
+    clock.unset.store(true, Ordering::Relaxed);
+    assert!(!askable());
+    clock.unset.store(false, Ordering::Relaxed);
+    assert!(askable());
 }
 
 // ─── Limits ──────────────────────────────────────────────────────────

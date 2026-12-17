@@ -10,6 +10,7 @@
 		A7E1C0DE00000000000000A1 /* UMSHTests/ReadMappingParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1C0DE00000000000000A2 /* UMSHTests/ReadMappingParityTests.swift */; };
 		5E0ECE9BF2A30716F951C0FF /* UMSH/DesignSystem/AgeText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */; };
 		182F15C2D24710187EC8B1E4 /* UMSHTests/PeerPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */; };
+		10000000000000000000D205 /* UMSHTests/MessageGapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000D205 /* UMSHTests/MessageGapTests.swift */; };
 		EB3AAE62871B3321615CB398 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */; };
 		5F0C2A7E91D34B8A6E1F0A01 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0C2A7E91D34B8A6E1F0A02 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift */; };
 		E25BEDF28FDAF14A33F068DB /* UMSH/Features/Peers/PeerPage/PingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */; };
@@ -134,6 +135,7 @@
 		10000000000000000000AE02 /* UMSH/Features/Peers/NearbyExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000AE02 /* UMSH/Features/Peers/NearbyExchange.swift */; };
 		10000000000000000000AE03 /* UMSH/Features/Peers/ExchangeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000AE03 /* UMSH/Features/Peers/ExchangeView.swift */; };
 		10000000000000000000AF01 /* UMSH/Features/Conversations/MessageReplies.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000AF01 /* UMSH/Features/Conversations/MessageReplies.swift */; };
+		10000000000000000000D204 /* UMSH/Features/Conversations/MessageGaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000D204 /* UMSH/Features/Conversations/MessageGaps.swift */; };
 		11CF9DB4C5A8F3900BB6E891 /* UMSH/Services/Staging/StagingScenario.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1621A99B18BF611FB18B4E /* UMSH/Services/Staging/StagingScenario.swift */; };
 		125C4AB3541CAADCD692DEB3 /* UMSH/Features/DeviceSetup/DeviceSetupModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 225C4AB3541CAADCD692DEB3 /* UMSH/Features/DeviceSetup/DeviceSetupModel.swift */; };
 		161F05AB755981A4C347AA4B /* UMSH/Features/RemoteManagement/RemoteReadingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBF5A439138F87895415FF39 /* UMSH/Features/RemoteManagement/RemoteReadingViews.swift */; };
@@ -219,6 +221,7 @@
 /* Begin PBXFileReference section */
 		0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/AgeText.swift; sourceTree = "<group>"; };
 		552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/PeerPageTests.swift; sourceTree = "<group>"; };
+		20000000000000000000D205 /* UMSHTests/MessageGapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/MessageGapTests.swift; sourceTree = "<group>"; };
 		2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/RouteScreen.swift; sourceTree = "<group>"; };
 		5F0C2A7E91D34B8A6E1F0A02 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PfsSessionView.swift; sourceTree = "<group>"; };
 		8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PingSheet.swift; sourceTree = "<group>"; };
@@ -340,6 +343,7 @@
 		20000000000000000000AE02 /* UMSH/Features/Peers/NearbyExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/NearbyExchange.swift; sourceTree = "<group>"; };
 		20000000000000000000AE03 /* UMSH/Features/Peers/ExchangeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/ExchangeView.swift; sourceTree = "<group>"; };
 		20000000000000000000AF01 /* UMSH/Features/Conversations/MessageReplies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Conversations/MessageReplies.swift; sourceTree = "<group>"; };
+		20000000000000000000D204 /* UMSH/Features/Conversations/MessageGaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Conversations/MessageGaps.swift; sourceTree = "<group>"; };
 		225C4AB3541CAADCD692DEB3 /* UMSH/Features/DeviceSetup/DeviceSetupModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/DeviceSetup/DeviceSetupModel.swift; sourceTree = "<group>"; };
 		23156EE150242BDD6828E0BF /* UMSH/DesignSystem/RadioDiscoveryRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/RadioDiscoveryRow.swift; sourceTree = "<group>"; };
 		25A6AABD13091CEE7B628227 /* UMSH/DesignSystem/RadioValuePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/RadioValuePresentation.swift; sourceTree = "<group>"; };
@@ -445,6 +449,7 @@
 			children = (
 				F8D039BDEB6291B3D807D5A2 /* UMSHUITests/UMSHUITests.swift */,
 				552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */,
+				20000000000000000000D205 /* UMSHTests/MessageGapTests.swift */,
 				20000000000000000000C10B /* UMSHTests/ScreenRedesignTests.swift */,
 				20000000000000000000D203 /* UMSHTests/NodePickerTests.swift */,
 				49AD04004A0CEFD14A0E09D6 /* UMSHTests/UMSHTests.swift */,
@@ -560,6 +565,7 @@
 				20000000000000000000003C /* UMSH/Features/Conversations/ChatMessageBubble.swift */,
 				20000000000000000000003D /* UMSH/Features/Conversations/MessageComposer.swift */,
 				20000000000000000000AF01 /* UMSH/Features/Conversations/MessageReplies.swift */,
+				20000000000000000000D204 /* UMSH/Features/Conversations/MessageGaps.swift */,
 				200000000000000000000051 /* UMSH/Features/Conversations/MessageReactions.swift */,
 				200000000000000000000052 /* UMSH/Features/Conversations/ConversationSecurity.swift */,
 				20000000000000000000000F /* UMSH/DesignSystem/CanonicalAddressView.swift */,
@@ -811,6 +817,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				182F15C2D24710187EC8B1E4 /* UMSHTests/PeerPageTests.swift in Sources */,
+				10000000000000000000D205 /* UMSHTests/MessageGapTests.swift in Sources */,
 				10000000000000000000C10B /* UMSHTests/ScreenRedesignTests.swift in Sources */,
 				10000000000000000000D203 /* UMSHTests/NodePickerTests.swift in Sources */,
 				0664B7196B500C9E83CC2DD2 /* UMSHTests/UMSHTests.swift in Sources */,
@@ -948,6 +955,7 @@
 				10000000000000000000003C /* UMSH/Features/Conversations/ChatMessageBubble.swift in Sources */,
 				10000000000000000000003D /* UMSH/Features/Conversations/MessageComposer.swift in Sources */,
 				10000000000000000000AF01 /* UMSH/Features/Conversations/MessageReplies.swift in Sources */,
+				10000000000000000000D204 /* UMSH/Features/Conversations/MessageGaps.swift in Sources */,
 				100000000000000000000051 /* UMSH/Features/Conversations/MessageReactions.swift in Sources */,
 				100000000000000000000052 /* UMSH/Features/Conversations/ConversationSecurity.swift in Sources */,
 				10000000000000000000000F /* UMSH/DesignSystem/CanonicalAddressView.swift in Sources */,

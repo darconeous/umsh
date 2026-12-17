@@ -60,7 +60,8 @@ use crate::mobile_chat::{
     MobileChatArchiveRecord, MobileChatArchiveResultKind, MobileChatCheckpointRecord,
     MobileChatComposeBatchRecord, MobileChatDeliveryRecord, MobileChatDirection,
     MobileChatMutationKind, MobileChatMutationRecord, MobileChatOriginalRef, MobileChatPartial,
-    MobileChatPresence, MobileChatRegardingRef, MobileChatRepeatRecord, MobileChatResendRecord,
+    MobileChatPartsRequestRecord, MobileChatPartsRequestState, MobileChatPresence,
+    MobileChatRegardingRef, MobileChatRepeatRecord, MobileChatResendRecord,
     MobileChatRxMetadataRecord, MobileChatSenderResolutionRecord, MobileChatState, NotInPlace,
 };
 use crate::store::{MobileAppStore, MobileChatChangesRecord};
@@ -1437,6 +1438,7 @@ enum MobileChatWorkerEvent {
     Mutation(MobileChatMutationRecord),
     Resent(MobileChatResendRecord),
     Aliased(MobileChatAliasRecord),
+    PartsRequest(MobileChatPartsRequestRecord),
     SenderResolution(MobileChatSenderResolutionRecord),
     Delivery(MobileChatDeliveryRecord),
     Repeats(MobileChatRepeatRecord),
@@ -5744,6 +5746,15 @@ async fn run_worker(
                                     },
                                 ));
                             }
+                            if let Some((session_id, handle)) = asked {
+                                let _ = chat_events.send(MobileChatWorkerEvent::PartsRequest(
+                                    MobileChatPartsRequestRecord {
+                                        session_id,
+                                        handle,
+                                        state: MobileChatPartsRequestState::Asked,
+                                    },
+                                ));
+                            }
                             // Sent now rather than on the next timer.
                             chat.facade.tick(now_ms);
                             publish_chat_drain(chat.drain(), &mut chat_queue, &chat_events);
@@ -6354,6 +6365,9 @@ fn publish_chat_drain(
     }
     for resolution in drain.resolutions {
         let _ = events.send(MobileChatWorkerEvent::SenderResolution(resolution));
+    }
+    for request in drain.parts_requests {
+        let _ = events.send(MobileChatWorkerEvent::PartsRequest(request));
     }
 }
 

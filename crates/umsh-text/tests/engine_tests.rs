@@ -3052,8 +3052,9 @@ fn fragmented_message_partial_render_then_completion() {
         unreachable!()
     };
     let handle = *handle;
-    assert_eq!(body, "one [PENDING]");
+    assert_eq!(body, "one …");
     assert!(matches!(status, CompletionStatus::Partial { count: 3, .. }));
+    assert_eq!(gaps(status), [(4, false)]);
 
     engine
         .receive(&envelope, None, &fragment_msg(5, 2, 3, b"three"), 10)
@@ -3061,7 +3062,8 @@ fn fragmented_message_partial_render_then_completion() {
     let outputs = drain(&mut engine);
     assert!(outputs.iter().any(|output| matches!(
         output,
-        Drained::UpdateBody { body, .. } if body == "one [PENDING]three"
+        Drained::UpdateBody { body, status, .. }
+            if body == "one …three" && gaps(status) == [(4, false)]
     )));
 
     engine
@@ -3230,7 +3232,7 @@ fn fragmented_repair_serializes_four_attempts_before_advancing() {
 }
 
 #[test]
-fn expired_reassembly_finalizes_with_missing_sentinel() {
+fn expired_reassembly_finalizes_with_its_gap() {
     let mut engine = engine();
     let envelope = direct_envelope();
     engine
@@ -3241,8 +3243,11 @@ fn expired_reassembly_finalizes_with_missing_sentinel() {
     let outputs = drain(&mut engine);
     assert!(outputs.iter().any(|output| matches!(
         output,
-        Drained::UpdateBody { body, status: CompletionStatus::Partial { finalized: true, .. }, .. }
-            if body == "kept [MISSING]"
+        Drained::UpdateBody {
+            body,
+            status: status @ CompletionStatus::Partial { finalized: true, .. },
+            ..
+        } if body == "kept …" && gaps(status) == [(5, false)]
     )));
     assert!(outputs.iter().any(|output| matches!(
         output,
@@ -3272,8 +3277,11 @@ fn fragment_unavailable_marks_portion_and_settles() {
     let outputs = drain(&mut engine);
     assert!(outputs.iter().any(|output| matches!(
         output,
-        Drained::UpdateBody { body, status: CompletionStatus::Partial { finalized: true, .. }, .. }
-            if body == "kept [UNAVAILABLE]"
+        Drained::UpdateBody {
+            body,
+            status: status @ CompletionStatus::Partial { finalized: true, .. },
+            ..
+        } if body == "kept …" && gaps(status) == [(5, true)]
     )));
 }
 
@@ -3316,8 +3324,11 @@ fn fragment_unavailable_past_the_assembly_is_ignored() {
     engine.receive(&envelope, None, &report(1, 2), 100).unwrap();
     assert!(drain(&mut engine).iter().any(|output| matches!(
         output,
-        Drained::UpdateBody { body, status: CompletionStatus::Partial { finalized: true, .. }, .. }
-            if body == "kept [UNAVAILABLE]"
+        Drained::UpdateBody {
+            body,
+            status: status @ CompletionStatus::Partial { finalized: true, .. },
+            ..
+        } if body == "kept …" && gaps(status) == [(5, true)]
     )));
 }
 
@@ -4124,7 +4135,7 @@ fn oversized_fragment_is_salvaged_as_unavailable() {
     let outputs = drain(&mut engine);
     assert!(outputs.iter().any(|output| matches!(
         output,
-        Drained::Insert { body, .. } if body == "AB [PENDING]"
+        Drained::Insert { body, .. } if body == "AB …"
     )));
 
     // An oversized fragment 1 marks only itself unavailable; the message
@@ -4145,9 +4156,10 @@ fn oversized_fragment_is_salvaged_as_unavailable() {
     assert!(
         outputs.iter().any(|output| matches!(
             output,
-            Drained::UpdateBody { body, .. } if body == "AB [UNAVAILABLE][PENDING]"
+            Drained::UpdateBody { body, status, .. }
+                if body == "AB …" && gaps(status) == [(3, false)]
         )),
-        "the disclaimed portion shows immediately, split from the pending run: {outputs:?}"
+        "some of the gap can still come: {outputs:?}"
     );
 
     // The last valid fragment settles the slot: final render, no TTL wait.
@@ -4158,12 +4170,12 @@ fn oversized_fragment_is_salvaged_as_unavailable() {
             output,
             Drained::UpdateBody {
                 body,
-                status: CompletionStatus::Partial {
+                status: status @ CompletionStatus::Partial {
                     finalized: true,
                     ..
                 },
                 ..
-            } if body == "AB [UNAVAILABLE]CD"
+            } if body == "AB …CD" && gaps(status) == [(3, true)]
         )),
         "settled salvage finalizes with the valid fragments intact: {outputs:?}"
     );
@@ -4205,6 +4217,7 @@ fn oversized_fragment_zero_still_contributes_its_options() {
     let Some(Drained::Insert {
         sender_handle,
         body,
+        status,
         ..
     }) = outputs
         .iter()
@@ -4213,7 +4226,8 @@ fn oversized_fragment_zero_still_contributes_its_options() {
         panic!("metadata from the oversized fragment zero should announce: {outputs:?}");
     };
     assert_eq!(sender_handle.as_deref(), Some("alice"));
-    assert_eq!(body, "[UNAVAILABLE]tail");
+    assert_eq!(body, "…tail");
+    assert_eq!(gaps(status), [(0, true)]);
     // Settled immediately: fragment 0 unavailable, fragment 1 present.
     assert!(
         outputs.iter().any(|output| matches!(
@@ -4333,9 +4347,11 @@ fn fully_unavailable_run_renders_unavailable_before_settling() {
     else {
         panic!("the disclaimed fragment should rerender the message: {outputs:?}");
     };
-    assert!(
-        body.contains("[UNAVAILABLE]") && body.contains("[PENDING]"),
-        "unavailable run shows immediately while the repairable gap stays pending: {body:?}"
+    assert_eq!(body, "a…c…");
+    assert_eq!(
+        gaps(status),
+        [(1, true), (5, false)],
+        "the disclaimed gap is told apart from the one that can still come"
     );
     assert!(matches!(
         status,
@@ -4788,9 +4804,19 @@ fn shown_handle(outputs: &[Drained]) -> MessageHandle {
         .expect("message 5 was shown")
 }
 
+/// Where a partial body's gaps are, and whether each is unavailable.
+fn gaps(status: &CompletionStatus) -> Vec<(u16, bool)> {
+    match status {
+        CompletionStatus::Complete => Vec::new(),
+        CompletionStatus::Partial { gaps, .. } => {
+            gaps.iter().map(|gap| (gap.at, gap.unavailable)).collect()
+        }
+    }
+}
+
 /// The member's message 5, as a platform stores it with only its first
 /// fragment shown.
-fn member_partial(shown: &str, age_ms: u64) -> PartialMessage<'_> {
+fn member_partial(lead: &str, age_ms: u64) -> PartialMessage<'_> {
     PartialMessage {
         conversation: group_conv(),
         sender: SenderScope::ClaimedMember(MEMBER_HINT),
@@ -4801,7 +4827,7 @@ fn member_partial(shown: &str, age_ms: u64) -> PartialMessage<'_> {
         present: 1,
         age_ms,
         newest_id: Some(5),
-        shown,
+        lead,
     }
 }
 
@@ -4863,7 +4889,7 @@ fn one_request_asks_a_quiet_member_for_every_missing_part() {
     // A member that never spoke here asks for nothing on its own.
     assert!(asked(&tick_through(&mut engine, 0, 20_000)).is_empty());
 
-    let partial = member_partial("aaa[PENDING]", 20_000);
+    let partial = member_partial("aaa", 20_000);
     assert_eq!(
         engine.missing_offer(&partial, Some(handle), 20_000),
         MissingOffer::Ask
@@ -4924,7 +4950,7 @@ fn asking_again_retries_parts_whose_repair_ran_out() {
         sender: SenderScope::Peer(PEER),
         sender_key: Some(PEER),
         count: 2,
-        ..member_partial("aaa[PENDING]", 70_000)
+        ..member_partial("aaa", 70_000)
     };
     assert_eq!(
         engine.request_missing(&partial, Some(handle), 70_000),
@@ -4950,7 +4976,7 @@ fn a_message_given_up_on_is_fetched_again_without_moving_its_stream() {
         ))
     ));
 
-    let partial = member_partial("aaa[MISSING]", 100_000);
+    let partial = member_partial("aaa", 100_000);
     assert_eq!(
         engine.request_missing(&partial, Some(handle), 100_000),
         Ok(handle)
@@ -4997,7 +5023,7 @@ fn a_message_given_up_on_is_fetched_again_without_moving_its_stream() {
 #[test]
 fn a_message_of_an_earlier_session_is_fetched_under_a_new_handle() {
     let mut engine = engine();
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     let outputs = tick_through(&mut engine, 0, 6_000);
     assert_eq!(asked(&outputs), vec![0, 1, 2]);
@@ -5043,7 +5069,7 @@ fn a_message_of_an_earlier_session_is_fetched_under_a_new_handle() {
 #[test]
 fn what_comes_back_must_be_the_message_shown() {
     let mut engine = engine();
-    let partial = member_partial("zzz[MISSING]", 60_000);
+    let partial = member_partial("zzz", 60_000);
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     tick_through(&mut engine, 0, 6_000);
     for index in 0..3 {
@@ -5057,7 +5083,7 @@ fn what_comes_back_must_be_the_message_shown() {
 #[test]
 fn a_fetch_never_shows_less_than_was_shown() {
     let mut engine = engine();
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     tick_through(&mut engine, 0, 6_000);
     // Only a part that was not shown comes, without the one that was.
@@ -5073,7 +5099,7 @@ fn a_fetch_never_shows_less_than_was_shown() {
 #[test]
 fn a_fetch_that_adds_parts_shows_them() {
     let mut engine = engine();
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     tick_through(&mut engine, 0, 6_000);
     member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_000);
@@ -5101,7 +5127,7 @@ fn a_fetch_waits_rather_than_evict_another_reassembly() {
             .unwrap();
     }
     drain(&mut engine);
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     assert_eq!(
         engine.request_missing(&partial, None, 1_000),
         Err(MissingRefused::Busy)
@@ -5125,7 +5151,7 @@ fn unavailable(fragment: Option<Fragment>) -> TextMessage<'static> {
 #[test]
 fn an_unavailable_part_leaves_a_fetch_to_the_rest() {
     let mut engine = engine();
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     tick_through(&mut engine, 0, 6_000);
     member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_000);
@@ -5134,15 +5160,52 @@ fn an_unavailable_part_leaves_a_fetch_to_the_rest() {
     assert_eq!(finished(&drain(&mut engine)), vec![]);
     member_fragment(&mut engine, Some(MEMBER_KEY), 2, 8_000);
     let outputs = tick_through(&mut engine, 8_000, 200_000);
-    let (body, _) = final_body(&outputs, handle).expect("shown again");
-    assert!(body.starts_with("aaa") && body.ends_with("ccc"), "{body}");
+    let (body, status) = final_body(&outputs, handle).expect("shown again");
+    assert_eq!(body, "aaa…ccc");
+    assert_eq!(gaps(&status), [(3, true)]);
     assert_eq!(finished(&outputs), vec![(handle, MissingOutcome::Improved)]);
+}
+
+#[test]
+fn a_fetch_ends_when_every_missing_part_is_unavailable() {
+    let mut engine = engine();
+    let partial = member_partial("aaa", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_000);
+    for index in [1, 2] {
+        assert_eq!(finished(&drain(&mut engine)), vec![]);
+        let part = unavailable(Some(Fragment { index, count: 3 }));
+        feed(&mut engine, &group_envelope(), None, &part, 7_500);
+    }
+    let outputs = drain(&mut engine);
+    assert_eq!(final_body(&outputs, handle), None);
+    assert_eq!(
+        finished(&outputs),
+        vec![(handle, MissingOutcome::Unavailable)]
+    );
+}
+
+#[test]
+fn a_fetch_ends_when_a_part_it_must_show_again_is_unavailable() {
+    let mut engine = engine();
+    let partial = member_partial("aaa", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 2_000);
+    let part = unavailable(Some(Fragment { index: 0, count: 3 }));
+    feed(&mut engine, &group_envelope(), None, &part, 3_000);
+    assert_eq!(
+        finished(&drain(&mut engine)),
+        vec![(handle, MissingOutcome::Unavailable)]
+    );
+    // Nothing more is asked for.
+    assert_eq!(asked(&tick_through(&mut engine, 4_000, 60_000)), []);
 }
 
 #[test]
 fn an_unavailable_message_ends_a_fetch_as_it_is() {
     let mut engine = engine();
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     tick_through(&mut engine, 0, 6_000);
     member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_000);
@@ -5203,11 +5266,11 @@ fn what_cannot_be_asked_for_is_refused() {
 fn a_group_fetches_one_message_at_a_time() {
     let mut engine = engine();
     engine
-        .request_missing(&member_partial("aaa[MISSING]", 0), None, 0)
+        .request_missing(&member_partial("aaa", 0), None, 0)
         .unwrap();
     let other = PartialMessage {
         message_id: 4,
-        ..member_partial("aaa[MISSING]", 0)
+        ..member_partial("aaa", 0)
     };
     assert_eq!(
         engine.request_missing(&other, None, 0),
@@ -5240,7 +5303,7 @@ fn an_unaddressable_part_is_given_up_on_once() {
 #[test]
 fn asking_again_after_a_fetch_that_came_to_nothing_takes_its_answers() {
     let mut engine = engine();
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     let first = engine.request_missing(&partial, None, 0).unwrap();
     let outputs = tick_through(&mut engine, 0, 200_000);
     assert_eq!(
@@ -5266,7 +5329,7 @@ fn asking_again_after_a_fetch_that_came_to_nothing_takes_its_answers() {
 #[test]
 fn a_message_that_came_back_different_is_not_asked_for_again() {
     let mut engine = engine();
-    let partial = member_partial("zzz[MISSING]", 60_000);
+    let partial = member_partial("zzz", 60_000);
     engine.request_missing(&partial, None, 0).unwrap();
     tick_through(&mut engine, 0, 6_000);
     for index in 0..3 {
@@ -5284,7 +5347,7 @@ fn an_open_group_part_is_asked_of_the_key_the_platform_knows() {
     let mut engine = engine();
     member_fragment(&mut engine, None, 0, 0);
     let handle = shown_handle(&drain(&mut engine));
-    let partial = member_partial("aaa[PENDING]", 0);
+    let partial = member_partial("aaa", 0);
     assert_eq!(
         engine.request_missing(&partial, Some(handle), 0),
         Ok(handle)
@@ -5304,11 +5367,11 @@ fn a_group_asks_for_one_message_at_a_time_however_it_is_held() {
     member_fragment(&mut engine, Some(MEMBER_KEY), 0, 0);
     let handle = shown_handle(&drain(&mut engine));
     engine
-        .request_missing(&member_partial("aaa[PENDING]", 0), Some(handle), 0)
+        .request_missing(&member_partial("aaa", 0), Some(handle), 0)
         .unwrap();
     let other = PartialMessage {
         message_id: 4,
-        ..member_partial("aaa[MISSING]", 0)
+        ..member_partial("aaa", 0)
     };
     assert_eq!(
         engine.request_missing(&other, None, 0),
@@ -5319,7 +5382,7 @@ fn a_group_asks_for_one_message_at_a_time_however_it_is_held() {
 #[test]
 fn an_edit_ends_a_fetch_of_what_it_replaces() {
     let mut engine = engine();
-    let partial = member_partial("aaa[MISSING]", 60_000);
+    let partial = member_partial("aaa", 60_000);
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     tick_through(&mut engine, 0, 6_000);
     let mut edit = sequenced(6, "edited");
@@ -5336,6 +5399,244 @@ fn an_edit_ends_a_fetch_of_what_it_replaces() {
     );
 }
 
+/// What an edit, or a delete when `body` is empty, of message 5 leaves to
+/// come when only its first fragment is here.
+fn revised_while_reassembling(body: &str, in_fragments: bool) {
+    let mut engine = engine();
+    feed_fragment(&mut engine, 5, 0, 2, b"one ", 0);
+    let handle = shown_handle(&drain(&mut engine));
+    let mut edit = sequenced(6, body);
+    edit.editing = Some(5);
+    if in_fragments {
+        let mut buffer = [0u8; 512];
+        edit.sequence = Some(MessageSequence {
+            message_id: 6,
+            fragment: Some(Fragment { index: 0, count: 2 }),
+        });
+        let len = codec::encode(&edit, &mut buffer).unwrap();
+        engine
+            .receive(&direct_envelope(), None, &buffer[..len], 1_000)
+            .unwrap();
+        feed_fragment(&mut engine, 6, 1, 2, body.as_bytes(), 1_000);
+    } else {
+        feed(&mut engine, &direct_envelope(), None, &edit, 1_000);
+    }
+    let outputs = drain(&mut engine);
+    assert!(outputs.iter().any(|output| match output {
+        Drained::Edit { original, .. } | Drained::Delete { original, .. } =>
+            *original == ResolvedRef::Handle(handle),
+        _ => false,
+    }));
+    feed_fragment(&mut engine, 5, 1, 2, b"two", 2_000);
+    let mut outputs = drain(&mut engine);
+    outputs.extend(tick_through(&mut engine, 4_000, 200_000));
+    assert_eq!(final_body(&outputs, handle), None);
+    assert_eq!(asked(&outputs), []);
+}
+
+#[test]
+fn an_edit_ends_the_reassembly_of_what_it_replaces() {
+    revised_while_reassembling("edited", false);
+    revised_while_reassembling("edited", true);
+}
+
+#[test]
+fn a_delete_ends_the_reassembly_of_what_it_removes() {
+    revised_while_reassembling("", false);
+}
+
+#[test]
+fn a_fragmented_edit_that_names_itself_is_survived() {
+    let mut engine = engine();
+    let mut edit = sequenced(5, "one ");
+    edit.editing = Some(5);
+    edit.sequence = Some(MessageSequence {
+        message_id: 5,
+        fragment: Some(Fragment { index: 0, count: 2 }),
+    });
+    let mut buffer = [0u8; 512];
+    let len = codec::encode(&edit, &mut buffer).unwrap();
+    engine
+        .receive(&direct_envelope(), None, &buffer[..len], 0)
+        .unwrap();
+    feed_fragment(&mut engine, 5, 1, 2, b"two", 0);
+    assert!(!tick_through(&mut engine, 0, 2_000).is_empty());
+}
+
+/// Each body already shown is ended, though the arena cannot hold them all
+/// at once: not being UTF-8, they take three octets for every one that came.
+#[test]
+fn a_sequence_reset_ends_what_was_still_arriving() {
+    let mut engine = engine();
+    let mut shown = Vec::new();
+    for id in 0..3 {
+        for index in 0..4 {
+            feed_fragment(&mut engine, id, index, 10, &[0xFF; 160], 0);
+            shown.extend(drain(&mut engine).iter().filter_map(|output| match output {
+                Drained::Insert { handle, .. } => Some(*handle),
+                _ => None,
+            }));
+        }
+    }
+    assert_eq!(shown.len(), 3);
+    let mut reset = sequenced(9, "back");
+    reset.sequence_reset = true;
+    feed(&mut engine, &direct_envelope(), None, &reset, 1_000);
+    let mut outputs = drain(&mut engine);
+    engine.tick(1_100);
+    outputs.extend(drain(&mut engine));
+    for handle in shown {
+        let (_, status) = final_body(&outputs, handle).expect("a final body");
+        assert!(matches!(
+            status,
+            CompletionStatus::Partial {
+                finalized: true,
+                ..
+            }
+        ));
+    }
+}
+
+/// The final body of a reassembly a Sequence Reset ended may come after
+/// the new numbering has a gap of the same ID.
+#[test]
+fn what_a_sequence_reset_ended_leaves_a_new_gap_of_its_id_alone() {
+    let mut engine = engine();
+    for id in 0..3 {
+        for index in 0..4 {
+            feed_fragment(&mut engine, id, index, 10, &[0xFF; 160], 0);
+            drain(&mut engine);
+        }
+    }
+    let mut reset = sequenced(250, "back");
+    reset.sequence_reset = true;
+    feed(&mut engine, &direct_envelope(), None, &reset, 1_000);
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &sequenced(1, "one"),
+        1_000,
+    );
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &sequenced(3, "three"),
+        1_000,
+    );
+    let gap = drain(&mut engine)
+        .iter()
+        .find_map(|output| match output {
+            Drained::Insert {
+                handle,
+                wire_id: Some(2),
+                presence: Presence::GapPending,
+                ..
+            } => Some(*handle),
+            _ => None,
+        })
+        .expect("a placeholder for the new message 2");
+    let outputs = tick_through(&mut engine, 2_000, 200_000);
+    assert_eq!(redrawn(&outputs, gap), Some(Presence::Unavailable));
+}
+
+/// Message IDs come around again: a fragment of a new message 10 is not
+/// the message 10 shown long before it.
+#[test]
+fn an_id_come_around_again_leaves_the_message_it_named_alone() {
+    let mut engine = engine();
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &sequenced(10, "keep me"),
+        0,
+    );
+    let kept = drain(&mut engine)
+        .iter()
+        .find_map(|output| match output {
+            Drained::Insert { handle, .. } => Some(*handle),
+            _ => None,
+        })
+        .expect("shown");
+    for id in [120, 220] {
+        feed(
+            &mut engine,
+            &direct_envelope(),
+            None,
+            &sequenced(id, "later"),
+            0,
+        );
+    }
+    feed_fragment(&mut engine, 10, 1, 2, b"two", 1_000);
+    let mut outputs = drain(&mut engine);
+    outputs.extend(tick_through(&mut engine, 2_000, 200_000));
+    assert_eq!(redrawn(&outputs, kept), None);
+    assert_eq!(final_body(&outputs, kept), None);
+}
+
+/// Message 1, whose place was held, with only its second fragment here.
+/// Returns the engine and the placeholder.
+fn placeholder_with_a_later_fragment() -> (TestEngine, MessageHandle) {
+    let mut engine = engine();
+    feed(&mut engine, &direct_envelope(), None, &sequenced(0, "a"), 0);
+    feed(&mut engine, &direct_envelope(), None, &sequenced(2, "c"), 0);
+    let placeholder = drain(&mut engine)
+        .iter()
+        .find_map(|output| match output {
+            Drained::Insert {
+                handle,
+                presence: Presence::GapPending,
+                ..
+            } => Some(*handle),
+            _ => None,
+        })
+        .expect("a placeholder");
+    feed_fragment(&mut engine, 1, 1, 2, b"two", 1_000);
+    drain(&mut engine);
+    (engine, placeholder)
+}
+
+#[test]
+fn a_placeholder_ends_with_the_reassembly_that_took_it_over() {
+    let (mut engine, placeholder) = placeholder_with_a_later_fragment();
+    let outputs = tick_through(&mut engine, 2_000, 200_000);
+    assert_eq!(redrawn(&outputs, placeholder), Some(Presence::Unavailable));
+}
+
+#[test]
+fn an_edit_fills_a_placeholder_a_reassembly_took_over() {
+    let (mut engine, placeholder) = placeholder_with_a_later_fragment();
+    let mut edit = sequenced(3, "edited");
+    edit.editing = Some(1);
+    feed(&mut engine, &direct_envelope(), None, &edit, 2_000);
+    let outputs = drain(&mut engine);
+    assert!(outputs.iter().any(|output| matches!(output,
+        Drained::Insert { handle, presence: Presence::Present, body, .. }
+            if *handle == placeholder && body == "edited")));
+    let later = tick_through(&mut engine, 4_000, 200_000);
+    assert_eq!(final_body(&later, placeholder), None);
+    assert_eq!(redrawn(&later, placeholder), None);
+}
+
+#[test]
+fn an_unavailable_message_leaves_no_part_to_ask_for() {
+    let mut engine = engine();
+    feed_fragment(&mut engine, 5, 0, 3, b"aaa", 0);
+    let handle = shown_handle(&drain(&mut engine));
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &unavailable(None),
+        1_000,
+    );
+    let (body, status) = final_body(&drain(&mut engine), handle).expect("a final body");
+    assert_eq!(body, "aaa…");
+    assert_eq!(gaps(&status), [(3, true)]);
+}
+
 #[test]
 fn a_reply_to_a_fetched_message_names_it() {
     let mut engine = engine();
@@ -5343,7 +5644,7 @@ fn a_reply_to_a_fetched_message_names_it() {
         conversation: direct_conv(),
         sender: SenderScope::Peer(PEER),
         sender_key: Some(PEER),
-        ..member_partial("aaa[MISSING]", 60_000)
+        ..member_partial("aaa", 60_000)
     };
     let handle = engine.request_missing(&partial, None, 0).unwrap();
     drain(&mut engine);

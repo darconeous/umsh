@@ -1,6 +1,13 @@
 import Foundation
 import UMSHMobileCore
 
+/// A message request, and how often its messages have changed.
+struct MessageRequestSummary: Equatable, Sendable {
+    let record: MobileAppMessageRequestRecord
+    /// See ``DirectConversationSummary/messageRevision``.
+    var messageRevision = 0
+}
+
 /// What the Requests screens do. Bundled like ``ChatMessageActions`` so the
 /// list and the thread cannot drift apart.
 struct MessageRequestActions: Sendable {

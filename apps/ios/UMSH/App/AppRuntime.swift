@@ -133,7 +133,7 @@ final class AppRuntime {
     var groupConversations: [GroupConversationSummary] = []
     /// What senders the user has not accepted sent, most recently active
     /// first. Never counted as unread.
-    var messageRequests: [MobileAppMessageRequestRecord] = []
+    var messageRequests: [MessageRequestSummary] = []
     /// The latest words added to drafts from outside a composer, oldest
     /// first, for a composer open on one of them to take in.
     var draftAdditions: [DraftAddition] = []
@@ -436,6 +436,7 @@ final class AppRuntime {
             // one leaves it showing something that is no longer true.
             transcripts.formUnion(conversations.map(\.conversationAddress))
             transcripts.formUnion(groupConversations.map(\.conversationAddress))
+            transcripts.formUnion(messageRequests.map(\.record.conversationAddress))
         }
         if !transcripts.isEmpty {
             coordinator.bumpChatRevisions(transcripts)

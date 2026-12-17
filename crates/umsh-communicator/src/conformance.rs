@@ -16,9 +16,10 @@ use alloc::vec::Vec;
 use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
-    ArchiveKey, ComposeIntent, ComposeRef, DeliveryState, Direction, Engine, EngineConfig,
-    MessageMutation, MutationKind, Output, RegardingRef, StreamCheckpoint,
+    ArchiveKey, CompletionStatus, ComposeIntent, ComposeRef, DeliveryState, Direction, Engine,
+    EngineConfig, MessageMutation, MutationKind, Output, RegardingRef, StreamCheckpoint,
 };
+use umsh_text::gaps::Piece;
 use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope};
 use umsh_text::{ConversationKey, SenderScope};
 
@@ -56,6 +57,7 @@ pub fn run<H: Harness>(harness: &mut H) {
     wire_aliases(harness);
     reactions(harness);
     edits_and_deletes(harness);
+    gaps(harness);
     chats(harness);
     clear(harness);
     peers(harness);
@@ -287,8 +289,6 @@ impl Rig {
         (handle, id)
     }
 
-    /// The peer composes `intent` in `conversation` and this node hears
-    /// it. Returns the peer's handle and what this node committed.
     /// What the radio said of each frame [`hear`](Self::hear) delivers.
     const HEARD: LinkInfo = LinkInfo {
         rssi_dbm: Some(-91),
@@ -299,11 +299,24 @@ impl Rig {
         forward_secret: false,
     };
 
+    /// The peer composes `intent` in `conversation` and this node hears
+    /// it. Returns the peer's handle and what this node committed.
     fn hear<S: ChatStore>(
         &mut self,
         store: &mut S,
         conversation: ConversationKey,
         intent: ComposeIntent<'_>,
+    ) -> (MessageHandle, Committed) {
+        self.hear_parts(store, conversation, intent, |_| true)
+    }
+
+    /// [`hear`](Self::hear), with only the parts `heard` names arriving.
+    fn hear_parts<S: ChatStore>(
+        &mut self,
+        store: &mut S,
+        conversation: ConversationKey,
+        intent: ComposeIntent<'_>,
+        heard: impl Fn(usize) -> bool,
     ) -> (MessageHandle, Committed) {
         self.tick();
         let (theirs, envelope) = match conversation {
@@ -341,9 +354,9 @@ impl Rig {
                 .transmit_update(id, DeliveryState::Acked, self.now_ms);
         }
         while self.peer.poll_output().is_some() {}
-        for payload in payloads {
+        for (_, payload) in payloads.iter().enumerate().filter(|(i, _)| heard(*i)) {
             self.engine
-                .receive(&envelope, Some(PEER), &payload, self.now_ms)
+                .receive(&envelope, Some(PEER), payload, self.now_ms)
                 .expect("this node takes it");
         }
         let committed = self
@@ -1031,6 +1044,84 @@ pub fn edits_and_deletes<H: Harness>(harness: &mut H) {
     );
     assert_eq!(body(&store, heard), "running late");
     assert!(record(&store, heard).flags.edited);
+}
+
+/// A message that came in part keeps where its gaps are, and that its
+/// sender no longer has what goes there. One edited or deleted is missing
+/// nothing, and stays as it was made once its reassembly would have ended.
+pub fn gaps<H: Harness>(harness: &mut H) {
+    let mut store = harness.fresh();
+    let mut rig = Rig::new();
+    let said = "The upper trail is washed out past the second crossing. ".repeat(8);
+    let hear = |rig: &mut Rig, store: &mut H::Store| {
+        let intent = ComposeIntent::Text {
+            body: &said,
+            status: false,
+        };
+        let (theirs, committed) = rig.hear_parts(store, direct(), intent, |part| part != 1);
+        (theirs, committed.inserted[0].1)
+    };
+    let torn = |store: &H::Store, id| -> Vec<bool> {
+        let CompletionStatus::Partial { gaps, .. } = record(store, id).status else {
+            return Vec::new();
+        };
+        gaps.pieces(&body(store, id))
+            .filter_map(|piece| match piece {
+                Piece::Gap { unavailable } => Some(unavailable),
+                Piece::Text(_) => None,
+            })
+            .collect()
+    };
+
+    // Past when what is still arriving is given up.
+    let late = |rig: &mut Rig, store: &mut H::Store| {
+        rig.now_ms += 2 * EngineConfig::default().reassembly_ttl_ms;
+        rig.engine.tick(rig.now_ms);
+        rig.drain(store, None).result.expect("it commits");
+    };
+    let finalized = |store: &H::Store, id| match record(store, id).status {
+        CompletionStatus::Partial { finalized, .. } => finalized,
+        CompletionStatus::Complete => true,
+    };
+
+    let (_, id) = hear(&mut rig, &mut store);
+    assert!(!finalized(&store, id));
+    late(&mut rig, &mut store);
+    assert!(finalized(&store, id));
+    assert_eq!(torn(&store, id), [false]);
+
+    let (theirs, id) = hear(&mut rig, &mut store);
+    assert_eq!(torn(&store, id), [false]);
+    let resolve = |_| None;
+    let mut batch = Batch::new(None, &resolve);
+    batch.unavailable(id);
+    store.commit(&batch).expect("it commits");
+    assert_eq!(torn(&store, id), [true]);
+    rig.hear(
+        &mut store,
+        direct(),
+        ComposeIntent::Edit {
+            original: ComposeRef::Handle(theirs),
+            body: "the upper trail is out",
+        },
+    );
+    late(&mut rig, &mut store);
+    assert_eq!(body(&store, id), "the upper trail is out");
+    assert_eq!(record(&store, id).status, CompletionStatus::Complete);
+
+    let (theirs, id) = hear(&mut rig, &mut store);
+    assert_eq!(torn(&store, id), [false]);
+    rig.hear(
+        &mut store,
+        direct(),
+        ComposeIntent::Delete {
+            original: ComposeRef::Handle(theirs),
+        },
+    );
+    late(&mut rig, &mut store);
+    assert!(record(&store, id).flags.deleted);
+    assert!(body(&store, id).is_empty());
+    assert_eq!(record(&store, id).status, CompletionStatus::Complete);
 }
 
 /// Chats order by activity, keep drafts and names, and are made and

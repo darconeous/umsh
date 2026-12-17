@@ -22,8 +22,10 @@ use umsh_text::chat::{
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
     ArchiveKey, CompletionStatus, ComposeIntent, ComposeRef, DeliveryState, Diagnostic, Direction,
-    EngineConfig, Event, PartialMessage, Presence, RegardingRef, ResolvedRef, StreamCheckpoint,
+    EngineConfig, Event, MissingOutcome, PartialMessage, Presence, RegardingRef, ResolvedRef,
+    StreamCheckpoint,
 };
+use umsh_text::gaps::Gaps;
 use umsh_text::model::{ConversationKey, SenderScope, WireRef};
 use umsh_text::node_adapter::{TransmitPolicy, TransmitQueue, with_flood_reach};
 use umsh_text::validate::DirectAndGroupProfile;
@@ -190,6 +192,8 @@ pub struct MobileChatMutationRecord {
     pub present_fragments: Option<u16>,
     pub fragment_count: Option<u8>,
     pub finalized: Option<bool>,
+    /// Where `body` is missing some of itself.
+    pub gaps: Gaps,
     /// Ordered-slot presence for `Insert` records (spinner placeholder, real
     /// message, or loss marker). `UpdateBody`/`Edit`/`Delete` leave it at
     /// `Present`; the host does not reinterpret presence on those.
@@ -281,6 +285,25 @@ pub struct MobileChatAliasRecord {
     pub target_handle: u32,
 }
 
+/// How a request for a message's missing parts stands. `handle` of engine
+/// session `session_id` is what the message goes by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MobileChatPartsRequestRecord {
+    pub session_id: u64,
+    pub handle: u32,
+    pub state: MobileChatPartsRequestState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MobileChatPartsRequestState {
+    /// They were asked for, and the answers are awaited.
+    Asked,
+    /// It ended, whatever came of it.
+    Ended,
+    /// It ended with the sender no longer having them.
+    Unavailable,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MobileChatDeliveryRecord {
     pub session_id: u64,
@@ -360,6 +383,7 @@ pub(crate) struct ChatDrain {
     pub repeats: Vec<MobileChatRepeatRecord>,
     pub lookups: Vec<MobileChatArchiveLookupRecord>,
     pub resolutions: Vec<MobileChatSenderResolutionRecord>,
+    pub parts_requests: Vec<MobileChatPartsRequestRecord>,
 }
 
 /// A stored message that came in part, whose missing parts the user asks
@@ -382,7 +406,8 @@ pub(crate) struct MobileChatPartial {
     pub age_ms: u64,
     /// The newest wire ID stored from the same sender in the conversation.
     pub newest_wire_id: Option<u8>,
-    pub body: String,
+    /// The text it shows before anything is missing.
+    pub lead: String,
 }
 
 /// The worker's chat state: the facade, the batch Swift is storing, and what
@@ -648,7 +673,7 @@ impl MobileChatState {
             present: partial.present_fragments,
             age_ms: partial.age_ms,
             newest_id: partial.newest_wire_id,
-            shown: &partial.body,
+            lead: &partial.lead,
         };
         let handle = self
             .facade
@@ -1197,6 +1222,7 @@ fn drain_records(drain: Drain) -> ChatDrain {
         repeats: Vec::new(),
         lookups: Vec::new(),
         resolutions: Vec::new(),
+        parts_requests: Vec::new(),
     };
     for output in drain.outputs {
         match output {
@@ -1223,6 +1249,16 @@ fn drain_records(drain: Drain) -> ChatDrain {
             }
             // Only a compose stores archives, and its batch carries them.
             ChatOutput::StoreArchive(_) | ChatOutput::DeleteArchive(_) => {}
+            ChatOutput::Event(Event::MissingRequestFinished { handle, outcome }) => {
+                records.parts_requests.push(MobileChatPartsRequestRecord {
+                    session_id,
+                    handle: handle.0,
+                    state: match outcome {
+                        MissingOutcome::Unavailable => MobileChatPartsRequestState::Unavailable,
+                        _ => MobileChatPartsRequestState::Ended,
+                    },
+                });
+            }
             ChatOutput::Event(event) => log_event(&event),
             ChatOutput::Diagnostic(diagnostic) => log_diagnostic(&diagnostic),
         }
@@ -1322,6 +1358,7 @@ fn mutation_record(session_id: u64, mutation: &Mutation) -> MobileChatMutationRe
         present_fragments: None,
         fragment_count: None,
         finalized: None,
+        gaps: Gaps::default(),
         presence: MobileChatPresence::Present,
         received_late: false,
         notify: false,
@@ -1409,11 +1446,13 @@ fn apply_completion(record: &mut MobileChatMutationRecord, status: CompletionSta
             present,
             count,
             finalized,
+            gaps,
         } => {
             record.complete = Some(false);
             record.present_fragments = Some(present);
             record.fragment_count = Some(count);
             record.finalized = Some(finalized);
+            record.gaps = gaps;
         }
     }
 }

@@ -36,7 +36,9 @@ import com.voria.umsh.core.MobileRepeaterEvidence
 import com.voria.umsh.core.MobileStoredGroupKind
 import com.voria.umsh.core.MobileStoredGroupRecord
 import com.voria.umsh.core.MobileStoredChatDeliveryState
+import com.voria.umsh.core.MobileStoredChatGap
 import com.voria.umsh.core.MobileStoredChatMessageRefRecord
+import com.voria.umsh.core.MobileStoredChatPiece
 import com.voria.umsh.core.MobileStoredChatQuoteRecord
 import com.voria.umsh.core.MobileStoredChatReactionRecord
 import com.voria.umsh.core.MobileStoredNodeKind
@@ -66,11 +68,13 @@ import com.voria.umsh.models.MeetDevice
 import com.voria.umsh.models.MeetEnd
 import com.voria.umsh.models.MeetExchange
 import com.voria.umsh.models.MeetState
+import com.voria.umsh.models.MessagePiece
 import com.voria.umsh.models.MessageRef
 import com.voria.umsh.models.NeighborReport
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.hex
+import com.voria.umsh.models.PartGap
 import com.voria.umsh.models.PeerRole
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.Presence
@@ -484,6 +488,18 @@ object RecordMapping {
             repeats = stored.repeats?.let { Repeats(repeaters, it.anonymous, it.progressAtMs) },
             reviseUntilMs = record.reviseUntilMs,
             actions = actions(record.actions),
+            pieces = stored.parts?.pieces.orEmpty().map(::piece),
+        )
+    }
+
+    fun piece(record: MobileStoredChatPiece): MessagePiece = when (record) {
+        is MobileStoredChatPiece.Text -> MessagePiece.Text(record.text)
+        is MobileStoredChatPiece.Gap -> MessagePiece.Gap(
+            when (record.gap) {
+                MobileStoredChatGap.COMING -> PartGap.Coming
+                MobileStoredChatGap.MISSING -> PartGap.Missing
+                MobileStoredChatGap.UNAVAILABLE -> PartGap.Unavailable
+            },
         )
     }
 

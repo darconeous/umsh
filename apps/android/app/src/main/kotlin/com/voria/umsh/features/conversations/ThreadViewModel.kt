@@ -203,7 +203,7 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
                 .distinctUntilChanged()
                 .collect { needs -> if (needs == true) agreedHere = false }
         }
-        // A row whose revise window passes offers less: read it again then.
+        // A row offers less once its `reviseUntilMs` passes: read it again then.
         viewModelScope.launch {
             _transcript.map { it.window.messages }.distinctUntilChanged().collect(::armReviseTimer)
         }
@@ -707,7 +707,7 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
         _alert.value = null
     }
 
-    /** Read the window again once the soonest revise window among its rows has passed. */
+    /** Read the window again once the soonest [ChatMessage.reviseUntilMs] among its rows has passed. */
     private fun armReviseTimer(messages: List<ChatMessage>) {
         reviseTimer?.cancel()
         val now = System.currentTimeMillis()

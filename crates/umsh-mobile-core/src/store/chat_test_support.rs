@@ -5,18 +5,21 @@ use std::sync::Arc;
 
 use rusqlite::types::FromSql;
 
+use umsh_text::gaps::Gaps;
+
 use crate::mobile_chat::{
     MobileChatAliasRecord, MobileChatArchiveLookupRecord, MobileChatDeliveryRecord,
     MobileChatDeliveryState, MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord,
-    MobileChatPresence, MobileChatRepeatRecord, MobileChatResendRecord,
-    MobileChatSenderResolutionRecord,
+    MobileChatPartsRequestRecord, MobileChatPresence, MobileChatRepeatRecord,
+    MobileChatResendRecord, MobileChatSenderResolutionRecord,
 };
 
 use super::chat::{
     MobileStoredChatDeliveryFailureRecord, MobileStoredChatNotificationTargetRecord,
     MobileStoredChatReactionNotificationTargetRecord, apply_aliases, apply_deliveries,
-    apply_mutations, apply_repeats, apply_resends, apply_sender_resolution, chat_archive,
-    chat_notification_target, chat_reaction_notification_target, conversation_address_for_message,
+    apply_mutations, apply_parts_requests, apply_repeats, apply_resends, apply_sender_resolution,
+    chat_archive, chat_notification_target, chat_reaction_notification_target,
+    conversation_address_for_message,
 };
 use super::{
     MobileAppStore, MobileStoreError, MobileStoredChatMessageRecord,
@@ -93,6 +96,7 @@ pub(super) fn insert(
         present_fragments: Some(1),
         fragment_count: Some(1),
         finalized: Some(true),
+        gaps: Gaps::default(),
         presence: MobileChatPresence::Present,
         received_late: false,
         notify: false,
@@ -319,6 +323,14 @@ impl MobileAppStore {
             return Ok(());
         }
         self.write(|transaction| apply_resends(transaction, &owner_identity_id, &resends, now_ms))
+    }
+
+    pub(crate) fn apply_chat_parts_requests(
+        &self,
+        owner_identity_id: String,
+        requests: Vec<MobileChatPartsRequestRecord>,
+    ) -> Result<(), MobileStoreError> {
+        self.write(|transaction| apply_parts_requests(transaction, &owner_identity_id, &requests))
     }
 
     /// Have what is said under `handle` of engine session `session_id`

@@ -747,6 +747,13 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
     ),
     // Under the unlock bar: which way to turn.
     ("DOWN", 12, 1.0, &[stroke("M-4 -2 L0 2 L4 -2", 1.6)]),
+    // Beside Part missing, where the part can be asked for.
+    (
+        "ARROW_DOWN",
+        12,
+        1.0,
+        &[stroke("M0 -4.5 V4 M-3.6 0.5 L0 4.2 L3.6 0.5", 1.6)],
+    ),
     // Over and under a part of the date and time being changed.
     ("UP", 12, 1.0, &[stroke("M-4 2 L0 -2 L4 2", 1.6)]),
     // A hop of a route being edited, which can be moved.

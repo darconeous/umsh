@@ -36,11 +36,12 @@ use crate::mobile_chat::{
     GROUP_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveDeleteRecord,
     MobileChatArchiveLookupRecord, MobileChatArchiveRecord, MobileChatCheckpointRecord,
     MobileChatComposeBatchRecord, MobileChatDeliveryRecord, MobileChatDeliveryState,
-    MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord, MobileChatPresence,
+    MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord,
+    MobileChatPartsRequestRecord, MobileChatPartsRequestState, MobileChatPresence,
     MobileChatRepeatRecord, MobileChatResendRecord, MobileChatSenderResolutionRecord,
 };
 
-use super::{MobileAppStore, MobileStoreError};
+use super::{MobileAppStore, MobileStoreError, gaps};
 
 /// One stored message's durable identity: the engine handle that wrote it,
 /// under the decimal string of its facade session.
@@ -286,6 +287,18 @@ impl MobileAppStore {
         })
     }
 
+    /// Stop awaiting the missing parts of every message of the identity
+    /// that came in part: what a past session awaited, or asked for, never
+    /// comes once the session is gone.
+    pub(crate) fn settle_parts(&self, owner_identity_id: &str) -> Result<(), MobileStoreError> {
+        self.connection().execute(
+            "UPDATE chat_message SET finalized = 1
+            WHERE owner_identity_id = ? AND complete = 0 AND finalized = 0",
+            params![owner_identity_id],
+        )?;
+        Ok(())
+    }
+
     /// What a resend of one of our messages puts back on the air: its
     /// archived fragments, in order, less those already acknowledged under
     /// its current delivery pointer. Empty when nothing is archived under
@@ -459,11 +472,17 @@ pub(super) fn conversation_address_for_message(
     session_id: u64,
     handle: u32,
 ) -> Result<Option<String>, MobileStoreError> {
+    let target = aliased(
+        connection,
+        owner_identity_id,
+        &session_id.to_string(),
+        handle,
+    )?;
     Ok(connection
         .query_row(
             "SELECT conversation_address FROM chat_message
             WHERE owner_identity_id = ? AND session_id = ? AND handle = ?",
-            params![owner_identity_id, session_id.to_string(), handle],
+            params![owner_identity_id, target.0, target.1],
             |row| row.get(0),
         )
         .optional()?)
@@ -1048,7 +1067,7 @@ fn insert_message(
             owner_identity_id, session_id, handle, conversation_address, sender_address,
             direction, message_type, wire_id, epoch, client_token,
             sender_handle, regarding_handle, background_color, text_color, body,
-            complete, present_fragments, fragment_count, finalized,
+            complete, present_fragments, fragment_count, finalized, gaps,
             delivery_state, deleted, created_at_ms, presence, received_late,
             sender_hint, rx_rssi_dbm, rx_snr_cb, rx_lqi, rx_hop_count,
             rx_route_hints, rx_source_authenticated,
@@ -1060,7 +1079,7 @@ fn insert_message(
             :owner_identity_id, :session_id, :handle, :conversation_address, :sender_address,
             :direction, :message_type, :wire_id, :epoch, :client_token,
             :sender_handle, :regarding_handle, :background_color, :text_color, :body,
-            :complete, :present_fragments, :fragment_count, :finalized,
+            :complete, :present_fragments, :fragment_count, :finalized, :gaps,
             :delivery_state, 0, :created_at_ms, :presence, :received_late,
             :sender_hint, :rx_rssi_dbm, :rx_snr_cb, :rx_lqi, :rx_hop_count,
             :rx_route_hints, :rx_source_authenticated,
@@ -1075,6 +1094,7 @@ fn insert_message(
             present_fragments = excluded.present_fragments,
             fragment_count = excluded.fragment_count,
             finalized = excluded.finalized,
+            gaps = excluded.gaps,
             message_type = excluded.message_type,
             sender_handle = excluded.sender_handle,
             background_color = excluded.background_color,
@@ -1132,6 +1152,7 @@ fn insert_message(
             ":present_fragments": mutation.present_fragments,
             ":fragment_count": mutation.fragment_count,
             ":finalized": mutation.finalized,
+            ":gaps": gaps::column(&mutation.gaps),
             ":delivery_state": outbound.then_some(MobileStoredChatDeliveryState::Pending.as_str()),
             ":created_at_ms": now_ms - buffered_age_ms,
             ":presence": presence_code(mutation.presence),
@@ -1196,6 +1217,51 @@ pub(super) fn apply_aliases(
     Ok(())
 }
 
+/// Note which messages' missing parts are awaited again, and which no
+/// longer are. A message here whole by now is left alone.
+pub(super) fn apply_parts_requests(
+    connection: &Connection,
+    owner_identity_id: &str,
+    requests: &[MobileChatPartsRequestRecord],
+) -> Result<(), MobileStoreError> {
+    for request in requests {
+        let (session_id, handle) = aliased(
+            connection,
+            owner_identity_id,
+            &request.session_id.to_string(),
+            request.handle,
+        )?;
+        connection.execute(
+            "UPDATE chat_message SET finalized = ?
+            WHERE owner_identity_id = ? AND session_id = ? AND handle = ? AND complete = 0",
+            params![
+                request.state != MobileChatPartsRequestState::Asked,
+                owner_identity_id,
+                session_id,
+                handle
+            ],
+        )?;
+        if request.state == MobileChatPartsRequestState::Unavailable {
+            let row = (owner_identity_id, &session_id, handle);
+            let stored: Option<Option<Vec<u8>>> = connection
+                .query_row(
+                    "SELECT gaps FROM chat_message
+                    WHERE owner_identity_id = ? AND session_id = ? AND handle = ?",
+                    row,
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let gaps = gaps::column(&gaps::read(stored.flatten()).all_unavailable());
+            connection.execute(
+                "UPDATE chat_message SET gaps = ?4
+                WHERE owner_identity_id = ?1 AND session_id = ?2 AND handle = ?3",
+                params![owner_identity_id, session_id, handle, gaps],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// The row a handle of `session_id` stands for: a message asked for again
 /// goes by a handle of the session that asked, and revises the row it was
 /// stored under.
@@ -1243,7 +1309,8 @@ fn update_body(
             rx_source_authenticated = COALESCE(?12, rx_source_authenticated),
             -- What completes in EMERGENCY's conversation, inbound, as a
             -- test message no one asked to hear of.
-            silent = MAX(silent, direction = 0 AND conversation_address IS ?13 AND ?14)
+            silent = MAX(silent, direction = 0 AND conversation_address IS ?13 AND ?14),
+            gaps = ?18
         WHERE owner_identity_id = ?15 AND session_id = ?16 AND handle = ?17
             AND deleted = 0",
         params![
@@ -1264,6 +1331,7 @@ fn update_body(
             owner_identity_id,
             session_id,
             handle,
+            gaps::column(&mutation.gaps),
         ],
     )?;
     Ok(())
@@ -1312,6 +1380,8 @@ fn revise_message(
     // and is not marked as an edit: that is the shape a resend takes on the
     // wire, and there is no earlier version for anyone to go back to.
     //
+    // An edit carries the whole message, whatever of the original came.
+    //
     // An edit of ours says whether what the message now reads went under a
     // session with forward secrecy.
     connection.execute(
@@ -1319,7 +1389,7 @@ fn revise_message(
             original_body = CASE WHEN ?1 = 1 AND direction = 1 AND body <> ?2
                 THEN COALESCE(original_body, body)
                 ELSE original_body END,
-            body = ?2, deleted = ?3,
+            body = ?2, deleted = ?3, complete = 1, gaps = NULL,
             edited = MAX(edited, CASE WHEN ?1 = 1 AND body <> ?2 THEN 1 ELSE 0 END),
             forward_secret = COALESCE(?4, forward_secret)
         WHERE rowid = ?5",

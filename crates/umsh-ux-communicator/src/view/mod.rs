@@ -1767,6 +1767,8 @@ mod tests {
     fn a_conversation_paints_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {
             damage_matches_full(board, "chat", |state| state.open_chat(3));
+            // Messages that came in part among the rest, and dots.
+            damage_matches_full(board, "chat-torn", |state| state.open_chat(7));
         }
     }
 
@@ -2451,15 +2453,20 @@ mod tests {
         ));
     }
 
+    /// Parts of it are missing, which its sender may still have.
+    fn askable(message: &crate::model::Message) -> bool {
+        message.parts.is_some_and(|parts| parts.askable)
+    }
+
     /// A message that came in part offers to ask for the rest; asked for,
-    /// its lost parts are awaited again and the menu offers it no more.
+    /// they are awaited and the menu offers it no more.
     #[test]
     fn a_message_missing_parts_offers_to_ask_for_them() {
         use crate::message_text::{Over, over};
         const STATES: crate::model::ChatId = 7;
         let mut s = state(&Board::PAGER);
         s.open_chat(STATES);
-        let part = message_where(&s, STATES, |m| m.parts.is_some_and(|p| p.lost != 0));
+        let part = message_where(&s, STATES, askable);
         let whole = message_where(&s, STATES, |m| {
             m.parts.is_none() && m.direction == crate::model::Direction::Inbound
         });
@@ -2474,7 +2481,7 @@ mod tests {
         s.ask_parts_from_actions();
         assert!(over(&s, STATES).is_none(), "the menu closes");
         let asked = s.open_message(part).expect("the message");
-        assert_eq!(asked.parts.map(|p| p.lost), Some(0));
+        assert_eq!(asked.parts.map(|p| p.coming), Some(true));
         assert!(!s.node.repairable(STATES, part));
         s.open_actions(whole);
         assert!(matches!(
@@ -2494,9 +2501,51 @@ mod tests {
         for board in [&Board::PAGER, &Board::TDECK] {
             damage_matches_full(board, "ask-parts", |s| {
                 s.open_chat(STATES);
-                let part = message_where(s, STATES, |m| m.parts.is_some_and(|p| p.lost != 0));
+                let part = message_where(s, STATES, askable);
                 s.open_actions(part);
             });
+        }
+    }
+
+    /// The dots of a part asked for step with nothing built again, and
+    /// paint what a full paint does. A dark panel does not wake for them.
+    #[test]
+    fn the_dots_of_a_part_still_to_come_step_alone() {
+        use crate::nav::keys;
+        const STATES: crate::model::ChatId = 7;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let mut s = state(board);
+            s.open_chat(STATES);
+            let part = message_where(&s, STATES, askable);
+            s.open_actions(part);
+            s.ask_parts_from_actions();
+            let config = config(board);
+            let (w, h) = (config.size.width, config.size.height);
+            let mut gui = Gui::new(config);
+            let mut partial = vec![0u8; (w * h * 2) as usize];
+            let mut full = partial.clone();
+            for at in 0..60 {
+                gui.settle(&mut s, Duration::from_millis(16 * at));
+            }
+            let _ = gui.paint(&s, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+            let before = partial.clone();
+
+            let step = s.next_deadline().expect("the dots' step");
+            assert_eq!(s.arriving_tick(step - 1), None);
+            let dots = s.arriving_tick(step).expect("the dots");
+            assert_eq!(dots.as_slice(), [keys::arriving(part, 0)]);
+            s.uptime = step;
+            for key in dots {
+                gui.invalidate(key);
+            }
+            let _ = gui.paint(&s, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+            assert_ne!(partial, before, "they stepped");
+            gui.damage_all();
+            let _ = gui.paint(&s, &mut Framebuffer::new(&mut full, w, h).unwrap());
+            assert_eq!(partial, full);
+
+            s.dark = true;
+            assert_eq!(s.next_deadline(), None);
         }
     }
 

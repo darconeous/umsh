@@ -234,6 +234,18 @@ impl InboundStream {
         }
     }
 
+    /// Move the baseline on from `baseline` by `delta`. The IDs entering the
+    /// window are new, so what they named an earlier time around is let go.
+    pub fn advance(&mut self, baseline: u8, delta: u8) {
+        for step in 1..=delta {
+            let id = baseline.wrapping_add(step);
+            self.refs.retire(id);
+            self.edit_refs.retire(id);
+        }
+        self.seen.advance(baseline, delta);
+        self.baseline = Some(baseline.wrapping_add(delta));
+    }
+
     /// Start a new epoch, discarding cached wire mappings and repair state
     /// but not transcript history.
     pub fn reset_epoch(&mut self, new_baseline: Option<u8>) {

@@ -5,7 +5,7 @@
 
 use embedded_graphics::pixelcolor::Rgb565;
 use heapless::{String, Vec};
-use umsh_embedded_gui::FocusState;
+use umsh_embedded_gui::{FocusState, Font};
 
 use crate::board::Metrics;
 use crate::clock::{Local, MONTHS, WEEKDAYS, civil};
@@ -413,9 +413,8 @@ pub(crate) fn chip_order(reactions: &[Reacted]) -> Vec<Reacted, REACTIONS> {
 
 /// How wide `text` is set in `face` at `size`, in pixels.
 pub(crate) fn advance(text: &str, face: &'static Typeface, size: u32) -> u32 {
-    let glyphs = face.face(size);
-    text.chars()
-        .map(|c| glyphs.glyph(c).map_or(0, |g| u32::from(g.advance)))
+    umsh_grapheme::clusters(text)
+        .map(|cluster| Font::advance(face, cluster, size))
         .sum()
 }
 

@@ -840,6 +840,10 @@
     <string name="delete_message_confirm">Delete for everyone</string>
     <!-- TalkBack click label on a gap: asks the sender for the missing messages. -->
     <string name="gap_request">Ask for missing messages</string>
+    <!-- Beside a torn bubble: a part of the message never arrived here. Tapping it may ask for the part. -->
+    <string name="part_missing">Part missing</string>
+    <!-- TalkBack: a part of a message is still arriving, or has been asked for. -->
+    <string name="part_coming">Waiting for a missing part</string>
 
     <!-- Message details page. -->
     <!-- Top bar title of a message's details page. -->

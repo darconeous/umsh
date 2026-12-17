@@ -1,7 +1,7 @@
 //! What goes over a message: when the conversation picked up again after a
 //! lull, and who sent it, over the first of a run of a member's messages.
 //! And what goes with it besides its bubble: what stands in its place when
-//! it is not there, or the line about it and the dots of its parts.
+//! it is not there, or the line about it.
 
 use umsh_embedded_gui::prelude::*;
 
@@ -10,11 +10,10 @@ use super::SIDE;
 use super::bubble::{BUBBLE_PAD_Y, body_line, tail_corners};
 use crate::board::Metrics;
 use crate::message_text::{Caption, Stamp, StandIn, clock_text, day_label};
-use crate::model::Parts;
 use crate::{font, theme};
 
-/// A line about the messages: a day separator, a message's delivery, the
-/// dots of its parts, or what stands in its place.
+/// A line about the messages: a day separator, a message's delivery, or
+/// what stands in its place.
 pub(super) const STATUS_LINE: u32 = 21;
 /// How far the message after a separator stands below it.
 const GAP_SEPARATOR: u32 = 6;
@@ -22,8 +21,6 @@ pub(super) const SENDER_LINE: u32 = 18;
 /// The width of the bubble that holds a message's place while it comes
 /// again, and of a missing one's.
 pub(super) const COMING_WIDTH: u32 = 62;
-/// The most parts a message shows dots for.
-const PART_DOTS: u8 = 16;
 
 /// A message's head: the day and time over it, centered, when it follows a
 /// lull; its sender's name, set in from its side as its bubble is.
@@ -67,12 +64,8 @@ fn separator(ui: &mut Ui, m: &'static Metrics, stamp: &Stamp) {
 pub(super) enum Notes {
     /// It is not there, and this stands in its place.
     StandIn(StandIn),
-    /// The line about it, and the dots of its parts while it arrives in
-    /// parts.
-    Below {
-        caption: Option<Caption>,
-        parts: Option<Parts>,
-    },
+    /// The line about it.
+    Below(Caption),
 }
 
 /// A message's notes, set `lead` in from its side's edge of the screen as
@@ -82,14 +75,7 @@ pub(super) fn notes(ui: &mut Ui, m: &'static Metrics, notes: &Notes, outbound: b
     match notes {
         Notes::StandIn(StandIn::Coming) => coming(ui, m, outbound, lead),
         Notes::StandIn(StandIn::Gone(said)) => gone(ui, m, said, lead),
-        Notes::Below { caption, parts } => {
-            if let Some(caption) = caption {
-                caption_line(ui, m, caption, lead);
-            }
-            if let Some(parts) = parts {
-                part_dots(ui, *parts, lead);
-            }
-        }
+        Notes::Below(caption) => caption_line(ui, m, caption, lead),
     }
 }
 
@@ -133,31 +119,4 @@ fn caption_line(ui: &mut Ui, m: &'static Metrics, caption: &Caption, lead: u32) 
         .height(STATUS_LINE)
         .margin_left(lead + 4)
         .margin_right(SIDE);
-}
-
-/// A dot for each part of a message arriving in parts: filled once it
-/// came, hollow while it is awaited, amber when it will not come.
-#[inline(never)]
-fn part_dots(ui: &mut Ui, parts: Parts, lead: u32) {
-    ui.row(|ui| {
-        for i in 0..parts.count.min(PART_DOTS) {
-            let bit = 1u16 << i;
-            if parts.lost & bit != 0 {
-                hollow_dot(ui, theme::AMBER);
-            } else if parts.received & bit != 0 {
-                ui.circle().fill(theme::TEXT_SECONDARY).size(9, 9);
-            } else {
-                hollow_dot(ui, theme::TEXT_TERTIARY);
-            }
-        }
-    })
-    .gap(4)
-    .height(STATUS_LINE)
-    .margin_left(lead + 2);
-}
-
-/// A part's dot, hollow: a ring a pixel smaller than a filled one, in its
-/// place.
-fn hollow_dot(ui: &mut Ui, color: Rgb565) {
-    ui.circle().border(2, color).size(8, 8).margin_right(1);
 }

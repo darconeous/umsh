@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use super::chat::{REVISE_WINDOW_MS, reaction_body, reaction_from_body};
+use super::chat::{ANSWER_WINDOW_MS, REVISE_WINDOW_MS, reaction_body, reaction_from_body};
 use super::test_support::{Core, NOW_MS, identity};
 use super::worker::TestHooks;
 use super::{
@@ -1485,6 +1485,40 @@ async fn the_revise_window_takes_its_last_instant() {
         actions_of(&core, &peer, &failed).resend,
         Some(MobileAppResent::AsNew)
     );
+}
+
+#[tokio::test]
+async fn the_offer_to_ask_for_missing_parts_ends_with_its_window() {
+    let (core, owner, peer) = running().await;
+    let reference = Row {
+        outbound: false,
+        delivery_state: None,
+        ..Row::default()
+    }
+    .insert(&core, &owner, &peer);
+    rusqlite::Connection::open(core.directory.path().join("app.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE chat_message SET complete = 0, finalized = 1,
+                present_fragments = 1, fragment_count = 2, sender_address = ?",
+            [&peer],
+        )
+        .unwrap();
+    let read = || {
+        let page = core.core.transcript_newest(peer.clone(), 10).unwrap();
+        let mut messages = page.messages.into_iter();
+        messages
+            .find(|message| message.stored.reference == reference)
+            .unwrap()
+    };
+    let offered = read();
+    assert!(offered.actions.request_parts);
+    let until = offered.revise_until_ms.unwrap();
+    assert_eq!(until, offered.stored.created_at_ms + ANSWER_WINDOW_MS);
+    core.clock.set_wall(until);
+    let after = read();
+    assert!(!after.actions.request_parts);
+    assert_eq!(after.revise_until_ms, None);
 }
 
 /// `offered` holds exactly when the core did not refuse the row.

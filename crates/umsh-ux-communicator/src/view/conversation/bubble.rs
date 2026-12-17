@@ -4,18 +4,20 @@
 
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Painter, Rect, Size};
+use umsh_text::gaps::Piece;
 
 use super::super::{Ui, avatar, icon, line};
 use super::SIDE;
 use super::chips::chips;
 use super::head::COMING_WIDTH;
+use super::torn::{Edge, Labels, edge, torn_body, widest_line, widest_piece};
 use crate::board::Metrics;
 use crate::message_text::{CHIP, CHIP_HALO, CHIP_RISE, StatusLine, advance};
-use crate::model::{self, Direction, Message, Presence, Quote, State};
+use crate::model::{self, Direction, Gaps, Message, Presence, Quote, State};
 use crate::text::SharedText;
 use crate::{font, theme};
 
-const BUBBLE_PAD_X: u32 = 11;
+pub(super) const BUBBLE_PAD_X: u32 = 11;
 pub(super) const BUBBLE_PAD_Y: u32 = 4;
 const BUBBLE_RADIUS: u32 = 14;
 /// The corner on the sender's side, at the bottom.
@@ -29,6 +31,8 @@ const RING_LINE: u32 = 2;
 pub(super) const IN_X: u32 = 42;
 /// A reply's quote, at the top of its bubble.
 const QUOTED: u32 = 38;
+const QUOTE_BAR: u32 = 3;
+const QUOTE_GAP: u32 = 7;
 /// A card, and its avatar.
 const CARD_WIDTH: u32 = 300;
 const CARD_HEIGHT: u32 = 64;
@@ -38,7 +42,7 @@ const WHITE: Rgb565 = Rgb565::new(31, 63, 31);
 
 /// The widest a bubble is: three quarters of the screen, and no wider than
 /// reads well.
-const fn bubble_max(m: &Metrics) -> u32 {
+pub(super) const fn bubble_max(m: &Metrics) -> u32 {
     let share = m.width * 3 / 4;
     if share < 330 { share } else { 330 }
 }
@@ -57,7 +61,7 @@ pub(super) const fn body_line(m: &Metrics) -> u32 {
 /// What a bubble draws, apart from what it says: its colors follow from
 /// whose it is and who can read it.
 #[derive(Clone, Copy)]
-struct Look {
+pub(super) struct Look {
     outbound: bool,
     /// In a group anyone can read, where mine are green.
     open: bool,
@@ -70,7 +74,7 @@ struct Look {
 
 impl Look {
     /// The bubble's fill, and its text's color.
-    fn colors(self) -> (Rgb565, Rgb565) {
+    pub(super) fn colors(self) -> (Rgb565, Rgb565) {
         if !self.outbound {
             (theme::INBOUND, theme::TEXT)
         } else if self.open {
@@ -82,7 +86,7 @@ impl Look {
         }
     }
 
-    fn corners(self) -> Corners {
+    pub(super) fn corners(self) -> Corners {
         tail_corners(self.outbound)
     }
 }
@@ -111,7 +115,8 @@ pub(super) enum Mark {
 
 /// Where a bubble is shown, as it colors it and what its card offers.
 #[derive(Clone, Copy)]
-pub(super) struct Context {
+pub(super) struct Context<'a> {
+    pub state: &'a State,
     /// In a group anyone can read, where mine are green.
     pub open: bool,
     /// The device's limits cover what the bubble's card offers: a padlock
@@ -134,13 +139,14 @@ pub(super) struct Context {
 #[inline(never)]
 pub(super) fn bubble(
     ui: &mut Ui,
-    m: &'static Metrics,
     key: FocusKey,
     message: &Message,
     mark: Mark,
-    Context { open, card_limited }: Context,
+    context: Context<'_>,
     lead: u32,
 ) {
+    let Context { state, open, .. } = context;
+    let m = state.metrics();
     let id = message.id;
     let outbound = message.direction == Direction::Outbound;
     let missing = message.presence == Presence::Missing;
@@ -153,7 +159,7 @@ pub(super) fn bubble(
         outbound,
         open,
         forward_secret: message.forward_secret,
-        card_limited,
+        card_limited: context.card_limited,
     };
     // Focus reveals the bubble out to the middle of its ring's line, and
     // the ring's room in full at the corner its chips hang from.
@@ -167,7 +173,7 @@ pub(super) fn bubble(
         }
     }
     ui.button(key, |ui, button| {
-        body(ui, m, message, look);
+        body(ui, message, look, context);
         // Focus rings the bubble being edited as it rings any other.
         if mark == Mark::Editing && !button.focused {
             dotted_ring(ui);
@@ -197,30 +203,24 @@ pub(super) fn bubble(
 
 /// What a bubble shows: an empty one where the message is missing; a status
 /// message's line, which has no bubble; its card where its text is only a
-/// link; else its text under the quote of what it answers.
+/// link; else its text under the quote of what it answers, torn where a
+/// part of it is missing.
 #[inline(never)]
-fn body(ui: &mut Ui, m: &'static Metrics, message: &Message, look: Look) {
+fn body(ui: &mut Ui, message: &Message, look: Look, context: Context<'_>) {
+    let m = context.state.metrics();
+    let labels = |parts| Labels::new(context.state, message.id, parts);
+    let parts = message.parts.unwrap_or_default();
     if message.presence == Presence::Missing {
         missing_body(ui, m, look.outbound);
     } else if let Some(name) = &message.status {
-        status_body(ui, m, name, message, look.outbound);
+        status_body(ui, name, message, look.outbound, &parts.gaps, labels(parts));
     } else if let Some(card) = &message.card {
         link_card(ui, m, card, look);
+    } else if !parts.gaps.is_empty() {
+        torn_body(ui, message, look, &parts.gaps, labels(parts));
     } else {
         text_body(ui, m, message, look);
     }
-}
-
-/// Parts of `message` still to come, and whether one will not: the color
-/// of the dots that say so, amber once one will not.
-fn to_come(message: &Message) -> Option<Rgb565> {
-    message.parts.map(|parts| {
-        if parts.lost != 0 {
-            theme::AMBER
-        } else {
-            theme::TEXT_TERTIARY
-        }
-    })
 }
 
 /// A missing message waiting to be asked for: a glyph in an empty bubble.
@@ -239,23 +239,57 @@ fn missing_body(ui: &mut Ui, m: &'static Metrics, outbound: bool) {
 }
 
 /// A status message, on its sender's side with no bubble: the name in bold
-/// and the words that fit beside it, then the rest wrapped below them.
+/// and the words that fit beside it, then the rest wrapped below them. Torn
+/// at its `gaps`, it has a jagged line there, over the label.
 #[inline(never)]
 fn status_body(
     ui: &mut Ui,
-    m: &'static Metrics,
     name: &SharedText,
     message: &Message,
     outbound: bool,
+    gaps: &Gaps,
+    labels: Labels<'_>,
 ) {
-    let text = message.text.as_str();
+    let m = labels.state.metrics();
+    let mut pieces = gaps.pieces(message.text.as_str());
+    let mut after = pieces.clone();
+    let text = match after.next() {
+        Some(Piece::Text(text)) => {
+            pieces = after;
+            text
+        }
+        _ => "",
+    };
     let status = StatusLine::new(m, name, text, status_max(m));
     let first = usize::from(status.first);
     let rest = text
         .get(first..)
         .unwrap_or_default()
         .trim_start_matches([' ', '\n']);
-    let to_come = to_come(message);
+    let space = advance(" ", &font::REGULAR, m.body);
+    // What the tears span.
+    let width = if gaps.is_empty() {
+        0
+    } else {
+        let beside = advance(text[..first].trim_end(), &font::REGULAR, m.body);
+        (advance(name, &font::BOLD, m.body) + space + beside)
+            .max(widest_line(m, rest, status_max(m)))
+            .max(widest_piece(m, pieces.clone(), status_max(m)))
+            .max(labels.width())
+            .min(status_max(m))
+    };
+    let said = |ui: &mut Ui, text: &str| {
+        if !text.is_empty() {
+            ui.text(text)
+                .font(&font::REGULAR, m.body)
+                .color(theme::TEXT_SECONDARY)
+                .text_align(if outbound {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Left
+                });
+        }
+    };
     ui.column(|ui| {
         ui.row(|ui| {
             line(
@@ -275,19 +309,18 @@ fn status_body(
                 );
             }
         })
-        .gap(advance(" ", &font::REGULAR, m.body));
-        if !rest.is_empty() {
-            ui.text(rest)
-                .font(&font::REGULAR, m.body)
-                .color(theme::TEXT_SECONDARY)
-                .text_align(if outbound {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Left
-                });
-        }
-        if let Some(color) = to_come {
-            to_come_dots(ui, m, color);
+        .gap(space);
+        said(ui, rest);
+        let mut gap = 0;
+        for piece in pieces {
+            match piece {
+                Piece::Text(text) => said(ui, text),
+                Piece::Gap { unavailable } => {
+                    edge(ui, m, Edge::Line, theme::TEXT_TERTIARY, width);
+                    labels.row(ui, gap, unavailable, width);
+                    gap += 1;
+                }
+            }
         }
     })
     .align_children(if outbound { Align::End } else { Align::Start })
@@ -297,52 +330,23 @@ fn status_body(
     });
 }
 
-/// A message's text in its bubble, under the quote of what it answers and
-/// before the dots for parts still to come.
+/// A message's text in its bubble, under the quote of what it answers.
 #[inline(never)]
 fn text_body(ui: &mut Ui, m: &'static Metrics, message: &Message, look: Look) {
     let (fill, color) = look.colors();
-    let to_come = to_come(message);
     ui.column(|ui| {
         if let Some(reply) = &message.reply {
             quoted(ui, m, reply, look);
         }
-        match to_come {
-            None => {
-                ui.text(message.text.as_str())
-                    .font(&font::REGULAR, m.body)
-                    .color(color);
-            }
-            Some(dots) => {
-                ui.row(|ui| {
-                    ui.text(message.text.as_str())
-                        .font(&font::REGULAR, m.body)
-                        .color(color);
-                    to_come_dots(ui, m, dots);
-                })
-                .gap(4)
-                .align_children(Align::End);
-            }
-        }
+        ui.text(message.text.as_str())
+            .font(&font::REGULAR, m.body)
+            .color(color);
     })
     .align_children(Align::Start)
     .pad_x(BUBBLE_PAD_X)
     .pad_y(BUBBLE_PAD_Y)
     .fill(fill)
     .radius(look.corners());
-}
-
-/// Where the parts still to come will go, after a message's text: three
-/// dots at the middle of its last line.
-#[inline(never)]
-fn to_come_dots(ui: &mut Ui, m: &'static Metrics, color: Rgb565) {
-    ui.row(|ui| {
-        for _ in 0..3 {
-            ui.circle().fill(color).size(4, 4);
-        }
-    })
-    .gap(3)
-    .pad_bottom(body_line(m) / 2 - 4);
 }
 
 /// The ring around a bubble, as far out as the room the button keeps for
@@ -461,7 +465,7 @@ pub(super) fn mine_colors(open: bool, forward_secret: bool) -> (Rgb565, Rgb565) 
 /// composer shows a draft's; in my bubbles, in tints of the bubble's color.
 /// Whom is left out where the message it answers is unknown.
 #[inline(never)]
-fn quoted(ui: &mut Ui, m: &'static Metrics, quote: &Quote, look: Look) {
+pub(super) fn quoted(ui: &mut Ui, m: &'static Metrics, quote: &Quote, look: Look) {
     let (bar, name, text) = match (look.outbound, look.forward_secret) {
         (true, true) => (
             theme::QUOTE_BAR_SECRET,
@@ -475,12 +479,9 @@ fn quoted(ui: &mut Ui, m: &'static Metrics, quote: &Quote, look: Look) {
         ),
         (false, _) => (theme::ACCENT, theme::ACCENT, theme::TEXT_SECONDARY),
     };
-    let who = match &quote.name {
-        Some(who) => Some(who.as_str()),
-        None => (!quote.unknown).then_some("You"),
-    };
+    let who = quoted_name(quote);
     ui.row(|ui| {
-        ui.rect().fill(bar).radius(1).size(3, QUOTED - 6);
+        ui.rect().fill(bar).radius(1).size(QUOTE_BAR, QUOTED - 6);
         ui.column(|ui| {
             if let Some(who) = who {
                 line(ui, who, &font::BOLD, m.small, name);
@@ -489,8 +490,23 @@ fn quoted(ui: &mut Ui, m: &'static Metrics, quote: &Quote, look: Look) {
         })
         .align_children(Align::Start);
     })
-    .gap(7)
+    .gap(QUOTE_GAP)
     .height(QUOTED);
+}
+
+/// Who wrote the message a reply answers, where that is known.
+fn quoted_name(quote: &Quote) -> Option<&str> {
+    match &quote.name {
+        Some(who) => Some(who.as_str()),
+        None => (!quote.unknown).then_some("You"),
+    }
+}
+
+/// How wide [`quoted`] is, with nothing cut short.
+pub(super) fn quote_width(m: &Metrics, quote: &Quote) -> u32 {
+    let name = quoted_name(quote).map_or(0, |who| advance(who, &font::BOLD, m.small));
+    let text = advance(quote.text.as_str(), &font::REGULAR, m.small);
+    QUOTE_BAR + QUOTE_GAP + name.max(text)
 }
 
 /// The group an invitation is to, or the node a contact introduces, in a

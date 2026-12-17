@@ -49,6 +49,8 @@ umsh-ulcp = { path = "../umsh-ulcp", optional = true }
 umsh-hal = { path = "../umsh-hal", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
 umsh-emoji = { path = "../umsh-emoji" }
+# Where a message that came in part is missing some of itself.
+umsh-text = { path = "../umsh-text", default-features = false }
 # The table types of the faces build.rs generates, shared with the splash.
 umsh-face = { path = "../umsh-face" }
 # Lays out and draws every screen, through `dual`.

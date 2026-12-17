@@ -7,6 +7,7 @@
 //! message consumes no page storage.
 
 use crate::engine::sequence::{MessageHandle, StreamKey};
+use crate::gaps::{GAP_MARK, Gap, Gaps};
 use crate::model::{FRAGMENT_BODY_MAX, FRAGMENT_COUNT_MAX, MessageType, Regarding};
 
 pub const PAGE_SIZE: usize = 80;
@@ -102,6 +103,16 @@ impl Slot {
     pub fn is_settled(&self) -> bool {
         let all = (1u16 << self.count) - 1;
         (self.present | self.unavailable) == all
+    }
+
+    /// Take the sender's word that it has no `fragment` to give, or nothing
+    /// of the message at all.
+    pub fn disclaim(&mut self, fragment: Option<u8>) {
+        let all = (1u16 << self.count) - 1;
+        let disclaimed = fragment.map_or(all, |index| {
+            1u16.checked_shl(u32::from(index)).unwrap_or_default()
+        });
+        self.unavailable |= disclaimed & all & !self.present;
     }
 
     pub fn missing(&self) -> impl Iterator<Item = u8> + '_ {
@@ -310,22 +321,6 @@ impl<const SLOTS: usize, const PAGES: usize> ReassemblyPool<SLOTS, PAGES> {
         Some(slot)
     }
 
-    /// Drop every slot belonging to `stream` (after a sequence reset),
-    /// returning how many were dropped.
-    pub fn drop_stream(&mut self, stream: &StreamKey) -> usize {
-        let mut dropped = 0;
-        for index in 0..SLOTS {
-            if self.slots[index]
-                .as_ref()
-                .is_some_and(|slot| slot.stream == *stream)
-            {
-                self.close_slot(index);
-                dropped += 1;
-            }
-        }
-        dropped
-    }
-
     /// Store one fragment's bytes into a slot.
     pub fn insert_fragment(&mut self, index: usize, fragment: u8, bytes: &[u8]) -> InsertOutcome {
         // The wire maximum is enforced at validation; this guard keeps the
@@ -500,7 +495,7 @@ impl<'a> LossyWriter<'a> {
     }
 
     /// End a run of contiguous fragments. When the run borders a gap, an
-    /// incomplete trailing code point is discarded (the sentinel covers it);
+    /// incomplete trailing code point is discarded (the gap's mark covers it);
     /// at true end of message it is invalid input and becomes U+FFFD.
     fn end_run(&mut self, at_gap: bool) {
         if self.carry_len > 0 {
@@ -522,24 +517,6 @@ fn utf8_len(lead: u8) -> Option<usize> {
     }
 }
 
-/// Sentinels inserted for absent portions of a partial message.
-#[derive(Clone, Copy, Debug)]
-pub struct RenderSentinels {
-    pub pending: &'static str,
-    pub missing: &'static str,
-    pub unavailable: &'static str,
-}
-
-impl Default for RenderSentinels {
-    fn default() -> Self {
-        Self {
-            pending: "[PENDING]",
-            missing: "[MISSING]",
-            unavailable: "[UNAVAILABLE]",
-        }
-    }
-}
-
 /// Result of rendering a slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenderResult {
@@ -547,21 +524,25 @@ pub struct RenderResult {
     pub complete: bool,
     pub had_invalid: bool,
     pub truncated: bool,
+    /// Where the body is missing some of itself.
+    pub gaps: Gaps,
 }
 
-/// Render a slot's fragments into `out` as UTF-8, inserting one sentinel per
-/// absent run and skipping code points damaged by missing byte boundaries.
+/// Render a slot's fragments into `out` as UTF-8, with one [`GAP_MARK`] per
+/// absent run, skipping code points damaged by missing byte boundaries.
 pub fn render_slot<const SLOTS: usize, const PAGES: usize>(
     pool: &ReassemblyPool<SLOTS, PAGES>,
     slot_index: usize,
-    sentinels: &RenderSentinels,
-    final_render: bool,
     out: &mut [u8],
 ) -> RenderResult {
     let slot = pool.slots[slot_index].as_ref().expect("occupied slot");
     let mut writer = LossyWriter::new(out);
     let mut index = 0u8;
     let mut after_gap = false;
+    let mut gaps = Gaps::default();
+    // The last gap, until text follows it: where it is, and whether all of
+    // it is unavailable.
+    let mut open: Option<Gap> = None;
     while index < slot.count {
         let bit = 1u16 << index;
         if slot.present & bit != 0 {
@@ -583,30 +564,34 @@ pub fn render_slot<const SLOTS: usize, const PAGES: usize>(
             index += 1;
             continue;
         }
-        // A gap: absent fragments sharing one repair state render as one
-        // sentinel, and the run splits where that state changes, so a
-        // disclaimed portion reads [UNAVAILABLE] immediately even when it
-        // borders a still-repairable one. Sentinel count is bounded by the
-        // fragment count.
         writer.end_run(true);
+        let mut unavailable = true;
         while index < slot.count && slot.present & (1u16 << index) == 0 {
-            let run_unavailable = slot.unavailable & (1u16 << index) != 0;
-            while index < slot.count
-                && slot.present & (1u16 << index) == 0
-                && (slot.unavailable & (1u16 << index) != 0) == run_unavailable
-            {
-                index += 1;
-            }
-            let sentinel = if run_unavailable {
-                sentinels.unavailable
-            } else if final_render {
-                sentinels.missing
-            } else {
-                sentinels.pending
-            };
-            writer.emit(sentinel.as_bytes());
+            unavailable &= slot.unavailable & (1u16 << index) != 0;
+            index += 1;
         }
         after_gap = true;
+        // Fragments with nothing to show between two gaps leave one.
+        if let Some(gap) = &mut open
+            && usize::from(gap.at) + GAP_MARK.len() == writer.pos
+        {
+            gap.unavailable &= unavailable;
+            continue;
+        }
+        if let Some(gap) = open.take() {
+            gaps.push(gap);
+        }
+        let at = writer.pos;
+        writer.emit(GAP_MARK.as_bytes());
+        if !writer.truncated {
+            open = Some(Gap {
+                at: at as u16,
+                unavailable,
+            });
+        }
+    }
+    if let Some(gap) = open {
+        gaps.push(gap);
     }
     writer.end_run(false);
     RenderResult {
@@ -614,6 +599,7 @@ pub fn render_slot<const SLOTS: usize, const PAGES: usize>(
         complete: slot.is_complete(),
         had_invalid: writer.had_invalid,
         truncated: writer.truncated,
+        gaps,
     }
 }
 
@@ -698,6 +684,14 @@ mod tests {
         }
     }
 
+    fn marks(result: &RenderResult) -> heapless::Vec<(u16, bool), 8> {
+        result
+            .gaps
+            .iter()
+            .map(|gap| (gap.at, gap.unavailable))
+            .collect()
+    }
+
     fn pool_with_slot(count: u8) -> (ReassemblyPool<4, 24>, usize) {
         let mut pool = ReassemblyPool::<4, 24>::new();
         let slot = empty_slot(stream(), 0, 7, count, MessageHandle(1), 0);
@@ -723,16 +717,17 @@ mod tests {
     }
 
     #[test]
-    fn partial_render_inserts_sentinel_and_skips_split_code_point() {
+    fn partial_render_marks_the_gap_and_skips_split_code_point() {
         let (mut pool, index) = pool_with_slot(3);
         // "héllo" split so the é (0xC3 0xA9) straddles the gap boundary.
         pool.insert_fragment(index, 0, b"ab h\xC3").unwrap_stored();
         pool.insert_fragment(index, 2, b"\xA9nd tail")
             .unwrap_stored();
         let mut out = [0u8; 128];
-        let result = render_slot(&pool, index, &RenderSentinels::default(), false, &mut out);
+        let result = render_slot(&pool, index, &mut out);
         let text = core::str::from_utf8(&out[..result.len]).unwrap();
-        assert_eq!(text, "ab h[PENDING]nd tail");
+        assert_eq!(text, "ab h…nd tail");
+        assert_eq!(marks(&result), [(4, false)]);
         assert!(!result.complete);
     }
 
@@ -742,7 +737,7 @@ mod tests {
         pool.insert_fragment(index, 0, b"h\xC3").unwrap_stored();
         pool.insert_fragment(index, 1, b"\xA9!").unwrap_stored();
         let mut out = [0u8; 64];
-        let result = render_slot(&pool, index, &RenderSentinels::default(), true, &mut out);
+        let result = render_slot(&pool, index, &mut out);
         assert!(result.complete);
         assert_eq!(core::str::from_utf8(&out[..result.len]).unwrap(), "hé!");
     }
@@ -761,21 +756,44 @@ mod tests {
     }
 
     #[test]
-    fn split_absent_run_renders_one_sentinel_per_repair_state() {
+    fn an_absent_run_is_one_gap_whatever_the_sender_disclaimed() {
         let (mut pool, index) = pool_with_slot(5);
         pool.insert_fragment(index, 0, b"a").unwrap_stored();
         pool.insert_fragment(index, 4, b"z").unwrap_stored();
-        // Fragments 1..=3 are absent; 2 is disclaimed, its neighbors pending.
+        // Fragments 1..=3 are absent; only 2 is disclaimed.
         pool.slots[index].as_mut().unwrap().unavailable = 1 << 2;
         let mut out = [0u8; 128];
-        let result = render_slot(&pool, index, &RenderSentinels::default(), false, &mut out);
+        let result = render_slot(&pool, index, &mut out);
         let text = core::str::from_utf8(&out[..result.len]).unwrap();
-        assert_eq!(text, "a[PENDING][UNAVAILABLE][PENDING]z");
+        assert_eq!(text, "a…z");
+        assert_eq!(marks(&result), [(1, false)]);
 
-        // At final render, pending sub-runs become missing.
-        let result = render_slot(&pool, index, &RenderSentinels::default(), true, &mut out);
-        let text = core::str::from_utf8(&out[..result.len]).unwrap();
-        assert_eq!(text, "a[MISSING][UNAVAILABLE][MISSING]z");
+        pool.slots[index].as_mut().unwrap().unavailable = 0b1110;
+        let result = render_slot(&pool, index, &mut out);
+        assert_eq!(marks(&result), [(1, true)]);
+    }
+
+    #[test]
+    fn every_other_fragment_missing_fits_the_gaps() {
+        let (mut pool, index) = pool_with_slot(FRAGMENT_COUNT_MAX);
+        for fragment in (0..FRAGMENT_COUNT_MAX).step_by(2) {
+            pool.insert_fragment(index, fragment, b"ab").unwrap_stored();
+        }
+        let mut out = [0u8; 128];
+        let result = render_slot(&pool, index, &mut out);
+        assert_eq!(result.gaps.len(), crate::gaps::GAPS_MAX);
+    }
+
+    #[test]
+    fn a_fragment_with_nothing_to_show_leaves_one_gap() {
+        let (mut pool, index) = pool_with_slot(4);
+        pool.insert_fragment(index, 0, b"a").unwrap_stored();
+        // Only the tail of a code point whose start is missing.
+        pool.insert_fragment(index, 2, b"\xA9").unwrap_stored();
+        let mut out = [0u8; 128];
+        let result = render_slot(&pool, index, &mut out);
+        assert_eq!(core::str::from_utf8(&out[..result.len]).unwrap(), "a…");
+        assert_eq!(marks(&result), [(1, false)]);
     }
 
     #[test]

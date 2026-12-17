@@ -1024,6 +1024,15 @@ impl<D: Durable> MemoryStore<D> {
                         message.revision = 0;
                     }
                 }
+                Change::Unavailable(id) => {
+                    if let Some(message) = self.disk.messages.get_mut(&id.0)
+                        && let CompletionStatus::Partial { gaps, .. } = &mut message.record.status
+                    {
+                        self.dirty.mark(RecordKey::Message(id.0));
+                        *gaps = gaps.all_unavailable();
+                        committed.touch_message(id);
+                    }
+                }
                 Change::Secrecy {
                     message,
                     forward_secret,
@@ -1269,11 +1278,9 @@ impl<D: Durable> MemoryStore<D> {
                 let mine = sender == SenderScope::Local;
                 // Words that change nothing are what a resend looks like:
                 // no edit, unless it is my edit going again.
-                let unchanged = self
-                    .disk
-                    .messages
-                    .get(&id)
-                    .is_some_and(|message| message.body == body);
+                let unchanged = self.disk.messages.get(&id).is_some_and(|message| {
+                    message.body == body && message.record.status == CompletionStatus::Complete
+                });
                 if unchanged && !mine {
                     return;
                 }
@@ -1281,6 +1288,8 @@ impl<D: Durable> MemoryStore<D> {
                     if !unchanged {
                         message.body = body.into();
                         message.record.body_len = message.body.len() as u16;
+                        // An edit carries all of the message.
+                        message.record.status = CompletionStatus::Complete;
                         message.record.flags.edited = true;
                     }
                     // How my message went is now how its edit goes.
@@ -1313,6 +1322,7 @@ impl<D: Durable> MemoryStore<D> {
                     self.update_message(id, |message| {
                         message.body.clear();
                         message.record.body_len = 0;
+                        message.record.status = CompletionStatus::Complete;
                         message.record.flags.deleted = true;
                         message.reactors.clear();
                     });
@@ -2142,6 +2152,8 @@ fn fits(record: Option<&[u8]>) -> Result<(), StoreError> {
 /// kept, each a sender's key and a cluster as long as one can be.
 #[cfg(test)]
 pub(crate) fn longest_message() -> (Vec<u8>, Vec<u8>) {
+    use umsh_text::gaps::{GAPS_MAX, Gaps};
+
     use crate::reaction::{CLUSTER_MAX, Cluster};
     use crate::record::NAME_MAX;
 
@@ -2182,6 +2194,7 @@ pub(crate) fn longest_message() -> (Vec<u8>, Vec<u8>) {
                 present: u16::MAX,
                 count: u8::MAX,
                 finalized: true,
+                gaps: Gaps::from_packed(0..GAPS_MAX as u16).unwrap(),
             },
             presence: Presence::Present,
             flags: MessageFlags::default(),
@@ -2562,6 +2575,46 @@ mod tests {
         assert_eq!(mounted.index, store.index);
     }
 
+    /// A message that came in part reads back with its gaps, and one kept
+    /// before they were with none. Nothing more of either is on its way.
+    #[test]
+    fn a_partial_message_reads_back_with_its_gaps() {
+        use umsh_text::gaps::Gaps;
+        let mut store = Encoded.fresh();
+        Rig::new().say(&mut store, direct(), "in part");
+        let id = *store.disk.messages.keys().next().unwrap();
+        let key = RecordKey::Message(id);
+        let gaps = Gaps::from_packed([2, 0x8000 | 5]).unwrap();
+        let mut encode = |status: CompletionStatus| {
+            store.disk.messages.get_mut(&id).unwrap().record.status = status;
+            let mut out = Vec::new();
+            assert!(codec::record(&store.disk, &key, &mut out));
+            out
+        };
+        let partial = |gaps, finalized| CompletionStatus::Partial {
+            present: 0b101,
+            count: 3,
+            finalized,
+            gaps,
+        };
+        let whole = encode(CompletionStatus::Complete);
+        let kept = encode(partial(gaps, false));
+        let at = whole.iter().zip(&kept).position(|(a, b)| a != b).unwrap();
+        let old = [&whole[..at], &[1, 0, 0b101, 3, 0], &whole[at + 1..]].concat();
+
+        let mut key_bytes = heapless::Vec::new();
+        codec::key(&key, &mut key_bytes);
+        for (bytes, gaps) in [(kept, gaps), (old, Gaps::default())] {
+            let mut records = store.durable.0.clone();
+            records.insert(key_bytes.to_vec(), bytes);
+            let mounted = MemoryStore::mount(Kept(records), Quota::DEFAULT).unwrap();
+            assert_eq!(
+                mounted.disk.messages[&id].record.status,
+                partial(gaps, true)
+            );
+        }
+    }
+
     /// Identifiers given out before a power cut are not given out again,
     /// even when the records that held them were not kept.
     #[test]
@@ -2645,6 +2698,11 @@ mod tests {
     #[test]
     fn encoded_edits_and_deletes() {
         conformance::edits_and_deletes(&mut Encoded);
+    }
+
+    #[test]
+    fn encoded_gaps() {
+        conformance::gaps(&mut Encoded);
     }
 
     #[test]
@@ -3271,6 +3329,11 @@ mod tests {
     #[test]
     fn edits_and_deletes() {
         conformance::edits_and_deletes(&mut Memory);
+    }
+
+    #[test]
+    fn gaps() {
+        conformance::gaps(&mut Memory);
     }
 
     #[test]

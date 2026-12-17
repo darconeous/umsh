@@ -1,12 +1,15 @@
 //! What the screens show: plain data the device fills in from its node,
 //! chat store, and peripherals, kept separate from how it is drawn.
 
+use core::cell::RefCell;
+
 use heapless::{String, Vec};
 use umsh_embedded_gui::EditBuffer;
 use umsh_embedded_gui::Point;
 pub use umsh_hal::tz::Rule;
 pub use umsh_map_tiles::{SharedTiles, Wanted};
 pub use umsh_sound::Cue;
+pub use umsh_text::gaps::Gaps;
 
 use crate::avatar::{AvatarStyle, BuiltinGroup, Title, group_title};
 use crate::board::{Board, Metrics};
@@ -23,6 +26,8 @@ pub const MAX_CHATS: usize = 12;
 /// The most screens open at once, the Chats screen included: deep enough
 /// for a peer's route, a repeater on it, and that repeater's route.
 pub const MAX_SCREENS: usize = 6;
+/// The most missing parts whose dots move: more than one screen shows.
+pub(crate) const MAX_ARRIVING: usize = 8;
 /// The longest message, in bytes: a UMSH text message is at most ten
 /// fragments of 160 bytes.
 pub const MESSAGE_LEN: usize = 1600;
@@ -1539,7 +1544,7 @@ pub struct Message {
     pub late: bool,
     /// Mine, and sent under a session with forward secrecy.
     pub forward_secret: bool,
-    /// How far it has come, while it is still arriving in parts.
+    /// What it is missing, while not all of its parts have come.
     pub parts: Option<Parts>,
     /// The repeaters overheard carrying mine, once any were.
     pub via: Option<Via>,
@@ -1581,13 +1586,15 @@ pub struct Quote {
     pub unknown: bool,
 }
 
-/// A message arriving in parts: how many, which have come, and which will
-/// not, each a bit by its index.
+/// What a message that came in part is missing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Parts {
-    pub count: u8,
-    pub received: u16,
-    pub lost: u16,
+    /// Where its text is missing some of itself.
+    pub gaps: Gaps,
+    /// The rest is still arriving, or was asked for.
+    pub coming: bool,
+    /// Its sender can be asked for what may still be had of the rest.
+    pub askable: bool,
 }
 
 /// An invitation to a group. Every message carries room for one, so it
@@ -3198,6 +3205,9 @@ pub struct State {
     pub wifi: WifiReading,
     /// The open chat's messages, while one is open.
     pub conversation: Option<Conversation>,
+    /// The dots standing for parts still to come, as the conversation was
+    /// last built.
+    pub(crate) arriving: RefCell<Vec<umsh_embedded_gui::FocusKey, MAX_ARRIVING>>,
     /// The screens, the one shown last. The Chats screen is always first.
     pub screens: Vec<Screen, MAX_SCREENS>,
     pub node: &'static dyn Node,
@@ -3390,6 +3400,7 @@ impl State {
             clock: ClockSettings::default(),
             wifi: WifiReading::default(),
             conversation: None,
+            arriving: RefCell::new(Vec::new()),
             screens,
             node,
             tiles: &NoTiles,
@@ -4244,9 +4255,10 @@ impl State {
         self.deadline(true)
     }
 
-    /// [`next_deadline`](Self::next_deadline), with Add peer's arc only if
-    /// `arc`: its steps repaint without a rebuild.
-    pub(crate) fn deadline(&self, arc: bool) -> Option<u64> {
+    /// [`next_deadline`](Self::next_deadline), with Add peer's arc, and the
+    /// dots of a message still arriving, only if `repaints`: their steps
+    /// repaint without a rebuild.
+    pub(crate) fn deadline(&self, repaints: bool) -> Option<u64> {
         [
             self.banner.map(|b| b.until),
             self.glance.map(Glance::until),
@@ -4256,7 +4268,7 @@ impl State {
             self.picker.as_ref().and_then(Picker::coasting_until),
             self.picker_closing.as_ref().map(|&(_, until)| until),
             self.recents.save_at,
-            self.screen_deadline(arc),
+            self.screen_deadline(repaints),
         ]
         .into_iter()
         .flatten()

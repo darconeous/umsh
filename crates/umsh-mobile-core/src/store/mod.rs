@@ -35,6 +35,7 @@ mod chat;
 mod chat_batch;
 mod claimed_radios;
 mod conversations;
+mod gaps;
 mod groups;
 mod management;
 mod peers;
@@ -71,8 +72,9 @@ pub use staging::{
     MobileStagedChatMessageRecord, MobileStagedChatReactionRecord, MobileStagedChatRegarding,
 };
 pub use transcript::{
-    MobileStoredChatCursorRecord, MobileStoredChatMessagePageRecord, MobileStoredChatMessageRecord,
-    MobileStoredChatPartsRecord, MobileStoredChatQuoteRecord, MobileStoredChatQuotedMessageRecord,
+    MobileStoredChatCursorRecord, MobileStoredChatGap, MobileStoredChatMessagePageRecord,
+    MobileStoredChatMessageRecord, MobileStoredChatPartsRecord, MobileStoredChatPiece,
+    MobileStoredChatQuoteRecord, MobileStoredChatQuotedMessageRecord,
     MobileStoredChatReactionRecord, MobileStoredChatReceptionRecord, MobileStoredChatRepeatsRecord,
 };
 
@@ -250,6 +252,10 @@ const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 38,
         sql: include_str!("migration_v38.sql"),
+    },
+    Migration {
+        version: gaps::GAPS_VERSION,
+        sql: include_str!("migration_v39.sql"),
     },
 ];
 
@@ -519,6 +525,9 @@ fn migrate(connection: &mut Connection, ladder: &[Migration]) -> Result<i64, Mob
     {
         debug_assert_eq!(step.version, version + 1, "migrations must be consecutive");
         transaction.execute_batch(step.sql)?;
+        if step.version == gaps::GAPS_VERSION {
+            gaps::unmark(&transaction)?;
+        }
         version = step.version;
     }
     // A database already current is left unwritten: the transaction rolls

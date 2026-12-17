@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -85,6 +86,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -457,17 +459,24 @@ fun RequestThreadScreen(address: String, onBack: (() -> Unit)?, onGone: () -> Un
         runtime.visibleConversation.value = address
         onDispose { runtime.visibleConversation.compareAndSet(address, null) }
     }
-    LaunchedEffect(address, request?.lastMessage?.createdAtMs) {
-        messages = try {
-            runtime.transcriptNewest(address, SHOWN).messages
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            AppLog.w("umsh.requests", "request transcript unread: ${error.javaClass.simpleName}")
-            messages
-        }
-        request?.let(viewModel::markRead)
+    LaunchedEffect(address) {
+        runtime.transcriptRevisions
+            .map { it[address] ?: 0L }
+            .distinctUntilChanged()
+            .collect {
+                messages = try {
+                    runtime.transcriptNewest(address, SHOWN).messages
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    AppLog.w("umsh.requests", "request transcript unread: ${error.javaClass.simpleName}")
+                    messages
+                }
+            }
     }
+    // Apart from the read above: a revision moves before the lists tell of what is unread.
+    // On the newest message too, as one may come while the count is being cleared.
+    LaunchedEffect(address, request?.unreadCount, request?.lastMessage?.createdAtMs) { request?.let(viewModel::markRead) }
 
     DetailPane {
         UmshScaffold(
@@ -500,7 +509,7 @@ fun RequestThreadScreen(address: String, onBack: (() -> Unit)?, onGone: () -> Un
 
 /** A request's message: a plain bubble on the sender's side, no gestures. */
 @Composable
-private fun RequestBubble(message: ChatMessage) {
+internal fun RequestBubble(message: ChatMessage) {
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth(), contentAlignment = if (message.isOutbound) Alignment.CenterEnd else Alignment.CenterStart) {
         if (message.isDeleted) {
@@ -512,17 +521,26 @@ private fun RequestBubble(message: ChatMessage) {
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
         } else {
-            Surface(
-                color = if (message.isOutbound) colors.primaryContainer else colors.surfaceContainerHighest,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.widthIn(max = 320.dp),
-            ) {
-                Text(
-                    userIsolated(message.body),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontStyle = if (message.isStatus) FontStyle.Italic else null,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+            val fill = if (message.isOutbound) colors.primaryContainer else colors.surfaceContainerHighest
+
+            @Composable
+            fun Words(text: String, modifier: Modifier = Modifier) = Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = contentColorFor(fill),
+                fontStyle = if (message.isStatus) FontStyle.Italic else null,
+                modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+
+            val shape = RoundedCornerShape(18.dp)
+            val sized = Modifier.widthIn(max = 320.dp)
+            if (message.pieces.isEmpty()) {
+                Surface(color = fill, shape = shape, modifier = sized) { Words(userIsolated(message.body)) }
+            } else {
+                TornBubble(message.pieces, fill, shape, sized, actions = null) { text, _ ->
+                    // Not isolated: each piece starts at its own side of the shared width, by its first strong character.
+                    Words(text, Modifier.fillMaxWidth())
+                }
             }
         }
     }

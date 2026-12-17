@@ -31,8 +31,9 @@ use crate::secret_vault::{SecretVault, SecretVaultError};
 use crate::store::{
     MobileAppStore, MobilePeerUpsertRecord, MobileStagedChatMessageRecord,
     MobileStagedChatReactionRecord, MobileStagedChatRegarding, MobileStoreError,
-    MobileStoredChatDeliveryState, MobileStoredChatReceptionRecord, MobileStoredGroupKind,
-    MobileStoredGroupRecord, MobileStoredNodeKind,
+    MobileStoredChatDeliveryState, MobileStoredChatGap, MobileStoredChatPiece,
+    MobileStoredChatReceptionRecord, MobileStoredGroupKind, MobileStoredGroupRecord,
+    MobileStoredNodeKind,
 };
 use crate::{NodeIdentityProfileRecord, public_identity_record, signed_node_identity_bundle};
 
@@ -604,14 +605,26 @@ impl Seeder<'_> {
                     is_deleted: line.deleted,
                     wire_id,
                     epoch: outbound.then_some(STAGED_OUTBOUND_EPOCH),
+                    pieces: line
+                        .parts
+                        .iter()
+                        .map(|part| match part {
+                            Some(text) => MobileStoredChatPiece::Text {
+                                text: (*text).to_owned(),
+                            },
+                            None => MobileStoredChatPiece::Gap {
+                                gap: MobileStoredChatGap::Missing,
+                            },
+                        })
+                        .collect(),
                 }
             })
             .collect()
     }
 }
 
-/// The epoch every outbound stream holds: a fresh stream starts at 0, and
-/// nothing moves it on.
+/// The epoch of every line of ours: a fresh stream starts at 0, and its IDs
+/// wrap only after the newest of them.
 const STAGED_OUTBOUND_EPOCH: u16 = 0;
 
 /// Each line's wire ID within its sender's stream (ours, or one speaker's),
@@ -689,6 +702,9 @@ struct Line {
     reply_to: Option<Reply>,
     /// Taken back since.
     deleted: bool,
+    /// Its parts, when it came in part: what each says, and `None` for one
+    /// that never came.
+    parts: &'static [Option<&'static str>],
 }
 
 struct Reaction {
@@ -714,6 +730,7 @@ const fn said(speaker: &'static str, body: &'static str, minutes_ago: i64) -> Li
         reactions: &[],
         reply_to: None,
         deleted: false,
+        parts: &[],
     }
 }
 
@@ -725,6 +742,19 @@ const fn sent(body: &'static str, minutes_ago: i64) -> Line {
         reactions: &[],
         reply_to: None,
         deleted: false,
+        parts: &[],
+    }
+}
+
+/// A message that came in part.
+const fn said_in_part(
+    speaker: &'static str,
+    parts: &'static [Option<&'static str>],
+    minutes_ago: i64,
+) -> Line {
+    Line {
+        parts,
+        ..said(speaker, "", minutes_ago)
     }
 }
 
@@ -816,7 +846,11 @@ const DIRECT_SCRIPTS: &[DirectScript] = &[
         lines: &[
             said("Jules Whitaker", "Are we still meeting at the Echo lot at seven Thursday?", 320),
             sent("Seven sharp. Bringing the rock bar and both mattocks.", 316),
-            said("Jules Whitaker", "I'll have the crosscut and enough water for four.", 310)
+            said_in_part("Jules Whitaker", &[
+                Some("I'll have the crosscut and enough water for four. Parking is tight on weekdays, so"),
+                None,
+                Some("behind the kiosk if the lot's full."),
+            ], 310)
                 .reacted(&[mine("+1", 308)]),
             sent("You're a hero. See you then.", 305),
         ],

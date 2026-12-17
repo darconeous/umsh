@@ -112,7 +112,8 @@ struct Asked {
     present: u16,
     age_ms: u64,
     newest_id: Option<u8>,
-    shown: alloc::string::String,
+    /// What it shows before anything is missing.
+    lead: alloc::string::String,
 }
 
 impl Asked {
@@ -127,7 +128,7 @@ impl Asked {
             present: self.present,
             age_ms: self.age_ms,
             newest_id: self.newest_id,
-            shown: &self.shown,
+            lead: &self.lead,
         }
     }
 }
@@ -790,6 +791,7 @@ impl<S: ChatStore> Chats<S> {
         self.lapse_repeats(now_ms, events);
         self.lapse_holds(now_ms, events);
         self.lapse_listings(now_ms, events);
+        self.lapse_offers(now_ms, events);
     }
 
     /// Asks again for `message` in `chat`, a message missing here or one
@@ -858,14 +860,17 @@ impl<S: ChatStore> Chats<S> {
         let Ok(Some(record)) = self.store.message(MessageId(message)) else {
             return false;
         };
-        if record.chat.0 != chat || self.asking.contains(&record.id) {
-            return false;
+        record.chat.0 == chat && self.offer(&record, now_ms, time).is_some()
+    }
+
+    /// For how much longer the user may ask for the missing parts of
+    /// `record`, when they may, in milliseconds.
+    fn offer(&self, record: &MessageRecord, now_ms: u64, time: Option<u32>) -> Option<u64> {
+        if self.asking.contains(&record.id) {
+            return None;
         }
-        let (Some(asked), Some(facade)) =
-            (self.partial(&record, now_ms, time), self.facade.as_ref())
-        else {
-            return false;
-        };
+        let asked = self.partial(record, now_ms, time)?;
+        let facade = self.facade.as_ref()?;
         let handle = self.handle_of(record.id);
         let offer = facade.missing_offer(
             &asked.message(),
@@ -873,7 +878,7 @@ impl<S: ChatStore> Chats<S> {
             handle.unwrap_or(MessageHandle(0)),
             now_ms,
         );
-        offer == MissingOffer::Ask
+        (offer == MissingOffer::Ask).then(|| ANSWER_WINDOW_MS.saturating_sub(asked.age_ms))
     }
 
     /// Asks the sender of `record`, a message that came in part, for every
@@ -928,14 +933,22 @@ impl<S: ChatStore> Chats<S> {
     }
 
     /// `record` as the engine is asked about it: a message that came in
-    /// part, while how long ago it came is known.
+    /// part, while how long ago it came is known and some of what it is
+    /// missing can still be had.
     fn partial(&self, record: &MessageRecord, now_ms: u64, time: Option<u32>) -> Option<Asked> {
-        let engine::CompletionStatus::Partial { present, count, .. } = record.status else {
+        let engine::CompletionStatus::Partial {
+            present,
+            count,
+            gaps,
+            ..
+        } = record.status
+        else {
             return None;
         };
         if record.direction != engine::Direction::Inbound
             || record.presence != engine::Presence::Present
             || record.flags.deleted
+            || gaps.is_settled()
         {
             return None;
         }
@@ -968,10 +981,10 @@ impl<S: ChatStore> Chats<S> {
                     && kept.wire_id.is_some()
             })
             .and_then(|kept| kept.wire_id);
-        let mut body = vec![0u8; BODY_MAX];
-        let shown = self
+        let mut body = self.body.borrow_mut();
+        let body = self
             .store
-            .body(record.id, &mut body)
+            .body(record.id, &mut body[..])
             .ok()
             .flatten()
             .unwrap_or_default();
@@ -985,7 +998,7 @@ impl<S: ChatStore> Chats<S> {
             present,
             age_ms,
             newest_id,
-            shown: alloc::string::String::from(shown),
+            lead: alloc::string::String::from(gaps.lead(body)),
         })
     }
 
@@ -1014,11 +1027,21 @@ impl<S: ChatStore> Chats<S> {
             for output in &drain.outputs {
                 match output {
                     ChatOutput::Mutation(mutation) => self.note_partial(mutation, now_ms),
-                    ChatOutput::Event(engine::Event::MissingRequestFinished { handle, .. }) => {
+                    ChatOutput::Event(engine::Event::MissingRequestFinished {
+                        handle,
+                        outcome,
+                    }) => {
                         if let Some(id) = self.kept(*handle)
                             && self.asking.remove(&id)
                             && let Ok(Some(record)) = self.store.message(id)
                         {
+                            if *outcome == engine::MissingOutcome::Unavailable {
+                                let resolve = |_| None;
+                                let mut batch = Batch::new(time, &resolve);
+                                batch.unavailable(id);
+                                // Not kept, they can be asked for again.
+                                _ = self.store.commit(&batch);
+                            }
                             self.rows.replace(None);
                             self.store.changed();
                             events(NodeEvent::MessageChanged {
@@ -2058,7 +2081,13 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    pub fn message(&self, chat: model::ChatId, message: model::MessageId) -> Option<Message> {
+    pub fn message(
+        &self,
+        chat: model::ChatId,
+        message: model::MessageId,
+        now_ms: u64,
+        time: Option<u32>,
+    ) -> Option<Message> {
         if let Some(shown) = self.shown_message(chat, message) {
             return Some(shown);
         }
@@ -2066,7 +2095,7 @@ impl<S: ChatStore> Chats<S> {
         if record.chat.0 != chat {
             return None;
         }
-        self.message_of(&record, &self.conversation(chat)?)
+        Some(self.row_of(&record, now_ms, time)?.0)
     }
 
     pub fn rows(&self, chat: model::ChatId) -> usize {
@@ -2525,6 +2554,28 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
+    /// `record` as its row shows it, and for how much longer, in
+    /// milliseconds, its missing parts can be asked for, when they can.
+    fn row_of(
+        &self,
+        record: &MessageRecord,
+        now_ms: u64,
+        time: Option<u32>,
+    ) -> Option<(Message, Option<u64>)> {
+        let mut message = self.message_of(record, &self.conversation(record.chat.0)?)?;
+        let mut offer = None;
+        if let Some(parts) = &mut message.parts
+            && !parts.coming
+            && !parts.gaps.is_empty()
+        {
+            offer = self.offer(record, now_ms, time);
+            parts.askable = offer.is_some();
+        }
+        Some((message, offer))
+    }
+
+    /// `record` as it is shown, apart from whether its missing parts can be
+    /// asked for, which [`row_of`](Self::row_of) finds.
     fn message_of(
         &self,
         record: &MessageRecord,
@@ -2598,21 +2649,12 @@ impl<S: ChatStore> Chats<S> {
             parts: match record.status {
                 engine::CompletionStatus::Complete => None,
                 engine::CompletionStatus::Partial {
-                    present,
-                    count,
-                    finalized,
-                } => {
-                    let all = 1u16
-                        .checked_shl(u32::from(count))
-                        .map_or(u16::MAX, |bit| bit - 1);
-                    // What is asked for again is awaited, not lost.
-                    let lost = finalized && !self.asking.contains(&record.id);
-                    Some(model::Parts {
-                        count,
-                        received: present,
-                        lost: if lost { all & !present } else { 0 },
-                    })
-                }
+                    finalized, gaps, ..
+                } => Some(model::Parts {
+                    gaps,
+                    coming: !finalized || self.asking.contains(&record.id),
+                    askable: false,
+                }),
             },
             via: match direction {
                 model::Direction::Outbound => self.via(record.id),

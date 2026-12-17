@@ -27,6 +27,7 @@ fn staged(
         is_deleted: false,
         wire_id: None,
         epoch: None,
+        pieces: Vec::new(),
     }
 }
 
@@ -247,6 +248,7 @@ fn ours_on_the_wire(handle: u32, wire_id: u8, created_at_ms: i64) -> MobileStage
     MobileStagedChatMessageRecord {
         wire_id: Some(wire_id),
         epoch: Some(0),
+        pieces: Vec::new(),
         reactions: vec![reaction("<3", false, created_at_ms + 1)],
         ..staged(handle, "Ours", true, created_at_ms)
     }
@@ -288,7 +290,7 @@ fn ours_on_the_wire_set_the_stream_to_continue_after_the_newest() {
             ],
         )
         .unwrap();
-    assert_eq!(checkpoints(&store), [(ADDRESS.to_owned(), 0, 0)], "wrapped");
+    assert_eq!(checkpoints(&store), [(ADDRESS.to_owned(), 0, 1)], "wrapped");
 }
 
 #[test]
@@ -314,7 +316,7 @@ fn a_reseed_never_rewinds_a_stream_already_moved_on() {
         )
         .unwrap();
     seed();
-    assert_eq!(checkpoints(&store), [(ADDRESS.to_owned(), 7, 0)]);
+    assert_eq!(checkpoints(&store), [(ADDRESS.to_owned(), 7, 1)]);
 }
 
 #[test]

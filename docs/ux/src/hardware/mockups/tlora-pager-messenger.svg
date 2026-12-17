@@ -1154,16 +1154,15 @@
 <g transform="translate(2188,5602.8) scale(2)"><g clip-path="url(#scr20)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl18"><rect x="0" y="52" width="480" height="136"/></clipPath><g clip-path="url(#cl18)">
-<path d="M190.6 46.0 H458.0 Q472.0 46.0 472.0 60.0 V73.0 Q472.0 78.0 467.0 78.0 H190.6 Q176.6 78.0 176.6 64.0 V60.0 Q176.6 46.0 190.6 46.0 Z" fill="#2A62C9"/>
-<text x="187.6" y="68.0" font-size="20" fill="#fff">How is the trail past the creek?</text>
-<text x="472.0" y="96.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Delivered</text>
-<path d="M22.0 107.0 H287.8 Q301.8 107.0 301.8 121.0 V149.0 Q301.8 163.0 287.8 163.0 H13.0 Q8.0 163.0 8.0 158.0 V121.0 Q8.0 107.0 22.0 107.0 Z" fill="#23272E"/>
-<text x="19.0" y="129.0" font-size="20" fill="#EEF1F5">Washed out past the second</text>
-<text x="19.0" y="153.0" font-size="20" fill="#EEF1F5">crossing, so take the ridge</text>
-<text x="258.0" y="153.0" font-size="20" fill="#7F8995" font-weight="700">⋯</text>
-<circle cx="15.0" cy="175.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="28.0" cy="175.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="41.0" cy="175.0" r="4" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<path d="M190.6 43.0 H458.0 Q472.0 43.0 472.0 57.0 V70.0 Q472.0 75.0 467.0 75.0 H190.6 Q176.6 75.0 176.6 61.0 V57.0 Q176.6 43.0 190.6 43.0 Z" fill="#2A62C9"/>
+<text x="187.6" y="65.0" font-size="20" fill="#fff">How is the trail past the creek?</text>
+<text x="472.0" y="93.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Delivered</text>
+<path d="M8 118Q8 104 22 104L269.48 104Q283.48 104 283.48 118L283.5 160L276.6 166L269.7 160L262.8 166L255.9 160L249.0 166L242.2 160L235.3 166L228.4 160L221.5 166L214.6 160L207.7 166L200.8 160L193.9 166L187.1 160L180.2 166L173.3 160L166.4 166L159.5 160L152.6 166L145.7 160L138.9 166L132.0 160L125.1 166L118.2 160L111.3 166L104.4 160L97.5 166L90.6 160L83.8 166L76.9 160L70.0 166L63.1 160L56.2 166L49.3 160L42.4 166L35.5 160L28.7 166L21.8 160L14.9 166L8.0 160Z" fill="#23272E"/>
+<circle cx="135.7" cy="175.0" r="2.5" fill="#9AA3AE"/>
+<circle cx="145.7" cy="175.0" r="2.5" fill="#7F8995"/>
+<circle cx="155.7" cy="175.0" r="2.5" fill="#4B535E"/>
+<text x="19.0" y="126.0" font-size="20" fill="#EEF1F5">Washed out past the second</text>
+<text x="19.0" y="150.0" font-size="20" fill="#EEF1F5">crossing, so take the ridge</text>
 </g>
 <rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
 <path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
@@ -1195,24 +1194,21 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="2178.0" y="6088.8" font-size="17" fill="#3A3A3C">A long message shows as its parts arrive. The dots count them, filled as each comes in, and the ellipsis marks where the rest will</text>
-<text x="2178.0" y="6112.8" font-size="17" fill="#3A3A3C">go.</text>
+<text x="2178.0" y="6088.8" font-size="17" fill="#3A3A3C">A long message shows as its parts arrive. Its bubble is torn where the rest will go, and dots move there while it comes.</text>
 <text x="80.0" y="6274.8" font-size="22" fill="#1C1C1E" font-weight="700">20 · Part missing</text>
 <rect x="80.0" y="6288.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr21"><rect width="480" height="222"/></clipPath>
 <g transform="translate(92,6300.8) scale(2)"><g clip-path="url(#scr21)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl19"><rect x="0" y="52" width="480" height="136"/></clipPath><g clip-path="url(#cl19)">
-<path d="M190.6 46.0 H458.0 Q472.0 46.0 472.0 60.0 V73.0 Q472.0 78.0 467.0 78.0 H190.6 Q176.6 78.0 176.6 64.0 V60.0 Q176.6 46.0 190.6 46.0 Z" fill="#2A62C9"/>
-<text x="187.6" y="68.0" font-size="20" fill="#fff">How is the trail past the creek?</text>
-<text x="472.0" y="96.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Delivered</text>
-<path d="M22.0 107.0 H287.8 Q301.8 107.0 301.8 121.0 V149.0 Q301.8 163.0 287.8 163.0 H13.0 Q8.0 163.0 8.0 158.0 V121.0 Q8.0 107.0 22.0 107.0 Z" fill="#23272E"/>
-<text x="19.0" y="129.0" font-size="20" fill="#EEF1F5">Washed out past the second</text>
-<text x="19.0" y="153.0" font-size="20" fill="#EEF1F5">crossing, so take the ridge</text>
-<text x="258.0" y="153.0" font-size="20" fill="#F5B544" font-weight="700">⋯</text>
-<circle cx="15.0" cy="175.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="28.0" cy="175.0" r="4.5" fill="#9AA3AE"/>
-<circle cx="41.0" cy="175.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<path d="M190.6 43.0 H458.0 Q472.0 43.0 472.0 57.0 V70.0 Q472.0 75.0 467.0 75.0 H190.6 Q176.6 75.0 176.6 61.0 V57.0 Q176.6 43.0 190.6 43.0 Z" fill="#2A62C9"/>
+<text x="187.6" y="65.0" font-size="20" fill="#fff">How is the trail past the creek?</text>
+<text x="472.0" y="93.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Delivered</text>
+<path d="M8 118Q8 104 22 104L269.48 104Q283.48 104 283.48 118L283.5 160L276.6 166L269.7 160L262.8 166L255.9 160L249.0 166L242.2 160L235.3 166L228.4 160L221.5 166L214.6 160L207.7 166L200.8 160L193.9 166L187.1 160L180.2 166L173.3 160L166.4 166L159.5 160L152.6 166L145.7 160L138.9 166L132.0 160L125.1 166L118.2 160L111.3 166L104.4 160L97.5 166L90.6 160L83.8 166L76.9 160L70.0 166L63.1 160L56.2 166L49.3 160L42.4 166L35.5 160L28.7 166L21.8 160L14.9 166L8.0 160Z" fill="#23272E"/>
+<path d="M94.09152 170.0V180.0M90.09152 176.0L94.09152 180.0L98.09152 176.0" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150.7" y="180.0" font-size="16" fill="#4DA3FF" font-weight="600" text-anchor="middle">Part missing</text>
+<text x="19.0" y="126.0" font-size="20" fill="#EEF1F5">Washed out past the second</text>
+<text x="19.0" y="150.0" font-size="20" fill="#EEF1F5">crossing, so take the ridge</text>
 </g>
 <rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
 <path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
@@ -1244,7 +1240,7 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="6786.8" font-size="17" fill="#3A3A3C">A part that never came: the message is shown without it, the ellipsis and its dot turn amber, and the message no longer waits.</text>
+<text x="82.0" y="6786.8" font-size="17" fill="#3A3A3C">A part that never came: the message is shown without it, and the tear says so, in blue while its sender can still be asked for it.</text>
 <text x="80.0" y="7026.8" font-size="34" fill="#1C1C1E" font-weight="700">Forward secrecy</text>
 <text x="80.0" y="7082.8" font-size="22" fill="#1C1C1E" font-weight="700">21 · Typing under forward secrecy</text>
 <rect x="80.0" y="7096.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>

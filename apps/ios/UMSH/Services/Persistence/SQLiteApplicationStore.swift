@@ -272,6 +272,9 @@ struct StoredChatMessage: Equatable, Sendable, Identifiable {
     /// The repeaters heard carrying an outbound message, once any of it has
     /// been sent.
     var repeats: StoredMessageRepeats?
+    /// The body taken apart where it is missing some of itself; empty when it
+    /// is not, or when where that is was not kept.
+    var pieces: [MobileStoredChatPiece] = []
 
     var isGapPlaceholder: Bool { presence == .gapPending || presence == .gapIdle }
     /// A gap no repair is under way for, which waits for the user to ask.
@@ -885,7 +888,8 @@ extension StoredChatMessage {
             isForwardSecret: record.isForwardSecret,
             replyTarget: record.replyTarget.map(StoredMessageRef.init),
             quote: record.quote.map(StoredMessageQuote.init),
-            repeats: record.repeats.map(StoredMessageRepeats.init)
+            repeats: record.repeats.map(StoredMessageRepeats.init),
+            pieces: record.parts?.pieces ?? []
         )
     }
 }

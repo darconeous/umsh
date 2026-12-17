@@ -15,6 +15,8 @@
 //!   allocation, deduplication, fragmentation, reassembly, and bounded
 //!   repair. It receives commands and emits effects and events; platform
 //!   code owns presentation, storage, and transports.
+//! - [`gaps`]: where a message that came in part is missing some of
+//!   itself.
 //! - [`reaction`]: the emote vocabulary reactions carry, and how a body
 //!   reads as one.
 //! - [`requests`]: sender standing—the engine's share for senders the
@@ -35,6 +37,7 @@ compile_error!("feature `std` requires feature `alloc`");
 pub mod codec;
 pub mod emergency;
 mod error;
+pub mod gaps;
 pub mod model;
 pub mod reaction;
 pub mod requests;

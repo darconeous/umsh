@@ -33,6 +33,7 @@ impl Board {
             rail_label: 13,
             title: 26,
             header: 30,
+            tooth: Size::new(14, 6),
             back: false,
             touch_target: None,
         },
@@ -60,6 +61,7 @@ impl Board {
             rail_label: 12,
             title: 20,
             header: 36,
+            tooth: Size::new(12, 5),
             back: true,
             touch_target: Some(48),
         },
@@ -93,6 +95,8 @@ pub struct Metrics {
     pub title: u32,
     /// A screen's header, under the status strip.
     pub header: u32,
+    /// How wide about a tooth is, where a bubble is torn, and how deep.
+    pub tooth: Size,
     /// Whether a header starts with an arrow to touch for Back, as on a
     /// board that has touch. Elsewhere the keys have Back, and no arrow
     /// stands for it.

@@ -117,6 +117,7 @@ object Tags {
     const val CAPTION = "caption"
     const val QUOTE = "quote"
     const val GAP = "gap"
+    const val TEAR = "tear"
     const val REACTION_CHIPS = "reaction_chips"
     const val JUMP_TO_LATEST = "jump_to_latest"
     const val COMPOSER = "composer"

@@ -14,15 +14,16 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::mobile_chat::{
     GROUP_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveLookupRecord,
     MobileChatDeliveryRecord, MobileChatDeliveryState, MobileChatDirection,
-    MobileChatMutationRecord, MobileChatRepeatRecord, MobileChatResendRecord,
-    MobileChatSenderResolutionRecord,
+    MobileChatMutationRecord, MobileChatPartsRequestRecord, MobileChatRepeatRecord,
+    MobileChatResendRecord, MobileChatSenderResolutionRecord,
 };
 
 use super::chat::{
     MobileStoredChatDeliveryFailureRecord, MobileStoredChatNotificationTargetRecord,
     MobileStoredChatReactionNotificationTargetRecord, apply_aliases, apply_deliveries,
-    apply_mutations, apply_repeats, apply_resends, apply_sender_resolution, chat_archive,
-    chat_notification_target, chat_reaction_notification_target, conversation_address_for_message,
+    apply_mutations, apply_parts_requests, apply_repeats, apply_resends, apply_sender_resolution,
+    chat_archive, chat_notification_target, chat_reaction_notification_target,
+    conversation_address_for_message,
 };
 use super::peers::touch_last_heard;
 use super::requests::{
@@ -90,6 +91,7 @@ pub(crate) struct ChatBatchEffects {
     pub mutations: Vec<MobileChatMutationRecord>,
     pub resends: Vec<MobileChatResendRecord>,
     pub aliases: Vec<MobileChatAliasRecord>,
+    pub parts_requests: Vec<MobileChatPartsRequestRecord>,
     pub deliveries: Vec<MobileChatDeliveryRecord>,
     pub repeats: Vec<MobileChatRepeatRecord>,
     pub archive_lookups: Vec<MobileChatArchiveLookupRecord>,
@@ -150,6 +152,9 @@ fn apply_batch(
     .into_iter()
     .map(|mutation| (mutation.session_id, mutation.handle))
     .collect();
+    // After the mutations: a request is reported ended once what it brought
+    // has been said.
+    apply_parts_requests(transaction, owner, &effects.parts_requests)?;
     let mut opened = BTreeSet::new();
     let mut new_request = false;
     for address in effects
@@ -362,6 +367,12 @@ fn changed_conversations(
             .repeats
             .iter()
             .map(|repeat| (repeat.session_id, repeat.handle)),
+    );
+    unplaced.extend(
+        effects
+            .parts_requests
+            .iter()
+            .map(|request| (request.session_id, request.handle)),
     );
     let mut all = false;
     for (session_id, handle) in unplaced {

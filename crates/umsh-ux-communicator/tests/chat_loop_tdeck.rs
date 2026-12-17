@@ -193,8 +193,8 @@ fn landing<I: Interface>(
         input::expire(&mut app, now);
         app.finalize_view();
     }
-    apply_touch(&mut app, Started, (160, 100), now + 20);
-    apply_touch(&mut app, Ended, (160, 100), now + 40);
+    apply_touch(&mut app, Started, (160, 180), now + 20);
+    apply_touch(&mut app, Ended, (160, 180), now + 40);
     focus(app.state())
 }
 

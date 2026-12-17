@@ -497,10 +497,10 @@ struct ConversationThreadView: View {
         // a peer heard, another conversation's traffic, this one being marked
         // read—costs nothing.
         .task(id: conversation.messageRevision) { await refreshTranscript() }
-        // An edit or resend window closing changes what a row offers but
-        // nothing in storage, so no revision brings it: read again just
-        // past it. The continuous clock keeps counting while the phone
-        // sleeps.
+        // An edit or resend window closing, or the time to ask for missing
+        // parts running out, changes what a row offers but nothing in
+        // storage, so no revision brings it: read again just past it. The
+        // continuous clock keeps counting while the phone sleeps.
         .task(id: transcript.nextActionExpiry) {
             guard let expiry = transcript.nextActionExpiry else { return }
             let wait = max(0, expiry.timeIntervalSinceNow) + 0.001

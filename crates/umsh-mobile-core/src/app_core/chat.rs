@@ -309,13 +309,13 @@ pub(super) fn message_actions(
 }
 
 /// How long a sender answers for a message it sent (UEP-0020).
-const ANSWER_WINDOW_MS: i64 = 15 * 60 * 1000;
+pub(super) const ANSWER_WINDOW_MS: i64 = 15 * 60 * 1000;
 
 /// A message that came in part, from a sender who can be asked for the
 /// rest and may still keep it. Whether the session will ask is its own
 /// to say; this is what the row alone tells.
 fn may_request_parts(row: &MobileStoredChatMessageRecord, now_ms: i64) -> bool {
-    let Some(parts) = row.parts else {
+    let Some(parts) = &row.parts else {
         return false;
     };
     // A request goes to the sender's full address; nothing of a message
@@ -324,6 +324,7 @@ fn may_request_parts(row: &MobileStoredChatMessageRecord, now_ms: i64) -> bool {
         && present(row)
         && !row.is_deleted
         && parts.present & 1 != 0
+        && !parts.is_settled()
         && row.wire_id.is_some()
         && row.sender_address.is_some()
         && now_ms.saturating_sub(row.created_at_ms) < ANSWER_WINDOW_MS
@@ -904,7 +905,7 @@ impl Worker {
             return Err(MobileAppError::NotFound);
         };
         let now_ms = self.clock.now_ms();
-        let (Some(parts), Some(wire_id)) = (row.parts, row.wire_id) else {
+        let (Some(parts), Some(wire_id)) = (&row.parts, row.wire_id) else {
             return Ok(false);
         };
         if !may_request_parts(&row, now_ms) {
@@ -927,7 +928,7 @@ impl Worker {
             newest_wire_id: self
                 .store
                 .newest_wire_id_from_sender(&owner, &row.reference)?,
-            body: row.body.clone(),
+            lead: self.store.chat_message_lead(&owner, &row.reference)?,
         };
         // A message from an earlier session is reassembled under a handle
         // of this one, which the session has its row answer to.

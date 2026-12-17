@@ -262,7 +262,7 @@ cleared message is answered Unavailable.
 
 The transcript uses standard readable
 bubbles, date separators, reply previews, inline status/emote messages, and
-missing-fragment placeholders. Long-press/context-menu actions include Reply,
+bubbles torn where a part is missing. Long-press/context-menu actions include Reply,
 React, Copy, Edit/Delete when permitted, Details, and Quote when a wire reply is
 no longer representable.
 

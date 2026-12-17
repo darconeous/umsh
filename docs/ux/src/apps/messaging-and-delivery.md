@@ -173,9 +173,21 @@ may show edit history. A zero-length edit renders as a deleted-message
 placeholder without erasing local audit information needed to interpret
 replies.
 
-When fragments are missing, render a localized missing-content marker in the
-message rather than silently concatenating the remaining text. An automatic
-resend request is transport behavior and should not appear as a chat message.
+A message that came in part never joins up what is here as if it were whole,
+and never says what is missing in words that could be the sender's. Its bubble
+is torn where a part is missing: a jagged edge at the bottom when the end is
+missing, and two pieces with facing jagged edges when a middle part is. At each
+tear a small label sits centered on the bubble:
+
+- a progress indicator while the part is arriving or has been asked for
+- **Part Missing**, which asks for the missing parts when tapped, while the
+  sender can still be asked
+- **Part Missing** in the secondary color once nobody can be asked
+
+The pieces are one message: one menu, one set of reactions, one caption. Where
+only text fits, such as a conversation's preview, a notification, a quote, or
+copied text, `…` stands for what is missing. An automatic resend request is
+transport behavior and should not appear as a chat message.
 
 A message known to be missing holds its place in the transcript. While a
 request for it is under way, the placeholder shows progress. In a Group Chat, a

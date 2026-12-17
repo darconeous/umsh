@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 use umsh_core::{NodeHint, PublicKey, RepeaterHint};
 
-use super::chat::{REVISE_WINDOW_MS, is_emergency_group, message_actions, reaction_from_body};
+use super::chat::{
+    ANSWER_WINDOW_MS, REVISE_WINDOW_MS, is_emergency_group, message_actions, reaction_from_body,
+};
 use super::records::{
     MobileAppDirectConversationRecord, MobileAppGroupConversationRecord, MobileAppGroupRecord,
     MobileAppMessageRecord, MobileAppMessageRepeaterRecord, MobileAppNeighborReportRecord,
@@ -478,10 +480,15 @@ fn message(
         .iter()
         .map(|reaction| reaction_from_body(&reaction.body))
         .collect();
-    let revise_until_ms = (stored.outbound && !stored.is_deleted)
-        .then(|| stored.created_at_ms.saturating_add(REVISE_WINDOW_MS));
+    let actions = message_actions(&stored, now_ms);
+    let window = if stored.outbound && !stored.is_deleted {
+        Some(REVISE_WINDOW_MS)
+    } else {
+        actions.request_parts.then_some(ANSWER_WINDOW_MS)
+    };
+    let revise_until_ms = window.map(|window| stored.created_at_ms.saturating_add(window));
     MobileAppMessageRecord {
-        actions: message_actions(&stored, now_ms),
+        actions,
         reactions,
         revise_until_ms,
         sender_node_hint: stored.sender_hint.as_deref().and_then(node_hint_text),

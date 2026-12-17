@@ -54,7 +54,7 @@ internal class MessageHandlers(
     val onChip: (ChatMessage, ReactionChip) -> Unit,
     /** A gap tapped: its placeholders. */
     val onGap: (List<ChatMessage>) -> Unit,
-    /** A menu item chosen without the menu: TalkBack's custom actions. */
+    /** A menu item chosen without the menu: TalkBack's custom actions, and a tear's label. */
     val onMenuItem: (ChatMessage, MenuItem) -> Unit,
     /** A `umsh:` link in a message's body, tapped. */
     val onOpenLink: (String) -> Unit = {},

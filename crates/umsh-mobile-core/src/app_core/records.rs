@@ -415,7 +415,8 @@ pub struct MobileAppMessageRecord {
     /// for a body with nothing in it.
     pub reactions: Vec<Option<MobileReaction>>,
     /// Until when a message of ours, not deleted, may be edited or resent
-    /// in place; `None` for any other.
+    /// in place, or one that came in part may be asked for the rest of;
+    /// `None` for any other.
     pub revise_until_ms: Option<i64>,
     /// What the row offers now. Read again once `revise_until_ms` passes.
     #[uniffi(default)]
