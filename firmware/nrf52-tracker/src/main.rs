@@ -1281,9 +1281,6 @@ mod firmware {
     static PREV_WDT_PC: AtomicU32 = AtomicU32::new(0);
     static PREV_WDT_LR: AtomicU32 = AtomicU32::new(0);
     static PREV_WDT_PSR: AtomicU32 = AtomicU32::new(0);
-    /// Previous boot's PC-ring sample count (proves the 1 kHz sampler
-    /// ran; surfaced as `rc=N`).
-    static PREV_RING_COUNT: AtomicU16 = AtomicU16::new(0);
 
     /// RAM-only until BLE persistence lands. `u32::MAX` means unset.
     static PAIRING_PIN: AtomicU32 = AtomicU32::new(u32::MAX);
@@ -3985,7 +3982,9 @@ mod firmware {
     }
 
     /// Writes `parts` as one line of marked text, which an HDLC-Lite host
-    /// skips and a serial terminal shows.
+    /// skips and a serial terminal shows. It ends in a packet that is not
+    /// full, empty if it must be: a host may hold what it has read until
+    /// one comes.
     async fn write_text(tx: &mut DeviceSender, parts: &[&[u8]]) {
         let mut octets = hdlc::TextOctets::new(parts);
         let mut chunk = [0u8; 64];
@@ -3995,7 +3994,7 @@ mod firmware {
                 .zip(&mut octets)
                 .map(|(slot, octet)| *slot = octet)
                 .count();
-            if len == 0 || tx.write_packet(&chunk[..len]).await.is_err() {
+            if tx.write_packet(&chunk[..len]).await.is_err() || len < chunk.len() {
                 return;
             }
         }
@@ -4083,6 +4082,11 @@ mod firmware {
                 SESSION_GEN.load(Ordering::Acquire)
             }) {
                 let _ = tx.write_packet(chunk).await;
+            }
+            // A host may hold what it has read until a packet that is not
+            // full ends the transfer.
+            if len.is_multiple_of(64) {
+                let _ = tx.write_packet(&[]).await;
             }
         }
     }
@@ -6313,9 +6317,6 @@ mod firmware {
         PREV_BOOT_CRUMB.store(previous_crumb, Ordering::Release);
         PREV_BOOT_BEATS.store(previous_beats, Ordering::Release);
         let wdt_capture = super::panic::wdt_capture_take();
-        let mut pc_ring = [0u32; super::panic::PC_RING_ENTRIES];
-        let pc_ring_count = super::panic::pc_ring_take(&mut pc_ring);
-        PREV_RING_COUNT.store(pc_ring_count as u16, Ordering::Release);
         super::panic::breadcrumb_mark(1);
 
         // Init heap before any alloc-using code (the device node's
@@ -6541,48 +6542,34 @@ mod firmware {
         }
 
         // TEMPORARY freeze diagnostics: format the previous boot's
-        // watchdog capture and PC-sample ring for the ASCII dump on the
-        // first USB connect.
-        let wdt_report: Option<&'static str> = (wdt_capture.is_some()
-            || (pc_ring_count > 0 && hardware_reset_reasons.dog()))
-        .then(|| {
+        // watchdog capture for the ASCII dump on the first USB connect.
+        let wdt_report: Option<&'static str> = wdt_capture.map(|capture| {
             use core::fmt::Write as _;
             static REPORT: StaticCell<heapless09::String<2048>> = StaticCell::new();
             let report = REPORT.init(heapless09::String::new());
             let _ = write!(report, "\r\n=== WDT CAPTURE (previous boot) ===\r\n");
-            if let Some(capture) = wdt_capture {
-                PREV_WDT_PC.store(capture.pc, Ordering::Release);
-                PREV_WDT_LR.store(capture.lr, Ordering::Release);
-                PREV_WDT_PSR.store(capture.xpsr, Ordering::Release);
-                let _ = write!(
-                    report,
-                    "pc={:#010x} lr={:#010x} psr={:#010x} exc={:#010x} sp={:#010x}\r\n",
-                    capture.pc, capture.lr, capture.xpsr, capture.exc_return, capture.sp,
-                );
-                let _ = write!(
-                    report,
-                    "CLOCK hfstat={:#x} lfstat={:#x} inten={:#x} evhf={} evlf={} evdone={} evctto={} lfsrc={:#x}\r\n",
-                    capture.clock[0],
-                    capture.clock[1],
-                    capture.clock[2],
-                    capture.clock[3],
-                    capture.clock[4],
-                    capture.clock[5],
-                    capture.clock[6],
-                    capture.clock[7],
-                );
-                let _ = write!(report, "stack above frame:\r\n");
-                for row in capture.stack.chunks(4) {
-                    for word in row {
-                        let _ = write!(report, "{word:#010x} ");
-                    }
-                    let _ = write!(report, "\r\n");
-                }
-            } else {
-                let _ = write!(report, "no exception-frame capture (WDT IRQ shielded)\r\n");
-            }
-            let _ = write!(report, "pc ring ({pc_ring_count} samples, oldest first):\r\n");
-            for row in pc_ring[..pc_ring_count].chunks(4) {
+            PREV_WDT_PC.store(capture.pc, Ordering::Release);
+            PREV_WDT_LR.store(capture.lr, Ordering::Release);
+            PREV_WDT_PSR.store(capture.xpsr, Ordering::Release);
+            let _ = write!(
+                report,
+                "pc={:#010x} lr={:#010x} psr={:#010x} exc={:#010x} sp={:#010x}\r\n",
+                capture.pc, capture.lr, capture.xpsr, capture.exc_return, capture.sp,
+            );
+            let _ = write!(
+                report,
+                "CLOCK hfstat={:#x} lfstat={:#x} inten={:#x} evhf={} evlf={} evdone={} evctto={} lfsrc={:#x}\r\n",
+                capture.clock[0],
+                capture.clock[1],
+                capture.clock[2],
+                capture.clock[3],
+                capture.clock[4],
+                capture.clock[5],
+                capture.clock[6],
+                capture.clock[7],
+            );
+            let _ = write!(report, "stack above frame:\r\n");
+            for row in capture.stack.chunks(4) {
                 for word in row {
                     let _ = write!(report, "{word:#010x} ");
                 }
@@ -6702,31 +6689,6 @@ mod firmware {
                 .NVIC
                 .set_priority(embassy_nrf::pac::Interrupt::WDT, 0);
             cortex_m::peripheral::NVIC::unmask(embassy_nrf::pac::Interrupt::WDT);
-        }
-        // Freeze diagnostics: 1 kHz PC sampler on TIMER2 (free on both
-        // boards; MPSL owns TIMER0 only). Priority 1—above the
-        // thread-mode executor and MPSL's low-priority signal
-        // processing, below MPSL's radio-critical priority 0.
-        {
-            let timer = pac::TIMER2;
-            timer
-                .mode()
-                .write(|w| w.set_mode(pac::timer::vals::Mode::Timer));
-            timer
-                .bitmode()
-                .write(|w| w.set_bitmode(pac::timer::vals::Bitmode::_32bit));
-            timer.prescaler().write(|w| w.set_prescaler(4)); // 16 MHz / 2^4 = 1 MHz
-            timer.cc(0).write_value(1_000); // 1 kHz sampling
-            timer.shorts().write(|w| w.set_compare_clear(0, true));
-            timer.intenset().write(|w| w.set_compare(0, true));
-            timer.tasks_start().write_value(1);
-            unsafe {
-                let mut peripherals = cortex_m::Peripherals::steal();
-                peripherals
-                    .NVIC
-                    .set_priority(embassy_nrf::pac::Interrupt::TIMER2, 1 << 5);
-                cortex_m::peripheral::NVIC::unmask(embassy_nrf::pac::Interrupt::TIMER2);
-            }
         }
         // T-Echo: the RGB LED, **active-low**—Level::High is off. Pins are
         // LilyGO's factory firmware's; the schematic and the Meshtastic
@@ -7420,9 +7382,8 @@ mod firmware {
         // The application's UART on D6 (P1.11, TX) and D7 (P1.12, RX), the
         // pads the header I2C bus takes in the default build. This board
         // has no GNSS receiver, so UARTE0, TIMER1, and PPI 0/1 with group
-        // 0 are free: MPSL holds TIMER0 and PPI 19/30/31, the softdevice
-        // controller holds 17/18 and 20–29, and the freeze diagnostics
-        // hold TIMER2.
+        // 0 are free: MPSL holds TIMER0 and PPI 19/30/31, and the
+        // softdevice controller holds 17/18 and 20–29.
         #[cfg(feature = "ulcp-uart")]
         {
             let mut config = UarteConfig::default();
@@ -7537,8 +7498,8 @@ mod firmware {
             // complete sentence hostage to the start of the next one.
             //
             // TIMER1 and PPI 0/1 with group 0 are free—MPSL holds
-            // TIMER0 and PPI 19/30/31, the softdevice controller holds
-            // 17/18 and 20–29, and the freeze diagnostics hold TIMER2.
+            // TIMER0 and PPI 19/30/31, and the softdevice controller
+            // holds 17/18 and 20–29.
             let mut gnss_config = UarteConfig::default();
             gnss_config.baudrate = UarteBaudrate::Baud9600;
             static GNSS_RX: StaticCell<[u8; 256]> = StaticCell::new();
@@ -7623,8 +7584,8 @@ mod firmware {
             // sentence hostage to the start of the next one.
             //
             // TIMER1 and PPI 0/1 with group 0 are free—MPSL holds TIMER0
-            // and PPI 19/30/31, the softdevice controller holds 17/18 and
-            // 20–29, and the freeze diagnostics hold TIMER2.
+            // and PPI 19/30/31, and the softdevice controller holds 17/18
+            // and 20–29.
             let mut gnss_config = UarteConfig::default();
             gnss_config.baudrate = UarteBaudrate::Baud115200;
             // Twice the L76K boards' buffer. The same sentences arrive
@@ -7683,8 +7644,8 @@ mod firmware {
             // complete sentence hostage to the start of the next one.
             //
             // TIMER1 and PPI 0/1 with group 0 are free—MPSL holds
-            // TIMER0 and PPI 19/30/31, the softdevice controller holds
-            // 17/18 and 20–29, and the freeze diagnostics hold TIMER2.
+            // TIMER0 and PPI 19/30/31, and the softdevice controller
+            // holds 17/18 and 20–29.
             #[cfg(feature = "cap-gnss")]
             {
                 let mut gnss_config = UarteConfig::default();
@@ -7822,8 +7783,8 @@ mod firmware {
             // complete sentence hostage to the start of the next one.
             //
             // TIMER1 and PPI 0/1 with group 0 are free—MPSL holds
-            // TIMER0 and PPI 19/30/31, the softdevice controller holds
-            // 17/18 and 20–29, and the freeze diagnostics hold TIMER2.
+            // TIMER0 and PPI 19/30/31, and the softdevice controller
+            // holds 17/18 and 20–29.
             #[cfg(feature = "cap-gnss")]
             {
                 let mut gnss_config = UarteConfig::default();
