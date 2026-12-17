@@ -8,15 +8,15 @@ use umsh_ulcp_simdev::soft::{SoftDevice, SoftPlatform};
 use umsh_ulcp_simdev::{DutyLedger, SimulatedPlatform, full_config};
 
 use super::core::{
-    Command, DriverCore, Effect, Event, FATAL_FAULT_BUDGET_REFILL_MS, HOST_RELEASE_TIMEOUT_MS,
-    MAXIMUM_FRAMES_AWAITING_MESH_SESSION, MAXIMUM_QUEUED_EXCHANGES,
-    MAXIMUM_RAW_TRANSMIT_BUSY_RETRIES, MESH_FRAME_LIFETIME_MS, Now, QUEUED_EXCHANGE_TIMEOUT_MS,
-    RAW_TRANSMIT_BUSY_RETRY_MS, RAW_TRANSMIT_TIMEOUT_MS, RefreshKind,
+    BUSY_ANSWERS_SHOWN, Command, DriverCore, Effect, Event, FATAL_FAULT_BUDGET_REFILL_MS,
+    HOST_RELEASE_TIMEOUT_MS, MAXIMUM_FRAMES_AWAITING_MESH_SESSION, MAXIMUM_QUEUED_EXCHANGES,
+    MESH_FRAME_LIFETIME_MS, Now, QUEUED_EXCHANGE_TIMEOUT_MS, RAW_TRANSMIT_TIMEOUT_MS, RefreshKind,
 };
 use super::{
     MobileRadioError, MobileRadioPhase, MobileRadioProblem, MobileRadioStateRecord,
     MobileRadioTransportPhase, MobileRadioTransportStateRecord,
 };
+use crate::mobile_mesh::TransmitOutcome;
 use crate::ulcp::UlcpLocalManagementEventRecord;
 use crate::{
     MobileError, MobileMeshOutboundFrameRecord, MobileUlcpSession, UlcpDfuMode, UlcpHostOwnership,
@@ -224,15 +224,25 @@ impl Bench {
         std::mem::take(&mut self.effects)
     }
 
-    fn completions(&mut self) -> Vec<(u64, bool)> {
+    /// What each mesh frame reported on came to, oldest first.
+    fn outcomes(&mut self) -> Vec<(u64, TransmitOutcome)> {
         self.take_effects()
             .into_iter()
             .filter_map(|effect| match effect {
-                Effect::MeshComplete {
-                    frame_id,
-                    transmitted,
-                } => Some((frame_id, transmitted)),
+                Effect::MeshComplete { frame_id, outcome } => Some((frame_id, outcome)),
                 _ => None,
+            })
+            .collect()
+    }
+
+    /// [`Self::outcomes`] where none met a busy channel: whether each was
+    /// sent.
+    fn completions(&mut self) -> Vec<(u64, bool)> {
+        self.outcomes()
+            .into_iter()
+            .map(|(frame_id, outcome)| {
+                assert_ne!(outcome, TransmitOutcome::ChannelBusy);
+                (frame_id, outcome == TransmitOutcome::Sent)
             })
             .collect()
     }
@@ -492,33 +502,47 @@ fn a_raw_transmit_completes_when_the_radio_reports_it() {
     assert_eq!(bench.device.take_transmitted().len(), 2);
 }
 
+/// The MAC decides when a frame that met a busy channel goes again, so the
+/// driver hands the answer up and keeps nothing.
 #[test]
-fn a_busy_radio_is_tried_again_after_a_pause_and_then_given_up() {
+fn a_busy_channel_is_reported_at_once() {
     let mut bench = Bench::attached();
     bench.device.defer_tx();
     bench.transmit(1);
     bench.complete_tx(TxOutcome::ChannelBusy);
-    assert!(bench.completions().is_empty());
-    assert_eq!(bench.raw_sends.len(), 1, "not again at once");
-    bench.transmit(2);
-    assert_eq!(bench.raw_sends.len(), 1, "nor because another frame came");
-    bench.advance(RAW_TRANSMIT_BUSY_RETRY_MS - 1);
+    assert_eq!(bench.outcomes(), [(1, TransmitOutcome::ChannelBusy)]);
+    bench.advance(RAW_TRANSMIT_TIMEOUT_MS);
+    assert!(bench.outcomes().is_empty());
     assert_eq!(bench.raw_sends.len(), 1);
-    bench.advance(1);
-    assert_eq!(bench.raw_sends.len(), 2);
-    bench.complete_tx(TxOutcome::Sent);
-    assert_eq!(bench.completions(), [(1, true)]);
-
-    // The second frame is in flight now, and never finds the channel free.
-    assert_eq!(bench.raw_sends.len(), 3);
-    for _ in 0..MAXIMUM_RAW_TRANSMIT_BUSY_RETRIES {
-        bench.complete_tx(TxOutcome::ChannelBusy);
-        bench.advance(RAW_TRANSMIT_BUSY_RETRY_MS);
-    }
-    bench.complete_tx(TxOutcome::ChannelBusy);
-    assert_eq!(bench.completions(), [(2, false)]);
-    assert_eq!(bench.state().problem, Some(MobileRadioProblem::RadioBusy));
     assert_eq!(bench.state().phase, MobileRadioPhase::Attached);
+}
+
+/// The radio shows as busy once as many transmits in a row as the MAC
+/// allows a frame have found it so.
+#[test]
+fn a_channel_that_stays_busy_is_shown() {
+    let mut bench = Bench::attached();
+    bench.device.defer_tx();
+    for id in 1..BUSY_ANSWERS_SHOWN {
+        bench.transmit(id.into());
+        bench.complete_tx(TxOutcome::ChannelBusy);
+    }
+    assert_eq!(bench.state().problem, None);
+    bench.transmit(100);
+    bench.complete_tx(TxOutcome::ChannelBusy);
+    assert_eq!(bench.state().problem, Some(MobileRadioProblem::RadioBusy));
+
+    bench.transmit(101);
+    assert_eq!(
+        bench.state().problem,
+        Some(MobileRadioProblem::RadioBusy),
+        "trying again is no sign that the channel cleared"
+    );
+    bench.complete_tx(TxOutcome::Sent);
+    assert_eq!(bench.state().problem, None);
+    bench.transmit(102);
+    bench.complete_tx(TxOutcome::ChannelBusy);
+    assert_eq!(bench.state().problem, None, "the count starts over");
 }
 
 #[test]
@@ -1251,14 +1275,10 @@ fn an_exchange_waits_for_a_mesh_frame_on_the_air() {
     let mut refreshed = bench.refresh(RefreshKind::Full);
     assert_eq!(answered(&mut refreshed), None, "the frame is in flight");
 
-    // A busy answer leaves the frame holding its place.
+    // The frame is the MAC's again once the channel was busy, and the
+    // exchange has the radio meanwhile.
     bench.complete_tx(TxOutcome::ChannelBusy);
-    assert_eq!(answered(&mut refreshed), None, "waiting out the retry");
-    bench.advance(RAW_TRANSMIT_BUSY_RETRY_MS);
-    assert_eq!(bench.raw_sends.len(), 2);
-    assert_eq!(answered(&mut refreshed), None);
-    bench.complete_tx(TxOutcome::Sent);
-    assert_eq!(bench.completions(), [(1, true)]);
+    assert_eq!(bench.outcomes(), [(1, TransmitOutcome::ChannelBusy)]);
     assert_eq!(answered(&mut refreshed), Some(Ok(())));
 }
 
@@ -1419,7 +1439,7 @@ fn an_exchange_waits_its_turn_only_so_long() {
     let mut bench = Bench::attached();
     bench.device.defer_tx();
     // A long mesh turn: frames waiting when the fetch ends, each of which
-    // finds the channel busy until it is given up.
+    // is slow to leave.
     bench.holding = true;
     let mut fetching = bench.fetch();
     for id in 1..=20 {
@@ -1431,8 +1451,8 @@ fn an_exchange_waits_its_turn_only_so_long() {
     assert_eq!(bench.deliver_until(&mut fetching), Some(Ok(())));
     while answered(&mut refreshed).is_none() {
         assert!(bench.clock_ms < queued_at + 2 * QUEUED_EXCHANGE_TIMEOUT_MS);
-        bench.complete_tx(TxOutcome::ChannelBusy);
-        bench.advance(RAW_TRANSMIT_BUSY_RETRY_MS);
+        bench.advance(RAW_TRANSMIT_TIMEOUT_MS / 2);
+        bench.complete_tx(TxOutcome::Sent);
         if let Some(result) = answered(&mut refreshed) {
             assert_eq!(result, Err(MobileRadioError::TimedOut));
             assert!(bench.clock_ms >= queued_at + QUEUED_EXCHANGE_TIMEOUT_MS);

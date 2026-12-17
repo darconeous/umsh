@@ -957,14 +957,11 @@ impl Runner {
                         );
                     }
                 }
-                Effect::MeshComplete {
-                    frame_id,
-                    transmitted,
-                } => {
+                Effect::MeshComplete { frame_id, outcome } => {
                     // A stale completion is a diagnostic, never a reason to
                     // disturb a healthy link.
                     if let Some(session) = &self.mesh_session
-                        && let Err(error) = session.complete_outbound_frame(frame_id, transmitted)
+                        && let Err(error) = session.finish_outbound_frame(frame_id, outcome)
                     {
                         log::warn!(
                             target: self.core.log_target(),

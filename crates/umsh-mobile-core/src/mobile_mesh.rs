@@ -1454,6 +1454,17 @@ enum BridgeRadioError {
     NotSent,
 }
 
+/// What became of a frame handed to the platform for transmission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TransmitOutcome {
+    Sent,
+    /// The radio found the channel busy and did not send the frame. The
+    /// MAC decides when to try again, after hearing what held the channel.
+    ChannelBusy,
+    /// The frame was lost, with whatever was queued behind it.
+    Failed,
+}
+
 struct BridgeTransmitCompletions {
     next_id: AtomicU64,
     failure_generation: AtomicU64,
@@ -1469,7 +1480,7 @@ struct BridgeTransmitCompletions {
     /// never lose one and leave the bridge poisoned for good.
     failure_requested: AtomicBool,
     failure: tokio::sync::Notify,
-    pending: Mutex<BTreeMap<u64, oneshot::Sender<bool>>>,
+    pending: Mutex<BTreeMap<u64, oneshot::Sender<TransmitOutcome>>>,
     /// How long a transmit waits for its completion before failing it;
     /// [`TRANSMIT_COMPLETION_TIMEOUT`] outside tests.
     timeout: Option<Duration>,
@@ -1495,7 +1506,7 @@ impl BridgeTransmitCompletions {
     fn allocate(
         &self,
         generation: u64,
-        completion: oneshot::Sender<bool>,
+        completion: oneshot::Sender<TransmitOutcome>,
     ) -> Result<Option<u64>, BridgeRadioError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed).max(1);
         let mut pending = self.pending.lock().map_err(|_| BridgeRadioError::Closed)?;
@@ -1546,12 +1557,12 @@ impl BridgeTransmitCompletions {
         self.poisoned.store(false, Ordering::SeqCst);
     }
 
-    fn complete(&self, id: u64, transmitted: bool) -> bool {
+    fn complete(&self, id: u64, outcome: TransmitOutcome) -> bool {
         self.pending
             .lock()
             .ok()
             .and_then(|mut pending| pending.remove(&id))
-            .is_some_and(|completion| completion.send(transmitted).is_ok())
+            .is_some_and(|completion| completion.send(outcome).is_ok())
     }
 
     fn fail_all(&self) {
@@ -1562,7 +1573,7 @@ impl BridgeTransmitCompletions {
             .map(|mut pending| core::mem::take(&mut *pending))
             .unwrap_or_default();
         for completion in completions.into_values() {
-            let _ = completion.send(false);
+            let _ = completion.send(TransmitOutcome::Failed);
         }
     }
 }
@@ -1625,11 +1636,11 @@ impl Radio for BridgeRadio {
             // rejected frame would, and so does the batch behind it.
             Err(std_mpsc::TrySendError::Full(_)) => {
                 self.completions.poison();
-                let _ = self.completions.complete(id, false);
+                let _ = self.completions.complete(id, TransmitOutcome::Failed);
                 return Err(TxError::Io(BridgeRadioError::NotSent));
             }
             Err(std_mpsc::TrySendError::Disconnected(_)) => {
-                let _ = self.completions.complete(id, false);
+                let _ = self.completions.complete(id, TransmitOutcome::Failed);
                 return Err(TxError::Io(BridgeRadioError::Closed));
             }
         }
@@ -1646,13 +1657,14 @@ impl Radio for BridgeRadio {
             None => Ok(completion_rx.await),
         };
         match completion {
-            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(TransmitOutcome::Sent)) => Ok(()),
+            Ok(Ok(TransmitOutcome::ChannelBusy)) => Err(TxError::CadTimeout),
             // The public completion API poisons the bridge, which fails the
             // frames queued behind this one, before releasing this wait.
             // This frame never aired, and the MAC drops it as such: a frame
             // reported sent here would read as sent wherever no
             // acknowledgment follows to say otherwise.
-            Ok(Ok(false)) => Err(TxError::Io(BridgeRadioError::NotSent)),
+            Ok(Ok(TransmitOutcome::Failed)) => Err(TxError::Io(BridgeRadioError::NotSent)),
             Ok(Err(_)) => Err(TxError::Io(BridgeRadioError::Closed)),
             // No report: treat it exactly as a rejected frame, the way
             // complete_outbound_frame does—poison, which suppresses the
@@ -1661,7 +1673,7 @@ impl Radio for BridgeRadio {
             // finds no ticket and is ignored.
             Err(_elapsed) => {
                 self.completions.poison();
-                let _ = self.completions.complete(id, false);
+                let _ = self.completions.complete(id, TransmitOutcome::Failed);
                 Err(TxError::Io(BridgeRadioError::NotSent))
             }
         }
@@ -1924,6 +1936,27 @@ pub struct MobileMeshSession {
 }
 
 impl MobileMeshSession {
+    /// [`complete_outbound_frame`](Self::complete_outbound_frame), telling a
+    /// busy channel from a lost frame.
+    pub(crate) fn finish_outbound_frame(
+        &self,
+        frame_id: u64,
+        outcome: TransmitOutcome,
+    ) -> Result<(), MobileMeshError> {
+        if outcome == TransmitOutcome::Failed {
+            // A rejected frame fails the whole outbound batch. Poison before
+            // releasing this frame's wait so the MAC drain cannot dispatch
+            // the frames queued behind it (see fail_outbound_transmissions).
+            if self.commands.is_closed() || !self.transmit_completions.poison_if_pending(frame_id) {
+                return Err(MobileMeshError::SessionUnavailable);
+            }
+        }
+        self.transmit_completions
+            .complete(frame_id, outcome)
+            .then_some(())
+            .ok_or(MobileMeshError::SessionUnavailable)
+    }
+
     /// Ask for the missing parts of `partial`, a stored message that came
     /// in part. Returns the facade session and handle the message goes by
     /// from now on, or `None` when nothing could be asked.
@@ -3018,18 +3051,14 @@ impl MobileMeshSession {
         frame_id: u64,
         transmitted: bool,
     ) -> Result<(), MobileMeshError> {
-        if !transmitted {
-            // A rejected frame fails the whole outbound batch. Poison before
-            // releasing this frame's wait so the MAC drain cannot dispatch
-            // the frames queued behind it (see fail_outbound_transmissions).
-            if self.commands.is_closed() || !self.transmit_completions.poison_if_pending(frame_id) {
-                return Err(MobileMeshError::SessionUnavailable);
-            }
-        }
-        self.transmit_completions
-            .complete(frame_id, transmitted)
-            .then_some(())
-            .ok_or(MobileMeshError::SessionUnavailable)
+        self.finish_outbound_frame(
+            frame_id,
+            if transmitted {
+                TransmitOutcome::Sent
+            } else {
+                TransmitOutcome::Failed
+            },
+        )
     }
 
     pub async fn restore_chat(
@@ -9068,6 +9097,53 @@ mod tests {
                 (second, MobileMeshPingOutcome::TimedOut),
             ]
         );
+    }
+
+    /// A frame that met a busy channel comes back from the MAC, the same
+    /// one, until it is sent or the MAC gives it up. The session goes on
+    /// either way.
+    #[tokio::test]
+    async fn a_busy_channel_is_tried_again_by_the_mac() {
+        let directory = tempfile::tempdir().unwrap();
+        let store =
+            MobileCounterStore::new(directory.path().join("busy").display().to_string()).unwrap();
+        let session = MobileMeshSession::new_with_virtual_time(identity(67), store)
+            .await
+            .unwrap();
+        let peer = identity(68);
+        let next_frame = || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Some(frame) = session.poll_update().outbound_frames.into_iter().next() {
+                    return frame;
+                }
+                assert!(Instant::now() < deadline, "no frame came");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        session.ping(address(&peer), None).unwrap();
+        let first = next_frame();
+        session
+            .finish_outbound_frame(first.id, TransmitOutcome::ChannelBusy)
+            .unwrap();
+        for _ in 2..umsh_mac::MAX_CAD_ATTEMPTS {
+            let again = next_frame();
+            assert_eq!(again.data, first.data);
+            session
+                .finish_outbound_frame(again.id, TransmitOutcome::ChannelBusy)
+                .unwrap();
+        }
+        let last = next_frame();
+        session
+            .finish_outbound_frame(last.id, TransmitOutcome::ChannelBusy)
+            .unwrap();
+
+        session.ping(address(&peer), None).unwrap();
+        let other = next_frame();
+        assert_ne!(other.data, first.data, "the first was given up");
+        session
+            .finish_outbound_frame(other.id, TransmitOutcome::Sent)
+            .unwrap();
     }
 
     /// A frame the platform never reports on fails at the completion
