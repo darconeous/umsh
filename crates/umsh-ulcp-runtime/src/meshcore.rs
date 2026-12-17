@@ -16,6 +16,10 @@
 //! - the identity it was brought up under has a public key MeshCore lets
 //!   a repeater run under.
 //!
+//! A UMSH packet that its destination is about to acknowledge keeps this
+//! node's whole antenna quiet, so a forward waits out the acknowledgment
+//! quiet period (UEP-0012) like the node's own frames.
+//!
 //! When any of them stops holding, everything the forwarder had seen
 //! and queued is forgotten. Its receive queue is drained regardless:
 //! the mux hands every client a copy of each frame, and in backhaul mode
@@ -25,8 +29,7 @@
 //! node's path entries. The forwarder signs nothing and originates
 //! nothing.
 
-use core::cell::RefCell;
-
+use core::cell::{Cell, RefCell};
 use core::future::poll_fn;
 use core::task::Poll;
 
@@ -35,9 +38,10 @@ use embassy_futures::select::{Either, select};
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
-use embassy_time::{Instant, Timer};
+use embassy_time::{Duration, Instant, Timer};
 use rand_core::RngCore;
-use umsh_hal::{CadPolicy, EmbassyClock, Radio, RxOrigin, TxError, TxOptions};
+use umsh_core::ack_quiet_mic;
+use umsh_hal::{CadPolicy, EmbassyClock, Radio, RxInfo, RxOrigin, TxError, TxOptions};
 use umsh_mac::MAX_CAD_ATTEMPTS;
 use umsh_meshcore_forwarder::packet::{Frame, RouteType};
 use umsh_meshcore_forwarder::{Environment, Forwarder, Heard, RegionPolicy, Settings, Verdict};
@@ -213,6 +217,15 @@ fn heard(origin: RxOrigin, rssi: i16, snr: umsh_hal::Snr) -> Heard {
     }
 }
 
+/// Whether a frame just delivered leaves the channel to an immediate UMSH
+/// acknowledgment: it left the air just now, this antenna's or another's,
+/// and starts an acknowledgment quiet period.
+fn starts_quiet(info: &RxInfo, frame: &[u8]) -> bool {
+    info.buffered.is_none()
+        && matches!(info.origin, RxOrigin::Air | RxOrigin::LocalTx)
+        && ack_quiet_mic(frame).is_some()
+}
+
 /// The forwarder's gate: the radio on, forwarding enabled, and an identity
 /// MeshCore lets a repeater run under. No settings yet means closed.
 fn gate(identity_allowed: bool, radio_on: bool, enabled: Option<bool>) -> bool {
@@ -234,9 +247,15 @@ enum Sent {
 /// The UMSH MAC's channel-access rule: CAD before every attempt, and on
 /// a busy channel—or a refusal from the duty ledger, treated the same
 /// way—a random backoff and another try, up to the MAC's attempt limit.
+///
+/// `quiet_from` is when the last UMSH packet that starts an
+/// acknowledgment quiet period ended. No attempt is made until the period
+/// after it is over. An acknowledgment heard early would end the period
+/// too, but waiting out the remainder costs a forward next to nothing.
 async fn transmit_with_backoff<R: Radio>(
     radio: &mut R,
     frame: &[u8],
+    quiet_from: &Cell<Option<Instant>>,
     mut active: impl FnMut() -> bool,
     mut draw: impl FnMut() -> u32,
 ) -> Sent
@@ -244,6 +263,14 @@ where
     R::Error: core::fmt::Debug,
 {
     for attempt in 1..=MAX_CAD_ATTEMPTS {
+        while let Some(from) = quiet_from.get() {
+            let d_ack_ms = u64::from(radio.ack_timing().d_ack_ms);
+            let until = from + Duration::from_millis(d_ack_ms);
+            if Instant::now() >= until {
+                break;
+            }
+            Timer::at(until).await;
+        }
         if !active() {
             return Sent::Withdrawn;
         }
@@ -315,6 +342,8 @@ pub async fn forwarder_loop(
     });
     // A forward has been queued; the transmit half re-reads its deadline.
     let queued: Signal<NoopRawMutex, ()> = Signal::new();
+    // See `transmit_with_backoff`.
+    let quiet_from = Cell::new(None);
 
     let settings = async {
         let Some(mut receiver) = SETTINGS.receiver() else {
@@ -368,6 +397,9 @@ pub async fn forwarder_loop(
                 Instant::now().as_millis(),
                 &mut Env { duty, rng },
             );
+            if starts_quiet(&info, &frame.data) {
+                quiet_from.set(Some(Instant::now()));
+            }
             let header = frame.data.first().copied().unwrap_or(0);
             count(stats, verdict, header);
             if verdict != Verdict::Foreign {
@@ -420,6 +452,7 @@ pub async fn forwarder_loop(
             transmit_with_backoff(
                 &mut radio,
                 sending,
+                &quiet_from,
                 || state.borrow().active,
                 || state.borrow_mut().rng.next_u32(),
             )
@@ -497,9 +530,14 @@ mod tests {
     }
 
     fn send(radio: &mut BusyRadio, mut active: impl FnMut() -> bool) -> Sent {
-        block_on(transmit_with_backoff(radio, &[0; 16], &mut active, || {
-            u32::MAX
-        }))
+        let quiet_from = Cell::new(None);
+        block_on(transmit_with_backoff(
+            radio,
+            &[0; 16],
+            &quiet_from,
+            &mut active,
+            || u32::MAX,
+        ))
     }
 
     #[test]
@@ -519,6 +557,86 @@ mod tests {
         };
         assert_eq!(send(&mut radio, || true), Sent::Abandoned);
         assert_eq!(radio.attempts, MAX_CAD_ATTEMPTS);
+    }
+
+    #[test]
+    fn a_forward_waits_out_an_acknowledgment_quiet_period() {
+        let mut radio = BusyRadio {
+            busy: 0,
+            attempts: 0,
+            fail: false,
+        };
+        let d_ack = Duration::from_millis(u64::from(radio.ack_timing().d_ack_ms));
+        let from = Instant::now();
+        let quiet_from = Cell::new(Some(from));
+        // A second packet, heard while the forward waits out the first.
+        let second = from + d_ack / 2;
+        let mut waits = 0;
+        let sent = block_on(async {
+            let send = transmit_with_backoff(
+                &mut radio,
+                &[0; 16],
+                &quiet_from,
+                || {
+                    waits += 1;
+                    Instant::now() >= second + d_ack
+                },
+                || u32::MAX,
+            );
+            let hear = async {
+                Timer::at(second).await;
+                quiet_from.set(Some(second));
+            };
+            embassy_futures::join::join(send, hear).await.0
+        });
+        assert_eq!(sent, Sent::Transmitted);
+        assert_eq!((waits, radio.attempts), (1, 1), "the wait is no attempt");
+    }
+
+    /// Only a UMSH packet that draws an immediate acknowledgment, and left
+    /// the air just now, keeps the forwarder quiet.
+    #[test]
+    fn only_a_live_packet_due_an_acknowledgment_starts_the_quiet_period() {
+        use umsh_core::{NodeHint, PacketBuilder};
+        use umsh_hal::{RxBuffered, Snr};
+        let mut buf = [0u8; 64];
+        let mut unicast = |ack: bool| {
+            let builder = PacketBuilder::new(&mut buf)
+                .unicast(NodeHint([1, 2, 3]))
+                .source_hint(NodeHint([4, 5, 6]))
+                .frame_counter(7);
+            let builder = if ack {
+                builder.ack_requested()
+            } else {
+                builder
+            };
+            let packet = builder.payload(&[0; 8]).build().unwrap();
+            packet.as_bytes().to_vec()
+        };
+        let info = |origin| RxInfo {
+            len: 0,
+            rssi: -50,
+            snr: Snr::from_centibels(100),
+            lqi: None,
+            origin,
+            buffered: None,
+            rx_end_ms: None,
+        };
+        let (acked, plain) = (unicast(true), unicast(false));
+        assert!(starts_quiet(&info(RxOrigin::Air), &acked));
+        assert!(starts_quiet(&info(RxOrigin::LocalTx), &acked));
+        assert!(!starts_quiet(&info(RxOrigin::Backhaul), &acked));
+        let replayed = RxInfo {
+            buffered: Some(RxBuffered {
+                age_s: 1,
+                acked: false,
+            }),
+            ..info(RxOrigin::Air)
+        };
+        assert!(!starts_quiet(&replayed, &acked));
+        assert!(!starts_quiet(&info(RxOrigin::Air), &plain));
+        // A MeshCore group text.
+        assert!(!starts_quiet(&info(RxOrigin::Air), &[0x15, 0, 1, 2, 3, 4]));
     }
 
     #[test]

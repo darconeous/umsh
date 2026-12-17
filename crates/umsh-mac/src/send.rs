@@ -918,11 +918,6 @@ impl<const FRAME: usize> QueuedTx<FRAME> {
     pub fn is_ready(&self, now_ms: u64) -> bool {
         self.not_before_ms <= now_ms
     }
-
-    /// Whether the entry is an immediate ACK whose time has passed.
-    fn is_ready_immediate_ack(&self, now_ms: u64) -> bool {
-        self.priority == TxPriority::ImmediateAck && self.is_ready(now_ms)
-    }
 }
 
 /// The frame counter `frame` was sealed or signed with: its SECINFO
@@ -1007,6 +1002,28 @@ impl<const N: usize, const FRAME: usize> TxQueue<N, FRAME> {
         Ok(sequence)
     }
 
+    /// Return an entry that [`take`](Self::take) removed to the place it
+    /// had in line.
+    pub(crate) fn put_back(&mut self, entry: QueuedTx<FRAME>) -> Result<(), CapacityError> {
+        self.entries.push(entry).map_err(|_| CapacityError)
+    }
+
+    /// Whether an earlier send of the same identity, at the same priority,
+    /// is waiting out a busy channel. A later one does not go around it:
+    /// the channel was busy for both, and a peer is best served the parts
+    /// of a message in order.
+    pub(crate) fn is_behind_a_busy_send(&self, entry: &QueuedTx<FRAME>, now_ms: u64) -> bool {
+        entry.identity_id.is_some()
+            && entry.priority != TxPriority::ImmediateAck
+            && self.entries.iter().any(|earlier| {
+                earlier.sequence < entry.sequence
+                    && earlier.priority == entry.priority
+                    && earlier.identity_id == entry.identity_id
+                    && earlier.cad_attempts > 0
+                    && !earlier.is_ready(now_ms)
+            })
+    }
+
     /// Enqueue a frame with explicit timer and CAD state.
     #[allow(
         clippy::too_many_arguments,
@@ -1055,23 +1072,13 @@ impl<const N: usize, const FRAME: usize> TxQueue<N, FRAME> {
         self.pop_best_matching(|entry| entry.is_ready(now_ms))
     }
 
-    /// Remove and return the oldest immediate-ACK entry that is ready to send
-    /// at `now_ms`. Only these may transmit during a post-transmit listen
-    /// window; everything else stays queued until the window closes.
-    pub fn pop_ready_immediate_ack(&mut self, now_ms: u64) -> Option<QueuedTx<FRAME>> {
-        self.pop_best_matching(|entry| entry.is_ready_immediate_ack(now_ms))
-    }
-
-    /// The entry [`pop_ready`](Self::pop_ready) would return, left in place.
-    pub fn peek_ready(&self, now_ms: u64) -> Option<&QueuedTx<FRAME>> {
-        self.best_matching(|entry| entry.is_ready(now_ms))
-            .map(|index| &self.entries[index])
-    }
-
-    /// The entry [`pop_ready_immediate_ack`](Self::pop_ready_immediate_ack)
-    /// would return, left in place.
-    pub fn peek_ready_immediate_ack(&self, now_ms: u64) -> Option<&QueuedTx<FRAME>> {
-        self.best_matching(|entry| entry.is_ready_immediate_ack(now_ms))
+    /// The highest-priority queued frame that matches `predicate`, left in
+    /// place.
+    pub fn peek_matching(
+        &self,
+        predicate: impl FnMut(&QueuedTx<FRAME>) -> bool,
+    ) -> Option<&QueuedTx<FRAME>> {
+        self.best_matching(predicate)
             .map(|index| &self.entries[index])
     }
 
@@ -1136,16 +1143,6 @@ impl<const N: usize, const FRAME: usize> TxQueue<N, FRAME> {
     /// Return whether the queue contains any entry that is ready to send now.
     pub fn has_ready(&self, now_ms: u64) -> bool {
         self.entries.iter().any(|entry| entry.is_ready(now_ms))
-    }
-
-    /// Return whether the queue contains an immediate-ACK entry that is
-    /// ready to send now. Only these may transmit during a post-transmit
-    /// listen window, so a wait predicate must not treat other ready
-    /// entries as actionable while one is open.
-    pub fn has_ready_immediate_ack(&self, now_ms: u64) -> bool {
-        self.entries
-            .iter()
-            .any(|entry| entry.is_ready_immediate_ack(now_ms))
     }
 
     /// Remove and return the first queued frame matching `predicate`.

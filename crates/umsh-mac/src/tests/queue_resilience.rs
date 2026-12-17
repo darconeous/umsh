@@ -447,3 +447,47 @@ fn the_forward_reserve_scales_with_the_queue() {
     assert_eq!(forward_slots(16), 12);
     assert_eq!(forward_slots(1), 1);
 }
+
+/// A send that met a busy channel keeps its place: the same identity's
+/// later sends wait behind it, so the parts of a message go out in order.
+/// Nothing else does.
+#[test]
+fn later_sends_do_not_pass_one_that_met_a_busy_channel() {
+    let mut mac = make_mac();
+    let (us, other) = (Some(LocalIdentityId(0)), Some(LocalIdentityId(1)));
+    let mut queue = |priority, frame: &[u8], identity| {
+        mac.tx_queue_mut()
+            .enqueue(priority, frame, None, identity)
+            .unwrap();
+    };
+    queue(TxPriority::Application, b"part 1", us);
+    queue(TxPriority::Application, b"part 2", us);
+    queue(TxPriority::Application, b"other", other);
+    queue(TxPriority::Application, b"part 3", us);
+    let refused_at = mac.clock().now_ms();
+    mac.radio_mut().cad_responses.push_back(true).unwrap();
+    for _ in 0..4 {
+        block_on(mac.transmit_next(&mut |_, _| {})).unwrap();
+    }
+    let sent = |mac: &TestMac| -> std::vec::Vec<std::string::String> {
+        mac.radio()
+            .transmitted
+            .iter()
+            .map(|frame| std::string::String::from_utf8(frame.to_vec()).unwrap())
+            .collect()
+    };
+    assert_eq!(sent(&mac), ["other"]);
+
+    // An idle coordinator sleeps until the backoff ends.
+    let waker = noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    assert!(
+        mac.poll_wait_for_wake(&mut cx, &mut [0u8; 256])
+            .is_pending()
+    );
+    let retry_at = mac.earliest_deadline_ms().unwrap();
+    assert!(retry_at > refused_at);
+    mac.clock().advance_ms(retry_at - refused_at);
+    block_on(mac.drain_tx_queue(&mut |_, _| {})).unwrap();
+    assert_eq!(sent(&mac), ["other", "part 1", "part 2", "part 3"]);
+}

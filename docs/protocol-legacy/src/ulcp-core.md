@@ -1723,8 +1723,11 @@ Id | Name
   destination.
 
 `STATUS_CCA_FAILURE`
-: The packet was not sent due to a CCA failure. This status code is only
-  emitted when sending data to a packet stream with a TID other than zero.
+: The packet was not sent due to a CCA failure, or because the device is
+  leaving the channel to an acknowledgment during an
+  [ACK quiet period](channel-access.md#ack-quiet-period). The host may send
+  it again. This status code is only emitted when sending data to a packet
+  stream with a TID other than zero.
 
 `STATUS_DUTY_LIMIT`
 : The packet cannot be sent because it would exceed the currently set

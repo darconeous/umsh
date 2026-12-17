@@ -121,13 +121,19 @@ D_ack    = 0.25 × T_frame
 deadline = D_ack − 16 × T_sym
 ```
 
-`T_sym` is the LoRa symbol duration, `2^SF / BW`. Both use `T_frame` with a 32-symbol preamble, whatever preamble the node transmits, and are not rounded. A forwarder MAY hold back longer than `D_ack`. An acknowledgment that begins by the deadline is still in its preamble when `D_ack` ends, so a forwarder that hears the acknowledging node finds the channel busy when its hold-back ends, however long the acknowledgment lasts. An acknowledgment that outlasts `D_ack` is not protected from forwarders that do not hear the acknowledging node.
+`T_sym` is the LoRa symbol duration, `2^SF / BW`. Both use `T_frame` with a 32-symbol preamble, whatever preamble the node transmits, and are not rounded. A forwarder MAY hold back longer than `D_ack`. An acknowledgment that begins by the deadline is still in its preamble when `D_ack` ends, so a forwarder that hears the acknowledging node finds the channel busy when its hold-back ends, however long the acknowledgment lasts. An acknowledgment that outlasts `D_ack` is not protected from nodes that do not hear the acknowledging node.
 
 A packet received with source-route hops still pending does not elicit an immediate ACK from its destination, so `D_ack` does not apply when forwarding it.
 
+## ACK Quiet Period
+
+The transmission of an ack-requested packet (UNAR or GUAR) starts an **ACK quiet period** if the packet, as transmitted, has no remaining source-route hops, and has no `FHOPS` or one whose `FHOPS_REM + FHOPS_ACC` is at most 1. A node that transmits the packet, or receives it on the LoRa channel, MUST NOT begin another transmission until `D_ack` after the packet ends, or until it transmits or receives an acknowledgment carrying the packet's `ack_mic`, whichever is first. This applies whatever the node would transmit, whether it originated the packet, forwarded it, or only received it, and whether or not it can authenticate it. The one exception is the acknowledgment itself, which the packet's destination transmits.
+
+A packet sent to a direct neighbor, or along a source route, normally starts a quiet period when it reaches its destination. A packet flooded further starts none.
+
 ## Immediate ACK Transmission
 
-When a node is the final destination of an ack-requested packet (UNAR or GUAR) and the packet has no remaining source route hops, the node SHOULD transmit its acknowledgment immediately—without performing CAD—provided the radio is available for transmission. The acknowledgment is a MAC ack, or a packet carrying an [Ack MIC option](packet-options.md#ack-mic-option-8) sent in answer to the packet, such as a [Route Report](mac-commands.md#route-report-15). This is warranted because the channel is known to have been clear at the moment the received packet ended, and flood forwarders hold their transmissions back by the [ACK protection interval](#ack-protection-interval) so the acknowledgment gets first use of the channel.
+When a node is the final destination of an ack-requested packet (UNAR or GUAR) and the packet has no remaining source route hops, the node SHOULD transmit its acknowledgment immediately—without performing CAD—provided the radio is available for transmission. The acknowledgment is a MAC ack, or a packet carrying an [Ack MIC option](packet-options.md#ack-mic-option-8) sent in answer to the packet, such as a [Route Report](mac-commands.md#route-report-15). This is warranted because the channel is known to have been clear at the moment the received packet ended, and flood forwarders, with every node in an [ACK quiet period](#ack-quiet-period), hold their transmissions back by the [ACK protection interval](#ack-protection-interval) so the acknowledgment gets first use of the channel.
 
 An immediate acknowledgment MUST begin before the [acknowledgment deadline](#ack-protection-interval). A node that cannot begin by then performs normal CAD and backoff before transmitting it, as it does when the radio is not immediately available.
 

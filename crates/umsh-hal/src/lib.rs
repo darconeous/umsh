@@ -234,10 +234,9 @@ pub const ACK_TIMING_PREAMBLE_SYMBOLS: u16 = 32;
 /// are measured from the end of the packet acknowledged.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AckTiming {
-    /// `D_ack`: how long a forwarder holds back a frame that could collide
-    /// with an immediate acknowledgment of the same packet. A quarter of
-    /// `T_frame` at a [32-symbol](ACK_TIMING_PREAMBLE_SYMBOLS) preamble,
-    /// rounded up.
+    /// `D_ack`: how long a node holds back a frame that could collide with
+    /// an immediate acknowledgment. A quarter of `T_frame` at a
+    /// [32-symbol](ACK_TIMING_PREAMBLE_SYMBOLS) preamble, rounded up.
     pub d_ack_ms: u32,
     /// The latest an immediate acknowledgment may begin: `D_ack` less 16
     /// symbols, rounded down.
@@ -327,8 +326,8 @@ pub trait Radio {
         (u64::from(self.t_frame_ms()) * len).div_ceil(max) as u32
     }
 
-    /// When an immediate acknowledgment may go, and how long a forwarder
-    /// holds back for one.
+    /// When an immediate acknowledgment may go, and how long other frames
+    /// are held back for one.
     ///
     /// A radio that knows its modulation should answer from it, at a
     /// 32-symbol preamble whatever it transmits. The default estimates

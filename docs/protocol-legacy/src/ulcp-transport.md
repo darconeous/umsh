@@ -158,6 +158,15 @@ maximum-size frame at the current settings, since no reception the host
 can have heard of ends that far in the future. When `TX_FLAG_NOCCA_UNTIL`
 is set and `TX_NOCCA_UNTIL` is absent, the device uses CCA.
 
+During an [ACK quiet period](channel-access.md#ack-quiet-period) started by
+a packet that the device received on the radio channel, or that its own node
+transmitted, the device does not begin a transmission that uses CCA. It
+refuses the packet with `STATUS_CCA_FAILURE`, as it does when CCA finds the
+channel busy, whatever the packet contains. A packet whose `TX_NOCCA_UNTIL`
+passes while it waits for the radio MAY instead be transmitted, using CCA,
+once the quiet period ends. A packet that the host sends starts no quiet
+period at the device: the host observes the quiet periods of its own packets.
+
 #### Metadata for Recv
 
 The `Recv` metadata is the following fields in order:

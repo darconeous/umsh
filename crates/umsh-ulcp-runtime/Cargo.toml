@@ -32,6 +32,7 @@ default = ["radio", "counters", "driver"]
 radio = [
     "dep:umsh-radio-loraphy",
     "dep:embassy-futures",
+    "dep:embassy-time",
     "dep:umsh-hal",
     "dep:heapless",
     "dep:umsh-ulcp",

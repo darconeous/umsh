@@ -6,14 +6,25 @@
 //! owns the real bundle and gives every client a private virtual
 //! [`Channels`] of the same type:
 //!
-//! - **TX**: requests are granted one at a time (round-robin under
-//!   contention) and forwarded to the real TX queue; the real `tx_done`
+//! - **TX**: requests are granted one at a time (round-robin among those
+//!   waiting) and forwarded to the real TX queue; the real `tx_done`
 //!   result is routed to the granting client's own `tx_done`, so each
 //!   client sees exactly the completions for its own requests. Once the
 //!   frame is on the air every *other* client receives a copy of it,
 //!   marked [`RxOrigin::LocalTx`]. A radio cannot hear itself, but the
 //!   clients share one antenna, and a client that never learns what the
-//!   antenna beside it emitted cannot talk to it at all.
+//!   antenna beside it emitted cannot talk to it at all. A medium client
+//!   whose own request was waiting meanwhile gets it back as a busy
+//!   channel, as a radio of its own, hearing that frame, would have
+//!   answered: it decided to send before it knew of the frame, and what
+//!   the frame was may change that (it may be due an acknowledgment). The
+//!   session's requests keep their place instead: the host behind it learns
+//!   of the frame a round trip later, so a refusal would only delay them.
+//!   They are refused only while the channel is being left to an
+//!   acknowledgment (see below).
+//!   A client whose requests keep coming back this way is given the next
+//!   turn, and the others are held until it asks again
+//!   ([`MAX_RETURNS`]).
 //! - **RX**: every received frame is fanned out to every client. Dual
 //!   delivery is what the ULCP spec requires—frames addressed
 //!   to the device identity are processed by the device itself *and*
@@ -25,6 +36,23 @@
 //! the *next* TX waits for the previous completion. The runner-side
 //! controls (`DeviceControl`: settings, RSSI sampling) are single-owner
 //! device-domain state and bypass the mux entirely.
+//!
+//! # Leaving the channel to an acknowledgment
+//!
+//! Some frames keep every node that sends or hears one off the air until
+//! the acknowledgment is through (UEP-0012 § Acknowledgment Quiet Period).
+//! The medium clients each observe that for themselves. The host behind the
+//! session cannot: it hears only what its receive filters let through, and
+//! that late. So the mux observes it for the session, and answers a request
+//! that senses the channel as if it had found the channel busy. A request
+//! that still skips sensing, as an immediate acknowledgment does, goes at
+//! once, and one that no longer may waits until the channel is free. The
+//! host's acknowledgment of a packet this device's own node sent has no
+//! such claim, and is refused like any other frame.
+//!
+//! What the session transmits starts no such wait. Its host knows what it
+//! sent, and the frame is the host's own to interpret: it need not even be
+//! UMSH.
 //!
 //! # Backhaul mode
 //!
@@ -58,11 +86,12 @@ use core::future::poll_fn;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::task::Poll;
 
-use embassy_futures::select::{Either4, select4};
+use embassy_futures::select::{Either, Either4, select, select4};
 use embassy_sync::blocking_mutex::raw::RawMutex;
-use umsh_core::{Fcf, UMSH_VERSION};
-use umsh_hal::{RxInfo, RxOrigin, Snr, TxError};
-use umsh_radio_loraphy::{Channels, MAX_PAYLOAD, RxFrame, TxRequest};
+use embassy_time::{Duration, Instant, Timer};
+use umsh_core::{Fcf, UMSH_VERSION, ack_quiet_mic, acknowledged_mic};
+use umsh_hal::{CadPolicy, Radio, RxInfo, RxOrigin, Snr, TxError};
+use umsh_radio_loraphy::{Channels, LoraphyRadio, MAX_PAYLOAD, RxFrame, TxRequest};
 use umsh_ulcp::stats::{Counter, StatsLedger};
 
 /// Index in `clients` of the ULCP session's virtual bundle.
@@ -71,6 +100,16 @@ use umsh_ulcp::stats::{Counter, StatsLedger};
 /// so the mux has to know which client is which. Every board wires the
 /// session first.
 const SESSION: usize = 0;
+
+/// How many of a client's requests in a row come back because another
+/// client's frame aired, before the radio is held for its next one. A host
+/// with a backlog has its next frame waiting the moment one ends, and
+/// without this would leave the device node no turn until the node gave its
+/// frame up. A few returns cost less than holding the host back each time.
+const MAX_RETURNS: u8 = 3;
+
+/// The most clients a mux serves.
+const MAX_CLIENTS: usize = 4;
 
 /// How the mux is routing: a mirror of
 /// [`Session::backhaul`](umsh_ulcp_device::Session::backhaul), refreshed
@@ -171,6 +210,11 @@ where
     for bridge in bridges {
         assert!(bridge.node != SESSION && bridge.node < clients.len());
     }
+    assert!(clients.len() <= MAX_CLIENTS);
+    // How many requests each client has had returned since its last grant.
+    let mut returns = [0u8; MAX_CLIENTS];
+    // The client the radio is held for, and until when.
+    let mut turn: Option<(usize, Instant)> = None;
     // Which attachment the next hand-off scan starts at.
     let mut handoff_start: usize = 0;
     // The transmit currently at the radio, if any. The frame bytes are
@@ -181,6 +225,10 @@ where
     // Where the next contended TX scan starts, so one busy client cannot
     // starve the others.
     let mut arbitration_start: usize = 0;
+    // The acknowledgment the session is being kept off the air for, and an
+    // acknowledgment of its own waiting meanwhile.
+    let mut quiet: Option<AckQuiet> = None;
+    let mut held: Option<TxRequest> = None;
 
     loop {
         // Only wait for a TX completion while one is outstanding, so a
@@ -197,9 +245,29 @@ where
         // Only grant a new transmit while the radio is free; queued
         // requests keep waiting in their client's virtual TX queue.
         let next_tx = async {
-            match in_flight {
-                None => receive_any_tx(clients, arbitration_start).await,
-                Some(_) => core::future::pending().await,
+            if in_flight.is_some() {
+                return core::future::pending().await;
+            }
+            let quiet_until = held.as_ref().and(quiet).map(|quiet| quiet.until);
+            if quiet_until.is_none_or(|until| Instant::now() >= until)
+                && let Some(request) = held.take()
+            {
+                return Some((SESSION, request));
+            }
+            let request = receive_any_tx(clients, arbitration_start, |index| {
+                // A session in backhaul mode has no use for the radio, so
+                // nothing holds it.
+                (index != SESSION || held.is_none())
+                    && (turn.is_none_or(|(who, _)| index == who)
+                        || (index == SESSION && mode.backhaul()))
+            });
+            let until = turn.map(|(_, until)| until);
+            match until.into_iter().chain(quiet_until).min() {
+                None => Some(request.await),
+                Some(until) => match select(request, Timer::at(until)).await {
+                    Either::First(request) => Some(request),
+                    Either::Second(()) => None,
+                },
             }
         };
 
@@ -254,6 +322,7 @@ where
                 // it hears nothing off the air.
                 let skip = mode.backhaul().then_some(SESSION);
                 deliver(clients, skip, &frame.data, frame.info);
+                note_aired(&mut quiet, real, &frame.data);
             }
             Either4::Second(result) => {
                 let Some(sent) = in_flight.take() else {
@@ -285,9 +354,41 @@ where
                         &sent.data,
                         unmeasured(sent.data.len(), RxOrigin::LocalTx),
                     );
+                    if sent.owner != SESSION {
+                        note_aired(&mut quiet, real, &sent.data);
+                    }
+                    for (index, client) in clients.iter().enumerate() {
+                        if index == SESSION || index == sent.owner {
+                            continue;
+                        }
+                        while let Ok(request) = client.tx.try_receive() {
+                            client.complete(&request, Err(TxError::CadTimeout));
+                            if let Some(stats) = stats {
+                                stats.bump(Counter::TxChannelBusy);
+                            }
+                            returns[index] = returns[index].saturating_add(1);
+                        }
+                        if turn.is_none() && returns[index] >= MAX_RETURNS {
+                            // Long enough for the longest busy backoff, or
+                            // a quiet period, and some.
+                            let hold_ms = LoraphyRadio::new(real, 0).t_frame_ms() / 2;
+                            turn = Some((
+                                index,
+                                Instant::now() + Duration::from_millis(u64::from(hold_ms)),
+                            ));
+                        }
+                    }
                 }
             }
-            Either4::Third((who, request)) => {
+            Either4::Third(None) => {
+                // The client the radio was held for did not ask again, so
+                // the radio is anyone's. Otherwise the session's own
+                // acknowledgment may go now.
+                if let Some((who, _)) = turn.take_if(|&mut (_, until)| Instant::now() >= until) {
+                    returns[who] = 0;
+                }
+            }
+            Either4::Third(Some((who, request))) => {
                 // Drop any stale latched completion (e.g. from an earlier
                 // transmit whose requester was cancelled before consuming
                 // it) so the client can only observe this request's
@@ -330,6 +431,23 @@ where
                     continue;
                 }
 
+                if who == SESSION
+                    && quiet.is_some_and(|quiet| Instant::now() < quiet.until)
+                    && !request.cad.skips_cad_at(Instant::now().as_millis())
+                {
+                    if matches!(request.cad, CadPolicy::Gate) {
+                        clients[SESSION].complete(&request, Err(TxError::CadTimeout));
+                        if let Some(stats) = stats {
+                            stats.bump(Counter::TxChannelBusy);
+                        }
+                    } else {
+                        held = Some(request);
+                    }
+                    continue;
+                }
+
+                returns[who] = 0;
+                turn = turn.filter(|&(held_for, _)| held_for != who);
                 let data = request.data.clone();
                 let id = request.id;
                 real.tx.send(request).await;
@@ -341,6 +459,36 @@ where
             }
             Either4::Fourth(index) => handoff_start = (index + 1) % bridges.len(),
         }
+    }
+}
+
+/// An acknowledgment the channel is being left to.
+#[derive(Clone, Copy)]
+struct AckQuiet {
+    /// The `ack_mic` it will carry.
+    ack_mic: [u8; 4],
+    /// When the wait for it ends, if it is not heard first.
+    until: Instant,
+}
+
+/// Follow what a frame that has just left the air says about the channel:
+/// it may leave it to an acknowledgment, or be the one waited for.
+fn note_aired<M, const RX: usize, const TX: usize>(
+    quiet: &mut Option<AckQuiet>,
+    real: &'static Channels<M, RX, TX>,
+    frame: &[u8],
+) where
+    M: RawMutex,
+{
+    if quiet.is_some_and(|quiet| acknowledged_mic(frame) == Some(quiet.ack_mic)) {
+        *quiet = None;
+    }
+    if let Some(ack_mic) = ack_quiet_mic(frame) {
+        let d_ack_ms = LoraphyRadio::new(real, 0).ack_timing().d_ack_ms;
+        *quiet = Some(AckQuiet {
+            ack_mic,
+            until: Instant::now() + Duration::from_millis(u64::from(d_ack_ms)),
+        });
     }
 }
 
@@ -430,11 +578,12 @@ where
     delivered
 }
 
-/// Wait for a TX request from any client, scanning from `start` so
-/// arbitration round-robins instead of always favoring client 0.
+/// Wait for a TX request from any client `may_ask` admits, scanning from
+/// `start` so arbitration round-robins instead of always favoring client 0.
 async fn receive_any_tx<M, const RX: usize, const TX: usize>(
     clients: &[&Channels<M, RX, TX>],
     start: usize,
+    may_ask: impl Fn(usize) -> bool,
 ) -> (usize, TxRequest)
 where
     M: RawMutex,
@@ -447,7 +596,9 @@ where
         }
         for offset in 0..clients.len() {
             let index = (start + offset) % clients.len();
-            if let Ok(request) = clients[index].tx.try_receive() {
+            if may_ask(index)
+                && let Ok(request) = clients[index].tx.try_receive()
+            {
                 return Poll::Ready((index, request));
             }
         }
@@ -462,7 +613,6 @@ mod tests {
     use core::future::Future;
     use core::sync::atomic::{AtomicUsize, Ordering};
     use core::task::{Context, Waker};
-    use embassy_futures::select::{Either, select};
     use embassy_sync::blocking_mutex::raw::NoopRawMutex;
     use lora_phy::mod_params::RadioError;
     use std::sync::Arc;
@@ -837,10 +987,11 @@ mod tests {
             for _ in 0..3 {
                 let granted = real.tx.receive().await;
                 order.push(granted.data[0]);
-                real.tx_done.signal((0, Ok(())));
+                // Busy, since a frame that airs returns B's request.
+                real.tx_done.signal((0, Err(TxError::CadTimeout)));
                 // Consume the routed completion so the next wait is clean.
                 let owner = if order.last() == Some(&0xB1) { b } else { a };
-                assert!(owner.tx_done.wait().await.1.is_ok());
+                assert!(owner.tx_done.wait().await.1.is_err());
             }
             assert_eq!(order, [0xA1, 0xB1, 0xA2]);
         });
@@ -943,6 +1094,320 @@ mod tests {
                 a.rx.try_receive().is_err(),
                 "a transmitter must not hear itself"
             );
+        });
+    }
+
+    /// A medium client decided on its waiting request before the frame that
+    /// went out meanwhile, so it gets the request back along with the frame
+    /// and decides again. The session's request keeps its place.
+    #[test]
+    fn a_request_that_waited_out_a_frame_is_returned() {
+        let real = channels();
+        let session = channels();
+        let node = channels();
+        let other = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node, other]));
+        let stats = ledger();
+
+        run_with_stats(real, clients, mode(), stats, async {
+            node.tx.send(tx_request(0xB1)).await;
+            assert_eq!(real.tx.receive().await.data.as_slice(), &[0xB1]);
+            session.tx.send(tx_request(0xA1)).await;
+            other.tx.send(tx_request(0xC1)).await;
+            real.tx_done.signal((0, Ok(())));
+            assert!(node.tx_done.wait().await.1.is_ok());
+            let (id, result) = other.tx_done.wait().await;
+            assert_eq!(id, 0xC1);
+            assert!(matches!(result, Err(TxError::CadTimeout)));
+            assert_eq!(
+                other.rx.try_receive().ok().unwrap().data.as_slice(),
+                &[0xB1],
+                "the frame is there by the time the request comes back"
+            );
+
+            assert_eq!(real.tx.receive().await.data.as_slice(), &[0xA1]);
+            node.tx.send(tx_request(0xB2)).await;
+            real.tx_done.signal((0, Ok(())));
+            assert!(session.tx_done.wait().await.1.is_ok());
+            assert!(node.tx_done.wait().await.1.is_err());
+            assert!(real.tx.try_receive().is_err());
+            assert_eq!(stats.get(Counter::TxPackets), 2);
+            assert_eq!(stats.get(Counter::TxChannelBusy), 2);
+        });
+    }
+
+    /// A host whose next frame is always waiting does not keep the node off
+    /// the air: after a few returns the radio is held for the node, and
+    /// released if the node has nothing more to send.
+    #[test]
+    fn a_busy_host_leaves_the_node_a_turn() {
+        let real = channels();
+        real.note_modulation(7, 500_000, 5, 32);
+        let session = channels();
+        let node = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node]));
+
+        run(real, clients, async {
+            for asks_again in [true, false] {
+                session.tx.send(tx_request(0xA1)).await;
+                for _ in 0..MAX_RETURNS {
+                    assert_eq!(real.tx.receive().await.data.as_slice(), &[0xA1]);
+                    node.tx.send(tx_request(0xB1)).await;
+                    real.tx_done.signal((0, Ok(())));
+                    assert!(session.tx_done.wait().await.1.is_ok());
+                    session.tx.send(tx_request(0xA1)).await;
+                    assert!(node.tx_done.wait().await.1.is_err());
+                    while node.rx.try_receive().is_ok() {}
+                }
+                embassy_futures::yield_now().await;
+                assert!(real.tx.try_receive().is_err(), "held for the node");
+                if asks_again {
+                    node.tx.send(tx_request(0xB1)).await;
+                    assert_eq!(real.tx.receive().await.data.as_slice(), &[0xB1]);
+                    real.tx_done.signal((0, Ok(())));
+                    assert!(node.tx_done.wait().await.1.is_ok());
+                }
+                assert_eq!(real.tx.receive().await.data.as_slice(), &[0xA1]);
+                real.tx_done.signal((0, Ok(())));
+                assert!(session.tx_done.wait().await.1.is_ok());
+                while session.rx.try_receive().is_ok() {}
+                while node.rx.try_receive().is_ok() {}
+            }
+        });
+    }
+
+    /// A unicast due an immediate acknowledgment carrying `[mic; 4]`.
+    fn due_an_ack(mic: u8) -> heapless::Vec<u8, MAX_PAYLOAD> {
+        let mut buf = [0u8; 64];
+        let packet = umsh_core::PacketBuilder::new(&mut buf)
+            .unicast(umsh_core::NodeHint([1, 2, 3]))
+            .source_hint(umsh_core::NodeHint([4, 5, 6]))
+            .frame_counter(7)
+            .ack_requested()
+            .payload(&[0; 8])
+            .build()
+            .unwrap();
+        let mut data = heapless::Vec::from_slice(packet.as_bytes()).unwrap();
+        let trailer = umsh_core::PacketHeader::parse(&data).unwrap().mic_range;
+        data[trailer].fill(mic);
+        data
+    }
+
+    fn ack_for(mic: u8) -> heapless::Vec<u8, MAX_PAYLOAD> {
+        let mut buf = [0u8; 64];
+        let ack = umsh_core::PacketBuilder::new(&mut buf)
+            .mac_ack([mic; 8])
+            .build()
+            .unwrap();
+        heapless::Vec::from_slice(ack).unwrap()
+    }
+
+    fn heard(data: heapless::Vec<u8, MAX_PAYLOAD>) -> RxFrame {
+        RxFrame {
+            data,
+            ..rx_frame(0)
+        }
+    }
+
+    fn sent(data: heapless::Vec<u8, MAX_PAYLOAD>) -> TxRequest {
+        TxRequest {
+            data,
+            ..tx_request(0)
+        }
+    }
+
+    fn request_with(tag: u8, cad: CadPolicy) -> TxRequest {
+        TxRequest {
+            cad,
+            ..tx_request(tag)
+        }
+    }
+
+    /// Have the radio hear `data`, and see it through to every client.
+    async fn hear(
+        real: &TestCh,
+        clients: &[&'static TestCh],
+        data: heapless::Vec<u8, MAX_PAYLOAD>,
+    ) {
+        real.rx.send(heard(data)).await;
+        for client in clients {
+            client.rx.receive().await;
+        }
+    }
+
+    /// Whether the session's request to send, sensing the channel, reaches
+    /// the radio. It is told of a busy channel otherwise.
+    async fn session_may_send(real: &TestCh, session: &TestCh) -> bool {
+        session.tx.send(request_with(0xA1, CadPolicy::Gate)).await;
+        match select(real.tx.receive(), session.tx_done.wait()).await {
+            Either::First(granted) => {
+                assert_eq!(granted.data.as_slice(), &[0xA1]);
+                real.tx_done.signal((0, Ok(())));
+                assert!(session.tx_done.wait().await.1.is_ok());
+                true
+            }
+            Either::Second((id, result)) => {
+                assert_eq!(id, 0xA1);
+                assert!(matches!(result, Err(TxError::CadTimeout)));
+                false
+            }
+        }
+    }
+
+    /// A packet due an acknowledgment keeps the session's other frames off
+    /// the air until the acknowledgment is heard. A frame that skips the
+    /// channel check is the host's own acknowledgment, and goes.
+    #[test]
+    fn the_session_is_refused_until_the_acknowledgment_is_heard() {
+        let real = channels();
+        // D_ack outlasts the test.
+        real.note_modulation(12, 62_500, 8, 32);
+        let session = channels();
+        let node = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node]));
+        let stats = ledger();
+
+        run_with_stats(real, clients, mode(), stats, async {
+            hear(real, clients, ack_for(0x77)).await;
+            assert!(session_may_send(real, session).await);
+            node.rx.receive().await;
+
+            hear(real, clients, due_an_ack(0x77)).await;
+            assert!(!session_may_send(real, session).await);
+            assert_eq!(stats.get(Counter::TxChannelBusy), 1);
+
+            let deadline_ms = Instant::now().as_millis() + 60_000;
+            let ack = request_with(0xA2, CadPolicy::SkipUntil { deadline_ms });
+            session.tx.send(ack).await;
+            assert_eq!(real.tx.receive().await.data.as_slice(), &[0xA2]);
+            real.tx_done.signal((0, Ok(())));
+            assert!(session.tx_done.wait().await.1.is_ok());
+            node.rx.receive().await;
+
+            hear(real, clients, ack_for(0x78)).await;
+            assert!(!session_may_send(real, session).await, "another packet's");
+            hear(real, clients, ack_for(0x77)).await;
+            assert!(session_may_send(real, session).await);
+        });
+    }
+
+    /// The node's own sends keep the session quiet as what is heard does,
+    /// a frame already waiting included. The session's own do not.
+    #[test]
+    fn the_session_is_refused_after_the_nodes_send_and_not_its_own() {
+        let real = channels();
+        real.note_modulation(12, 62_500, 8, 32);
+        let session = channels();
+        let node = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node]));
+
+        run(real, clients, async {
+            session.tx.send(sent(due_an_ack(0x11))).await;
+            real.tx.receive().await;
+            real.tx_done.signal((0, Ok(())));
+            assert!(session.tx_done.wait().await.1.is_ok());
+            assert!(session_may_send(real, session).await);
+
+            node.tx.send(sent(due_an_ack(0x22))).await;
+            real.tx.receive().await;
+            session.tx.send(request_with(0xA1, CadPolicy::Gate)).await;
+            real.tx_done.signal((0, Ok(())));
+            assert!(session.tx_done.wait().await.1.is_err());
+            assert!(real.tx.try_receive().is_err());
+            assert!(
+                session.rx.try_receive().is_ok(),
+                "the frame is there by the time the refusal is"
+            );
+        });
+    }
+
+    /// With no acknowledgment heard, the session may send once `D_ack` has
+    /// passed. An acknowledgment of its own that must sense the channel
+    /// waits until then, or until the other is heard, and is not refused.
+    #[test]
+    fn the_session_waits_no_longer_than_the_channel_is_left() {
+        let real = channels();
+        let session = channels();
+        let node = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node]));
+        let late = [
+            CadPolicy::SkipUntil { deadline_ms: 0 },
+            CadPolicy::RetryFor { timeout_ms: 1 },
+        ];
+
+        run(real, clients, async {
+            real.note_modulation(7, 500_000, 5, 32);
+            let d_ack =
+                Duration::from_millis(u64::from(LoraphyRadio::new(real, 0).ack_timing().d_ack_ms));
+            for cad in late {
+                let start = Instant::now();
+                hear(real, clients, due_an_ack(0x33)).await;
+                session.tx.send(request_with(0xA3, cad)).await;
+                assert_eq!(real.tx.receive().await.data.as_slice(), &[0xA3]);
+                assert!(start.elapsed() >= d_ack);
+                real.tx_done.signal((0, Ok(())));
+                assert!(session.tx_done.wait().await.1.is_ok());
+                node.rx.receive().await;
+            }
+            hear(real, clients, due_an_ack(0x34)).await;
+            Timer::after(d_ack).await;
+            assert!(session_may_send(real, session).await);
+            node.rx.receive().await;
+
+            real.note_modulation(12, 62_500, 8, 32);
+            for cad in late {
+                hear(real, clients, due_an_ack(0x35)).await;
+                session.tx.send(request_with(0xA4, cad)).await;
+                // The medium's clients keep their own quiet.
+                node.tx.send(tx_request(0xB1)).await;
+                assert_eq!(real.tx.receive().await.data.as_slice(), &[0xB1]);
+                real.tx_done.signal((0, Ok(())));
+                assert!(node.tx_done.wait().await.1.is_ok());
+                session.rx.receive().await;
+                embassy_futures::yield_now().await;
+                assert!(real.tx.try_receive().is_err());
+
+                hear(real, clients, ack_for(0x35)).await;
+                assert_eq!(real.tx.receive().await.data.as_slice(), &[0xA4]);
+                real.tx_done.signal((0, Ok(())));
+                assert!(session.tx_done.wait().await.1.is_ok());
+                node.rx.receive().await;
+            }
+        });
+    }
+
+    /// A session in backhaul mode sends nothing over the air, so what is on
+    /// it is no reason to refuse.
+    #[test]
+    fn a_backhauled_session_is_not_refused() {
+        let real = channels();
+        real.note_modulation(12, 62_500, 8, 32);
+        let session = channels();
+        let node = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node]));
+
+        run_with_mode(real, clients, backhaul_mode(), async {
+            real.rx.send(heard(due_an_ack(0x44))).await;
+            node.rx.receive().await;
+            session.tx.send(request_with(0xA1, CadPolicy::Gate)).await;
+            assert!(session.tx_done.wait().await.1.is_ok());
+        });
+    }
+
+    #[test]
+    fn a_request_behind_a_frame_that_never_aired_keeps_its_place() {
+        let real = channels();
+        let session = channels();
+        let node = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node]));
+
+        run(real, clients, async {
+            session.tx.send(tx_request(0xA1)).await;
+            let _ = real.tx.receive().await;
+            node.tx.send(tx_request(0xB1)).await;
+            real.tx_done.signal((0, Err(TxError::CadTimeout)));
+            assert_eq!(real.tx.receive().await.data.as_slice(), &[0xB1]);
+            assert!(node.tx_done.try_take().is_none());
         });
     }
 

@@ -40,6 +40,7 @@
 //! assert_eq!(header.body_range.len(), 5);
 //! ```
 
+mod ack_quiet;
 pub mod base58;
 mod builder;
 mod error;
@@ -52,6 +53,7 @@ mod region_option;
 pub mod route_report;
 mod route_slack;
 
+pub use ack_quiet::{ack_mic_option, ack_quiet_mic, acknowledged_mic, source_route_consumed};
 pub use builder::{
     BroadcastBuilder, GroupUnicastBuilder, MacAckBuilder, MulticastBuilder, PacketBuilder,
     UnicastBuilder, state,

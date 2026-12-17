@@ -440,3 +440,24 @@ fn a_forward_waiting_on_its_next_hop_does_not_hold_the_handle() {
     let mac = cell.into_inner();
     assert_eq!(awaiting(&mac), 1, "with the forward still waiting");
 }
+
+/// The hop that empties a route draws the destination's immediate
+/// acknowledgment, so the repeater holds its next frame back for it. A hop
+/// with another still to come draws none.
+#[test]
+fn the_hop_that_empties_a_route_leaves_room_for_the_acknowledgment() {
+    for (hops_after, held) in [(0, true), (1, false)] {
+        let mut mac = make_repeater_mac();
+        let mut route = std::vec![repeater_hint(&mac)];
+        route.extend(core::iter::repeat_n(RepeaterHint([0x51, 0x52]), hops_after));
+        receive(&mut mac, &routed_unicast(b"hop", true, None, &route));
+        assert!(transmit(&mut mac).is_some());
+
+        mac.tx_queue_mut()
+            .enqueue(TxPriority::Application, b"app", None, None)
+            .unwrap();
+        assert_eq!(transmit(&mut mac).is_none(), held);
+        mac.clock().advance_ms(D_ACK_MS);
+        assert_eq!(transmit(&mut mac).is_some(), held);
+    }
+}

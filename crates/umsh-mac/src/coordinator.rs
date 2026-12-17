@@ -7,8 +7,9 @@ use umsh_core::{
     AddressBlock, BuildError, FloodHops, GroupHint, GroupId, GroupKey, NodeHint, OptionNumber,
     PacketBuilder, PacketHeader, PacketType, ParseError, ParsedOptions, PayloadType, PublicKey,
     RegionList, RegionOption, RepeaterHint, RouteEvidence, SIGNATURE_INPUT_MAX, SourceAddrRef,
-    UnsealedPacket, established_route_slack,
+    UnsealedPacket, ack_mic_option, ack_quiet_mic, acknowledged_mic, established_route_slack,
     options::{HopSignal, OptionEncoder, TraceRecord, TraceRef},
+    source_route_consumed,
 };
 use umsh_crypto::{
     AesProvider, CryptoEngine, CryptoError, DerivedGroupKeys, NodeIdentity, PairwiseKeys,
@@ -421,6 +422,19 @@ struct PostTxListen {
     receipt: SendReceipt,
     confirm_key: DupCacheKey,
     deadline_ms: u64,
+}
+
+/// The acknowledgment quiet period after the last frame this node sent or
+/// heard that starts one (UEP-0012 § Acknowledgment Quiet Period). The
+/// frame's destination acknowledges it without sensing the channel, so
+/// anything else sent meanwhile could collide with the acknowledgment.
+#[derive(Clone, Copy, Debug)]
+struct AckQuiet {
+    /// The `ack_mic` the acknowledgment will carry: the first four bytes of
+    /// the frame's MIC.
+    ack_mic: [u8; 4],
+    /// When `D_ack` ends, on the MAC's clock.
+    until_ms: u64,
 }
 
 /// The peer of a forward-secret session, as its local session key is
@@ -1626,6 +1640,16 @@ pub struct Mac<
     multicast_dup_cache: DuplicateCache<DUP>,
     tx_queue: TxQueue<TX, FRAME>,
     post_tx_listen: Option<PostTxListen>,
+    /// The quiet periods after the last frame that starts one that this
+    /// node sent, and the last it heard; see [`Self::may_air`]. They are
+    /// kept apart because a frame can be handed over only after this node
+    /// has sent again, and must not then cut that wait short.
+    ack_quiet_sent: Option<AckQuiet>,
+    ack_quiet_heard: Option<AckQuiet>,
+    /// Set when the channel turns out busy, until the radio has nothing more
+    /// received to hand over. Whatever held the channel may start a quiet
+    /// period, so the queue is not drained again before it is heard.
+    channel_unheard: bool,
     /// The one queued reply that may go without sensing the channel; see
     /// [`Self::enqueue_immediate_reply`].
     immediate_slot: Option<ImmediateSlot>,
@@ -1759,6 +1783,9 @@ impl<
             multicast_dup_cache: DuplicateCache::with_ttl_ms(crate::cache::FIRST_COPY_CACHE_TTL_MS),
             tx_queue: TxQueue::new(),
             post_tx_listen: None,
+            ack_quiet_sent: None,
+            ack_quiet_heard: None,
+            channel_unheard: false,
             immediate_slot: None,
             last_long_immediate_ms: None,
             last_duplicate_report_ms: None,
@@ -3703,11 +3730,13 @@ impl<
     ///
     /// Eligible means ready: the best entry whose `not_before_ms` has elapsed is
     /// sent, and an entry still waiting out a contention delay or CAD backoff is
-    /// passed over rather than holding back the traffic behind it. While a
+    /// passed over rather than holding back the traffic behind it, except that
+    /// an identity's later sends stay behind one that met a busy channel. While a
     /// post-transmit forwarding listen window is active, only immediate MAC ACK
-    /// traffic is eligible. Forwarded sends arm a new listen window after the
-    /// radio transmit completes. Non-immediate traffic honors queued CAD backoff
-    /// state and gives up after the configured maximum number of CAD attempts.
+    /// traffic is eligible, and during an acknowledgment quiet period, only this
+    /// node's own acknowledgment of the packet that started it is. Forwarded sends arm a new listen window after the radio transmit
+    /// completes. Non-immediate traffic honors queued CAD backoff state and gives
+    /// up after the configured maximum number of CAD attempts.
     ///
     /// Cancel-safe: the frame stays queued until the radio has answered, so a
     /// caller that drops this future mid-transmit (losing a `select!`, say)
@@ -3727,23 +3756,18 @@ impl<
         // heard the first would refuse the second as a replay. So the
         // reservation a send scheduled is committed before its frame goes
         // out—only reservations already scheduled are written, and with
-        // none due this touches no storage. Only immediate replies may go
-        // during a listen window, so only theirs are looked at then.
-        let listening = self.post_tx_listen.is_some();
+        // none due this touches no storage. Only the frames that may go now
+        // are looked at.
         if self.tx_queue.contains_matching(|entry| {
-            entry.is_ready(now_ms)
-                && (!listening || entry.priority == TxPriority::ImmediateAck)
-                && !Self::counter_reserved_for(&self.identities, entry)
+            self.may_air(entry, now_ms) && !Self::counter_reserved_for(&self.identities, entry)
         }) {
             let _ = self.service_counter_persistence().await;
             self.hold_unreserved(now_ms, on_event);
         }
-        let queued = if self.post_tx_listen.is_some() {
-            self.tx_queue.peek_ready_immediate_ack(now_ms)
-        } else {
-            self.tx_queue.peek_ready(now_ms)
-        };
-        let Some(queued) = queued else {
+        let Some(queued) = self
+            .tx_queue
+            .peek_matching(|entry| self.may_air(entry, now_ms))
+        else {
             return Ok(None);
         };
 
@@ -3810,7 +3834,11 @@ impl<
             // back.
             Err(error @ (TxError::CadTimeout | TxError::DutyLimited)) => {
                 let mut queued = queued;
-                queued.duty_limited |= matches!(error, TxError::DutyLimited);
+                if matches!(error, TxError::DutyLimited) {
+                    queued.duty_limited = true;
+                } else {
+                    self.channel_unheard = true;
+                }
                 let next_attempt = queued.cad_attempts.saturating_add(1);
                 if next_attempt >= MAX_CAD_ATTEMPTS {
                     self.forget_unaired_forward(&queued);
@@ -3835,10 +3863,12 @@ impl<
                             .random_range(..(backoff_hi_ms - backoff_lo_ms).saturating_add(1)),
                     ),
                 );
-                queued.not_before_ms = now_ms.saturating_add(backoff_ms);
+                // From the refusal, which can come a whole frame after the
+                // attempt began.
+                queued.not_before_ms = self.clock.now_ms().saturating_add(backoff_ms);
                 queued.cad_attempts = next_attempt;
                 self.tx_queue
-                    .enqueue_entry(queued)
+                    .put_back(queued)
                     .map_err(|_| MacError::QueueFull)?;
                 return Ok(None);
             }
@@ -3865,6 +3895,15 @@ impl<
         // get: a repeater's whole output would otherwise be invisible.
         MacCounters::bump(&mut self.counters.tx_frames);
         self.remember_transmitted(&queued);
+        if self
+            .ack_quiet_heard
+            .is_some_and(|quiet| Self::acknowledges(&queued, &quiet.ack_mic))
+        {
+            self.ack_quiet_heard = None;
+        }
+        self.ack_quiet_sent = self
+            .ack_quiet_after(queued.frame.as_slice())
+            .or(self.ack_quiet_sent);
         if let Some(identity_id) = identity_id {
             on_event(
                 identity_id,
@@ -3888,6 +3927,63 @@ impl<
             self.rearm_tracked_forward(queued);
         }
         Ok(receipt)
+    }
+
+    /// Whether `entry` may go on the air now, as far as what was on it
+    /// before goes, and what is ahead of it in line.
+    ///
+    /// During an acknowledgment quiet period, only the acknowledgment it is
+    /// for may go, which this node has if the packet was for it. An immediate
+    /// reply to a later packet loses nothing by waiting: a packet that began
+    /// after the frame that started the period runs longer than the margin
+    /// between `D_ack` and the acknowledgment deadline, so its own deadline
+    /// comes after the period ends. During the longer wait for a forwarding
+    /// confirmation, acknowledgments may go.
+    fn may_air(&self, entry: &QueuedTx<FRAME>, now_ms: u64) -> bool {
+        self.listen_permits(entry, now_ms)
+            && !self.tx_queue.is_behind_a_busy_send(entry, now_ms)
+            && [self.ack_quiet_sent, self.ack_quiet_heard]
+                .into_iter()
+                .flatten()
+                .filter(|quiet| now_ms < quiet.until_ms)
+                .all(|quiet| Self::acknowledges(entry, &quiet.ack_mic))
+    }
+
+    /// Whether `entry` is this node's acknowledgment of the packet `ack_mic`
+    /// names: a MAC ack, or a packet carrying an Ack MIC option.
+    fn acknowledges(entry: &QueuedTx<FRAME>, ack_mic: &[u8; 4]) -> bool {
+        entry.priority == TxPriority::ImmediateAck
+            && acknowledged_mic(entry.frame.as_slice()) == Some(*ack_mic)
+    }
+
+    /// Whether `entry` is ready and the post-transmit listen window, if one
+    /// is open, lets it go.
+    fn listen_permits(&self, entry: &QueuedTx<FRAME>, now_ms: u64) -> bool {
+        entry.is_ready(now_ms)
+            && (self.post_tx_listen.is_none() || entry.priority == TxPriority::ImmediateAck)
+    }
+
+    /// When the next acknowledgment quiet period to end does so, during one.
+    /// What the other still holds back waits on for that.
+    pub(crate) fn ack_quiet_until(&self, now_ms: u64) -> Option<u64> {
+        [self.ack_quiet_sent, self.ack_quiet_heard]
+            .into_iter()
+            .flatten()
+            .map(|quiet| quiet.until_ms)
+            .filter(|&until_ms| now_ms < until_ms)
+            .min()
+    }
+
+    /// The quiet period that `frame`, which has just left the air, starts,
+    /// if it starts one.
+    fn ack_quiet_after(&self, frame: &[u8]) -> Option<AckQuiet> {
+        Some(AckQuiet {
+            ack_mic: ack_quiet_mic(frame)?,
+            until_ms: self
+                .clock
+                .now_ms()
+                .saturating_add(self.ack_guard_delay_ms()),
+        })
     }
 
     /// Mark a frame that just aired as one this repeater has carried, so a
@@ -4124,15 +4220,17 @@ impl<
 
     /// Keep transmitting until the queue is empty.
     ///
-    /// Progress stops when CAD keeps reporting busy, when a post-transmit listen window blocks
-    /// normal traffic, or when the queue is otherwise unable to shrink further in the current cycle.
+    /// Progress stops when CAD reports busy, until the radio has handed over
+    /// everything it received meanwhile; when a post-transmit listen window or an
+    /// acknowledgment quiet period blocks normal traffic, or when the queue is otherwise unable
+    /// to shrink further in the current cycle.
     pub async fn drain_tx_queue(
         &mut self,
         on_event: &mut dyn FnMut(LocalIdentityId, crate::MacEventRef<'_>),
     ) -> Result<(), MacError<<P::Radio as Radio>::Error>> {
         // Each transmit commits the counter reservation its frame needs
         // first; see `transmit_next`.
-        while !self.tx_queue.is_empty() {
+        while !self.channel_unheard && !self.tx_queue.is_empty() {
             let queue_len = self.tx_queue.len();
             let _ = self.transmit_next(on_event).await?;
             if self.tx_queue.len() >= queue_len {
@@ -4199,7 +4297,8 @@ impl<
     ///
     /// Returns `None` when there are no pending timers.  The returned value
     /// covers pending ACK deadlines (both `ack_deadline_ms` and forwarding
-    /// `confirm_deadline_ms`), the post-transmit listen window, a
+    /// `confirm_deadline_ms`), the post-transmit listen window, the end of an
+    /// acknowledgment quiet period while it holds a frame back, a
     /// [`wake_by`](Self::wake_by) request, and
     /// transmit-queue entries still waiting for their `not_before_ms`. A queue
     /// entry already due is not a deadline but ready work; whether it can
@@ -4238,6 +4337,16 @@ impl<
                     );
                 }
             }
+        }
+
+        // Only a frame that could go at the end of the quiet period makes it
+        // a moment worth waking for.
+        if let Some(until_ms) = self.ack_quiet_until(now_ms)
+            && self
+                .tx_queue
+                .contains_matching(|entry| self.listen_permits(entry, now_ms))
+        {
+            earliest = Some(earliest.map_or(until_ms, |e: u64| e.min(until_ms)));
         }
 
         if let Some(nb) = self.tx_queue.next_deferred_ms(now_ms) {
@@ -4314,7 +4423,7 @@ impl<
         match self.radio.poll_receive(cx, buf) {
             Poll::Ready(Ok(rx)) => return Poll::Ready(Ok(WakeReason::Received(rx))),
             Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
-            Poll::Pending => {}
+            Poll::Pending => self.channel_unheard = false,
         }
 
         let now_ms = self.clock.now_ms();
@@ -4336,14 +4445,15 @@ impl<
         // deadline: the deadline computed above stops covering it at that
         // moment, on the same `now_ms`, so this predicate is the only thing
         // that reports it. Ready is only actionable when the entry could
-        // actually transmit: during a post-transmit listen window only
-        // immediate-ACK frames may go out, and the window's own expiry is
-        // already covered above. Reporting a blocked-but-ready frame here
+        // actually transmit: while this node listens for an answer to the
+        // last frame on the air, frames are held back, and the end of that
+        // wait is already covered above. Reporting a blocked-but-ready frame here
         // would spin this poll hot for the whole window—starving every other
         // task sharing the executor—since the drain it triggers cannot send
         // it and makes no progress.
-        if self.tx_queue.has_ready(now_ms)
-            && (self.post_tx_listen.is_none() || self.tx_queue.has_ready_immediate_ack(now_ms))
+        if self
+            .tx_queue
+            .contains_matching(|entry| self.may_air(entry, now_ms))
         {
             return Poll::Ready(Ok(WakeReason::TimerExpired));
         }
@@ -4443,6 +4553,12 @@ impl<
         if live_air {
             let airtime_ms = self.radio.airtime_ms(frame_len);
             self.rx_occupancy.record(self.clock.now_ms(), airtime_ms);
+        }
+        // Whoever this frame is for may be about to acknowledge it without
+        // sensing the channel. One another user of this antenna sent left
+        // the air just now as well.
+        if live_air || (rx.origin == RxOrigin::LocalTx && rx.buffered.is_none()) {
+            self.ack_quiet_heard = self.ack_quiet_after(frame).or(self.ack_quiet_heard);
         }
         // A node in Licensed-Only mode does no work on an encrypted packet,
         // whatever its type: it learns nothing from it, and so neither
@@ -5713,6 +5829,7 @@ impl<
         .await
         .map_err(MacError::Radio)?
         else {
+            self.channel_unheard = false;
             return Ok(false);
         };
 
@@ -8027,7 +8144,7 @@ impl<
             }
             Some(ReplayVerdict::Replay) | None => return false,
         };
-        let Some(named) = Self::ack_mic_option(original, header) else {
+        let Some(named) = ack_mic_option(original, header) else {
             return true;
         };
         let Some(vouched) = self.identity(local_id).and_then(|slot| {
@@ -9444,18 +9561,7 @@ impl<
         if rx.buffered.is_some_and(|b| b.acked) {
             return false;
         }
-        let Ok(options) = ParsedOptions::extract(frame, header.options_range.clone()) else {
-            return false;
-        };
-
-        // Destination ACKs are emitted only once a source route is fully
-        // consumed. An empty SourceRoute still matters for provenance, but it
-        // no longer constrains forwarding and therefore counts as "at the
-        // destination" for ACK purposes.
-        options
-            .source_route
-            .map(|range| range.is_empty())
-            .unwrap_or(true)
+        source_route_consumed(frame, header)
     }
 
     fn maybe_forward_received(
@@ -10422,7 +10528,8 @@ impl<
 
     /// `D_ack`, the acknowledgment protection interval (UEP-0012): the head
     /// start a destination's immediate acknowledgment gets before any
-    /// forward of the same packet may transmit.
+    /// forward of the same packet may transmit, and how long an
+    /// acknowledgment quiet period lasts.
     fn ack_guard_delay_ms(&self) -> u64 {
         u64::from(self.radio.ack_timing().d_ack_ms)
     }
@@ -10567,6 +10674,14 @@ impl<
         if ack_mic.len() != 4 {
             return 0;
         }
+        // The acknowledgment this node was staying quiet for has arrived.
+        // Read from its public half alone, like everything here: a
+        // forged one only returns the node to ordinary channel sensing.
+        for quiet in [&mut self.ack_quiet_sent, &mut self.ack_quiet_heard] {
+            if quiet.is_some_and(|quiet| quiet.ack_mic[..] == *ack_mic) {
+                *quiet = None;
+            }
+        }
         self.tx_queue.remove_all_matching(|entry| {
             entry.forward_watch.has_aired()
                 && Self::forward_named_by_ack_mic(entry, ack_mic, acks_too)
@@ -10629,26 +10744,9 @@ impl<
     ///
     /// [Ack MIC option]: https://darconeous.github.io/umsh/docs/protocol/packet-options.html#ack-mic-option-8
     fn hint_forwards_for_ack_mic_option(&mut self, frame: &[u8], header: &PacketHeader) {
-        if let Some(ack_mic) = Self::ack_mic_option(frame, header) {
+        if let Some(ack_mic) = ack_mic_option(frame, header) {
             self.hint_forwards_for_ack_mic(&ack_mic, true);
         }
-    }
-
-    /// The value of a frame's [Ack MIC option], when it carries a
-    /// well-formed one.
-    ///
-    /// [Ack MIC option]: https://darconeous.github.io/umsh/docs/protocol/packet-options.html#ack-mic-option-8
-    fn ack_mic_option(frame: &[u8], header: &PacketHeader) -> Option<[u8; 4]> {
-        if header.options_range.is_empty() {
-            return None;
-        }
-        umsh_core::iter_options(frame, header.options_range.clone())
-            .filter_map(Result::ok)
-            .find_map(|(number, value)| {
-                (OptionNumber::from(number) == OptionNumber::AckMic)
-                    .then(|| <[u8; 4]>::try_from(value).ok())
-                    .flatten()
-            })
     }
 
     /// Complete the send a received packet acknowledges through its
@@ -10741,7 +10839,7 @@ impl<
         let attempt = echoed.as_ref().map(|echoed| echoed.route_retry_count);
         #[cfg(not(feature = "route-report-requester"))]
         let attempt = None;
-        let acked = Self::ack_mic_option(frame, header).and_then(|ack_mic| {
+        let acked = ack_mic_option(frame, header).and_then(|ack_mic| {
             self.complete_ack_reporting_retry(peer, attempt, |pending| {
                 pending.ack_v[..4] == ack_mic
             })

@@ -1,5 +1,6 @@
 mod ack_authentication;
 mod ack_path;
+mod ack_quiet;
 mod adaptive;
 mod amateur_radio;
 mod bearer;
@@ -21,6 +22,10 @@ mod send_shapes;
 mod sender_admission;
 #[cfg(feature = "software-crypto")]
 mod signed_frames;
+
+/// `D_ack` on the test radio, whose frame is 100 ms: how long an
+/// acknowledgment quiet period lasts.
+const D_ACK_MS: u64 = 25;
 
 /// The test platform with real AES and SHA-256. Under the stub hash every
 /// group key derives the same keys, and nothing a signature covers can be
@@ -5584,6 +5589,7 @@ fn a_session_frame_is_in_flight_until_acked_or_given_up() {
         Some((session, receipt))
     );
     assert!(!mac.has_frames_in_flight(session));
+    mac.clock().advance_ms(D_ACK_MS);
 
     // Never acknowledged: sent once, at the session's power, and in flight
     // until its acknowledgment window closes.
@@ -11204,8 +11210,10 @@ fn counters_record_a_frame_abandoned_to_a_busy_channel() {
         .unwrap();
 
     // Each busy CAD requeues with a backoff, so the queue has to be
-    // drained repeatedly to walk the frame through its attempts.
+    // drained repeatedly to walk the frame through its attempts, and what
+    // held the channel is listened for before each.
     for _ in 0..crate::MAX_CAD_ATTEMPTS {
+        assert!(!block_on(mac.receive_one(|_, _| {})).unwrap());
         block_on(mac.drain_tx_queue(&mut |_, _| {})).unwrap();
         mac.clock().advance_ms(60_000);
     }

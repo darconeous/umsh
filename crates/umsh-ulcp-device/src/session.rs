@@ -4871,13 +4871,18 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// air. An immediate acknowledgment of a frame heard off the air, its
     /// signal measured, skips the channel check until the acknowledgment
     /// deadline after that frame ended (UEP-0012 § Immediate
-    /// Acknowledgment); one of a frame from a bearer senses the channel.
+    /// Acknowledgment); one of a frame from a bearer senses the channel, and
+    /// waits while it is left to another's acknowledgment, since nothing
+    /// would send a refused one again.
     fn delegated_ack_cad(&self, info: &RadioRxInfo, now_ms: u64) -> CadPolicy {
-        if info.self_tx || info.rssi_dbm.is_none() {
-            return CadPolicy::Gate;
-        }
         let settings = &self.device.settings;
-        let (_, deadline_ms) = lora_ack_timing_ms(settings.sf, settings.bw_hz, settings.cr_denom);
+        let (d_ack_ms, deadline_ms) =
+            lora_ack_timing_ms(settings.sf, settings.bw_hz, settings.cr_denom);
+        if info.self_tx || info.rssi_dbm.is_none() {
+            return CadPolicy::RetryFor {
+                timeout_ms: d_ack_ms,
+            };
+        }
         CadPolicy::SkipUntil {
             deadline_ms: info
                 .rx_end_ms
@@ -17220,6 +17225,22 @@ mod tests {
                 deadline_ms: ack_deadline_after(&session, 500)
             }
         );
+    }
+
+    /// One of a frame a bearer brought has no such window. It senses the
+    /// channel, and a channel left to another acknowledgment delays it
+    /// rather than losing it.
+    #[test]
+    fn a_delegated_ack_of_a_bearers_frame_waits_for_the_channel() {
+        let mut session = auto_ack_session();
+        let effect = session.on_radio_rx(
+            &sealed_unar(5, &test_pairwise(), false),
+            &RadioRxInfo::default(),
+            520,
+            &mut |_: &[u8]| panic!("detached receive must not emit"),
+        );
+        assert_eq!(effect, Some(Effect::StartTransmit));
+        assert!(matches!(session.tx_cad(), CadPolicy::RetryFor { .. }));
     }
 
     /// The ledger is shared with every other radio client on the
