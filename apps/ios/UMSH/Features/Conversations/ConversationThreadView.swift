@@ -108,6 +108,10 @@ struct ConversationThreadView: View {
     @Environment(\.transcriptLoader) private var transcriptLoader
     @Environment(\.showOnMap) private var showOnMap
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    /// Between appearing and disappearing. Another screen pushed over this
+    /// one leaves it alive, but not being read.
+    @State private var isOnScreen = false
     @State private var transcript = TranscriptWindow()
     /// Where the reader is, held by reference so that following a scroll costs
     /// nothing to draw. Every one of these changes many times per drag, and as
@@ -513,7 +517,13 @@ struct ConversationThreadView: View {
         }
         .onChange(of: transcript.messages) { _, messages in
             dropUnrepliableReplyTarget(in: messages)
+            markReadIfSeen()
         }
+        // The count can land after the messages it counts, and messages that
+        // came while the app was away are seen on its return.
+        .onChange(of: conversation.unreadCount) { markReadIfSeen() }
+        .onChange(of: scenePhase) { markReadIfSeen() }
+        .onChange(of: isOnScreen) { markReadIfSeen() }
         // Needed again after it was not: the agreement was dropped, as an
         // identity change drops it, so the warning comes back.
         .onChange(of: groupConversation?.needsEmergencyAgreement) { previous, needs in
@@ -527,9 +537,10 @@ struct ConversationThreadView: View {
         }
         .onAppear {
             visibleConversationReporter.appeared(conversation.conversationAddress)
-            Task { await messageActions.markRead(conversation.conversationAddress) }
+            isOnScreen = true
         }
         .onDisappear {
+            isOnScreen = false
             visibleConversationReporter.disappeared(conversation.conversationAddress)
             // Hand the final text to the runtime-owned draft store even when
             // navigation cancels the view's debounce task.
@@ -537,10 +548,6 @@ struct ConversationThreadView: View {
             let address = conversation.conversationAddress
             let saveDraft = messageActions.saveDraft
             Task { _ = await saveDraft(address, text) }
-            // Again on the way out: anything that arrived while the
-            // transcript was on screen was seen, and must not leave a badge.
-            let markRead = messageActions.markRead
-            Task { await markRead(address) }
         }
         // The header is this view's own rather than the navigation bar's. An
         // inline bar squeezes its principal item into the height it would
@@ -1342,6 +1349,18 @@ struct ConversationThreadView: View {
         }
     }
 
+    /// Mark the conversation read through the newest message shown, while it
+    /// is being looked at: on screen, the app in front, and the reader at the
+    /// live edge. Called wherever one of those may have become true.
+    private func markReadIfSeen() {
+        guard isOnScreen, scenePhase == .active,
+              let through = scroll.takeReadThrough(in: transcript, unreadCount: conversation.unreadCount)
+        else { return }
+        let address = conversation.conversationAddress
+        let markRead = messageActions.markRead
+        Task { await markRead(address, through) }
+    }
+
     private func updateFollowState(distanceFromBottom: CGFloat, userDriven: Bool) {
         // A window with messages beyond it has no live edge to follow: reaching
         // its bottom is reaching the end of what is loaded, not the end of the
@@ -1352,6 +1371,7 @@ struct ConversationThreadView: View {
         }
         if distanceFromBottom <= Self.resumeFollowingDistance {
             scroll.followsLatestMessage = true
+            markReadIfSeen()
         } else if userDriven && distanceFromBottom >= Self.stopFollowingDistance {
             scroll.followsLatestMessage = false
         }

@@ -761,9 +761,9 @@ struct ChatMessageActions: Sendable {
             comment: "Error when a draft cannot be stored."
         )))
     }
-    /// The conversation at this address is on screen: what it holds has been
-    /// seen.
-    var markRead: @Sendable (String) async -> Void = { _ in }
+    /// What the conversation at this address holds has been seen, through the
+    /// message created at this time in milliseconds.
+    var markRead: @Sendable (_ address: String, _ throughMilliseconds: Int64) async -> Void = { _, _ in }
     /// Send the composer's text, untrimmed as it stood when Send was
     /// pressed, under forward secrecy as the flag says the composer showed
     /// it.

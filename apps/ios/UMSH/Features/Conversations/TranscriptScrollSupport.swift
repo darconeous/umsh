@@ -41,6 +41,21 @@ final class TranscriptScrollState {
     /// arrive while the transcript is moving wait in `pendingOlderPage`.
     var isSettled = true
     var pendingOlderPage: PendingOlderPage?
+    /// The newest message already marked read from this transcript, so one
+    /// resting at the live edge asks once per arrival.
+    private var markedReadThrough = Int64.min
+
+    /// How far to mark the conversation read, when what is unread is in
+    /// view: through the newest message shown, and nothing while the reader
+    /// is up in the history. Each message is given once.
+    func takeReadThrough(in transcript: TranscriptWindow, unreadCount: Int) -> Int64? {
+        guard unreadCount > 0, followsLatestMessage, !transcript.hasNewer,
+              let newest = transcript.newestCursor?.createdAtMilliseconds,
+              newest > markedReadThrough
+        else { return nil }
+        markedReadThrough = newest
+        return newest
+    }
 
     /// A page of older rows read while the transcript was moving, with the
     /// cursor the window began at when it was requested—the proof it still

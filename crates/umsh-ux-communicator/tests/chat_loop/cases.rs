@@ -4863,6 +4863,63 @@ fn a_message_arriving_in_the_chat_being_read_is_read() {
     assert_eq!(messages(app.state()).len(), count);
 }
 
+/// Whether Trail Crew is unread, as listed and as the node has it, which
+/// agree.
+fn trail_crew_unread(app: &impl Interface, store: &fixture::Store) -> bool {
+    let listed = app.state().chat(TRAIL_CREW).expect("listed").unread;
+    let kept = store.chat(TRAIL_CREW).expect("the chat").unread;
+    assert_eq!(listed, kept);
+    kept
+}
+
+#[test]
+fn unlocking_to_a_chat_reads_what_arrived_in_it() {
+    let store = store();
+    let mut app = app!(store);
+    open_chat(&mut app, TRAIL_CREW);
+    app.state_mut().screen_off(tick(0));
+    assert!(arrive_in(&mut app, store, TRAIL_CREW, "At the saddle", tick(100)));
+    assert!(trail_crew_unread(&app, store));
+    // Lit, it is the lock screen that shows.
+    app.state_mut().screen_on(tick(100));
+    app.finalize_view();
+    assert!(trail_crew_unread(&app, store));
+    unlock(&mut app);
+    assert_in_conversation(app.state(), TRAIL_CREW);
+    assert!(!trail_crew_unread(&app, store));
+}
+
+#[test]
+fn a_message_behind_the_lit_lock_screen_is_not_read() {
+    let store = store();
+    let mut app = app!(store);
+    open_chat(&mut app, TRAIL_CREW);
+    lock(&mut app);
+    assert!(arrive_in(&mut app, store, TRAIL_CREW, "At the saddle", tick(100)));
+    assert!(trail_crew_unread(&app, store));
+    unlock(&mut app);
+    assert!(!trail_crew_unread(&app, store));
+}
+
+#[test]
+fn returning_to_a_chat_reads_what_arrived_under_another_screen() {
+    let store = store();
+    let mut app = app!(store);
+    open_chat(&mut app, TRAIL_CREW);
+    run(&mut app, &[Input::Turn(-1), Input::Press]);
+    turn_to(&mut app, keys::DETAILS);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Details { .. }));
+    assert!(arrive_in(&mut app, store, TRAIL_CREW, "At the saddle", tick(100)));
+    assert!(trail_crew_unread(&app, store));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(
+        app.state().screen(),
+        Screen::Conversation { .. }
+    ));
+    assert!(!trail_crew_unread(&app, store));
+}
+
 #[test]
 fn a_chat_gone_from_the_node_closes_and_its_row_gives_way() {
     let mut app = app!();

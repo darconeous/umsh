@@ -747,8 +747,8 @@ struct RadioBatteryTests {
 struct TranscriptActionExpiryTests {
     private static func message(
         _ row: Int64,
-        reviseUntil: Int64?,
-        actions: MessageActions
+        reviseUntil: Int64? = nil,
+        actions: MessageActions = MessageActions()
     ) -> ChatMessageSummary {
         ChatMessageSummary(
             id: "s:\(row)", body: "m\(row)", isOutbound: true, deliveryState: nil,
@@ -782,6 +782,33 @@ struct TranscriptActionExpiryTests {
             Self.message(1, reviseUntil: 1_500, actions: MessageActions(requestParts: true)),
         ]), revision: 3)
         #expect(window.nextActionExpiry == Date(storeMilliseconds: 1_500))
+    }
+
+    @MainActor
+    @Test func anOpenTranscriptIsReadThroughTheNewestMessageAtTheLiveEdge() {
+        let scroll = TranscriptScrollState()
+        var window = TranscriptWindow()
+        // Nothing loaded: nothing has been seen.
+        #expect(scroll.takeReadThrough(in: window, unreadCount: 1) == nil)
+
+        window.replace(with: TranscriptPage(messages: [Self.message(1)]), revision: 1)
+        let first = window.newestCursor?.createdAtMilliseconds
+        #expect(scroll.takeReadThrough(in: window, unreadCount: 0) == nil)
+        #expect(scroll.takeReadThrough(in: window, unreadCount: 1) == first)
+        // Once for each arrival, however often it is asked.
+        #expect(scroll.takeReadThrough(in: window, unreadCount: 1) == nil)
+
+        // Arriving while the reader is up in the history waits for them.
+        window.replace(with: TranscriptPage(messages: [Self.message(1), Self.message(2)]), revision: 2)
+        scroll.followsLatestMessage = false
+        #expect(scroll.takeReadThrough(in: window, unreadCount: 1) == nil)
+        scroll.followsLatestMessage = true
+        window.hasNewer = true
+        #expect(scroll.takeReadThrough(in: window, unreadCount: 1) == nil)
+        window.hasNewer = false
+        let second = window.newestCursor?.createdAtMilliseconds
+        #expect(second != first)
+        #expect(scroll.takeReadThrough(in: window, unreadCount: 1) == second)
     }
 }
 

@@ -3643,6 +3643,7 @@ impl State {
             Some(_) => self.leave_chats(),
             None => {}
         }
+        self.settle_read();
         self.refresh_settings();
         self.refresh_peer();
         self.refresh_ping(None);
@@ -3724,20 +3725,38 @@ impl State {
         false
     }
 
-    /// Whether `chat` is being read: open, on a lit panel.
+    /// Whether `chat` is being read: open with nothing over it, on a lit
+    /// panel that is not showing the lock screen.
     fn reading(&self, chat: ChatId) -> bool {
         !self.dark
+            && !self.lock.locked
             && matches!(
                 self.screen(),
                 Screen::Conversation { chat: shown, .. } if *shown == chat
             )
     }
 
+    /// Marks the chat being read, if one is, as read: what arrived while it
+    /// was covered, locked, or dark is in view now.
+    pub(crate) fn settle_read(&mut self) {
+        let Some(&Screen::Conversation { chat, .. }) = self.screens.last() else {
+            return;
+        };
+        if !self.reading(chat) {
+            return;
+        }
+        self.node.opened(chat);
+        if let Some(summary) = self.chats.iter_mut().find(|c| c.id == chat) {
+            summary.unread = false;
+        }
+    }
+
     /// Lists `fresh` in place of the chat it is, keeping the draft the
-    /// interface holds, or first when it is not listed. Returns where it is
-    /// listed.
+    /// interface holds, or first when it is not listed. A chat being read
+    /// is marked read. Returns where it is listed.
     fn place(&mut self, mut fresh: ChatSummary) -> usize {
         if self.reading(fresh.id) {
+            self.node.opened(fresh.id);
             fresh.unread = false;
         }
         match self.chats.iter_mut().position(|c| c.id == fresh.id) {
@@ -4054,9 +4073,6 @@ impl State {
             ChatKind::Peer { .. } => Cue::Direct,
         };
         let reading = self.reading(chat);
-        if reading {
-            self.node.opened(chat);
-        }
         let index = self.place(fresh);
         let mut summary = self.chats.remove(index);
         summary.unread = !reading;
@@ -4091,10 +4107,6 @@ impl State {
     /// lists requests once on the lock screen, and a soft cue sounds.
     fn receive_request(&mut self, fresh: ChatSummary, message: &Message, now: u64) -> bool {
         let chat = fresh.id;
-        let reading = self.reading(chat);
-        if reading {
-            self.node.opened(chat);
-        }
         _ = self.place(fresh);
         if self.dark || self.lock.locked {
             self.arrived.retain(|a| !a.request);

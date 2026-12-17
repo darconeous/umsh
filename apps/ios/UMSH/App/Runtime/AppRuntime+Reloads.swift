@@ -100,7 +100,7 @@ extension AppRuntime {
             if advertisedNameRevision == nameRevision, advertisedName != name {
                 advertisedName = name
             }
-            if full, failedReadAddress == nil { stateLoadError = nil }
+            if full, failedRead == nil { stateLoadError = nil }
         } catch is CancellationError {
             return
         } catch MobileAppError.Store(let error) {

@@ -10,7 +10,7 @@ extension AppRuntime {
     var messageActions: ChatMessageActions {
         ChatMessageActions(
             saveDraft: { address, text in await self.updateDraft(address, text) },
-            markRead: { address in await self.markConversationRead(address) },
+            markRead: { address, through in await self.markConversationRead(address, through: through) },
             send: { conversation, submitted, forwardSecret in
                 try await self.sendMessage(conversation, submitted, forwardSecret: forwardSecret)
             },
@@ -387,20 +387,21 @@ extension AppRuntime {
         try await run { try await $0.deleteConversation(address: conversation.conversationAddress) }
     }
 
-    /// Mark a conversation read. Driven by the transcript appearing, so the
-    /// badge clears when the user actually looks at it. The lists follow
-    /// the core's word that the count changed.
-    func markConversationRead(_ address: String) async {
+    /// Mark a conversation read through a message's time. Driven by the
+    /// transcript showing that message, so the badge clears when the user
+    /// actually looks at it. The lists follow the core's word that the count
+    /// changed.
+    func markConversationRead(_ address: String, through milliseconds: Int64) async {
         guard let core, localIdentity != nil else { return }
         do {
-            try await core.markRead(address: address, throughMs: nil)
-            if failedReadAddress == address {
-                failedReadAddress = nil
+            try await core.markRead(address: address, throughMs: milliseconds)
+            if failedRead?.address == address {
+                failedRead = nil
                 stateLoadError = nil
             }
         } catch {
             Self.logger.error("Could not mark read: \(String(describing: error), privacy: .public)")
-            failedReadAddress = address
+            failedRead = (address, milliseconds)
             stateLoadError = .persistence(String(
                 localized: "The conversation could not be marked as read.",
                 comment: "Banner when opening a conversation could not clear its unread count."
@@ -409,8 +410,11 @@ extension AppRuntime {
     }
 
     func retryStateLoad() async {
-        if let failedReadAddress { await markConversationRead(failedReadAddress) }
-        else { await reloadApplicationState() }
+        if let failedRead {
+            await markConversationRead(failedRead.address, through: failedRead.throughMilliseconds)
+        } else {
+            await reloadApplicationState()
+        }
     }
 
     /// The user agreed to `EMERGENCY`'s warning. The core holds the

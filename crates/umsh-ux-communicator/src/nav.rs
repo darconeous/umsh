@@ -1873,10 +1873,6 @@ impl State {
             return;
         }
         self.load_conversation(chat);
-        if let Some(summary) = self.chats.iter_mut().find(|c| c.id == chat) {
-            summary.unread = false;
-        }
-        self.node.opened(chat);
         _ = self.screens.push(Screen::Conversation {
             chat,
             focus: FocusState::requesting(keys::COMPOSER),
@@ -1885,6 +1881,7 @@ impl State {
             unsent: None,
             edit: None,
         });
+        self.settle_read();
         self.refresh_learned_route(false);
     }
 
@@ -4559,8 +4556,10 @@ impl State {
     }
 
     /// Keeps what the node does for a screen in step with what is shown:
-    /// Add peer's session, the counters' reads, and the nodes placed.
+    /// Add peer's session, the counters' reads, the nodes placed, and the
+    /// open chat read.
     pub(crate) fn settle(&mut self) {
+        self.settle_read();
         self.settle_meet();
         self.settle_places();
         let counting = !self.lock.locked

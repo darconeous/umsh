@@ -190,7 +190,9 @@ final class AppRuntime {
     let regionService = RegionService()
     let identityVault: any IdentityVault
     var stateLoadError: AppOperationError?
-    var failedReadAddress: String?
+    /// A conversation that could not be marked read, and through when, for
+    /// the banner's retry.
+    var failedRead: (address: String, throughMilliseconds: Int64)?
     let identityOperations: IdentityOperations
     let drafts: ConversationDraftStore
     let radioConnection: any RadioConnection

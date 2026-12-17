@@ -114,6 +114,7 @@ impl State {
         self.lock.at = None;
         self.lock.reset();
         self.uptime = now;
+        self.settle_read();
     }
 
     /// Backspace on the lock screen: the panel is to go dark.
