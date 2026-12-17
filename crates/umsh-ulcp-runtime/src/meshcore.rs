@@ -112,8 +112,8 @@ struct DomainSettings {
 /// the first publication and must still see it.
 static SETTINGS: Watch<NodeMutex, DomainSettings, 1> = Watch::new();
 
-/// Raised when the radio is switched on or off, which is not a
-/// device-domain change and so arrives by its own path.
+/// Raised when the radio is switched on or off, which [`SETTINGS`] does
+/// not carry.
 static RADIO_CHANGED: Signal<NodeMutex, ()> = Signal::new();
 
 /// Mirror a device-domain snapshot to the forwarder. Called wherever the

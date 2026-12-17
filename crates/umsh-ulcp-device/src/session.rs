@@ -2928,10 +2928,11 @@ impl HostDomain {
 /// [`Session::encode_snapshot`]); sized for every table at capacity
 /// with headroom for future properties.
 ///
-/// Every table at capacity currently encodes to 1724 octets, or 2680
-/// with Wi-Fi and the bridge client, option framing included
-/// (`snapshot_at_capacity_fits_the_buffer` checks the fit); the rest is
-/// headroom for properties not yet allocated. A persisted table of public
+/// With every property at its largest this encodes to at most 1966
+/// octets, or 2922 with Wi-Fi and the bridge client, option framing
+/// included (`snapshot_at_capacity_fits_the_buffer` checks the fit); the
+/// rest is headroom for properties not yet allocated. A snapshot that did
+/// not fit could not be saved at all. A persisted table of public
 /// keys costs about 272 octets at capacity. The ceiling is the
 /// journal record of the store a firmware binds: 2029 octets in a
 /// half-page record, 4077 in the full-page record the Wi-Fi image
@@ -2942,9 +2943,9 @@ impl HostDomain {
 /// never reach the snapshot. Such a build that did not hold them would
 /// outgrow this.
 #[cfg(not(feature = "wifi"))]
-pub const SNAPSHOT_MAX: usize = 1792;
+pub const SNAPSHOT_MAX: usize = 2000;
 #[cfg(feature = "wifi")]
-pub const SNAPSHOT_MAX: usize = 2816;
+pub const SNAPSHOT_MAX: usize = 3072;
 
 /// Snapshot payload format discriminator.
 ///
@@ -4655,10 +4656,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.queued_notice.take()
     }
 
-    /// Monotonic generation of the device-domain node tables and the
-    /// live device key. The firmware caches this and re-syncs the live
-    /// device node's MAC whenever it changes (device-node plan increment
-    /// 3).
+    /// Monotonic generation of the device domain: its node tables, its
+    /// settings, its name, the PHY settings, and the live device key. The
+    /// firmware caches this and publishes the domain again whenever it
+    /// changes.
     ///
     /// Identity provisioning bumps it too, even though a newly
     /// provisioned key only takes effect at the next boot
@@ -4669,8 +4670,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.dev_domain_version
     }
 
-    /// Bump [`Session::dev_domain_version`]. Call after any change to
-    /// the device group-key or peer tables.
+    /// Bump [`Session::dev_domain_version`]. Call after any change to the
+    /// device domain: what is told of one, the node, the network stack, and
+    /// the LAN's service record among them, hears of nothing else.
     fn bump_dev_domain(&mut self) {
         self.dev_domain_version = self.dev_domain_version.wrapping_add(1);
     }
@@ -9189,6 +9191,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             }
             self.device.name[..value.len()].copy_from_slice(value);
             self.device.name_len = value.len();
+            self.bump_dev_domain();
             self.send_prop_is(tid, key, value, emit);
             return Some(Effect::DeviceNameChanged);
         }
@@ -9214,7 +9217,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             PropValue::TooLong => self.complete(tid, Status::OK, emit),
             PropValue::Unimplemented | PropValue::Unknown => {}
         }
-        radio_affecting.then(|| self.apply_radio())
+        if !radio_affecting {
+            return None;
+        }
+        // What a radio advertises about itself names its PHY settings.
+        self.bump_dev_domain();
+        Some(self.apply_radio())
     }
 
     /// Validate and apply a property write. Returns whether the radio
@@ -19748,10 +19756,74 @@ mod tests {
             session.device.wifi_networks.insert(&raw[..len]).unwrap();
         }
 
-        let mut bytes = [0u8; SNAPSHOT_MAX];
-        let len = session
-            .encode_snapshot(&mut bytes)
-            .expect("a full snapshot must fit SNAPSHOT_MAX");
+        // Everything else that is left out while unset, at its widest.
+        let rule = b"<-ABC>-03:30:00<-XYZ>-04:30:00,M10.5.0/02:00:00,M11.5.0/02:00:00";
+        assert_eq!(rule.len(), TZ_RULE_MAX_LEN);
+        let mut v4 = [0; ip::V4_CONFIG_STATIC_LEN];
+        ip::V4Config {
+            method: ip::Method::Static,
+            address: [192, 168, 1, 9],
+            prefix: 24,
+            gateway: [192, 168, 1, 1],
+        }
+        .encode(&mut v4)
+        .unwrap();
+        let mut address = [0x20; 16];
+        address[1] = 1;
+        let group = umsh_ulcp::lan::Group {
+            port: 9999,
+            ..Default::default()
+        }
+        .encode();
+        let mut v6 = [0; ip::V6_CONFIG_STATIC_LEN];
+        ip::V6Config {
+            method: ip::Method::Static,
+            address,
+            prefix: 64,
+            gateway: address,
+        }
+        .encode(&mut v6)
+        .unwrap();
+        for (key, value) in [
+            (prop::IDENT_ROLE, &[1][..]),
+            (prop::MAC_REPEATER_DEFAULT_REGION, &[0x78, 0x53]),
+            (prop::MAC_REPEATER_MIN_RSSI, &(-90i16).to_le_bytes()),
+            (prop::MAC_REPEATER_MIN_SNR, &[5]),
+            (prop::IDENT_LOCATION, &[0x11; gnss::MAX_LOCATION_LEN]),
+            (prop::IDENT_ALTITUDE, &i32::MAX.to_le_bytes()),
+            (prop::IPV4_CONFIG, &v4),
+            (prop::IPV6_CONFIG, &v6),
+            (prop::TZ_RULE, rule),
+            (prop::LAN_BEARER_INGRESS_LIMIT, &1u16.to_le_bytes()),
+            (prop::LAN_BEARER_GROUP, &group),
+        ] {
+            assert!(session.apply_prop_set(key, value).is_ok(), "{key}");
+        }
+        #[cfg(feature = "node-msg")]
+        for n in 0..MAX_NODE_MSG_TYPES as u8 {
+            session.device.node_msg_types.insert([0x80 + n]).unwrap();
+        }
+        for n in 0..net::MAX_RESOLVERS as u8 {
+            address[15] = n;
+            session.device.ip_dns.push(&address).unwrap();
+        }
+
+        let mut bytes = [0u8; 4096];
+        let len = session.encode_snapshot(&mut bytes).unwrap();
+        for entry in SAVED_SCHEMA {
+            let kept_elsewhere = cfg!(feature = "communicator")
+                && matches!(
+                    u32::from(entry.number),
+                    prop::DEV_GROUP_KEYS | prop::DEV_PEERS
+                );
+            assert!(
+                kept_elsewhere
+                    || OptionDecoder::new(&bytes[1..len])
+                        .any(|item| item.unwrap().0 == entry.number),
+                "{} is not filled, so it is not counted",
+                entry.number
+            );
+        }
         assert!(len <= SNAPSHOT_MAX, "worst case is {len} octets");
 
         let mut booted: TestSession =
@@ -21706,6 +21778,22 @@ mod tests {
         }
         let (emitted, _) = insert_item(&mut session, prop::DEV_ADMINS, &[0xFF; 32]);
         expect_status(&emitted[0], 5, Status::NOMEM);
+    }
+
+    /// The name and the PHY settings are in what the device tells its
+    /// network about itself, which hears of changes by this version alone.
+    #[test]
+    fn a_rename_and_a_phy_change_move_the_dev_domain_version() {
+        let mut session = test_session();
+        for (key, value) in [
+            (prop::DEV_NAME, &b"Ridge"[..]),
+            (prop::PHY_LORA_SF, &[9]),
+            (prop::PHY_ENABLED, &[1]),
+        ] {
+            let before = session.dev_domain_version();
+            set(&mut session, key, value);
+            assert_ne!(session.dev_domain_version(), before, "{key}");
+        }
     }
 
     /// Who may manage the device is device-domain state, so every change
