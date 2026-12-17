@@ -9,8 +9,10 @@
 //! "A session with the radio" is the radio attached, or being configured,
 //! with this phone as its host. Configuring does not end it: the once per
 //! session work (revocation, the drain) is not repeated by a configuration
-//! change. A cache advances only on success; a failure is logged and the
-//! step runs again on the next trigger.
+//! change. A cache advances once the radio has answered; a step it never
+//! answered is logged and runs again on the next trigger. The refusal of a
+//! table is an answer: the radio's state changes as its table is read back,
+//! so asking again on that trigger would go on for as long as it refused.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -47,7 +49,10 @@ pub(super) struct PolicyState {
     // What the radio, or the store, was last brought to.
     radio_peer: Option<RadioPeer>,
     device_peers: Option<Vec<String>>,
-    host_groups: Option<Vec<String>>,
+    /// The joined groups in order, and how many of them there was room for.
+    host_groups: Option<(Vec<String>, usize)>,
+    /// The radio had no room for all of `host_groups`.
+    host_groups_full: bool,
     /// The table waits for the vault to unlock.
     host_groups_locked: bool,
     host_peers: Option<Vec<String>>,
@@ -57,6 +62,8 @@ pub(super) struct PolicyState {
     /// The test-alert value written live whose save did not land.
     test_alerts_unsaved: Option<bool>,
     destinations: Option<Vec<Vec<u8>>>,
+    /// The radio had no room for all of `destinations`.
+    destinations_full: bool,
     // Claims.
     claim_recorded_at: HashMap<String, i64>,
     /// Radios that confirmed releasing this phone, until attached again.
@@ -116,6 +123,32 @@ struct Radio {
     /// only while it lasts, so a step that finishes after a detach does
     /// not mark the next session's radio done.
     generation: u64,
+}
+
+/// Whether the radio did what a step asked. It did not when it refused,
+/// which asking it the same again would not change.
+fn answered(step: &str, result: Result<(), MobileRadioError>) -> Result<bool, MobileRadioError> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(
+            error @ (MobileRadioError::DeviceFull | MobileRadioError::OperationRejected { .. }),
+        ) => {
+            log::warn!(error:? = error, step; "the radio refused a policy step");
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// How many groups the radio has room for. One that takes no group keys
+/// lists them in its filter table, beside the forward-secret addresses,
+/// which go first: nothing else brings their traffic to the phone.
+fn group_room(sync: &UlcpSyncRecord, destinations: usize) -> usize {
+    if sync.host_group_count.is_some() {
+        umsh_ulcp_device::MAX_GROUP_KEYS
+    } else {
+        umsh_ulcp_device::MAX_RX_FILTERS.saturating_sub(destinations)
+    }
 }
 
 impl Worker {
@@ -385,8 +418,9 @@ impl Worker {
     }
 
     /// The radio's host group table: every phone-joined group, built-in
-    /// ones first, then the most recently joined. A key that will not load
-    /// fails the step rather than shedding the group from the radio.
+    /// ones first, then the most recently joined, as far as it has room. A
+    /// key that will not load fails the step rather than shedding the group
+    /// from the radio.
     async fn host_groups(&self, radio: &Radio) -> Result<(), MobileRadioError> {
         if radio.sync.host_group_count.is_none() && radio.sync.filter_count.is_none() {
             return Ok(());
@@ -404,13 +438,24 @@ impl Worker {
                 std::cmp::Reverse(row.joined_at_ms.unwrap_or(i64::MIN)),
             )
         });
-        let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
-        if self.policy.borrow().host_groups.as_ref() == Some(&ids) {
+        let room = {
+            let policy = self.policy.borrow();
+            let written = policy.destinations.as_ref().map_or(0, Vec::len);
+            group_room(&radio.sync, policy.destination_hints.len().max(written))
+        };
+        let wanted = (rows.into_iter().map(|row| row.id).collect::<Vec<_>>(), room);
+        if self.policy.borrow().host_groups.as_ref() == Some(&wanted) {
             return Ok(());
         }
+        if wanted.0.len() > room {
+            log::info!(groups = wanted.0.len(), room; "the radio has no room for every group");
+        }
         self.policy.borrow_mut().host_groups_locked = false;
-        let mut keys = Vec::with_capacity(ids.len());
-        for id in &ids {
+        let mut keys = Vec::with_capacity(room.min(wanted.0.len()));
+        for id in &wanted.0 {
+            if keys.len() == room {
+                break;
+            }
             match self.vault.load(id.clone()) {
                 Ok(Some(key)) => keys.push(key),
                 // Gone for good; nothing to send.
@@ -427,8 +472,18 @@ impl Worker {
                 }
             }
         }
-        radio.driver.reconcile_host_group_keys(keys).await?;
-        self.settle(radio, |policy| policy.host_groups = Some(ids));
+        let held = answered(
+            "host groups",
+            radio.driver.reconcile_host_group_keys(keys).await,
+        )?;
+        self.settle(radio, |policy| {
+            policy.host_groups = Some(wanted);
+            policy.host_groups_full = !held;
+            // Addresses it refused may fit in what the groups gave up.
+            if held && std::mem::take(&mut policy.destinations_full) {
+                policy.destinations = None;
+            }
+        });
         Ok(())
     }
 
@@ -491,7 +546,10 @@ impl Worker {
                 return Ok(());
             }
         };
-        radio.driver.reconcile_host_peer_keys(entries).await?;
+        answered(
+            "host peers",
+            radio.driver.reconcile_host_peer_keys(entries).await,
+        )?;
         self.settle(radio, |policy| policy.host_peers = Some(addresses));
         Ok(())
     }
@@ -549,10 +607,13 @@ impl Worker {
         if self.policy.borrow().mutes.as_ref() == Some(&lists) {
             return Ok(());
         }
-        radio
-            .driver
-            .reconcile_host_mutes(lists.0.clone(), lists.1.clone())
-            .await?;
+        answered(
+            "host mutes",
+            radio
+                .driver
+                .reconcile_host_mutes(lists.0.clone(), lists.1.clone())
+                .await,
+        )?;
         self.settle(radio, |policy| policy.mutes = Some(lists));
         Ok(())
     }
@@ -642,11 +703,23 @@ impl Worker {
         if self.policy.borrow().destinations.as_ref() == Some(&hints) {
             return Ok(());
         }
-        radio
-            .driver
-            .reconcile_host_destination_hints(hints.clone())
-            .await?;
-        self.settle(radio, |policy| policy.destinations = Some(hints));
+        let held = answered(
+            "destinations",
+            radio
+                .driver
+                .reconcile_host_destination_hints(hints.clone())
+                .await,
+        )?;
+        self.settle(radio, |policy| {
+            policy.destinations = Some(hints);
+            policy.destinations_full = !held;
+            // What it left room for may now fit.
+            if std::mem::take(&mut policy.host_groups_full) {
+                policy.host_groups = None;
+            }
+        });
+        // Another pass: the groups' room went by what was written before.
+        self.policy_triggered();
         Ok(())
     }
 

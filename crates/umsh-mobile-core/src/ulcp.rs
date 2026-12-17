@@ -2987,7 +2987,7 @@ impl MobileUlcpSession {
                         && error.status_code != umsh_ulcp::Status::ALREADY.0
                     {
                         operation_error = Some(error);
-                        state.refresh_attached_snapshot(None);
+                        state.reread(prop::HOST_GROUP_KEYS);
                         remaining.clear();
                     }
                 } else if response.property_id != prop::HOST_GROUP_KEYS
@@ -3014,6 +3014,7 @@ impl MobileUlcpSession {
                         &response,
                         Some(prop::HOST_GROUP_KEYS),
                     );
+                    state.reread(prop::HOST_GROUP_KEYS);
                 } else if response.property_id != prop::HOST_GROUP_KEYS
                     || response.command != Cmd::PropIs as u8
                 {
@@ -3029,7 +3030,7 @@ impl MobileUlcpSession {
                         &response,
                         Some(prop::HOST_PEER_KEYS),
                     );
-                    state.refresh_attached_snapshot(None);
+                    state.reread(prop::HOST_PEER_KEYS);
                     remaining.clear();
                 } else if response.property_id != prop::HOST_PEER_KEYS
                     || response.command != Cmd::PropInserted as u8
@@ -3060,7 +3061,7 @@ impl MobileUlcpSession {
                         && error.status_code != umsh_ulcp::Status::ITEM_NOT_FOUND.0
                     {
                         operation_error = Some(error);
-                        state.refresh_attached_snapshot(None);
+                        state.reread(prop::HOST_PEER_KEYS);
                         removals.clear();
                         inserts.clear();
                     }
@@ -3118,6 +3119,7 @@ impl MobileUlcpSession {
                         && error.status_code != benign
                     {
                         operation_error = Some(error);
+                        state.reread(issued.property);
                         remaining.clear();
                     }
                 } else {
@@ -11829,10 +11831,14 @@ mod tests {
                 status_name: "Status::NOMEM".into(),
             })
         );
-        // The pass stops; the second entry is not attempted.
-        assert!(full.outbound_frames.is_empty());
-        assert!(!full.waiting_for_responses);
+        // The pass stops; the second entry is not attempted, and what the
+        // radio does hold is read back.
         assert_eq!(full.snapshot.phase, UlcpSessionPhase::Attached);
+        let done = drive_reads(&session, full.outbound_frames, |property| {
+            assert_eq!(property, prop::HOST_PEER_KEYS);
+            (property, Vec::new())
+        });
+        assert!(!done.waiting_for_responses);
     }
 
     #[test]
@@ -12188,11 +12194,16 @@ mod tests {
             full.operation_error.as_ref().unwrap().status_name,
             "Status::NOMEM"
         );
-        // The pass stops rather than hammering a table it cannot fit, and the
-        // session stays usable.
-        assert!(full.outbound_frames.is_empty());
-        assert!(!full.waiting_for_responses);
+        // The pass stops rather than hammering a table it cannot fit, reads
+        // back what the radio does hold, and the session stays usable.
         assert_eq!(full.snapshot.phase, UlcpSessionPhase::Attached);
+        let held = vec![0x5A; items::SHORT_GROUP_ID_LEN];
+        let done = drive_reads(&session, full.outbound_frames, |property| {
+            assert_eq!(property, prop::HOST_GROUP_KEYS);
+            (property, held.clone())
+        });
+        assert!(!done.waiting_for_responses);
+        assert_eq!(host_group_count(&done), Some(1));
     }
 
     #[test]

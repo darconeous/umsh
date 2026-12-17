@@ -447,6 +447,138 @@ async fn until_filters(staged: &Staged, wanted: u32, what: &str) {
     }
 }
 
+/// How many times the radio's state changes over half a second: none, once
+/// the policy is done with it.
+async fn radio_changes(staged: &Staged) -> usize {
+    staged.reset();
+    let mut changes = 0;
+    for _ in 0..25 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        changes += usize::from(staged.core.core.poll_changes().radio.is_some());
+    }
+    changes
+}
+
+async fn join_groups(staged: &Staged, count: usize) {
+    let names: Vec<String> = (0..count).map(|index| format!("Camp {index}")).collect();
+    join_groups_named(staged, &names).await;
+}
+
+async fn join_groups_named(staged: &Staged, names: &[impl AsRef<str>]) {
+    for name in names {
+        staged
+            .core
+            .core
+            .join_group(name.as_ref().to_owned(), None, false)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn more_groups_than_the_radio_holds_fill_it_and_leave_it_alone() {
+    let staged = Staged::new().await;
+    until_filters(&staged, 4, "the first attach").await;
+    join_groups(&staged, 16).await;
+    let room = umsh_ulcp_device::MAX_RX_FILTERS as u32;
+    until_filters(&staged, room, "twenty groups").await;
+    assert_eq!(radio_changes(&staged).await, 0, "the radio is settled");
+}
+
+/// Filters the core did not count on leave less room than it thought. The
+/// radio's refusal is its answer, not something to ask again about.
+#[tokio::test]
+async fn a_radio_with_less_room_than_expected_is_not_asked_over_and_over() {
+    let staged = Staged::new().await;
+    until_filters(&staged, 4, "the first attach").await;
+    let others = (0..10).map(|n| vec![n; 3]).collect();
+    staged
+        .air
+        .radio()
+        .reconcile_host_destination_hints(others)
+        .await
+        .unwrap();
+    until_filters(&staged, 14, "the others").await;
+    join_groups(&staged, 4).await;
+    until_filters(&staged, 16, "the groups that fit").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(radio_changes(&staged).await, 0, "the radio is settled");
+}
+
+/// A group whose key is gone leaves its place to the next one.
+#[tokio::test]
+async fn a_group_without_a_key_takes_no_room_on_the_radio() {
+    let staged = Staged::new().await;
+    until_filters(&staged, 4, "the first attach").await;
+    let room = umsh_ulcp_device::MAX_RX_FILTERS;
+    join_groups(&staged, room - 2).await;
+    until_filters(&staged, room as u32, "two groups too many").await;
+    let rows = staged.core.store.groups(staged.owner.clone()).unwrap();
+    let first = rows
+        .into_iter()
+        .find(|row| row.kind == crate::store::MobileStoredGroupKind::Builtin)
+        .unwrap();
+    crate::secret_vault::SecretVault::delete(&*staged.core.vault, first.id).unwrap();
+
+    // Another group has the radio's list worked out again.
+    join_groups_named(&staged, &["Late"]).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(radio_filters(&staged), Some(room as u32));
+}
+
+/// A forward-secret address the radio had no room for goes to it once the
+/// groups have made some.
+#[tokio::test]
+async fn a_destination_the_radio_refused_is_sent_once_there_is_room() {
+    let staged = Staged::new().await;
+    until_filters(&staged, 4, "the first attach").await;
+    let room = umsh_ulcp_device::MAX_RX_FILTERS;
+    join_groups(&staged, room).await;
+    until_filters(&staged, room as u32, "a full table").await;
+
+    // The locked vault keeps the groups as they are.
+    let hint = vec![0xE1, 0xE2, 0xE3];
+    staged.core.vault.set_locked(true);
+    let hints = vec![hint.clone()];
+    staged
+        .core
+        .core
+        .on_worker(|worker| async move {
+            worker.set_destination_hints(hints);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!filters_hold(&staged, &hint).await);
+
+    staged.core.vault.set_locked(false);
+    staged.core.core.resumed();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    while !filters_hold(&staged, &hint).await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the address was never sent"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(radio_filters(&staged), Some(room as u32));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(radio_changes(&staged).await, 0, "the radio is settled");
+}
+
+/// Whether the radio's filter table has an entry for `hint`.
+async fn filters_hold(staged: &Staged, hint: &[u8]) -> bool {
+    let table = staged
+        .air
+        .radio()
+        .fetch_properties(vec![umsh_ulcp::ids::prop::HOST_RX_FILTERS])
+        .await
+        .unwrap();
+    let value = table.answers.into_iter().next().unwrap().value.unwrap();
+    umsh_ulcp::items::prefixed_items(&value).any(|item| item.unwrap().ends_with(hint))
+}
+
 /// Claiming a radio resets its host tables, so every session with it,
 /// a radio with no device identity included, writes the groups again.
 #[tokio::test]
