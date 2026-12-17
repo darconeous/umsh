@@ -593,6 +593,7 @@ fn message(id: u32, input: &mut In<'_>) -> Option<MessageEntry> {
         body,
         revision,
         reactors,
+        reacted_at: Vec::new(),
     })
 }
 

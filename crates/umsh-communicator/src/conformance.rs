@@ -56,6 +56,7 @@ pub fn run<H: Harness>(harness: &mut H) {
     interruption(harness);
     wire_aliases(harness);
     reactions(harness);
+    reactions_heard_late(harness);
     edits_and_deletes(harness);
     gaps(harness);
     chats(harness);
@@ -366,9 +367,42 @@ impl Rig {
         (handle, committed)
     }
 
+    /// A single-frame message the peer sends in a direct chat that is not
+    /// heard here. Returns its payload, to be heard later.
+    pub(crate) fn miss(&mut self, intent: ComposeIntent<'_>) -> Vec<u8> {
+        self.tick();
+        self.peer
+            .compose(
+                ConversationKey::Direct { peer: LOCAL },
+                self.token,
+                intent,
+                self.now_ms,
+            )
+            .expect("the peer composes it");
+        let mut payloads = Vec::new();
+        let mut sent = Vec::new();
+        while let Some(output) = self.peer.poll_output() {
+            if let Output::Transmit(transmission) = output {
+                sent.push(transmission.transmission_id);
+                payloads.push(transmission.payload.to_vec());
+            }
+        }
+        for id in sent {
+            self.peer
+                .transmit_update(id, DeliveryState::Acked, self.now_ms);
+        }
+        while self.peer.poll_output().is_some() {}
+        let [payload] = <[Vec<u8>; 1]>::try_from(payloads).expect("one frame");
+        payload
+    }
+
     /// A frame from the peer, as `payload` spells it, heard in a direct
     /// chat. Returns what this node committed.
-    fn hear_payload<S: ChatStore>(&mut self, store: &mut S, payload: &[u8]) -> Committed {
+    pub(crate) fn hear_payload<S: ChatStore>(
+        &mut self,
+        store: &mut S,
+        payload: &[u8],
+    ) -> Committed {
         self.tick();
         let envelope = Envelope {
             path: DeliveryPath::Unicast,
@@ -836,7 +870,7 @@ pub fn reactions<H: Harness>(harness: &mut H) {
 
 /// The peer's reaction about a message by wire ID, naming it as theirs or
 /// mine as the peer sees it.
-fn peers_reaction(wire: u8, direction: Direction) -> ComposeIntent<'static> {
+pub(crate) fn peers_reaction(wire: u8, direction: Direction) -> ComposeIntent<'static> {
     ComposeIntent::Reply {
         body: "<3",
         regarding: RegardingRef::Wire {
@@ -847,6 +881,64 @@ fn peers_reaction(wire: u8, direction: Direction) -> ComposeIntent<'static> {
         },
         status: true,
     }
+}
+
+/// A reaction that was missing, and came once asked for again, folds in as
+/// any other does, and the slot held for it goes. It is older than what
+/// came while it was missing.
+pub fn reactions_heard_late<H: Harness>(harness: &mut H) {
+    let mut store = harness.fresh();
+    let mut rig = Rig::new();
+    let (_, mine) = rig.say(&mut store, direct(), "lunch?");
+    let wire = record(&store, mine).wire_id.unwrap();
+    let chat = store.chat_for(&direct()).unwrap();
+    let about = |message_id, body| ComposeIntent::Reply {
+        body,
+        regarding: RegardingRef::Wire {
+            message_id,
+            direction: Direction::Inbound,
+            sender_hint: None,
+            epoch: None,
+        },
+        status: true,
+    };
+    let shown = |store: &H::Store| -> Vec<Reaction> {
+        let reactions = record(store, mine).reactions;
+        reactions.iter().map(|reacted| reacted.reaction).collect()
+    };
+    rig.hear_text(&mut store, direct(), "hm");
+
+    let lost = rig.miss(about(wire, "<3"));
+    rig.hear_text(&mut store, direct(), "noon?");
+    let held = store.messages(chat, None).count();
+    assert!(shown(&store).is_empty());
+    let committed = rig.hear_payload(&mut store, &lost);
+    assert_eq!(shown(&store), [Reaction::Heart]);
+    assert_eq!(store.messages(chat, None).count(), held - 1);
+    assert_eq!(committed.messages.len(), 2, "the slot gone and the target");
+
+    // Missing while a later one came, it is already superseded.
+    let lost = rig.miss(about(wire, "+1"));
+    rig.hear(&mut store, direct(), about(wire, "lol"));
+    rig.hear_payload(&mut store, &lost);
+    assert_eq!(shown(&store), [Reaction::Laugh]);
+    assert_eq!(store.messages(chat, None).count(), held - 1);
+
+    // So is one taken back before it came.
+    let lost = rig.miss(about(wire, "+1"));
+    rig.hear(&mut store, direct(), about(wire, ""));
+    rig.hear_payload(&mut store, &lost);
+    assert!(shown(&store).is_empty());
+    assert_eq!(store.messages(chat, None).count(), held - 1);
+
+    // About a message not held, only its slot goes.
+    let lost = rig.miss(about(wire.wrapping_add(100), "<3"));
+    rig.hear_text(&mut store, direct(), "one, then");
+    let with_slot = store.messages(chat, None).count();
+    rig.hear_payload(&mut store, &lost);
+    assert_eq!(store.messages(chat, None).count(), with_slot - 1);
+    harness.power_on(&mut store);
+    assert_eq!(store.messages(chat, None).count(), with_slot - 1);
 }
 
 /// Two parties number their messages apart, so an ID in a direct chat is

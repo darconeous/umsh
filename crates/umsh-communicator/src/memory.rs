@@ -154,6 +154,11 @@ struct MessageEntry {
     revision: u32,
     /// The latest reaction from each sender, in the order they came.
     reactors: Vec<Reactor>,
+    /// The identifier the next message was to have as each sender last
+    /// reacted or took a reaction back, which a slot held for an earlier
+    /// one is below. The latest [`MAX_REACTORS`] senders, and not kept: a
+    /// slot is filled only in the run that held it.
+    reacted_at: Vec<(SenderCode, u32)>,
 }
 
 #[derive(Clone, Debug)]
@@ -1095,8 +1100,72 @@ impl<D: Durable> MemoryStore<D> {
                 let unknown_regarding = message_type == MessageType::Basic
                     && regarding.is_some()
                     && regarding_id.is_none();
+                let kept = self.resolve(batch, committed, mutation.handle);
+                // A reaction folds into what it is about, and is never a
+                // message: a slot held for it while it was missing goes.
+                if message_type == MessageType::Status && regarding.is_some() {
+                    let slot = kept
+                        .and_then(|id| self.disk.messages.get(&id))
+                        .map(|message| (message.record.id, message.record.chat, message.revision));
+                    if slot.is_some_and(|(.., seen)| revision <= seen) {
+                        return;
+                    }
+                    let place = slot.map_or(self.disk.ids[MESSAGE], |(id, ..)| id.0);
+                    if let Some(target) = regarding_id {
+                        let who = SenderCode::from(&sender);
+                        // Any reaction supersedes the sender's earlier one
+                        // (app-text-messages.md), including one this node
+                        // cannot render: that sender then shows none.
+                        let reaction = Reaction::from_body(body);
+                        let mine = direction == Direction::Outbound;
+                        let forward_secret = mine && batch.forward_secret(mutation.handle);
+                        self.update_message(target, |message| {
+                            // One that was missing is older than any that
+                            // came while its slot was held.
+                            if (message.reacted_at.iter())
+                                .any(|(sender, at)| *sender == who && *at > place)
+                            {
+                                return;
+                            }
+                            message.reacted_at.retain(|(sender, _)| *sender != who);
+                            if message.reacted_at.len() == MAX_REACTORS {
+                                message.reacted_at.remove(0);
+                            }
+                            message.reacted_at.push((who, place));
+                            message.reactors.retain(|reactor| reactor.who != who);
+                            if let Some(reaction) = reaction {
+                                trim_reactors(&mut message.reactors, MAX_REACTORS - 1);
+                                message.reactors.push(Reactor {
+                                    who,
+                                    mine,
+                                    forward_secret,
+                                    reaction,
+                                });
+                            }
+                        });
+                        // Reacting takes the chat up.
+                        if mine
+                            && let Some(chat) =
+                                self.disk.messages.get(&target).map(|m| m.record.chat.0)
+                            && self.is_request(chat)
+                        {
+                            self.accept(chat);
+                            committed.touch_chat(ChatId(chat));
+                        }
+                        committed.touch_message(MessageId(target));
+                    }
+                    // Last, so that power lost between the two leaves the
+                    // slot rather than neither.
+                    if let Some((id, chat, _)) = slot {
+                        self.remove_message(id.0);
+                        committed.touch_message(id);
+                        committed.touch_chat(chat);
+                    }
+                    return;
+                }
+
                 // A slot already kept under this handle is filled in place.
-                if let Some(id) = self.resolve(batch, committed, mutation.handle) {
+                if let Some(id) = kept {
                     let mut noticed = false;
                     let mut shown = false;
                     self.update_message(id, |message| {
@@ -1138,42 +1207,6 @@ impl<D: Durable> MemoryStore<D> {
                     return;
                 }
 
-                // A reaction folds into what it is about.
-                if message_type == MessageType::Status && regarding.is_some() {
-                    if let Some(target) = regarding_id {
-                        let who = SenderCode::from(&sender);
-                        // Any reaction supersedes the sender's earlier one
-                        // (app-text-messages.md), including one this node
-                        // cannot render: that sender then shows none.
-                        let reaction = Reaction::from_body(body);
-                        let mine = direction == Direction::Outbound;
-                        let forward_secret = mine && batch.forward_secret(mutation.handle);
-                        self.update_message(target, |message| {
-                            message.reactors.retain(|reactor| reactor.who != who);
-                            if let Some(reaction) = reaction {
-                                trim_reactors(&mut message.reactors, MAX_REACTORS - 1);
-                                message.reactors.push(Reactor {
-                                    who,
-                                    mine,
-                                    forward_secret,
-                                    reaction,
-                                });
-                            }
-                        });
-                        // Reacting takes the chat up.
-                        if mine
-                            && let Some(chat) =
-                                self.disk.messages.get(&target).map(|m| m.record.chat.0)
-                            && self.is_request(chat)
-                        {
-                            self.accept(chat);
-                            committed.touch_chat(ChatId(chat));
-                        }
-                        committed.touch_message(MessageId(target));
-                    }
-                    return;
-                }
-
                 // Saying something takes the chat up.
                 let chat = self.open_chat(&conversation, None, direction == Direction::Outbound);
                 let id = self.disk.take_id(MESSAGE, &mut self.dirty);
@@ -1212,6 +1245,7 @@ impl<D: Durable> MemoryStore<D> {
                     body: body.into(),
                     revision,
                     reactors: Vec::new(),
+                    reacted_at: Vec::new(),
                 };
                 self.index.add_message(id, &message);
                 self.disk.messages.insert(id, message);
@@ -2215,6 +2249,7 @@ pub(crate) fn longest_message() -> (Vec<u8>, Vec<u8>) {
         body,
         revision: u32::MAX,
         reactors,
+        reacted_at: Vec::new(),
     };
     let mut disk = Disk::default();
     disk.messages.insert(u32::MAX, message);
@@ -2257,7 +2292,7 @@ mod tests {
         }
     }
 
-    use crate::conformance::{Rig, archived, direct, group, record};
+    use crate::conformance::{Rig, archived, direct, group, peers_reaction, record};
 
     /// A durable layer that keeps records in a map, so that every remount
     /// reads them back through their encoding.
@@ -2379,6 +2414,60 @@ mod tests {
         assert_eq!(reactors.len(), 2);
         assert!(reactors[0].who == reactor_from(2).who);
         assert!(reactors[1].who == reactor_from(1).who);
+    }
+
+    /// A [`Kept`] that loses power once it has made `left` more writes.
+    struct Cut {
+        kept: Kept,
+        left: usize,
+    }
+
+    impl Durable for Cut {
+        const KEEPS: bool = true;
+
+        fn write(&mut self, key: &[u8], record: Option<&[u8]>) -> Result<(), StoreError> {
+            let Some(left) = self.left.checked_sub(1) else {
+                return Ok(());
+            };
+            self.left = left;
+            self.kept.write(key, record)
+        }
+
+        fn read(&mut self, each: &mut dyn FnMut(&[u8], &[u8])) -> Result<(), StoreError> {
+            self.kept.read(each)
+        }
+
+        fn clear(&mut self) -> Result<(), StoreError> {
+            self.kept.clear()
+        }
+    }
+
+    /// A reaction that was missing is kept, or is still missing, wherever
+    /// power is lost as it is written.
+    #[test]
+    fn a_late_reaction_is_kept_or_still_missing_after_a_cut() {
+        for writes in 0..4 {
+            let cut = Cut {
+                kept: Kept::default(),
+                left: usize::MAX,
+            };
+            let mut store = MemoryStore::mount(cut, Quota::DEFAULT).unwrap();
+            let mut rig = Rig::new();
+            let (_, mine) = rig.say(&mut store, direct(), "lunch?");
+            let wire = record(&store, mine).wire_id.unwrap();
+            rig.hear_text(&mut store, direct(), "hm");
+            let lost = rig.miss(peers_reaction(wire, Direction::Inbound));
+            rig.hear_text(&mut store, direct(), "noon?");
+            let held = store.disk.messages.len();
+
+            store.durable_mut().left = writes;
+            rig.hear_payload(&mut store, &lost);
+            store.power_on().unwrap();
+            assert!(
+                !record(&store, mine).reactions.is_empty() || store.disk.messages.len() == held,
+                "cut after {writes} writes"
+            );
+        }
     }
 
     /// A [`Kept`] that counts the writes handed to it.
@@ -2673,6 +2762,11 @@ mod tests {
     #[test]
     fn encoded_reactions() {
         conformance::reactions(&mut Encoded);
+    }
+
+    #[test]
+    fn encoded_reactions_heard_late() {
+        conformance::reactions_heard_late(&mut Encoded);
     }
 
     #[test]
@@ -3304,6 +3398,11 @@ mod tests {
     #[test]
     fn reactions() {
         conformance::reactions(&mut Memory);
+    }
+
+    #[test]
+    fn reactions_heard_late() {
+        conformance::reactions_heard_late(&mut Memory);
     }
 
     #[test]
