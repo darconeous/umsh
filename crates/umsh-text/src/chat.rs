@@ -291,6 +291,7 @@ impl Mutation {
                 conversation,
                 original,
             },
+            MutationKind::Placeholder { presence } => Change::Placeholder { presence },
         };
         Self {
             handle: mutation.handle,
@@ -308,7 +309,7 @@ impl Mutation {
                 insert.direction == Direction::Inbound && insert.presence == Presence::Present
             }
             Change::UpdateBody { .. } => true,
-            Change::Edit { .. } | Change::Delete { .. } => false,
+            Change::Edit { .. } | Change::Delete { .. } | Change::Placeholder { .. } => false,
         }
     }
 }
@@ -334,6 +335,11 @@ pub enum Change {
     Delete {
         conversation: ConversationKey,
         original: ResolvedRef,
+    },
+    /// Redraw the slot held for a missing message, if it is still kept (see
+    /// [`MutationKind::Placeholder`]).
+    Placeholder {
+        presence: Presence,
     },
 }
 
@@ -710,13 +716,20 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
     }
 
     fn apply_standing(&mut self, now_ms: u64) {
-        let accepted = self.accepted.as_ref();
         let local_key = self.local_key;
-        self.engine.set_standing(
-            |conversation| standing_of(accepted, &local_key, conversation),
-            now_ms,
-        );
+        // What is queued already leaves its room first.
         self.stage();
+        loop {
+            let accepted = self.accepted.as_ref();
+            let done = self.engine.set_standing(
+                |conversation| standing_of(accepted, &local_key, conversation),
+                now_ms,
+            );
+            self.stage();
+            if done {
+                break;
+            }
+        }
     }
 
     /// Whether a composed batch is waiting to be committed or rejected.
@@ -853,6 +866,8 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
     /// sent. The groups, the resolved members, and the Sender Handle are
     /// the session's, not the engine's, and are kept.
     ///
+    /// Messages still missing are lost with the repairs it held.
+    ///
     /// The returned drain holds everything produced up to the rebuild,
     /// named by the old session. The rebuilt engine runs as
     /// `seeds.session_id`, which must differ from the old one: the new
@@ -876,6 +891,10 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
             );
         }
         self.stage();
+        // The rebuilt engine repairs none of these.
+        while self.engine.abandon_stream(now_ms) {
+            self.stage();
+        }
         let drain = self.drain();
 
         self.engine.reset(

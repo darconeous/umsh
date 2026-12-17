@@ -583,6 +583,45 @@ fn a_record_missing_its_address_direction_or_body_is_dropped_but_ledgered() {
 }
 
 #[test]
+fn a_lost_message_s_gap_is_redrawn_until_an_edit_fills_it() {
+    let (_directory, store) = open();
+    let gap = MobileChatMutationRecord {
+        presence: MobileChatPresence::GapPending,
+        ..inbound(10, 1, PEER, 4, "")
+    };
+    let redraw = |revision, presence| MobileChatMutationRecord {
+        kind: MobileChatMutationKind::Placeholder,
+        presence,
+        revision,
+        conversation_address: None,
+        direction: None,
+        body: None,
+        ..gap.clone()
+    };
+    apply(&store, vec![gap.clone()]);
+    for (revision, presence) in [
+        (1, MobileChatPresence::GapIdle),
+        (2, MobileChatPresence::Unavailable),
+    ] {
+        apply(&store, vec![redraw(revision, presence)]);
+        assert_eq!(transcript(&store, PEER)[0].presence, presence);
+    }
+    let edit = MobileChatMutationRecord {
+        original_handle: None,
+        original_wire_id: Some(4),
+        original_direction: Some(MobileChatDirection::Inbound),
+        ..revision(MobileChatMutationKind::Edit, 10, 2, PEER, 0, Some("at 6"))
+    };
+    apply(&store, vec![edit]);
+    apply(&store, vec![redraw(3, MobileChatPresence::Unavailable)]);
+    let rows = transcript(&store, PEER);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].body, "at 6");
+    assert_eq!(rows[0].presence, MobileChatPresence::Present);
+    assert!(rows[0].received_late);
+}
+
+#[test]
 fn a_gap_placeholder_fills_in_and_keeps_what_it_had() {
     let (_directory, store) = open();
     apply(

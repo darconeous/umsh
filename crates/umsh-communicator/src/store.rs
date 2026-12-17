@@ -145,11 +145,14 @@ pub trait ChatStore {
     /// Keeps `record` as those records, or forgets them with `None`.
     fn keep_forward_secrecy_records(&mut self, record: Option<&[u8]>) -> Result<(), StoreError>;
 
-    /// Fails what each outbound message still awaited (see
-    /// [`Delivery::interrupt`]), as a new session starts: no word on the
-    /// last one's frames will be taken.
+    /// Settles what the last session left open, as a new one starts. What
+    /// each outbound message still awaited has failed (see
+    /// [`Delivery::interrupt`]): no word on its frames will be taken. Each
+    /// slot held for a missing message is [`Presence::Unavailable`]: only
+    /// the session that missed it could ask for it, or fill it.
     ///
     /// [`Delivery::interrupt`]: crate::Delivery::interrupt
+    /// [`Presence::Unavailable`]: umsh_text::engine::Presence::Unavailable
     fn interrupt(&mut self) -> Result<(), StoreError>;
 
     fn usage(&self) -> Usage;

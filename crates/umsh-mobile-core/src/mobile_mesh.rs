@@ -6425,7 +6425,9 @@ fn attach_rx_metadata(mutations: &mut [MobileChatMutationRecord], rx: &MobileCha
                     && mutation.presence == MobileChatPresence::Present
             }
             MobileChatMutationKind::UpdateBody => true,
-            MobileChatMutationKind::Edit | MobileChatMutationKind::Delete => false,
+            MobileChatMutationKind::Edit
+            | MobileChatMutationKind::Delete
+            | MobileChatMutationKind::Placeholder => false,
         };
         if describes_receipt {
             mutation.rx = Some(rx.clone());

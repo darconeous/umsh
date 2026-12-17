@@ -442,7 +442,9 @@ impl MobileAppStore {
                         mutation.direction == Some(MobileChatDirection::Outbound)
                     }
                     MobileChatMutationKind::Edit => true,
-                    MobileChatMutationKind::UpdateBody | MobileChatMutationKind::Delete => false,
+                    MobileChatMutationKind::UpdateBody
+                    | MobileChatMutationKind::Delete
+                    | MobileChatMutationKind::Placeholder => false,
                 };
                 if !applies {
                     continue;
@@ -591,9 +593,10 @@ pub(super) fn apply_sender_resolution(
 }
 
 /// Apply what the engine reported, in one transaction, and return the
-/// mutations that materialized a new message row: an edit whose
-/// original this phone never stored arrives as content rather than a
-/// revision (see `materialize_orphan_edit`). The engine could not flag
+/// mutations that brought a message nobody had seen, each naming the row
+/// it is in: an edit whose original this phone never stored arrives as
+/// content rather than a revision (see `materialize_orphan_edit`), and so
+/// does one that fills the gap its original left. The engine could not flag
 /// those `notify`, since only the store knows the original was missing;
 /// the caller treats them as the arrivals they are.
 ///
@@ -615,14 +618,18 @@ pub(super) fn apply_mutations(
 ) -> Result<Vec<MobileChatMutationRecord>, MobileStoreError> {
     let mut materialized = Vec::new();
     for mutation in mutations {
-        if apply_mutation(
+        if let Some((session_id, handle)) = apply_mutation(
             transaction,
             owner_identity_id,
             mutation,
             silent_tests_in,
             now_ms,
         )? {
-            materialized.push(mutation.clone());
+            materialized.push(MobileChatMutationRecord {
+                session_id,
+                handle,
+                ..mutation.clone()
+            });
         }
     }
     Ok(materialized)
@@ -966,15 +973,19 @@ fn upsert_archive(
     Ok(())
 }
 
-/// Apply one mutation. Returns whether it materialized a new message row
-/// instead of revising one (see [`materialize_orphan_edit`]).
+/// A message row's session and handle.
+type RowKey = (u64, u32);
+
+/// Apply one mutation. Returns the row it brought a message to that nobody
+/// had seen, where the engine took it for a revision (see
+/// [`revise_message`]).
 fn apply_mutation(
     connection: &Connection,
     owner_identity_id: &str,
     mutation: &MobileChatMutationRecord,
     silent_tests_in: Option<&str>,
     now_ms: i64,
-) -> Result<bool, MobileStoreError> {
+) -> Result<Option<RowKey>, MobileStoreError> {
     let session_id = mutation.session_id.to_string();
     // The ledger moves only forward, so a revision already applied, or an
     // older one arriving late, stops here and writes nothing else.
@@ -992,7 +1003,7 @@ fn apply_mutation(
         ],
     )? > 0;
     if !advanced {
-        return Ok(false);
+        return Ok(None);
     }
     match mutation.kind {
         MobileChatMutationKind::Insert => insert_message(
@@ -1003,7 +1014,7 @@ fn apply_mutation(
             silent_tests_in,
             now_ms,
         )
-        .map(|()| false),
+        .map(|()| None),
         MobileChatMutationKind::UpdateBody => update_body(
             connection,
             owner_identity_id,
@@ -1011,9 +1022,23 @@ fn apply_mutation(
             mutation,
             silent_tests_in,
         )
-        .map(|()| false),
+        .map(|()| None),
         MobileChatMutationKind::Edit | MobileChatMutationKind::Delete => {
             revise_message(connection, owner_identity_id, &session_id, mutation, now_ms)
+        }
+        MobileChatMutationKind::Placeholder => {
+            connection.execute(
+                "UPDATE chat_message SET presence = ?
+                WHERE owner_identity_id = ? AND session_id = ? AND handle = ?
+                    AND presence <> 0",
+                params![
+                    presence_code(mutation.presence),
+                    owner_identity_id,
+                    session_id,
+                    mutation.handle
+                ],
+            )?;
+            Ok(None)
         }
     }
 }
@@ -1347,7 +1372,7 @@ fn revise_message(
     session_id: &str,
     mutation: &MobileChatMutationRecord,
     now_ms: i64,
-) -> Result<bool, MobileStoreError> {
+) -> Result<Option<RowKey>, MobileStoreError> {
     let is_edit = mutation.kind == MobileChatMutationKind::Edit;
     let body = if is_edit {
         mutation.body.as_deref().unwrap_or("")
@@ -1363,13 +1388,27 @@ fn revise_message(
         // engine memory). The edit carries the message's whole current
         // content, so it is kept as the message rather than thrown away. A
         // delete of nothing stays a no-op.
-        return materialize_orphan_edit(
+        return Ok(materialize_orphan_edit(
             connection,
             owner_identity_id,
             session_id,
             mutation,
             now_ms,
-        );
+        )?
+        .then_some((mutation.session_id, mutation.handle)));
+    };
+    let filled = if is_edit {
+        connection
+            .query_row(
+                "SELECT session_id, handle FROM chat_message
+                WHERE rowid = ? AND direction = 0 AND presence <> 0 AND deleted = 0",
+                [target],
+                |row| Ok((row.get::<_, String>(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .and_then(|(session_id, handle)| Some((session_id.parse().ok()?, handle)))
+    } else {
+        None
     };
     // The first edit of the sender's own message keeps its pre-edit text
     // (`body` on the right-hand side reads the row before this update), so
@@ -1380,7 +1419,8 @@ fn revise_message(
     // and is not marked as an edit: that is the shape a resend takes on the
     // wire, and there is no earlier version for anyone to go back to.
     //
-    // An edit carries the whole message, whatever of the original came.
+    // An edit carries the whole message, whatever of the original came:
+    // one of a message that never did fills the gap left for it.
     //
     // An edit of ours says whether what the message now reads went under a
     // session with forward secrecy.
@@ -1391,6 +1431,8 @@ fn revise_message(
                 ELSE original_body END,
             body = ?2, deleted = ?3, complete = 1, gaps = NULL,
             edited = MAX(edited, CASE WHEN ?1 = 1 AND body <> ?2 THEN 1 ELSE 0 END),
+            received_late = MAX(received_late, ?1 = 1 AND presence <> 0),
+            presence = CASE WHEN ?1 = 1 THEN 0 ELSE presence END,
             forward_secret = COALESCE(?4, forward_secret)
         WHERE rowid = ?5",
         params![is_edit, body, !is_edit, mutation.forward_secret, target],
@@ -1406,7 +1448,7 @@ fn revise_message(
             false,
         )?;
     }
-    Ok(false)
+    Ok(filled)
 }
 
 /// Store an inbound edit whose original this phone never had as the

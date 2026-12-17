@@ -112,6 +112,10 @@ enum Drained {
     Delete {
         original: ResolvedRef,
     },
+    Placeholder {
+        handle: MessageHandle,
+        presence: Presence,
+    },
     Event(Event),
     Diagnostic(Diagnostic),
 }
@@ -196,6 +200,10 @@ fn drain(engine: &mut TestEngine) -> Vec<Drained> {
                     body: engine.body(&body).to_string(),
                 },
                 MutationKind::Delete { original, .. } => Drained::Delete { original },
+                MutationKind::Placeholder { presence } => Drained::Placeholder {
+                    handle: mutation.handle,
+                    presence,
+                },
             },
             Output::Event(event) => Drained::Event(event),
             Output::Diagnostic(diagnostic) => Drained::Diagnostic(diagnostic),
@@ -1890,11 +1898,9 @@ fn exhausted_gap_flips_placeholder_to_unavailable() {
     for step in 0..12u64 {
         engine.tick(2_200 + step * 8_200);
         for output in drain(&mut engine) {
-            if let Drained::Insert {
+            if let Drained::Placeholder {
                 handle,
-                wire_id: Some(1),
                 presence: Presence::Unavailable,
-                ..
             } = output
             {
                 flipped = Some(handle);
@@ -1906,6 +1912,241 @@ fn exhausted_gap_flips_placeholder_to_unavailable() {
         Some(placeholder_handle),
         "exhausted gap becomes an unavailable marker on the same handle"
     );
+}
+
+/// The answer to the last request a gap sends fills it like any other: the
+/// gap is given up a retry interval after that request, not as it goes out.
+#[test]
+fn the_answer_to_the_last_request_fills_the_gap() {
+    let mut engine = engine();
+    feed(&mut engine, &direct_envelope(), None, &sequenced(0, "a"), 0);
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &sequenced(2, "c"),
+        100,
+    );
+    let placeholder = drain(&mut engine)
+        .iter()
+        .find_map(|output| match output {
+            Drained::Insert {
+                handle,
+                presence: Presence::GapPending,
+                ..
+            } => Some(*handle),
+            _ => None,
+        })
+        .expect("gap placeholder");
+
+    let budget = usize::from(EngineConfig::default().max_repair_attempts);
+    let mut sent = 0;
+    let mut now_ms = 100;
+    while sent < budget {
+        now_ms += 100;
+        engine.tick(now_ms);
+        let outputs = drain(&mut engine);
+        sent += transmits(&outputs);
+        assert_eq!(redrawn(&outputs, placeholder), None, "at {now_ms} ms");
+    }
+
+    // The answer, just before the interval is up.
+    now_ms += EngineConfig::default().request_retry_ms - 1;
+    engine.tick(now_ms);
+    assert!(drain(&mut engine).is_empty());
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &sequenced(1, "b"),
+        now_ms,
+    );
+    let outputs = drain(&mut engine);
+    assert!(outputs.iter().any(|output| matches!(
+        output,
+        Drained::Insert { handle, presence: Presence::Present, body, late: true, .. }
+            if *handle == placeholder && body == "b"
+    )));
+    assert!(outputs.iter().any(|output| matches!(
+        output,
+        Drained::Event(Event::RepairFinished {
+            message_id: 1,
+            outcome: RepairOutcome::Repaired,
+            ..
+        })
+    )));
+    engine.tick(now_ms + 600_000);
+    let outputs = drain(&mut engine);
+    assert_eq!(transmits(&outputs), 0);
+    assert_eq!(redrawn(&outputs, placeholder), None);
+}
+
+/// A stream let go of to make room for another takes its gaps with it:
+/// nothing repairs them any more, so none is left waiting.
+#[test]
+fn an_evicted_stream_leaves_no_gap_waiting() {
+    let mut engine = engine();
+    feed(&mut engine, &direct_envelope(), None, &sequenced(0, "a"), 0);
+    feed(&mut engine, &direct_envelope(), None, &sequenced(9, "j"), 1);
+    let slots = waiting(Vec::new(), &drain(&mut engine));
+    assert_eq!(slots.len(), 8);
+
+    // As many more senders as there are streams.
+    for index in 0..16 {
+        let envelope = stranger_envelope(stranger(index));
+        feed(
+            &mut engine,
+            &envelope,
+            None,
+            &sequenced(0, "hi"),
+            10 + u64::from(index),
+        );
+    }
+    assert_eq!(waiting(slots, &drain(&mut engine)), []);
+}
+
+/// An answer finds the slot held for it however many messages came since,
+/// and a slot whose ID has come around again waits no more.
+#[test]
+fn an_answer_fills_its_slot_after_many_newer_messages() {
+    let mut engine = engine();
+    let envelope = stranger_envelope(stranger(1));
+    let hear = |engine: &mut TestEngine, id: u8, now_ms| {
+        feed_as(
+            engine,
+            &envelope,
+            &encoded(&sequenced(id, "x")),
+            Standing::Unaccepted,
+            now_ms,
+        );
+        drain(engine)
+    };
+    hear(&mut engine, 0, 0);
+    let slots = waiting(Vec::new(), &hear(&mut engine, 3, 1));
+    let [one, two] = slots[..] else {
+        panic!("two slots: {slots:?}");
+    };
+    for id in 4..40 {
+        hear(&mut engine, id, u64::from(id));
+    }
+    let outputs = hear(&mut engine, 1, 50);
+    assert_eq!(redrawn(&outputs, one), Some(Presence::Present));
+
+    for id in 40..=u8::MAX {
+        assert_eq!(redrawn(&hear(&mut engine, id, 60), two), None);
+    }
+    hear(&mut engine, 0, 70);
+    hear(&mut engine, 1, 71);
+    // Another message 2, not the one the slot was held for.
+    let outputs = hear(&mut engine, 2, 72);
+    assert_eq!(redrawn(&outputs, two), Some(Presence::Unavailable));
+    assert!(outputs.iter().any(|output| matches!(
+        output,
+        Drained::Insert { handle, late: false, .. } if *handle != two
+    )));
+}
+
+/// Being told again that a stranger is one takes nothing: not even a
+/// reassembly past their share, which the user asked for.
+#[test]
+fn an_unchanged_standing_takes_nothing() {
+    let mut engine = engine();
+    let key = stranger(1);
+    let envelope = stranger_envelope(key);
+    let hear = |engine: &mut TestEngine, id, now_ms| {
+        let part = fragment_msg(id, 0, 2, b"ab");
+        feed_as(engine, &envelope, &part, Standing::Unaccepted, now_ms);
+        drain(engine)
+    };
+    let handle = shown_handle(&hear(&mut engine, 5, 0));
+    let expired = EngineConfig::default().reassembly_ttl_ms + 1;
+    tick_through(&mut engine, 0, expired);
+    hear(&mut engine, 6, expired);
+    let partial = PartialMessage {
+        conversation: envelope.conversation,
+        sender: envelope.sender,
+        sender_key: Some(key),
+        count: 2,
+        newest_id: Some(6),
+        ..member_partial("ab", expired)
+    };
+    engine
+        .request_missing(&partial, Some(handle), expired)
+        .expect("it can be asked for");
+    assert!(engine.set_standing(|_| Standing::Unaccepted, expired));
+    let outputs = tick_through(&mut engine, expired, expired + 4_000);
+    assert_eq!(finished(&outputs), []);
+    // Both parts, as the one shown is no longer held.
+    assert_eq!(asked(&outputs), [0, 1]);
+}
+
+/// Every sender's last request running out in one tick, as after the host
+/// slept, says more than the output queue holds. What does not fit waits.
+#[test]
+fn many_gaps_running_out_at_once_are_all_given_up() {
+    let mut engine = engine();
+    let mut slots = Vec::new();
+    let envelopes: Vec<Envelope> = (0..16)
+        .map(|index| stranger_envelope(stranger(index)))
+        .collect();
+    for envelope in &envelopes {
+        for id in [0, 2] {
+            feed(&mut engine, envelope, None, &sequenced(id, "x"), 10);
+            slots = waiting(slots, &drain(&mut engine));
+        }
+    }
+    assert_eq!(slots.len(), 16);
+    // Every request has gone, and the last answers are still awaited.
+    let mut now_ms = 10;
+    let mut requests = 0;
+    while requests < 16 * 4 {
+        now_ms += 500;
+        engine.tick(now_ms);
+        let outputs = drain(&mut engine);
+        requests += outputs
+            .iter()
+            .filter(|output| matches!(output, Drained::Transmit { .. }))
+            .count();
+        slots = waiting(slots, &outputs);
+    }
+    for envelope in &envelopes[..4] {
+        let part = fragment_msg(3, 0, 2, b"ab");
+        engine.receive(envelope, None, &part, now_ms).unwrap();
+        drain(&mut engine);
+    }
+    for step in 1..4 {
+        engine.tick(now_ms + 120_000 * step);
+        slots = waiting(slots, &drain(&mut engine));
+    }
+    assert_eq!(engine.lost_outputs(), 0);
+    assert_eq!(slots, []);
+}
+
+/// Every stream losing its standing at once says more than the output queue
+/// holds. Nothing is lost, and no slot of an evicted stream is left waiting
+/// for a repair that nobody holds.
+#[test]
+fn every_stream_losing_its_standing_leaves_no_slot_unaccounted_for() {
+    let mut engine = engine();
+    let mut slots = Vec::new();
+    for index in 0..16 {
+        let envelope = stranger_envelope(stranger(index));
+        for id in [0, 9] {
+            feed(&mut engine, &envelope, None, &sequenced(id, "x"), 10);
+            slots = waiting(slots, &drain(&mut engine));
+        }
+    }
+    assert_eq!(slots.len(), 16 * 8);
+    while !engine.set_standing(|_| Standing::Unaccepted, 20) {
+        slots = waiting(slots, &drain(&mut engine));
+    }
+    slots = waiting(slots, &drain(&mut engine));
+    assert_eq!(engine.lost_outputs(), 0);
+    assert_eq!(slots.len(), umsh_text::requests::UNACCEPTED_STREAMS * 8);
+    for slot in slots {
+        assert_eq!(engine.request_repair(slot, 30), Ok(()));
+        drain(&mut engine);
+    }
 }
 
 /// A sender that disclaims the missing frame flips its placeholder to
@@ -1942,7 +2183,7 @@ fn disclaimed_gap_flips_placeholder_to_unavailable() {
     let outputs = drain(&mut engine);
     assert!(
         outputs.iter().any(|output| matches!(output,
-            Drained::Insert { handle, wire_id: Some(1), presence: Presence::Unavailable, .. }
+            Drained::Placeholder { handle, presence: Presence::Unavailable }
                 if *handle == placeholder_handle)),
         "disclaimed gap becomes an unavailable marker in place"
     );
@@ -3446,14 +3687,38 @@ fn requests(outputs: &[Drained]) -> usize {
         .count()
 }
 
-/// The presence a placeholder was last redrawn with, if it was.
+/// The presence a placeholder was last redrawn or filled with, if it was.
 fn redrawn(outputs: &[Drained], placeholder: MessageHandle) -> Option<Presence> {
     outputs.iter().rev().find_map(|output| match output {
         Drained::Insert {
             handle, presence, ..
-        } if *handle == placeholder => Some(*presence),
+        }
+        | Drained::Placeholder { handle, presence }
+            if *handle == placeholder =>
+        {
+            Some(*presence)
+        }
         _ => None,
     })
+}
+
+/// The slots still waiting for a missing message after `outputs`, given
+/// those that were before.
+fn waiting(mut slots: Vec<MessageHandle>, outputs: &[Drained]) -> Vec<MessageHandle> {
+    for output in outputs {
+        let (Drained::Insert {
+            handle, presence, ..
+        }
+        | Drained::Placeholder { handle, presence }) = output
+        else {
+            continue;
+        };
+        slots.retain(|held| held != handle);
+        if matches!(presence, Presence::GapPending | Presence::GapIdle) {
+            slots.push(*handle);
+        }
+    }
+    slots
 }
 
 #[test]
@@ -5726,10 +5991,21 @@ fn an_unaccepted_gap_of_eight_sends_no_repair() {
         assert_eq!(transmits(&drain(&mut engine)), 0, "at {now_ms} ms");
     }
 
-    // The user can still ask for one.
+    // The user can still ask for one, and its answer fills it.
     engine.request_repair(held[0], 120_000).unwrap();
     engine.tick(120_000);
     assert_eq!(transmits(&drain(&mut engine)), 1);
+    feed_as(
+        &mut engine,
+        &envelope,
+        &encoded(&sequenced(1, "b")),
+        Standing::Unaccepted,
+        123_000,
+    );
+    assert_eq!(
+        redrawn(&drain(&mut engine), held[0]),
+        Some(Presence::Present)
+    );
 }
 
 #[test]
@@ -5815,7 +6091,7 @@ fn losing_standing_holds_pending_repairs_for_the_user() {
         100,
     );
     drain(&mut engine);
-    engine.set_standing(|_| Standing::Unaccepted, 200);
+    assert!(engine.set_standing(|_| Standing::Unaccepted, 200));
     drain(&mut engine);
     for now_ms in (1_000..60_000).step_by(1_000) {
         engine.tick(now_ms);

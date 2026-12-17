@@ -236,14 +236,22 @@ impl InboundStream {
 
     /// Move the baseline on from `baseline` by `delta`. The IDs entering the
     /// window are new, so what they named an earlier time around is let go.
-    pub fn advance(&mut self, baseline: u8, delta: u8) {
+    /// Returns the repairs of what they named, which nothing can answer now.
+    #[must_use]
+    pub fn advance(&mut self, baseline: u8, delta: u8) -> heapless::Vec<PendingRepair, 8> {
+        let mut outdated = heapless::Vec::new();
         for step in 1..=delta {
             let id = baseline.wrapping_add(step);
             self.refs.retire(id);
             self.edit_refs.retire(id);
+            for repair in self.pending.iter().filter(|repair| repair.message_id == id) {
+                let _ = outdated.push(*repair);
+            }
         }
+        self.pending.retain(|repair| !outdated.contains(repair));
         self.seen.advance(baseline, delta);
         self.baseline = Some(baseline.wrapping_add(delta));
+        outdated
     }
 
     /// Start a new epoch, discarding cached wire mappings and repair state

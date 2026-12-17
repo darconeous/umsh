@@ -291,7 +291,7 @@ impl<'a> Batch<'a> {
             chat::Change::UpdateBody { body, .. } | chat::Change::Edit { body, .. } => {
                 cut(body, BODY_MAX);
             }
-            chat::Change::Delete { .. } => {}
+            chat::Change::Delete { .. } | chat::Change::Placeholder { .. } => {}
         }
         self.entries.push(Entry::Message { mutation, link });
     }

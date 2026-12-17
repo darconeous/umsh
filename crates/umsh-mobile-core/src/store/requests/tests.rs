@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use rusqlite::Connection;
 
-use crate::mobile_chat::{MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord};
+use crate::mobile_chat::{
+    MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord, MobileChatPresence,
+};
 
 use super::super::chat_batch::{ChatBatchContext, ChatBatchEffects, MobileChatNotificationRecord};
 use super::super::chat_test_support::*;
@@ -231,6 +233,34 @@ fn a_deleted_request_does_not_come_back_through_an_edit() {
     };
     let changes = arrive(&store, vec![edit]);
     assert!(changes.notifications.is_empty());
+    assert!(transcript(&store, STRANGER).is_empty());
+    assert!(requests(&store).is_empty());
+}
+
+#[test]
+fn a_deleted_request_does_not_come_back_through_its_gaps() {
+    let (_directory, store) = open();
+    let gap = MobileChatMutationRecord {
+        presence: MobileChatPresence::GapIdle,
+        notify: false,
+        ..told(1, 1, STRANGER, 5, "")
+    };
+    arrive(&store, vec![gap, told(1, 2, STRANGER, 6, "hello")]);
+    assert!(store.delete_message_request(OWNER, STRANGER).unwrap());
+    let changes = arrive(
+        &store,
+        vec![MobileChatMutationRecord {
+            kind: MobileChatMutationKind::Placeholder,
+            presence: MobileChatPresence::Unavailable,
+            conversation_address: None,
+            direction: None,
+            body: None,
+            notify: false,
+            revision: 9,
+            ..told(1, 1, STRANGER, 5, "")
+        }],
+    );
+    assert!(changes.is_empty(), "{changes:?}");
     assert!(transcript(&store, STRANGER).is_empty());
     assert!(requests(&store).is_empty());
 }

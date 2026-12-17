@@ -440,7 +440,8 @@ impl<S: ChatStore> Chats<S> {
 
     /// Starts the chats as `local_key`, the device identity, carrying on
     /// each outbound stream from where the store left it. What the store
-    /// shows on its way went with the last session, and has failed.
+    /// shows on its way, out or in, went with the last session: the one has
+    /// failed, and the other is lost.
     pub fn start(
         &mut self,
         local_key: PublicKey,
@@ -451,7 +452,8 @@ impl<S: ChatStore> Chats<S> {
         if self.facade.is_some() {
             return;
         }
-        // Left unwritten, those messages read as sending until retried.
+        // Left unwritten, those messages read as sending until retried, or as
+        // still to come.
         self.rows.replace(None);
         _ = self.store.interrupt();
         let mut facade = ChatFacade::new(
@@ -1160,7 +1162,7 @@ impl<S: ChatStore> Chats<S> {
                         && insert.notify
                 }
                 Change::UpdateBody { notify, .. } => *notify,
-                Change::Edit { .. } | Change::Delete { .. } => false,
+                Change::Edit { .. } | Change::Delete { .. } | Change::Placeholder { .. } => false,
             })
             .filter_map(|mutation| self.handles.get(&mutation.handle).copied())
             .collect();
@@ -1196,7 +1198,7 @@ impl<S: ChatStore> Chats<S> {
                 match &mut mutation.change {
                     Change::Insert(insert) => insert.notify = false,
                     Change::UpdateBody { notify, .. } => *notify = false,
-                    Change::Edit { .. } | Change::Delete { .. } => {}
+                    Change::Edit { .. } | Change::Delete { .. } | Change::Placeholder { .. } => {}
                 }
             }
             output
@@ -1239,7 +1241,7 @@ impl<S: ChatStore> Chats<S> {
                 match &mut mutation.change {
                     Change::Insert(insert) => insert.notify = false,
                     Change::UpdateBody { notify, .. } => *notify = false,
-                    Change::Edit { .. } | Change::Delete { .. } => {}
+                    Change::Edit { .. } | Change::Delete { .. } | Change::Placeholder { .. } => {}
                 }
             }
         }

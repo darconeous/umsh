@@ -74,6 +74,8 @@ pub enum MobileChatMutationKind {
     UpdateBody,
     Edit,
     Delete,
+    /// `presence` for the gap row the handle names, if it is still stored.
+    Placeholder,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -1418,6 +1420,10 @@ fn mutation_record(session_id: u64, mutation: &Mutation) -> MobileChatMutationRe
             record.kind = MobileChatMutationKind::Delete;
             record.conversation_address = conversation_address(*conversation);
             apply_original(&mut record, *original);
+        }
+        Change::Placeholder { presence } => {
+            record.kind = MobileChatMutationKind::Placeholder;
+            record.presence = mobile_presence(*presence);
         }
     }
     record

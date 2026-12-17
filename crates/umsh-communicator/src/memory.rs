@@ -1318,6 +1318,7 @@ impl<D: Durable> MemoryStore<D> {
                 if unchanged && !mine {
                     return;
                 }
+                let mut filled = None;
                 self.update_message(id, |message| {
                     if !unchanged {
                         message.body = body.into();
@@ -1325,12 +1326,24 @@ impl<D: Durable> MemoryStore<D> {
                         // An edit carries all of the message.
                         message.record.status = CompletionStatus::Complete;
                         message.record.flags.edited = true;
+                        // Even of one that never came.
+                        if message.record.presence != Presence::Present {
+                            message.record.presence = Presence::Present;
+                            message.record.flags.late = true;
+                            message.record.flags.notify = true;
+                            filled = Some(message.record.chat.0);
+                        }
                     }
                     // How my message went is now how its edit goes.
                     if mine {
                         message.record.delivery = record::Delivery::default();
                     }
                 });
+                // Nobody has seen any of it before.
+                if let Some(chat) = filled {
+                    self.touch_chat(chat, batch.time(), true);
+                    committed.touch_chat(ChatId(chat));
+                }
                 committed.touch_message(MessageId(id));
             }
             chat::Change::Delete {
@@ -1341,26 +1354,45 @@ impl<D: Durable> MemoryStore<D> {
                 else {
                     return;
                 };
-                let held = self.disk.messages.get(&id).is_some_and(|message| {
+                let held = self.disk.messages.get(&id).and_then(|message| {
                     matches!(
                         message.record.presence,
                         Presence::GapPending | Presence::GapIdle
                     )
+                    .then_some(message.record.chat)
                 });
-                if held {
+                if let Some(chat) = held {
                     // A slot held for a message that never came, and never
                     // will: nothing was shown, so nothing stays.
                     self.remove_message(id);
+                    committed.touch_chat(chat);
                 } else {
                     // The tombstone stays as long as its wire alias does.
                     self.update_message(id, |message| {
                         message.body.clear();
                         message.record.body_len = 0;
                         message.record.status = CompletionStatus::Complete;
+                        // Deleted says more than lost.
+                        message.record.presence = Presence::Present;
                         message.record.flags.deleted = true;
                         message.reactors.clear();
                     });
                 }
+                committed.touch_message(MessageId(id));
+            }
+            chat::Change::Placeholder { presence } => {
+                let Some(id) = self.resolve(batch, committed, mutation.handle) else {
+                    return;
+                };
+                self.update_message(id, |message| {
+                    if revision <= message.revision {
+                        return;
+                    }
+                    message.revision = revision;
+                    if message.record.presence != Presence::Present {
+                        message.record.presence = presence;
+                    }
+                });
                 committed.touch_message(MessageId(id));
             }
         }
@@ -2113,13 +2145,23 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
             chats, messages, ..
         } = &mut self.disk;
         for (&id, message) in messages.iter_mut() {
-            if message.record.direction != Direction::Outbound {
-                continue;
-            }
-            let multicast = chats.get(&message.record.chat.0).is_some_and(|chat| {
-                matches!(chat.record.conversation, ConversationKey::GroupChat { .. })
-            });
-            if message.record.delivery.interrupt(multicast) {
+            let record = &mut message.record;
+            let settled = match record.direction {
+                Direction::Outbound => {
+                    let multicast = chats.get(&record.chat.0).is_some_and(|chat| {
+                        matches!(chat.record.conversation, ConversationKey::GroupChat { .. })
+                    });
+                    record.delivery.interrupt(multicast)
+                }
+                Direction::Inbound => {
+                    let held = matches!(record.presence, Presence::GapPending | Presence::GapIdle);
+                    if held {
+                        record.presence = Presence::Unavailable;
+                    }
+                    held
+                }
+            };
+            if settled {
                 self.dirty.mark(RecordKey::Message(id));
             }
         }
@@ -2800,6 +2842,11 @@ mod tests {
     }
 
     #[test]
+    fn encoded_lost_messages() {
+        conformance::lost_messages(&mut Encoded);
+    }
+
+    #[test]
     fn encoded_chats() {
         conformance::chats(&mut Encoded);
     }
@@ -3433,6 +3480,11 @@ mod tests {
     #[test]
     fn gaps() {
         conformance::gaps(&mut Memory);
+    }
+
+    #[test]
+    fn lost_messages() {
+        conformance::lost_messages(&mut Memory);
     }
 
     #[test]

@@ -7,13 +7,13 @@
 //! read inside the same transaction, so it describes exactly what was
 //! written.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::mobile_chat::{
     GROUP_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveLookupRecord,
-    MobileChatDeliveryRecord, MobileChatDeliveryState, MobileChatDirection,
+    MobileChatDeliveryRecord, MobileChatDeliveryState, MobileChatDirection, MobileChatMutationKind,
     MobileChatMutationRecord, MobileChatPartsRequestRecord, MobileChatRepeatRecord,
     MobileChatResendRecord, MobileChatSenderResolutionRecord,
 };
@@ -139,19 +139,16 @@ fn apply_batch(
     let now_ms = context.now_ms;
     // Ahead of the mutations, which may already answer under the new handle.
     apply_aliases(transaction, owner, &effects.aliases)?;
-    // Edits whose originals this phone never stored become messages of
-    // their own here; the engine could not flag them to notify, so they are
-    // flagged below by hand.
-    let materialized: HashSet<(u64, u32)> = apply_mutations(
+    // Edits whose originals this phone never had become the messages
+    // themselves here; the engine could not flag them to notify, so they are
+    // told of below by hand.
+    let materialized = apply_mutations(
         transaction,
         owner,
         &effects.mutations,
         context.silent_tests_in,
         now_ms,
-    )?
-    .into_iter()
-    .map(|mutation| (mutation.session_id, mutation.handle))
-    .collect();
+    )?;
     // After the mutations: a request is reported ended once what it brought
     // has been said.
     apply_parts_requests(transaction, owner, &effects.parts_requests)?;
@@ -206,11 +203,8 @@ fn apply_batch(
         requests.insert(address.to_owned(), request);
         Ok(request)
     };
-    for mutation in &effects.mutations {
-        let key = (mutation.session_id, mutation.handle);
-        if !mutation.notify && !materialized.contains(&key) {
-            continue;
-        }
+    let flagged = effects.mutations.iter().filter(|mutation| mutation.notify);
+    for mutation in flagged.chain(&materialized) {
         if let Some(target) =
             chat_notification_target(transaction, owner, mutation.session_id, mutation.handle)?
         {
@@ -341,6 +335,15 @@ fn changed_conversations(
         match &mutation.conversation_address {
             Some(address) => {
                 addresses.insert(address.clone());
+            }
+            // One whose row is gone changed nothing.
+            None if mutation.kind == MobileChatMutationKind::Placeholder => {
+                addresses.extend(conversation_address_for_message(
+                    transaction,
+                    owner,
+                    mutation.session_id,
+                    mutation.handle,
+                )?);
             }
             None => {
                 unplaced.insert((mutation.session_id, mutation.handle));

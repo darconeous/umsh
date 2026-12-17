@@ -17,7 +17,7 @@ use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
     ArchiveKey, CompletionStatus, ComposeIntent, ComposeRef, DeliveryState, Direction, Engine,
-    EngineConfig, MessageMutation, MutationKind, Output, RegardingRef, StreamCheckpoint,
+    EngineConfig, MessageMutation, MutationKind, Output, Presence, RegardingRef, StreamCheckpoint,
 };
 use umsh_text::gaps::Piece;
 use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope};
@@ -59,6 +59,7 @@ pub fn run<H: Harness>(harness: &mut H) {
     reactions_heard_late(harness);
     edits_and_deletes(harness);
     gaps(harness);
+    lost_messages(harness);
     chats(harness);
     clear(harness);
     peers(harness);
@@ -667,9 +668,29 @@ pub fn delivery<H: Harness>(harness: &mut H) {
 /// A new session fails what the last one left awaited: a direct message
 /// sent but unacknowledged, and, undelivered, messages never sent. A
 /// group message once sent, and a direct one acknowledged, are settled.
+/// What was missing from either kind of chat is lost.
 pub fn interruption<H: Harness>(harness: &mut H) {
     let mut store = harness.fresh();
     let mut rig = Rig::new();
+    let mut lose = |store: &mut H::Store, conversation| {
+        let text = |body| ComposeIntent::Text {
+            body,
+            status: false,
+        };
+        rig.hear(store, conversation, text("before"));
+        rig.hear_parts(store, conversation, text("lost"), |_| false);
+        let (_, after) = rig.hear(store, conversation, text("after"));
+        let [(_, gap), (_, after)] = after.inserted[..] else {
+            panic!("a slot for the one missing, and the one after it");
+        };
+        (gap, after)
+    };
+    let (pending, after) = lose(&mut store, direct());
+    let (idle, _) = lose(&mut store, group());
+    let presence = |store: &H::Store, id| record(store, id).presence;
+    assert_eq!(presence(&store, pending), Presence::GapPending);
+    assert_eq!(presence(&store, idle), Presence::GapIdle);
+
     let (_, delivered) = rig.say(&mut store, direct(), "delivered");
     let mut sent = |store: &mut H::Store, conversation, text| {
         let (handle, drained) = rig.send(
@@ -707,6 +728,9 @@ pub fn interruption<H: Harness>(harness: &mut H) {
     assert_eq!(state(awaiting), Some(DeliveryState::Failed));
     assert_eq!(state(broadcast), Some(DeliveryState::Sent));
     assert_eq!(state(unsent), Some(DeliveryState::Undelivered));
+    assert_eq!(presence(&store, pending), Presence::Unavailable);
+    assert_eq!(presence(&store, idle), Presence::Unavailable);
+    assert_eq!(presence(&store, after), Presence::Present);
 }
 
 /// An epoch distinguishes successive uses of the same wire ID. An
@@ -1214,6 +1238,74 @@ pub fn gaps<H: Harness>(harness: &mut H) {
     assert!(record(&store, id).flags.deleted);
     assert!(body(&store, id).is_empty());
     assert_eq!(record(&store, id).status, CompletionStatus::Complete);
+}
+
+/// The slot of a message that never came shows what its sender says of it
+/// later, and goes for good with its chat.
+pub fn lost_messages<H: Harness>(harness: &mut H) {
+    let mut store = harness.fresh();
+    let mut rig = Rig::new();
+    let text = |body| ComposeIntent::Text {
+        body,
+        status: false,
+    };
+    rig.hear(&mut store, direct(), text("before"));
+    let (edited, _) = rig.hear_parts(&mut store, direct(), text("at 5"), |_| false);
+    let (deleted, _) = rig.hear_parts(&mut store, direct(), text("never mind"), |_| false);
+    let (_, after) = rig.hear(&mut store, direct(), text("after"));
+    let [(_, first), (_, second), _] = after.inserted[..] else {
+        panic!("two slots, and the message after them");
+    };
+    store.interrupt().unwrap();
+    harness.power_on(&mut store);
+    rig.reboot(&store);
+    assert_eq!(record(&store, first).presence, Presence::Unavailable);
+    let chat = store.chat_for(&direct()).unwrap();
+    let unread = |store: &H::Store| store.chat(chat).unwrap().unread;
+    let before = unread(&store);
+    rig.hear(
+        &mut store,
+        direct(),
+        ComposeIntent::Edit {
+            original: ComposeRef::Handle(edited),
+            body: "at 6",
+        },
+    );
+    assert_eq!(record(&store, first).presence, Presence::Present);
+    assert_eq!(body(&store, first), "at 6");
+    assert_eq!(unread(&store), before + 1);
+    rig.hear(
+        &mut store,
+        direct(),
+        ComposeIntent::Delete {
+            original: ComposeRef::Handle(deleted),
+        },
+    );
+    // It stays, so that nothing late brings back what it said.
+    let gone = record(&store, second);
+    assert!(gone.flags.deleted);
+    assert_eq!(gone.presence, Presence::Present);
+
+    // The repair of one whose chat was cleared, or removed, goes on until
+    // its requests run out, and brings nothing back.
+    for change in [ChatChange::Clear, ChatChange::Delete] {
+        rig.hear_parts(&mut store, direct(), text("lost"), |_| false);
+        let (_, after) = rig.hear(&mut store, direct(), text("after"));
+        let slot = after.inserted[0].1;
+        assert_eq!(record(&store, slot).presence, Presence::GapPending);
+        let chat = store.chat_for(&direct()).unwrap();
+        store.update_chat(chat, change).unwrap();
+        for _ in 0..60 {
+            rig.tick();
+            rig.engine.tick(rig.now_ms);
+            rig.drain(&mut store, None).result.expect("it commits");
+        }
+        assert!(store.message(slot).unwrap().is_none());
+        assert!(
+            (store.chat_for(&direct())).is_none_or(|chat| store.message_count(chat) == 0),
+            "nothing came"
+        );
+    }
 }
 
 /// Chats order by activity, keep drafts and names, and are made and

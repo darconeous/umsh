@@ -236,7 +236,9 @@ impl Sim {
                                 .transcript
                                 .insert(mutation.handle, (text, status));
                         }
-                        MutationKind::Edit { .. } | MutationKind::Delete { .. } => {}
+                        MutationKind::Edit { .. }
+                        | MutationKind::Delete { .. }
+                        | MutationKind::Placeholder { .. } => {}
                     },
                     Output::Event(_) => {}
                     Output::Diagnostic(

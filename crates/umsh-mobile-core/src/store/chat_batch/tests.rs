@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use crate::mobile_chat::{
     MobileChatArchiveLookupRecord, MobileChatArchiveRecord, MobileChatCheckpointRecord,
     MobileChatComposeBatchRecord, MobileChatDeliveryState, MobileChatDirection,
-    MobileChatMutationKind, MobileChatMutationRecord, MobileChatSenderResolutionRecord,
+    MobileChatMutationKind, MobileChatMutationRecord, MobileChatPresence,
+    MobileChatSenderResolutionRecord,
 };
 
 use super::super::chat_test_support::*;
@@ -328,6 +329,37 @@ fn only_flagged_arrivals_and_materialized_edits_are_worth_telling() {
             ("message", "edited".to_owned()),
         ]
     );
+}
+
+#[test]
+fn an_edit_that_fills_a_gap_is_told_of_once() {
+    let (_directory, store) = open();
+    know(&store, PEER);
+    let gap = MobileChatMutationRecord {
+        presence: MobileChatPresence::Unavailable,
+        ..inbound(10, 1, PEER, 4, "")
+    };
+    batch(&store, &mutations(vec![gap]));
+    let edit = |handle, body| MobileChatMutationRecord {
+        original_handle: None,
+        original_wire_id: Some(4),
+        original_direction: Some(MobileChatDirection::Inbound),
+        ..revision(
+            MobileChatMutationKind::Edit,
+            11,
+            handle,
+            PEER,
+            0,
+            Some(body),
+        )
+    };
+    let changes = batch(&store, &mutations(vec![edit(1, "at 6")]));
+    assert!(matches!(
+        &changes.notifications[..],
+        [MobileChatNotificationRecord::Message { target }] if target.body == "at 6"
+    ));
+    let changes = batch(&store, &mutations(vec![edit(2, "at 7")]));
+    assert!(changes.notifications.is_empty());
 }
 
 #[test]

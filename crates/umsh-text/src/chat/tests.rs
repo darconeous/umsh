@@ -187,6 +187,50 @@ fn rejecting_fails_frames_and_restores_from_checkpoints() {
     assert_eq!(next.checkpoint, checkpoint_after(&checkpoint));
 }
 
+/// The rebuilt engine repairs nothing the old one was, so a message still
+/// missing is lost.
+#[test]
+fn rejecting_gives_up_on_missing_messages() {
+    let mut peer = facade(PEER, 9);
+    let mut chat = facade(LOCAL, 1);
+    let to_us = ConversationKey::Direct { peer: LOCAL };
+    for (token, body) in [(1, "one"), (2, "two"), (3, "three")] {
+        let batch = peer.compose(to_us, token, text(body), None, 0).unwrap();
+        let outbound = peer.commit(batch).unwrap();
+        if token != 2 {
+            let payload = &outbound.transmissions()[0].payload;
+            chat.receive(TextSource::Direct { peer: PEER }, payload, 1)
+                .unwrap();
+        }
+    }
+    let slot = chat
+        .drain()
+        .outputs
+        .iter()
+        .find_map(|output| match output {
+            ChatOutput::Mutation(mutation) => match &mutation.change {
+                Change::Insert(insert) if insert.presence == Presence::GapPending => {
+                    Some(mutation.handle)
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .expect("a slot for the missing message");
+    let lost = chat.compose(direct(), 4, text("lost"), None, 2).unwrap();
+    let drain = chat.reject(lost, &[], seeds(2), 2).unwrap();
+    assert!(drain.outputs.iter().any(|output| matches!(
+        output,
+        ChatOutput::Mutation(Mutation {
+            handle,
+            change: Change::Placeholder {
+                presence: Presence::Unavailable
+            },
+            ..
+        }) if *handle == slot
+    )));
+}
+
 fn checkpoint_after(checkpoint: &StreamCheckpoint) -> StreamCheckpoint {
     StreamCheckpoint {
         next_id: checkpoint.next_id.wrapping_add(1),
