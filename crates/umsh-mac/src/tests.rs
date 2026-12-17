@@ -7656,6 +7656,41 @@ fn receive_one_delivers_multicast_for_known_group() {
     );
 }
 
+/// A session identity answers for its long-term one, which hears the group
+/// once, not again through each session it holds.
+#[cfg(feature = "software-crypto")]
+#[test]
+fn receive_one_delivers_multicast_once_to_an_identity_with_a_session() {
+    let mut mac = make_mac();
+    let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
+    let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
+    mac.register_ephemeral(local_id, ephemeral, test_session_peer())
+        .unwrap();
+    let remote = DummyIdentity::new([0xAB; 32]);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    mac.add_peer(*remote.public_key()).unwrap();
+    mac.add_group(group_key).unwrap();
+    let derived = mac.crypto().derive_group_keys(&group_key);
+    let keys = PairwiseKeys {
+        k_enc: derived.k_enc,
+        k_mic: derived.k_mic,
+    };
+    mac.radio_mut()
+        .queue_received_multicast(&remote, group_hint, &keys, b"group");
+
+    let mut seen = std::vec::Vec::new();
+    let handled = block_on(mac.receive_one(|identity, event| {
+        if received_of_type(&event, PacketType::Multicast).is_some() {
+            seen.push(identity);
+        }
+    }))
+    .unwrap();
+
+    assert!(handled);
+    assert_eq!(seen, [local_id]);
+}
+
 /// A MAC command is addressed to one node, and only a command whose own
 /// definition provides rules for multicast or broadcast is acted on when it
 /// arrives that way (mac-commands.md). The built-in Echo reply is not one of

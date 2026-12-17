@@ -5349,7 +5349,12 @@ impl<
         }
         let mut delivered = false;
         for (index, slot) in self.identities.iter().enumerate() {
-            if slot.is_none() {
+            // As with a broadcast, an ephemeral identity takes none: the
+            // long-term identity it answers for hears the group once.
+            let Some(slot) = slot else {
+                continue;
+            };
+            if slot.identity().is_ephemeral() {
                 continue;
             }
             delivered = true;
