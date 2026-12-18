@@ -7666,31 +7666,26 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             self.respond_battery(tid, sample.snapshot, emit);
             return;
         }
-        if key == prop::BATTERY_GAUGE_CONFIG {
-            let mut bytes = [0; umsh_ulcp::battery_gauge_config::MAX_ENCODED];
-            match sample.gauge_config.and_then(|v| v.encode(&mut bytes)) {
-                Ok(len) => self.send_prop_is(tid, key, &bytes[..len], emit),
-                Err(status) => self.complete(tid, status, emit),
+        const CONFIG: usize = umsh_ulcp::battery_gauge_config::MAX_ENCODED;
+        const TELEMETRY: usize = umsh_ulcp::battery_gauge_telemetry::MAX_ENCODED;
+        const SIZE: usize = if CONFIG >= TELEMETRY {
+            CONFIG
+        } else {
+            TELEMETRY
+        };
+        let mut bytes = [0; SIZE];
+        let encoded = match key {
+            prop::BATTERY_GAUGE_CONFIG => sample.gauge_config.and_then(|v| v.encode(&mut bytes)),
+            prop::BATTERY_GAUGE_TELEMETRY => {
+                sample.gauge_telemetry.and_then(|v| v.encode(&mut bytes))
             }
-            return;
-        }
-        if key == prop::BATTERY_GAUGE_TELEMETRY {
-            let mut bytes = [0; umsh_ulcp::battery_gauge_telemetry::MAX_ENCODED];
-            match sample.gauge_telemetry.and_then(|v| v.encode(&mut bytes)) {
-                Ok(len) => self.send_prop_is(tid, key, &bytes[..len], emit),
-                Err(status) => self.complete(tid, status, emit),
-            }
-            return;
-        }
-        match sample.get(key) {
-            Ok(None) => self.send_prop_is(tid, key, &[], emit),
-            Ok(Some(value)) => {
-                let mut bytes = [0; 5];
-                match value.encode(key, &mut bytes) {
-                    Ok(len) => self.send_prop_is(tid, key, &bytes[..len], emit),
-                    Err(status) => self.complete(tid, status, emit),
-                }
-            }
+            _ => sample.get(key).and_then(|value| match value {
+                Some(v) => v.encode(key, &mut bytes[..5]),
+                None => Ok(0),
+            }),
+        };
+        match encoded {
+            Ok(len) => self.send_prop_is(tid, key, &bytes[..len], emit),
             Err(status) => self.complete(tid, status, emit),
         }
     }
@@ -10893,7 +10888,15 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 let mac_node = self.config.mac_node;
                 let identity = self.config.dev_identity;
                 let custody = self.config.host_custody;
-                for (capability, advertised) in [
+                // Keep the IDs in flash. Only the availability flags need stack space.
+                macro_rules! capabilities {
+                    ($( $(#[$attr:meta])* ($id:expr, $enabled:expr), )*) => {{
+                        const IDS: &[u32] = &[$( $(#[$attr])* $id, )*];
+                        let flags = [$( $(#[$attr])* $enabled, )*];
+                        IDS.iter().copied().zip(flags)
+                    }};
+                }
+                for (capability, advertised) in capabilities![
                     (cap::WRITABLE_RAW_STREAM, true),
                     (cap::PHY_DUTY_LIMIT, true),
                     (cap::DEV_NAME, true),
@@ -10910,77 +10913,32 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     (cap::ADVERT, identity),
                     (cap::MAC_BACKHAUL, mac_node),
                     (cap::CMD_MULTI, true),
+                    (cap::BATTERY, self.config.battery.is_some()),
+                    (cap::ALERT, self.config.alert.is_some()),
+                    (cap::TIME, self.config.time.is_some()),
+                    (cap::GNSS, self.config.gnss.is_some()),
+                    (cap::DISPLAY_MOTION_WAKE, self.config.display_motion_wake),
+                    (cap::TEMPERATURE, self.config.temperatures),
+                    (cap::ILLUMINANCE, self.config.illuminance),
+                    (cap::BLE, self.config.ble),
+                    (cap::REBOOT, self.config.reboot),
+                    (cap::STATS, self.config.stats.is_some()),
+                    (cap::MESHCORE_FORWARDER, self.has_meshcore()),
+                    (cap::LAN_BEARER, self.has_lan_bearer()),
+                    // Every Wi-Fi device can scan. Only some can join a network.
+                    (cap::WIFI_SCAN, self.config.wifi.is_some()),
+                    (cap::WIFI, self.config.wifi.is_some_and(|wifi| wifi.station)),
+                    (cap::IPV4, self.config.ip.is_some_and(|ip| ip.v4)),
+                    (cap::IPV6, self.config.ip.is_some_and(|ip| ip.v6)),
+                    (cap::BRIDGE_CLIENT, self.has_bridge()),
+                    (cap::I2C, self.has_i2c()),
+                    (cap::NODE_MSG, self.has_node_msg()),
+                    #[cfg(feature = "limits")]
+                    (cap::LIMITS, true),
                 ] {
-                    if !advertised {
-                        continue;
+                    if advertised {
+                        len += pui::encode(capability, &mut out[len..]).unwrap_or(0);
                     }
-                    len += pui::encode(capability, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.battery.is_some() {
-                    len += pui::encode(cap::BATTERY, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.alert.is_some() {
-                    len += pui::encode(cap::ALERT, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.time.is_some() {
-                    len += pui::encode(cap::TIME, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.gnss.is_some() {
-                    len += pui::encode(cap::GNSS, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.display_motion_wake {
-                    len += pui::encode(cap::DISPLAY_MOTION_WAKE, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.temperatures {
-                    len += pui::encode(cap::TEMPERATURE, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.illuminance {
-                    len += pui::encode(cap::ILLUMINANCE, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.ble {
-                    len += pui::encode(cap::BLE, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.reboot {
-                    len += pui::encode(cap::REBOOT, &mut out[len..]).unwrap_or(0);
-                }
-                if self.config.stats.is_some() {
-                    len += pui::encode(cap::STATS, &mut out[len..]).unwrap_or(0);
-                }
-                if self.has_meshcore() {
-                    len += pui::encode(cap::MESHCORE_FORWARDER, &mut out[len..]).unwrap_or(0);
-                }
-                if self.has_lan_bearer() {
-                    len += pui::encode(cap::LAN_BEARER, &mut out[len..]).unwrap_or(0);
-                }
-                // Every device with Wi-Fi can scan; only some can join,
-                // so the station's capability is the narrower of the two
-                // and is listed after it.
-                if let Some(wifi) = self.config.wifi {
-                    len += pui::encode(cap::WIFI_SCAN, &mut out[len..]).unwrap_or(0);
-                    if wifi.station {
-                        len += pui::encode(cap::WIFI, &mut out[len..]).unwrap_or(0);
-                    }
-                }
-                if let Some(ip) = self.config.ip {
-                    if ip.v4 {
-                        len += pui::encode(cap::IPV4, &mut out[len..]).unwrap_or(0);
-                    }
-                    if ip.v6 {
-                        len += pui::encode(cap::IPV6, &mut out[len..]).unwrap_or(0);
-                    }
-                }
-                if self.has_bridge() {
-                    len += pui::encode(cap::BRIDGE_CLIENT, &mut out[len..]).unwrap_or(0);
-                }
-                if self.has_i2c() {
-                    len += pui::encode(cap::I2C, &mut out[len..]).unwrap_or(0);
-                }
-                if self.has_node_msg() {
-                    len += pui::encode(cap::NODE_MSG, &mut out[len..]).unwrap_or(0);
-                }
-                #[cfg(feature = "limits")]
-                {
-                    len += pui::encode(cap::LIMITS, &mut out[len..]).unwrap_or(0);
                 }
                 len
             }

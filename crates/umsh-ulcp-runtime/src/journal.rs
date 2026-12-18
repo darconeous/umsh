@@ -264,11 +264,11 @@ impl<M: RawMutex + 'static, F: JournalFlash + 'static> ProtoStore<M, F> {
         clippy::result_unit_err,
         reason = "public API; the caller only reports that the write failed"
     )]
-    pub async fn persist(&mut self, payload: &[u8]) -> Result<(), ()> {
-        if payload.len() > Self::MAX_PAYLOAD {
-            return Err(());
-        }
-        self.write(proto::RecordRef::Snapshot(payload)).await
+    pub fn persist(
+        &mut self,
+        payload: &[u8],
+    ) -> impl core::future::Future<Output = Result<(), ()>> {
+        self.write(proto::RecordRef::Snapshot(payload))
     }
 
     /// The clear transaction is one committed tombstone record: if its
@@ -280,14 +280,19 @@ impl<M: RawMutex + 'static, F: JournalFlash + 'static> ProtoStore<M, F> {
         clippy::result_unit_err,
         reason = "public API; the caller only reports that the write failed"
     )]
-    pub async fn clear(&mut self) -> Result<(), ()> {
-        self.write(proto::RecordRef::Cleared).await
+    pub fn clear(&mut self) -> impl core::future::Future<Output = Result<(), ()>> {
+        self.write(proto::RecordRef::Cleared)
     }
 
     // The record travels by reference down to the single slot-image
     // encode: this future is held across awaits in several task pools,
     // and every avoided MAX_PAYLOAD copy is RAM off each of them.
     async fn write(&mut self, record: proto::RecordRef<'_>) -> Result<(), ()> {
+        if let proto::RecordRef::Snapshot(payload) = record
+            && payload.len() > Self::MAX_PAYLOAD
+        {
+            return Err(());
+        }
         let generation = self.generation.wrapping_add(1);
         let mut flash = self.flash.lock().await;
         let target =

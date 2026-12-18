@@ -1001,19 +1001,24 @@ mod firmware {
     }
 
     /// Mount the counter journal and load the persisted map.
-    async fn mount_node_counters(
+    fn mount_node_counters(
         counters: &'static NodeCountersMutex,
         flash: &'static SharedFlash,
-    ) {
-        umsh_ulcp_runtime::node_counters::mount(counters, flash, proto_store::COUNTER_PAGE0).await
+    ) -> impl core::future::Future<Output = ()> {
+        umsh_ulcp_runtime::node_counters::mount(counters, flash, proto_store::COUNTER_PAGE0)
     }
 
-    async fn prune_stale_tx_counters(counters: &'static NodeCountersMutex, public_key: &[u8; 32]) {
-        umsh_ulcp_runtime::node_counters::prune_stale_tx(counters, public_key).await
+    fn prune_stale_tx_counters(
+        counters: &'static NodeCountersMutex,
+        public_key: &[u8; 32],
+    ) -> impl core::future::Future<Output = ()> {
+        umsh_ulcp_runtime::node_counters::prune_stale_tx(counters, public_key)
     }
 
-    async fn clear_node_counters(counters: &'static NodeCountersMutex) {
-        umsh_ulcp_runtime::node_counters::clear(counters).await
+    fn clear_node_counters(
+        counters: &'static NodeCountersMutex,
+    ) -> impl core::future::Future<Output = ()> {
+        umsh_ulcp_runtime::node_counters::clear(counters)
     }
 
     fn stored_bond(bond: &BondInformation) -> StoredBond {
@@ -2027,41 +2032,47 @@ mod firmware {
 
     impl DeviceEnv for BoardDeviceEnv {
         #[cfg(feature = "ulcp-i2c")]
-        async fn i2c_transfer(
+        fn i2c_transfer(
             &mut self,
             request: umsh_ulcp::i2c::TransferRequest<'_>,
             out: &mut [u8],
-        ) -> Result<usize, Status> {
-            self.i2c.transfer(request, out).await
+        ) -> impl core::future::Future<Output = Result<usize, Status>> {
+            self.i2c.transfer(request, out)
         }
 
         #[cfg(feature = "ulcp-i2c")]
-        async fn i2c_scan(
+        fn i2c_scan(
             &mut self,
             request: umsh_ulcp::i2c::ScanRequest,
             out: &mut [u8],
-        ) -> Result<usize, Status> {
-            self.i2c.scan(request, out).await
+        ) -> impl core::future::Future<Output = Result<usize, Status>> {
+            self.i2c.scan(request, out)
         }
 
-        async fn persist_snapshot(&mut self, bytes: &[u8]) -> Result<(), ()> {
-            self.proto_store.persist(bytes).await
+        fn persist_snapshot(
+            &mut self,
+            bytes: &[u8],
+        ) -> impl core::future::Future<Output = Result<(), ()>> {
+            self.proto_store.persist(bytes)
         }
 
-        async fn clear_snapshot(&mut self) -> Result<(), ()> {
-            self.proto_store.clear().await
+        fn clear_snapshot(&mut self) -> impl core::future::Future<Output = Result<(), ()>> {
+            self.proto_store.clear()
         }
 
-        async fn older_snapshot(&mut self, out: &mut [u8]) -> Option<usize> {
-            self.proto_store.older_snapshot(out).await
+        fn older_snapshot(
+            &mut self,
+            out: &mut [u8],
+        ) -> impl core::future::Future<Output = Option<usize>> {
+            self.proto_store.older_snapshot(out)
         }
 
-        async fn sign_identity(
+        fn sign_identity(
             &mut self,
             out: &mut [u8],
             form: umsh_ulcp_device::IdentityForm,
-        ) -> Option<usize> {
-            super::device_node::sign_identity_blob(out, form).await
+        ) -> impl core::future::Future<Output = Option<usize>> {
+            super::device_node::sign_identity_blob(out, form)
         }
 
         /// A rejected snapshot on an unattended repeater reaches nobody
@@ -2076,16 +2087,19 @@ mod firmware {
             umsh_bsp_t1000e::indicator::request_attention();
         }
 
-        async fn persist_identity(&mut self, bytes: &[u8]) -> Result<(), ()> {
-            self.identity_store.persist(bytes).await
+        fn persist_identity(
+            &mut self,
+            bytes: &[u8],
+        ) -> impl core::future::Future<Output = Result<(), ()>> {
+            self.identity_store.persist(bytes)
         }
 
-        async fn clear_identity(&mut self) -> Result<(), ()> {
-            self.identity_store.clear().await
+        fn clear_identity(&mut self) -> impl core::future::Future<Output = Result<(), ()>> {
+            self.identity_store.clear()
         }
 
-        async fn clear_counters(&mut self) {
-            clear_node_counters(self.node_counters).await;
+        fn clear_counters(&mut self) -> impl core::future::Future<Output = ()> {
+            clear_node_counters(self.node_counters)
         }
 
         fn fill_secret(&mut self, secret: &mut [u8; 32]) -> Result<(), ()> {
@@ -2095,12 +2109,18 @@ mod firmware {
             Ok(())
         }
 
-        async fn sample_battery(&mut self) -> Result<umsh_ulcp::battery::BatteryStatus, ()> {
-            sample_battery_snapshot().await
+        fn sample_battery(
+            &mut self,
+        ) -> impl core::future::Future<Output = Result<umsh_ulcp::battery::BatteryStatus, ()>>
+        {
+            sample_battery_snapshot()
         }
 
-        async fn sample_temperatures(&mut self, out: &mut [u16]) -> Result<usize, Status> {
-            self.temperatures.sample(out).await
+        fn sample_temperatures(
+            &mut self,
+            out: &mut [u16],
+        ) -> impl core::future::Future<Output = Result<usize, Status>> {
+            self.temperatures.sample(out)
         }
 
         async fn read_temperature_names(&mut self, out: &mut [u8]) -> Result<usize, Status> {
@@ -2108,8 +2128,8 @@ mod firmware {
         }
 
         #[cfg(feature = "cap-illuminance")]
-        async fn sample_illuminance(&mut self) -> Option<u32> {
-            sample_illuminance_millilux().await
+        fn sample_illuminance(&mut self) -> impl core::future::Future<Output = Option<u32>> {
+            sample_illuminance_millilux()
         }
 
         /// Forward the monitor's announce-worthy samples. A sample that
@@ -6289,6 +6309,7 @@ mod firmware {
         // channel, before anything shared runs. `debug_log` itself
         // buffers until a transport is up, so installing it this early
         // costs nothing and means the journal mount lines are not lost.
+        #[cfg(feature = "ble-debug")]
         umsh_ulcp_runtime::log::set_debug_log(debug_log);
 
         // Re-power the GNSS backup domain as the very first thing this

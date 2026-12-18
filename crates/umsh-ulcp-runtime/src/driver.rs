@@ -2398,7 +2398,6 @@ where
                     .await
                     .unwrap_or(Err(()));
                 session.respond_rssi(tid, sample, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::SignIdentity { tid, form }) => {
                 // The session holds no signing key, so the
@@ -2414,7 +2413,6 @@ where
                     signed.map(|len| &blob[..len]).ok_or(()),
                     &mut |frame: &[u8]| emitter.push(frame),
                 );
-                emitter.flush(sink).await;
             }
             Some(Effect::SampleBattery { tid }) => {
                 // Round-trip to the platform battery
@@ -2426,14 +2424,12 @@ where
                     crate::device_node::note_battery(status);
                 }
                 session.respond_battery(tid, sample, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::SampleBatteryGroup { tid, key, fields }) => {
                 let sample = env.sample_battery_group(fields).await;
                 session.respond_battery_group(tid, key, sample, &mut |frame: &[u8]| {
                     emitter.push(frame)
                 });
-                emitter.flush(sink).await;
             }
             Some(Effect::SampleTemperatures { tid }) => {
                 let mut out =
@@ -2441,7 +2437,6 @@ where
                 let result = env.sample_temperatures(&mut out).await;
                 let values = result.and_then(|len| out.get(..len).ok_or(Status::NOMEM));
                 session.respond_temperatures(tid, values, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::ReadTemperatureNames { tid }) => {
                 let mut out = [0; umsh_ulcp_device::TEMPERATURE_NAMES_MAX];
@@ -2449,22 +2444,18 @@ where
                 let names = result.and_then(|len| out.get(..len).ok_or(Status::NOMEM));
                 session
                     .respond_temperature_names(tid, names, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::SampleIlluminance { tid }) => {
                 let millilux = env.sample_illuminance().await;
                 session.respond_illuminance(tid, millilux, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::ReadTime { tid }) => {
                 let epoch = env.read_time().await;
                 session.respond_time(tid, epoch, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::SampleGnss { tid, key }) => {
                 let sample = env.sample_gnss().await;
                 session.respond_gnss(tid, key, sample, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::DrainQueue) => {
                 // Deliver the covered frames one per
@@ -2497,7 +2488,6 @@ where
                     None => Err(()),
                 };
                 session.respond_save(tid, result, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::ClearSaved { tid }) => {
                 // CMD_CLEAR covers all persisted
@@ -2526,7 +2516,6 @@ where
                     env.clear_counters().await;
                 }
                 session.respond_clear(tid, result, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::ProvisionIdentity { tid }) => {
                 // Build the keypair (drawing a fresh
@@ -2552,7 +2541,6 @@ where
                     None => Err(()),
                 };
                 session.respond_identity(tid, result, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             // Emitted only by a session with `limits`, which this feature
             // turns on; a build without it never sees one.
@@ -2572,7 +2560,6 @@ where
                 let kept = session.apply_limits_pin(tid, salt)
                     && keep_limits(session, snapshot_buf, env).await;
                 session.respond_limits_pin(tid, kept, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::SetPairingPin { tid, pin }) => {
                 let applied = env.apply_pairing_pin(pin).await;
@@ -2581,7 +2568,6 @@ where
                     applied.then_some(()).ok_or(()),
                     &mut |frame: &[u8]| emitter.push(frame),
                 );
-                emitter.flush(sink).await;
             }
             Some(Effect::ClearBleBonds { tid }) => {
                 // Commit revocation first, then mark the response for the BLE
@@ -2604,7 +2590,6 @@ where
                     cleared.then_some(()).ok_or(()),
                     &mut |frame: &[u8]| emitter.push(frame),
                 );
-                emitter.flush(sink).await;
             }
             Some(Effect::SetBlePairing { tid, open }) => {
                 let applied = env.set_ble_pairing(open).await;
@@ -2617,12 +2602,10 @@ where
                     applied.then_some(open).ok_or(()),
                     &mut |frame: &[u8]| emitter.push(frame),
                 );
-                emitter.flush(sink).await;
             }
             Some(Effect::SetWifiScanning { tid, scanning }) => {
                 let result = env.set_wifi_scanning(scanning).await;
                 session.respond_wifi_scanning(tid, result, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::ReadNetworkTable { tid, key }) => {
                 let mut table = [0u8; NETWORK_TABLE_MAX];
@@ -2631,7 +2614,6 @@ where
                 session.respond_network_table(tid, key, items, &mut |frame: &[u8]| {
                     emitter.push(frame)
                 });
-                emitter.flush(sink).await;
             }
             Some(Effect::I2cTransfer { tid }) => {
                 // The result is staged in a static rather than on this
@@ -2643,7 +2625,6 @@ where
                 env.trace(format_args!("CMD_I2C_TRANSFER: {result:?}"));
                 let data = result.map(|len| &out[..len]);
                 session.respond_i2c(tid, data, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::I2cScan { tid }) => {
                 let mut out = I2C_RESULT.lock().await;
@@ -2651,7 +2632,6 @@ where
                 env.trace(format_args!("CMD_I2C_SCAN: {result:?}"));
                 let data = result.map(|len| &out[..len]);
                 session.respond_i2c(tid, data, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::Announce { tid, request }) => {
                 // The node behind the session is what announces, so a
@@ -2675,7 +2655,6 @@ where
                 };
                 env.trace(format_args!("CMD_ANNOUNCE: queued={}", result.is_ok()));
                 session.respond_announce(tid, result, &mut |frame: &[u8]| emitter.push(frame));
-                emitter.flush(sink).await;
             }
             Some(Effect::Dfu { tid, mode }) => {
                 // The update restarts the device: what the snapshot and
@@ -2699,7 +2678,6 @@ where
                 session.respond_dfu(tid, prepared.map(|_| ()), &mut |frame: &[u8]| {
                     emitter.push(frame)
                 });
-                emitter.flush(sink).await;
             }
             Some(Effect::FactoryReset) => {
                 // Hand off to the platform, which erases every
@@ -2725,7 +2703,6 @@ where
                     session.on_node_msg_result(id, Status::BUSY, &mut |frame: &[u8]| {
                         emitter.push(frame)
                     });
-                    emitter.flush(sink).await;
                 }
             }
             // What was delivered to the link may not have reached it; the
@@ -2747,6 +2724,9 @@ where
             }
             other => apply_effect(session, other, rt, env).await,
         }
+        // Send deferred answers before resuming a multi-property request.
+        // Queue drains also flush between frames for backpressure.
+        emitter.flush(sink).await;
         pending = session.resume_multi(Instant::now().as_millis(), &mut |frame: &[u8]| {
             emitter.push(frame)
         });
@@ -3010,6 +2990,8 @@ where
             _ => false,
         };
 
+        // Some(None) flushes the host reply without a follow-up effect.
+        let mut publish = None;
         match event {
             Either4::First(InEvent::Attached(transport)) => {
                 // Fresh session state for the new host session; the
@@ -3074,10 +3056,7 @@ where
                 // attached—`cancel_alert` handles that—and a press
                 // with no alert running is simply nothing.
                 let effect = session.cancel_alert(&mut |frame: &[u8]| emitter.push(frame));
-                emitter
-                    .flush(&mut ReplySink::host(&arbitration, &rt, session))
-                    .await;
-                apply_effect(session, effect, &rt, &mut env).await;
+                publish = Some(effect);
             }
             Either4::First(InEvent::Toggle(setting)) => {
                 // PHY enable needs the same radio effect as a host write;
@@ -3312,10 +3291,7 @@ where
                     env.frame_queued(notice);
                 }
                 emitter.live = true;
-                emitter
-                    .flush(&mut ReplySink::host(&arbitration, &rt, session))
-                    .await;
-                apply_effect(session, effect, &rt, &mut env).await;
+                publish = Some(effect);
             }
             Either4::Third(result) => {
                 let now_ms = Instant::now().as_millis();
@@ -3330,10 +3306,7 @@ where
                 };
                 let effect =
                     session.on_tx_result(outcome, now_ms, &mut |frame: &[u8]| emitter.push(frame));
-                emitter
-                    .flush(&mut ReplySink::host(&arbitration, &rt, session))
-                    .await;
-                apply_effect(session, effect, &rt, &mut env).await;
+                publish = Some(effect);
             }
             Either4::Fourth(Either3::First(event)) => {
                 // The board decided this is worth announcing; publish it
@@ -3416,9 +3389,7 @@ where
                         session.absorb_ident_fix(&location, altitude_m);
                     }
                 }
-                emitter
-                    .flush(&mut ReplySink::host(&arbitration, &rt, session))
-                    .await;
+                publish = Some(None);
             }
             Either4::Fourth(Either3::Third(())) => {
                 save_due = None;
@@ -3447,11 +3418,14 @@ where
                     .poll_deadlines(Instant::now().as_millis(), &mut |frame: &[u8]| {
                         emitter.push(frame)
                     });
-                emitter
-                    .flush(&mut ReplySink::host(&arbitration, &rt, session))
-                    .await;
-                apply_effect(session, effect, &rt, &mut env).await;
+                publish = Some(effect);
             }
+        }
+        if let Some(effect) = publish {
+            emitter
+                .flush(&mut ReplySink::host(&arbitration, &rt, session))
+                .await;
+            apply_effect(session, effect, &rt, &mut env).await;
         }
         // Any of the arms may have moved the device-domain tables
         // (property mutation, CMD_RST, CMD_RESTORE); one u32

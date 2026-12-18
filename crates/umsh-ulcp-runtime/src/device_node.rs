@@ -731,11 +731,10 @@ pub async fn dev_sync_loop<CS: CounterStore + 'static>(
             _ => RepeaterMode::On,
         })
         .await;
-        let regions: heapless::Vec<[u8; 2], 8> =
-            snapshot.repeater_region_codes.iter().copied().collect();
+        let regions = snapshot.repeater_region_codes.as_slice();
         let stored = mac
             .set_repeater_policy(
-                &regions,
+                regions,
                 snapshot.repeater_default_region,
                 snapshot.repeater_min_rssi,
                 snapshot.repeater_min_snr,
