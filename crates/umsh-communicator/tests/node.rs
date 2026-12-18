@@ -4031,6 +4031,52 @@ fn a_truncated_way_out_shows_its_lost_stretch() {
     assert_eq!(cut.signal.len(), MAX_PATH);
 }
 
+/// The way out a Route Report tells keeps its repeaters in the order the
+/// ping crossed them, each with its signal, and how the peer heard the
+/// last hop; one longer than a path shows keeps the repeaters nearest the
+/// peer and reads as truncated.
+#[test]
+fn a_reported_way_out_keeps_the_repeaters_nearest_the_peer() {
+    let signal = [HopSignal::new(-80, 60), HopSignal::new(-95, 20)];
+    let report = umsh_node::ForwardLeg {
+        hop_count: Some(3),
+        route_hints: vec![RepeaterHint([0xA1, 0x01]), RepeaterHint([0xA2, 0x02])],
+        trace_signal: signal.to_vec(),
+        trace_truncated: false,
+        rssi_dbm: Some(-101),
+        snr_centibels: Some(-35),
+        accepted: true,
+    };
+    let out = WayTrace::out(&report);
+    assert_eq!(out.hop_count, Some(3));
+    assert_eq!(
+        out.hints.as_slice(),
+        [RepeaterHint([0xA1, 0x01]), RepeaterHint([0xA2, 0x02])]
+    );
+    assert_eq!(out.signal.as_slice(), signal);
+    assert!(!out.truncated);
+    assert_eq!((out.rssi_dbm, out.snr_centibels), (Some(-101), Some(-35)));
+
+    let long: Vec<RepeaterHint> = (0..MAX_PATH as u8 + 2)
+        .map(|i| RepeaterHint([0xE0, i]))
+        .collect();
+    let signal: Vec<HopSignal> = (0..long.len() as i16)
+        .map(|i| HopSignal::new(-70 - i, 40))
+        .collect();
+    let cut = WayTrace::out(&umsh_node::ForwardLeg {
+        hop_count: None,
+        route_hints: long.clone(),
+        trace_signal: signal.clone(),
+        trace_truncated: false,
+        rssi_dbm: None,
+        snr_centibels: None,
+        accepted: true,
+    });
+    assert!(cut.truncated);
+    assert_eq!(cut.hints.as_slice(), &long[2..]);
+    assert_eq!(cut.signal.as_slice(), &signal[2..]);
+}
+
 /// An answer only to the Route Retry says so.
 #[test]
 fn a_ping_answered_only_by_its_retry_says_so() {

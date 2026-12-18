@@ -1,9 +1,10 @@
-//! A path between this device and a saved peer, as the Route screen and
-//! the route editor list it: this device first, then each repeater, a row the wheel
+//! A path between this device and a saved peer, as the Route screen
+//! lists it: this device first, then each repeater, a row the wheel
 //! stops on, then the peer, with a rail joining them. Between two rows,
 //! how that hop was heard, where that is known; a hop not heard takes no
-//! room. Each is one row of the screen's list
-//! ([`PathRow`]), built only where it shows.
+//! room. Each is one row of the screen's list ([`PathRow`]), built only
+//! where it shows. The route editor and Details borrow its pieces: the
+//! ends, the rail, and a repeater's row.
 
 use heapless::Vec;
 use umsh_embedded_gui::prelude::*;

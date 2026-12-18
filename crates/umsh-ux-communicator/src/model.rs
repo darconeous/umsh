@@ -1137,6 +1137,17 @@ pub fn hops_text(hops: u8) -> String<12> {
     text
 }
 
+/// How many hops one way of a ping took, such as `1 hop` or `3 hops`.
+#[must_use]
+pub fn way_hops_text(hops: u8) -> String<12> {
+    let mut text = String::new();
+    match hops {
+        1 => _ = text.push_str("1 hop"),
+        n => _ = core::fmt::write(&mut text, format_args!("{n} hops")),
+    }
+    text
+}
+
 /// A kept peer, saved or heard, as the Peers list shows them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeerSummary {
@@ -2096,13 +2107,10 @@ pub fn route_text(route: &PeerRoute) -> String<24> {
 /// `4 hops`.
 #[must_use]
 pub fn flood_text(hops: u8) -> String<12> {
-    let mut text = String::new();
     match hops {
-        0 => _ = text.push_str("Off"),
-        1 => _ = text.push_str("1 hop"),
-        n => _ = core::fmt::write(&mut text, format_args!("{n} hops")),
+        0 => String::try_from("Off").unwrap_or_default(),
+        n => way_hops_text(n),
     }
-    text
 }
 
 /// One hop of a path a ping's reply took, as the node nearer this device

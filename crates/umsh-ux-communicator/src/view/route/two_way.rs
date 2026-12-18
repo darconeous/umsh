@@ -149,8 +149,10 @@ impl Ways<'_> {
         self.ways.filter(|ways| ways.rows.len() >= 2)
     }
 
+    /// Whether an answer laid the ways out. One that did not says nothing
+    /// of either.
     fn answered(&self) -> bool {
-        self.ways.is_some()
+        self.layout().is_some()
     }
 
     fn rows(&self) -> &[PingRow] {
@@ -164,7 +166,7 @@ impl Ways<'_> {
     /// Whether the peer said how the ping went out. Before an answer,
     /// nothing says it did not.
     fn out_reported(&self) -> bool {
-        self.ways.is_none_or(|ways| ways.out_reported)
+        self.layout().is_none_or(|ways| ways.out_reported)
     }
 
     /// The list's rows: each stop, the gap above it before it.
@@ -355,7 +357,7 @@ fn stop(ui: &mut Ui, m: &'static Metrics, state: &State, ways: &Ways<'_>, row: u
         end => {
             ui.stack(|ui| {
                 rails(ui, ways, row, stop);
-                tie(ui, side, ties);
+                tie(ui, side, ties, !ways.answered());
                 end_block(ui, m, ways, end == Stop::You, side);
             })
             .fill_width()
@@ -364,10 +366,11 @@ fn stop(ui: &mut Ui, m: &'static Metrics, state: &State, ways: &Ways<'_>, row: u
     }
 }
 
-/// The lines tying a stop on `side` to the rails `(left, right)` says.
-/// One between the rails is tied across to its middle; what the stop
-/// covers of the lines does not show.
-fn tie(ui: &mut Ui, side: Side, (left, right): (bool, bool)) {
+/// The lines tying a stop on `side` to the rails `(left, right)` says,
+/// fainter where they are `dim`. One between the rails is tied across to
+/// its middle; what the stop covers of the lines does not show.
+fn tie(ui: &mut Ui, side: Side, (left, right): (bool, bool), dim: bool) {
+    let color = if dim { theme::WAY_TIE_DIM } else { theme::LINE };
     match side {
         Side::Center => {
             ui.row(|ui| {
@@ -375,7 +378,7 @@ fn tie(ui: &mut Ui, side: Side, (left, right): (bool, bool)) {
                     ui.rect()
                         .height(1)
                         .fill_width()
-                        .when(tied, |look| look.fill(theme::LINE));
+                        .when(tied, |look| look.fill(color));
                 }
             })
             .pad_x(TIE_X)
@@ -384,7 +387,7 @@ fn tie(ui: &mut Ui, side: Side, (left, right): (bool, bool)) {
         Side::Left | Side::Right => {
             let tied = if side == Side::Left { left } else { right };
             if tied {
-                let node = ui.rect().fill(theme::LINE).size(TIE, 1);
+                let node = ui.rect().fill(color).size(TIE, 1);
                 beside(node, side, TIE_X);
             }
         }
@@ -449,7 +452,7 @@ fn repeater(
     let phase = ways.phase;
     let draw = |ui: &mut Ui, focused: bool| {
         rails(ui, ways, row, stop);
-        tie(ui, side, ties);
+        tie(ui, side, ties, !ways.answered());
         let face = if focused {
             &font::SEMIBOLD
         } else {

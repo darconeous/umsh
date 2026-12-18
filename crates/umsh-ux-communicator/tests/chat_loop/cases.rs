@@ -6282,6 +6282,30 @@ fn an_unknown_repeater_on_the_way_back_is_asked_by_way_of_those_before_it() {
 }
 
 #[test]
+fn an_unknown_repeater_past_a_lost_stretch_is_not_asked() {
+    let store = store();
+    store.cut_way_out(true);
+    let mut app = app!(store);
+    let reply = answered_ping(&mut app, store, "Jo Reyes");
+    let ways = &reply.ways;
+    assert!(ways.out_lost.is_some());
+    let umsh_ux_communicator::model::Stop::Repeater(cut) = ways.rows[1].stop else {
+        panic!("not a repeater");
+    };
+    // Only the way out crossed it, and that way lost what came before it.
+    assert_eq!((ways.rows[1].out, ways.rows[1].back), (true, false));
+    assert_eq!(ways.before(1), None);
+    assert!(app.state().node.repeater(cut).unwrap().address.is_none());
+    // So it takes no focus, and nothing asks who it is.
+    let all = reachable(&mut app);
+    assert!(!all.contains(&keys::ping_stop(1)), "stopped on it");
+    assert!(all.contains(&keys::ping_stop(2)));
+    app.state_mut().open_ping_stop(1);
+    assert!(app.state().identifying().is_empty());
+    assert_eq!(store.next_deadline(), None);
+}
+
+#[test]
 fn a_plain_acknowledgment_leaves_the_way_out_unreported() {
     let store = store();
     let mut app = app!(store);

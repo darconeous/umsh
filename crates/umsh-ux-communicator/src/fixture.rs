@@ -1175,6 +1175,8 @@ pub struct Store {
     meet_deferred: Cell<bool>,
     meet_fails: Cell<bool>,
     meet_quiet: Cell<bool>,
+    /// Jo's answer to a ping reports a way out that lost its start.
+    way_out_cut: Cell<bool>,
     /// When, on the board's clock, our ask to each device was last
     /// withdrawn or ended, and each device last withdrew its own: neither
     /// asks again within [`REASK_HOLDOFF_MS`].
@@ -1466,6 +1468,7 @@ impl Store {
             meet_deferred: Cell::new(false),
             meet_fails: Cell::new(false),
             meet_quiet: Cell::new(false),
+            way_out_cut: Cell::new(false),
             meet_withdrawn: RefCell::new(Vec::new()),
             meet_gave_up: RefCell::new(Vec::new()),
             meet_declined: RefCell::new(Vec::new()),
@@ -2369,6 +2372,13 @@ impl Store {
         self.meet_fails.set(fails);
     }
 
+    /// While `cut`, Jo's answer to a ping reports a way out that lost its
+    /// start, before a repeater known only by its hint that the way back
+    /// did not cross.
+    pub fn cut_way_out(&self, cut: bool) {
+        self.way_out_cut.set(cut);
+    }
+
     /// While `quiet`, nobody is nearby: the devices listed go, and Add peer
     /// opens with none.
     pub fn meet_quiet(&self, quiet: bool) {
@@ -2702,7 +2712,8 @@ impl Store {
     /// until it is identified, and Riverbend; and from Rick, answered only
     /// on the retry and with a plain acknowledgment that says nothing of
     /// the way out, back across a repeater nobody named and Riverbend,
-    /// which bridged it.
+    /// which bridged it. Jo's way out can lose its start: see
+    /// [`Store::cut_way_out`].
     fn ping_reply(&self, peer: PeerId) -> Option<PingReply> {
         use crate::model::{LostStretch, PingHop, PingRow, PingWays, Stop, Way};
         let heard = |rssi, snr| Leg::Heard(Signal { rssi, snr });
@@ -2727,6 +2738,44 @@ impl Store {
             bool,
             PingWays,
         ) = match peer {
+            // Out by Bald Knob and Riverbend, past one nobody named, and
+            // back by Riverbend alone.
+            2 if self.way_out_cut.get() => (
+                &[RIVERBEND],
+                0,
+                &[heard(-97, 65), heard(-104, 38)],
+                1_900,
+                false,
+                PingWays {
+                    rows: [
+                        you,
+                        row(Stop::Repeater(hint(&BALD_KNOB)?), true, false),
+                        row(Stop::Repeater(hint(&RIVERBEND)?), true, true),
+                        them,
+                    ]
+                    .into_iter()
+                    .collect(),
+                    // The hop into Bald Knob came from the one nobody
+                    // named, so is left out.
+                    hops: [
+                        hop(Way::Out, 3, 2, heard(-106, 30)),
+                        hop(Way::Out, 4, 3, heard(-99, 70)),
+                        hop(Way::Back, 1, 2, heard(-104, 38)),
+                        hop(Way::Back, 2, 0, heard(-97, 65)),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    out_lost: Some(LostStretch {
+                        from_row: 0,
+                        to_row: 1,
+                        unnamed: Some(1),
+                    }),
+                    back_lost: None,
+                    out_reported: true,
+                    out_hops: Some(4),
+                    back_hops: Some(2),
+                },
+            ),
             1 => (
                 &[],
                 0,

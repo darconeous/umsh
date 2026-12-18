@@ -78,6 +78,8 @@ pub const RAIL: Rgb565 = rgb(0x3A414B);
 pub const WAY_BACK: Rgb565 = rgb(0x2EC4B6);
 /// A way nothing says the course of, dotted: one still awaited, or lost.
 pub const WAY_UNSAID: Rgb565 = rgb(0x59626D);
+/// A stop's tie to a rail while nothing is known of the ways.
+pub const WAY_TIE_DIM: Rgb565 = rgb(0x171B20);
 pub const MENU_LINE: Rgb565 = rgb(0x2E3540);
 /// `EMERGENCY`'s red, which its badge is filled with, and the warning
 /// before sending there is framed in.

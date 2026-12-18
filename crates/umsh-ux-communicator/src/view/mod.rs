@@ -1536,7 +1536,18 @@ mod tests {
     /// Pings to `name`, the latest settled `settled` times over: answered
     /// or not, and pinged again each time before the last.
     fn pinged(board: &'static Board, name: &str, settled: usize) -> State {
+        pinged_with(board, name, settled, |_| {})
+    }
+
+    /// As [`pinged`], the fixture first set up by `prepare`.
+    fn pinged_with(
+        board: &'static Board,
+        name: &str,
+        settled: usize,
+        prepare: fn(&Store),
+    ) -> State {
         let (store, mut state) = with_store(board);
+        prepare(store);
         catch_up(&mut state, 0);
         state.open_peer(peer_named(&state, name));
         state.open_ping();
@@ -1589,7 +1600,8 @@ mod tests {
     }
 
     /// The ping screen's two ways: different ways out and back, the same
-    /// way direct, a way out not reported, and no reply.
+    /// way direct, a way out not reported, one that lost its start, and no
+    /// reply.
     #[test]
     fn the_ping_ways_paint_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {
@@ -1607,6 +1619,13 @@ mod tests {
                     Reach::Focus(least),
                 );
             }
+            damage_matches_from(
+                board,
+                "ping-way-out-cut",
+                pinged_with(board, "Jo Reyes", 1, |store| store.cut_way_out(true)),
+                |_| {},
+                Reach::Focus(2),
+            );
             turned_to_the_end(board, "ping-earlier", pinged(board, "Jo Reyes", 3));
         }
     }

@@ -8,7 +8,7 @@ use umsh_embedded_gui::prelude::*;
 use super::ROW;
 use super::two_way::{self, WayRow, Ways};
 use crate::board::Metrics;
-use crate::model::{PeerId, PingView, State, age, hops_text};
+use crate::model::{PeerId, PingView, State, age, way_hops_text};
 use crate::nav::{MAX_EARLIER, PingSummary, keys};
 use crate::view::header::{about, titled};
 use crate::view::setting::{Row, titled_page};
@@ -212,7 +212,7 @@ fn hops_lines(ui: &mut Ui, m: &'static Metrics, (out, back): (Option<u8>, Option
                     ui.mask(mask).color(color);
                     line(
                         ui,
-                        hops_text(hops).as_str(),
+                        way_hops_text(hops).as_str(),
                         &font::REGULAR,
                         m.small,
                         theme::TEXT_SECONDARY,
