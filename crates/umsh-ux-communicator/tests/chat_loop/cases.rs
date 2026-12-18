@@ -6178,10 +6178,16 @@ fn a_ping_waits_then_shows_the_path_its_answer_took() {
         panic!("no reply: {:?}", shown_ping(app.state()));
     };
     assert_eq!(reply.round_trip_ms, 1_400);
-    assert_eq!(reply.hops, Some(3));
-    assert_eq!(reply.repeaters.len(), 2);
-    assert_eq!(reply.legs.len(), 3);
-    assert!(matches!(reply.legs[0], Leg::Heard(_)));
+    let ways = &reply.ways;
+    assert_eq!(ways.back_hops, Some(3));
+    let back = |row: &&umsh_ux_communicator::model::PingRow| {
+        row.back && matches!(row.stop, umsh_ux_communicator::model::Stop::Repeater(_))
+    };
+    assert_eq!(ways.rows.iter().filter(back).count(), 2);
+    let back: Vec<_> = ways.hops.iter().filter(|hop| hop.way == Way::Back).collect();
+    assert_eq!(back.len(), 3);
+    assert!(back.iter().all(|hop| matches!(hop.leg, Leg::Heard(_))));
+    assert!(back.iter().any(|hop| hop.heard_by == 0));
     assert_eq!(app.state().ping_elapsed(), None);
     assert_eq!(focus(app.state()), Some(keys::PING_AGAIN));
 

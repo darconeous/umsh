@@ -3789,20 +3789,48 @@ fn a_ping_answer_keeps_its_path_and_how_each_hop_was_heard() {
         panic!("no reply");
     };
     assert_eq!(reply.round_trip_ms, 1_380);
-    assert_eq!(reply.hops, Some(4));
-    let named: Vec<[u8; 2]> = reply.repeaters.iter().map(|r| r.hint).collect();
-    assert_eq!(named, [[0xA1, 0x01], [0xB2, 0x02]]);
-    // One hop more than were traced: a repeater that named none.
-    assert_eq!(reply.unnamed, Some(1));
+    let ways = &reply.ways;
+    assert_eq!(ways.back_hops, Some(4));
+    let stops: Vec<Stop> = ways.rows.iter().map(|row| row.stop).collect();
     assert_eq!(
-        reply.legs.as_slice(),
+        stops,
         [
-            Leg::Heard(Signal { rssi: -97, snr: 65 }),
-            Leg::Heard(Signal {
-                rssi: -104,
-                snr: 38
-            }),
-            Leg::Bridge,
+            Stop::You,
+            Stop::Repeater([0xA1, 0x01]),
+            Stop::Repeater([0xB2, 0x02]),
+            Stop::Peer,
+        ]
+    );
+    // One hop more than were traced: a repeater that named none, between
+    // the last named and the peer.
+    assert_eq!(
+        ways.back_lost,
+        Some(LostStretch {
+            from_row: 2,
+            to_row: 3,
+            unnamed: Some(1),
+        })
+    );
+    // The hop into this device first; the one into the farthest named
+    // came from the unnamed one, so is left out.
+    let hop = |number, heard_by, leg| PingHop {
+        way: Way::Back,
+        number: Some(number),
+        heard_by,
+        leg,
+    };
+    assert_eq!(
+        ways.hops.as_slice(),
+        [
+            hop(
+                3,
+                1,
+                Leg::Heard(Signal {
+                    rssi: -104,
+                    snr: 38
+                })
+            ),
+            hop(4, 0, Leg::Heard(Signal { rssi: -97, snr: 65 })),
         ]
     );
     // The answer can have taught the device node a route.
@@ -3841,9 +3869,22 @@ fn a_truncated_ping_answer_never_shows_a_whole_path() {
         let Some(PingView::Reply(reply)) = node.ping_view(peer) else {
             panic!("no reply");
         };
-        assert_eq!(reply.hops, hop_count);
-        assert_eq!(reply.repeaters.len(), route_hints.len());
-        assert_eq!(reply.unnamed, unnamed, "{hop_count:?} {route_hints:?}");
+        let ways = &reply.ways;
+        assert_eq!(ways.back_hops, hop_count);
+        let named = ways
+            .rows
+            .iter()
+            .filter(|row| matches!(row.stop, Stop::Repeater(_)))
+            .count();
+        assert_eq!(named, route_hints.len());
+        let lost = ways.back_lost.expect("a lost stretch");
+        assert_eq!(lost.unnamed, unnamed, "{hop_count:?} {route_hints:?}");
+        // No hop is drawn out of the lost stretch.
+        assert!(
+            ways.hops
+                .iter()
+                .all(|hop| usize::from(hop.heard_by) < named)
+        );
     }
 }
 
@@ -3956,11 +3997,6 @@ fn a_reported_way_out_shares_rows_with_the_way_back() {
     assert_eq!(ways.before(1).as_deref(), Some(&[][..]));
     assert_eq!(ways.before(3).as_deref(), Some(&[SHARED.0][..]));
     assert!(!reply.retried);
-
-    // The way back is shown as it was.
-    let named: Vec<[u8; 2]> = reply.repeaters.iter().map(|r| r.hint).collect();
-    assert_eq!(named, [SHARED.0, BACK_ONLY.0]);
-    assert_eq!(reply.hops, Some(3));
 }
 
 /// A plain acknowledgment says nothing of the way out: only the way back

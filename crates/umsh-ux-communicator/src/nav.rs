@@ -2955,7 +2955,7 @@ impl State {
         let (round_trip_ms, hops, out_hops) = match node.ping_view(*peer) {
             Some(PingView::Reply(reply)) => (
                 Some(reply.round_trip_ms),
-                reply.ways.back_hops.or(reply.hops),
+                reply.ways.back_hops,
                 reply.ways.out_hops.filter(|_| reply.ways.out_reported),
             ),
             _ => (None, None, None),

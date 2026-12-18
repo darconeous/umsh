@@ -164,10 +164,7 @@ fn latest_row(
                     (
                         seconds(u64::from(reply.round_trip_ms).div_ceil(100)),
                         theme::TEXT,
-                        (
-                            ways.out_hops.filter(|_| ways.out_reported),
-                            ways.back_hops.or(reply.hops),
-                        ),
+                        (ways.out_hops.filter(|_| ways.out_reported), ways.back_hops),
                     )
                 }
                 Some(PingView::NoReply) => {

@@ -521,19 +521,6 @@ impl<S: ChatStore> Chats<S> {
                 retried,
             } => PingView::Reply(PingReply {
                 round_trip_ms: u32::try_from(*round_trip_ms).unwrap_or(u32::MAX),
-                hops: back.hop_count,
-                repeaters: self.path(&back.hints),
-                // Hops past the traced ones: the answer flooded through
-                // repeaters that named none, or its trace lost them. A
-                // truncated trace with no count leaves how many unknown.
-                unnamed: match back
-                    .hop_count
-                    .map(|hops| hops.saturating_sub(back.hints.len() as u8 + 1))
-                {
-                    Some(0) | None if back.truncated => None,
-                    count => Some(count.unwrap_or(0)),
-                },
-                legs: back_legs(back),
                 flooded: *flooded,
                 retried: *retried,
                 ways: ways(back, out.as_ref()),
@@ -574,21 +561,6 @@ fn time_left(ms: u64) -> String<12> {
         _ = write!(left, "{} hr left", minutes / 60);
     }
     left
-}
-
-/// How each hop of the way back was heard, the hop into this device
-/// first.
-fn back_legs(back: &WayTrace) -> Vec<Leg, { MAX_PATH + 1 }> {
-    let mut legs = Vec::new();
-    _ = legs.push(match (back.rssi_dbm, back.snr_centibels) {
-        (Some(rssi), Some(snr)) => Leg::Heard(Signal { rssi, snr }),
-        _ => Leg::Unknown,
-    });
-    // Entry `i` is how repeater `i` heard the node beyond it.
-    for i in 0..back.hints.len() {
-        _ = legs.push(back.signal.get(i).map_or(Leg::Unknown, |&entry| leg(entry)));
-    }
-    legs
 }
 
 /// Both ways a ping crossed, laid out. Its own frame, never inlined: the
@@ -642,17 +614,6 @@ fn ways(back: &WayTrace, out: Option<&WayTrace>) -> model::PingWays {
         out_reported: path.out_reported,
         out_hops: path.out_hops,
         back_hops: path.back_hops,
-    }
-}
-
-/// How a repeater says it heard a hop.
-fn leg(entry: HopSignal) -> Leg {
-    if entry.is_point_to_point() {
-        return Leg::Bridge;
-    }
-    match (entry.rssi_dbm(), entry.snr_centibels()) {
-        (Some(rssi), Some(snr)) => Leg::Heard(Signal { rssi, snr }),
-        _ => Leg::Unknown,
     }
 }
 

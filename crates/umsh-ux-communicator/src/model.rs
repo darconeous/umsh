@@ -2113,8 +2113,7 @@ pub fn flood_text(hops: u8) -> String<12> {
     }
 }
 
-/// One hop of a path a ping's reply took, as the node nearer this device
-/// heard it.
+/// How one hop was heard, by the node it reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leg {
     Heard(Signal),
@@ -2129,16 +2128,6 @@ pub enum Leg {
 pub struct PingReply {
     /// The round trip, in milliseconds.
     pub round_trip_ms: u32,
-    /// How many hops the reply took: one when direct.
-    pub hops: Option<u8>,
-    /// The repeaters that carried it, the one nearest this device first.
-    pub repeaters: Vec<Repeater, MAX_PATH>,
-    /// How many more it crossed without naming them, past the last one
-    /// named; `None` when it crossed more but how many is not known.
-    pub unnamed: Option<u8>,
-    /// Its hops, in the same order: the first into this device, and each
-    /// after it beyond the repeater before it.
-    pub legs: Vec<Leg, { MAX_PATH + 1 }>,
     /// It got through only by flooding, once the route it was sent along
     /// had failed.
     pub flooded: bool,

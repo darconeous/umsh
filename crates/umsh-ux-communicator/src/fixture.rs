@@ -2727,23 +2727,10 @@ impl Store {
         };
         let you = row(Stop::You, true, true);
         let them = row(Stop::Peer, true, true);
-        // The way back's repeaters, the nearest first, how many more it
-        // crossed unnamed, its hops, the nearest first, and how both ways
-        // lay out.
-        let (carriers, unnamed, legs, round_trip_ms, retried, ways): (
-            &[Carrier],
-            u8,
-            &[Leg],
-            u32,
-            bool,
-            PingWays,
-        ) = match peer {
+        let (round_trip_ms, retried, ways): (u32, bool, PingWays) = match peer {
             // Out by Bald Knob and Riverbend, past one nobody named, and
             // back by Riverbend alone.
             2 if self.way_out_cut.get() => (
-                &[RIVERBEND],
-                0,
-                &[heard(-97, 65), heard(-104, 38)],
                 1_900,
                 false,
                 PingWays {
@@ -2777,9 +2764,6 @@ impl Store {
                 },
             ),
             1 => (
-                &[],
-                0,
-                &[Leg::Heard(DIRECT_SIGNAL)],
                 400,
                 false,
                 PingWays {
@@ -2798,9 +2782,6 @@ impl Store {
                 },
             ),
             2 => (
-                &[RIVERBEND, BALD_KNOB],
-                0,
-                &[heard(-97, 65), heard(-104, 38), heard(-110, -15)],
                 1_400,
                 false,
                 PingWays {
@@ -2831,9 +2812,6 @@ impl Store {
                 },
             ),
             _ => (
-                &[RIVERBEND],
-                1,
-                &[Leg::Bridge, heard(-101, 20)],
                 2_100,
                 true,
                 PingWays {
@@ -2859,16 +2837,8 @@ impl Store {
                 },
             ),
         };
-        let repeaters: Vec<Repeater, MAX_PATH> = carriers
-            .iter()
-            .filter_map(|carrier| self.repeater(carrier))
-            .collect();
         Some(PingReply {
             round_trip_ms,
-            hops: u8::try_from(repeaters.len() + 1).ok().map(|h| h + unnamed),
-            repeaters,
-            unnamed: Some(unnamed),
-            legs: legs.iter().copied().collect(),
             flooded: false,
             retried,
             ways,

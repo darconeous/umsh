@@ -28,7 +28,7 @@ use umsh_ulcp::ids::prop;
 use umsh_ulcp_simdev::SimulatedDevice;
 use umsh_ux_communicator::model::{
     ChatKind, Chats, Delivery, Exchange, ExchangeEnd, Leg, MeetState, Member, MessageId,
-    NearbyDevice, Node, NodeEvent, PingRow, PingView, Stop, Via,
+    NearbyDevice, Node, NodeEvent, PingRow, PingView, Stop, Via, Way,
 };
 use umsh_ux_communicator::models;
 
@@ -1666,15 +1666,25 @@ async fn a_ping_through_a_repeater_names_it_and_reads_each_hop() {
             let Some(PingView::Reply(reply)) = alice.node.ping_view(peer) else {
                 unreachable!();
             };
-            assert_eq!(reply.hops, Some(2));
-            let named: Vec<[u8; 2]> = reply.repeaters.iter().map(|r| r.hint).collect();
-            assert_eq!(named, [[ridge.0[0], ridge.0[1]]]);
-            assert_eq!(reply.unnamed, Some(0));
-            assert_eq!(reply.legs.len(), 2);
+            let ways = &reply.ways;
+            assert_eq!(ways.back_hops, Some(2));
+            let stops: Vec<Stop> = ways.rows.iter().map(|row| row.stop).collect();
+            assert_eq!(
+                stops,
+                [
+                    Stop::You,
+                    Stop::Repeater([ridge.0[0], ridge.0[1]]),
+                    Stop::Peer
+                ]
+            );
+            assert_eq!(ways.back_lost, None);
+            assert_eq!(ways.hops.len(), 2);
             assert!(
-                reply.legs.iter().all(|leg| matches!(leg, Leg::Heard(_))),
+                ways.hops
+                    .iter()
+                    .all(|hop| hop.way == Way::Back && matches!(hop.leg, Leg::Heard(_))),
                 "{:?}",
-                reply.legs
+                ways.hops
             );
             // A peer whose counter no reservation covers yet answers with a
             // bare ack, and reserves one for the next ping. That one's
