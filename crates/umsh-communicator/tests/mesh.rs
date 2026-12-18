@@ -28,7 +28,7 @@ use umsh_ulcp::ids::prop;
 use umsh_ulcp_simdev::SimulatedDevice;
 use umsh_ux_communicator::model::{
     ChatKind, Chats, Delivery, Exchange, ExchangeEnd, Leg, MeetState, Member, MessageId,
-    NearbyDevice, Node, NodeEvent, PingView, Via,
+    NearbyDevice, Node, NodeEvent, PingRow, PingView, Stop, Via,
 };
 use umsh_ux_communicator::models;
 
@@ -1675,6 +1675,49 @@ async fn a_ping_through_a_repeater_names_it_and_reads_each_hop() {
                 reply.legs.iter().all(|leg| matches!(leg, Leg::Heard(_))),
                 "{:?}",
                 reply.legs
+            );
+            // A peer whose counter no reservation covers yet answers with a
+            // bare ack, and reserves one for the next ping. That one's
+            // answer reports the way out too, which crossed the same
+            // repeater: one row both ways cross.
+            alice.node.ping(peer);
+            until("the way out was not reported", || {
+                matches!(
+                    alice.node.ping_view(peer),
+                    Some(PingView::Reply(reply)) if reply.ways.out_reported
+                )
+            })
+            .await;
+            let Some(PingView::Reply(reply)) = alice.node.ping_view(peer) else {
+                unreachable!();
+            };
+            let ways = &reply.ways;
+            assert_eq!(
+                ways.rows.as_slice(),
+                [
+                    PingRow {
+                        stop: Stop::You,
+                        out: true,
+                        back: true
+                    },
+                    PingRow {
+                        stop: Stop::Repeater([ridge.0[0], ridge.0[1]]),
+                        out: true,
+                        back: true
+                    },
+                    PingRow {
+                        stop: Stop::Peer,
+                        out: true,
+                        back: true
+                    },
+                ]
+            );
+            assert_eq!((ways.out_hops, ways.back_hops), (Some(2), Some(2)));
+            assert_eq!(ways.hops.len(), 4);
+            assert!(
+                ways.hops.iter().all(|hop| matches!(hop.leg, Leg::Heard(_))),
+                "{:?}",
+                ways.hops
             );
             until("the route was not read", || {
                 alice.node.peer_route(peer).is_some()

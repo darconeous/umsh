@@ -984,9 +984,11 @@ impl<S: ChatStore> Chats<S> {
             .with_full_source()
             .with_trace()
             .with_mic_size(PING_MIC_SIZE);
+        // Asking how it went out, which a peer answers with a Route Report.
         self.commands.push_back(Command::Ping {
             peer: kept.key,
             options,
+            report: true,
         });
     }
 
@@ -1017,9 +1019,12 @@ impl<S: ChatStore> Chats<S> {
         // Last: a source route back-fills a flood budget, and a path that
         // does not work should say so rather than flood further than asked.
         let options = options.with_trace().with_route_slack(flood_hops);
+        // Not asking how it went out: a report would teach the route it
+        // only tests.
         self.commands.push_back(Command::Ping {
             peer: kept.key,
             options,
+            report: false,
         });
     }
 

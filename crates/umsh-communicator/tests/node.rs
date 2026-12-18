@@ -12,7 +12,9 @@ mod support;
 use support::{Port, SharedFlash, config, device, phone_inserts, provision, starting_keys};
 use umsh_communicator::settings::{SAVE_DELAY_MS, STATISTICS_READ_MS, Settings};
 use umsh_communicator::task::Command;
-use umsh_communicator::task::{Arrival, AskWay, HeldRoute, Learned, Secrecy, SecrecyRead};
+use umsh_communicator::task::{
+    Arrival, AskWay, HeldRoute, Learned, Secrecy, SecrecyRead, WayTrace,
+};
 use umsh_communicator::{
     ChatStore, Clock, CommunicatorNode, FlashMap, FlashMapStore, GroupCrypto, MemoryStore, Quota,
     Seeds,
@@ -43,9 +45,10 @@ use umsh_ulcp::profiles::VETTED;
 use umsh_ulcp_simdev::{SessionConfig, SimulatedDevice, TimeConfig};
 use umsh_ux_communicator::model::{
     ChatKind, Chats, Delivery, Direction, DiscoverFilter, Forwarding, GroupAccess, GroupEntry,
-    HintRead, KeyboardSettings, Leg, Limits, LimitsLevel, ListingAsk, MESSAGE_LEN, Node, NodeEvent,
-    Parts, PeerEntry, PeerSummary, PingView, Presence, Profile, Reaction, RouteKind, Rule,
-    SecrecyOutcome, SecrecyStatus, Setting, Shareable, Signal, Unlock,
+    HintRead, KeyboardSettings, Leg, Limits, LimitsLevel, ListingAsk, LostStretch, MAX_PATH,
+    MESSAGE_LEN, Node, NodeEvent, Parts, PeerEntry, PeerSummary, PingHop, PingReply, PingRow,
+    PingView, Presence, Profile, Reaction, RouteKind, Rule, SecrecyOutcome, SecrecyStatus, Setting,
+    Shareable, Signal, Stop, Unlock, Way,
 };
 
 /// 14:32 UTC, when the test clock starts.
@@ -3673,8 +3676,10 @@ fn a_ping_along_a_route_goes_by_it_and_holds_nothing() {
     node.ping_along(peer, &[along[0].0, along[1].0], 2);
     assert!(asks(&node, |c| matches!(
         c,
-        Command::Ping { peer, options }
+        Command::Ping { peer, options, report }
+            // A report would teach the route the ping only tests.
             if *peer == robin
+                && !report
                 && options.source_route.as_deref() == Some(&along[..])
                 && options.route_slack == Some(2)
                 && options.flood_hops == Some(2)
@@ -3690,6 +3695,8 @@ fn a_ping_along_a_route_goes_by_it_and_holds_nothing() {
         signal: Vec::new(),
         truncated: false,
         flooded: true,
+        forward: None,
+        retried: false,
     });
     let Some(PingView::Reply(reply)) = node.ping_view(peer) else {
         panic!("no reply");
@@ -3758,7 +3765,11 @@ fn a_ping_answer_keeps_its_path_and_how_each_hop_was_heard() {
     let (node, clock) = started(&sim);
     let (robin, peer) = saved_robin(&sim, &node, clock);
     node.ping(peer);
-    assert!(matches!(node.command(), Some(Command::Ping { peer, .. }) if peer == robin));
+    // It asks how it went out.
+    assert!(matches!(
+        node.command(),
+        Some(Command::Ping { peer, report: true, .. }) if peer == robin
+    ));
     assert_eq!(node.ping_view(peer), Some(PingView::Waiting));
 
     let mut heard = rx(4);
@@ -3770,6 +3781,8 @@ fn a_ping_answer_keeps_its_path_and_how_each_hop_was_heard() {
         signal: vec![HopSignal::new(-104, 38), HopSignal::POINT_TO_POINT],
         truncated: false,
         flooded: false,
+        forward: None,
+        retried: false,
     });
     assert!(events(&node).contains(&NodeEvent::PingSettled(peer)));
     let Some(PingView::Reply(reply)) = node.ping_view(peer) else {
@@ -3822,6 +3835,8 @@ fn a_truncated_ping_answer_never_shows_a_whole_path() {
             signal: Vec::new(),
             truncated: true,
             flooded: false,
+            forward: None,
+            retried: false,
         });
         let Some(PingView::Reply(reply)) = node.ping_view(peer) else {
             panic!("no reply");
@@ -3830,6 +3845,200 @@ fn a_truncated_ping_answer_never_shows_a_whole_path() {
         assert_eq!(reply.repeaters.len(), route_hints.len());
         assert_eq!(reply.unnamed, unnamed, "{hop_count:?} {route_hints:?}");
     }
+}
+
+const OUT_ONLY: RepeaterHint = RepeaterHint([0xA1, 0x01]);
+const SHARED: RepeaterHint = RepeaterHint([0x5B, 0x02]);
+const BACK_ONLY: RepeaterHint = RepeaterHint([0xC3, 0x03]);
+
+/// How a hop's signal reads once carried in a trace.
+fn carried(signal: HopSignal) -> Leg {
+    Leg::Heard(Signal {
+        rssi: signal.rssi_dbm().unwrap(),
+        snr: signal.snr_centibels().unwrap(),
+    })
+}
+
+/// Pings `peer` and answers it with `back` as the answer's own trace, and
+/// `forward` as the way out the peer reported.
+fn answered(
+    node: &CommunicatorNode<Port>,
+    robin: PublicKey,
+    peer: u32,
+    back: &[RepeaterHint],
+    signal: Vec<HopSignal>,
+    forward: Option<WayTrace>,
+    retried: bool,
+) -> PingReply {
+    node.ping(peer);
+    let mut heard = rx(back.len() as u8 + 1);
+    heard.route_hints = back.to_vec();
+    node.arrive(Arrival::Pong {
+        peer: robin,
+        round_trip_ms: 1_200,
+        rx: heard,
+        signal,
+        truncated: false,
+        flooded: false,
+        forward,
+        retried,
+    });
+    let Some(PingView::Reply(reply)) = node.ping_view(peer) else {
+        panic!("no reply");
+    };
+    reply
+}
+
+/// An answer with the way out lays out both ways: a repeater both crossed
+/// on one row, one each crossed on a row of its own, and each hop numbered
+/// from its way's sender and heard by the row it reached.
+#[test]
+fn a_reported_way_out_shares_rows_with_the_way_back() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let (robin, peer) = saved_robin(&sim, &node, clock);
+    let (out_a, out_b) = (HopSignal::new(-88, 72), HopSignal::new(-101, 25));
+    let (back_a, back_b) = (HopSignal::new(-93, 51), HopSignal::POINT_TO_POINT);
+    // Out: this device, OUT_ONLY, SHARED, the peer. Back: the peer,
+    // BACK_ONLY, SHARED, this device.
+    let forward = WayTrace::new(
+        Some(3),
+        &[OUT_ONLY, SHARED],
+        &[out_a, out_b],
+        false,
+        true,
+        (Some(-99), Some(40)),
+    );
+    let reply = answered(
+        &node,
+        robin,
+        peer,
+        &[SHARED, BACK_ONLY],
+        vec![back_a, back_b],
+        Some(forward),
+        false,
+    );
+    let ways = &reply.ways;
+    let row = |stop, out, back| PingRow { stop, out, back };
+    assert_eq!(
+        ways.rows.as_slice(),
+        [
+            row(Stop::You, true, true),
+            row(Stop::Repeater(OUT_ONLY.0), true, false),
+            row(Stop::Repeater(SHARED.0), true, true),
+            row(Stop::Repeater(BACK_ONLY.0), false, true),
+            row(Stop::Peer, true, true),
+        ]
+    );
+    let hop = |way, number, heard_by, leg| PingHop {
+        way,
+        number: Some(number),
+        heard_by,
+        leg,
+    };
+    assert_eq!(
+        ways.hops.as_slice(),
+        [
+            hop(Way::Out, 1, 1, carried(out_a)),
+            hop(Way::Out, 2, 2, carried(out_b)),
+            hop(Way::Out, 3, 4, Leg::Heard(Signal { rssi: -99, snr: 40 })),
+            hop(Way::Back, 1, 3, Leg::Bridge),
+            hop(Way::Back, 2, 2, carried(back_a)),
+            hop(Way::Back, 3, 0, Leg::Heard(Signal { rssi: -97, snr: 65 })),
+        ]
+    );
+    let gaps: Vec<u8> = ways.hops.iter().map(PingHop::gap).collect();
+    assert_eq!(gaps, [1, 2, 4, 4, 3, 1]);
+    assert!(ways.out_reported);
+    assert_eq!((ways.out_hops, ways.back_hops), (Some(3), Some(3)));
+    assert_eq!((ways.out_lost, ways.back_lost), (None, None));
+    // Each repeater is reached by the way that crossed it.
+    assert_eq!(ways.before(1).as_deref(), Some(&[][..]));
+    assert_eq!(ways.before(3).as_deref(), Some(&[SHARED.0][..]));
+    assert!(!reply.retried);
+
+    // The way back is shown as it was.
+    let named: Vec<[u8; 2]> = reply.repeaters.iter().map(|r| r.hint).collect();
+    assert_eq!(named, [SHARED.0, BACK_ONLY.0]);
+    assert_eq!(reply.hops, Some(3));
+}
+
+/// A plain acknowledgment says nothing of the way out: only the way back
+/// is laid out.
+#[test]
+fn a_plain_ping_answer_leaves_the_way_out_unreported() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let (robin, peer) = saved_robin(&sim, &node, clock);
+    let reply = answered(&node, robin, peer, &[SHARED], Vec::new(), None, false);
+    let ways = &reply.ways;
+    assert!(!ways.out_reported);
+    assert_eq!(ways.out_hops, None);
+    assert_eq!(ways.back_hops, Some(2));
+    let stops: Vec<Stop> = ways.rows.iter().map(|row| row.stop).collect();
+    assert_eq!(stops, [Stop::You, Stop::Repeater(SHARED.0), Stop::Peer]);
+    assert!(ways.hops.iter().all(|hop| hop.way == Way::Back));
+    assert_eq!(ways.hops.len(), 2);
+    assert_eq!(ways.hops[0].leg, Leg::Unknown);
+}
+
+/// A way out whose report lost its start shows that stretch as lost, with
+/// as many unnamed repeaters as its hop count says; one longer than a path
+/// shows keeps the repeaters nearest the peer, and reads as lost too.
+#[test]
+fn a_truncated_way_out_shows_its_lost_stretch() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let (robin, peer) = saved_robin(&sim, &node, clock);
+    let forward = WayTrace::new(Some(4), &[SHARED], &[], true, true, (Some(-99), Some(40)));
+    let reply = answered(
+        &node,
+        robin,
+        peer,
+        &[SHARED],
+        Vec::new(),
+        Some(forward),
+        false,
+    );
+    let ways = &reply.ways;
+    assert_eq!(
+        ways.out_lost,
+        Some(LostStretch {
+            from_row: 0,
+            to_row: 1,
+            unnamed: Some(2),
+        })
+    );
+    assert_eq!(ways.back_lost, None);
+    // The hop out of the lost stretch is left out.
+    let out: Vec<u8> = ways
+        .hops
+        .iter()
+        .filter(|hop| hop.way == Way::Out)
+        .map(|hop| hop.heard_by)
+        .collect();
+    assert_eq!(out, [2]);
+    // The way back reaches the repeater whole.
+    assert_eq!(ways.before(1).as_deref(), Some(&[][..]));
+
+    let long: Vec<RepeaterHint> = (0..MAX_PATH as u8 + 2)
+        .map(|i| RepeaterHint([0xD0, i]))
+        .collect();
+    let signal: Vec<HopSignal> = long.iter().map(|_| HopSignal::new(-90, 50)).collect();
+    let cut = WayTrace::new(None, &long, &signal, false, true, (None, None));
+    assert!(cut.truncated);
+    assert_eq!(cut.hints.as_slice(), &long[2..]);
+    assert_eq!(cut.signal.len(), MAX_PATH);
+}
+
+/// An answer only to the Route Retry says so.
+#[test]
+fn a_ping_answered_only_by_its_retry_says_so() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let (robin, peer) = saved_robin(&sim, &node, clock);
+    let reply = answered(&node, robin, peer, &[], Vec::new(), None, true);
+    assert!(reply.retried);
 }
 
 /// A ping nobody answers ends as no reply; word of a timeout with no ping

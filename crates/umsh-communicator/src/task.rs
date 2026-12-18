@@ -28,7 +28,7 @@ use umsh_text::node_adapter::{
     Inbound, InboundText, RxSummary, WellKnownGroups, inbound_text, payload_budget, transmit,
 };
 use umsh_ulcp_admin::LocalPort;
-use umsh_ux_communicator::model::DiscoverFilter;
+use umsh_ux_communicator::model::{DiscoverFilter, MAX_PATH};
 
 use crate::node::CommunicatorNode;
 use crate::store::ChatStore;
@@ -65,7 +65,9 @@ pub enum Arrival {
     /// `truncated` says the answer's trace lost its farthest hops in
     /// transit, so `rx.route_hints` names only the nearest. `flooded`
     /// says it got through only as a Route Retry, once the route it was
-    /// first sent along had failed.
+    /// first sent along had failed. `forward` is the way out, when the
+    /// peer answered with a Route Report; `retried` says only the Route
+    /// Retry was answered.
     Pong {
         peer: PublicKey,
         round_trip_ms: u64,
@@ -73,6 +75,8 @@ pub enum Arrival {
         signal: Vec<HopSignal>,
         truncated: bool,
         flooded: bool,
+        forward: Option<WayTrace>,
+        retried: bool,
     },
     /// A ping went unanswered, or could not be sent.
     PingTimeout { peer: PublicKey },
@@ -131,6 +135,85 @@ pub const NEIGHBORS_CURSOR: usize = 8;
 
 /// Where the next page of a listing starts, as its repeater wrote it.
 pub type NeighborsCursor = umsh_ux_communicator::heapless::Vec<u8, NEIGHBORS_CURSOR, u8>;
+
+/// One way a ping crossed, as its trace told it: the repeaters nearest
+/// this device first, cut to the most a path shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WayTrace {
+    /// Radio links it crossed, counting the last one. `None` when it was
+    /// source-routed without a complete trace.
+    pub hop_count: Option<u8>,
+    pub hints: heapless::Vec<RepeaterHint, MAX_PATH>,
+    /// How each repeater in `hints` heard the hop into it, entry for entry,
+    /// or empty.
+    pub signal: heapless::Vec<HopSignal, MAX_PATH>,
+    /// Whether it lost the hops at its sender's end, in transit or here.
+    pub truncated: bool,
+    /// How the last hop's receiver heard it.
+    pub rssi_dbm: Option<i16>,
+    pub snr_centibels: Option<i16>,
+}
+
+impl WayTrace {
+    /// A way whose sender is nearest `hints`' first entry when
+    /// `sender_first`, else their last: past `MAX_PATH`, the sender's end
+    /// is cut and counts as lost. A signal is kept only entry for entry.
+    pub fn new(
+        hop_count: Option<u8>,
+        hints: &[RepeaterHint],
+        signal: &[HopSignal],
+        truncated: bool,
+        sender_first: bool,
+        last: (Option<i16>, Option<i16>),
+    ) -> Self {
+        fn kept<T: Copy>(all: &[T], sender_first: bool) -> heapless::Vec<T, MAX_PATH> {
+            let start = if sender_first {
+                all.len().saturating_sub(MAX_PATH)
+            } else {
+                0
+            };
+            all.iter().skip(start).take(MAX_PATH).copied().collect()
+        }
+        let cut = hints.len() > MAX_PATH;
+        Self {
+            hop_count,
+            hints: kept(hints, sender_first),
+            signal: if signal.len() == hints.len() {
+                kept(signal, sender_first)
+            } else {
+                heapless::Vec::new()
+            },
+            truncated: truncated || cut,
+            rssi_dbm: last.0,
+            snr_centibels: last.1,
+        }
+    }
+
+    /// The way out, from the Route Report a ping was answered with. A
+    /// report cut in transit keeps the repeaters nearest the peer.
+    pub fn out(leg: &umsh_node::ForwardLeg) -> Self {
+        Self::new(
+            leg.hop_count,
+            &leg.route_hints,
+            &leg.trace_signal,
+            leg.trace_truncated,
+            true,
+            (leg.rssi_dbm, leg.snr_centibels),
+        )
+    }
+
+    /// As the layout reads it.
+    pub fn leg(&self) -> umsh_node::ping_path::LegTrace<'_> {
+        umsh_node::ping_path::LegTrace {
+            hop_count: self.hop_count,
+            hints: &self.hints,
+            signal: &self.signal,
+            truncated: self.truncated,
+            last_rssi_dbm: self.rssi_dbm,
+            last_snr_centibels: self.snr_centibels,
+        }
+    }
+}
 
 /// How a repeater is asked what it hears.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,10 +286,11 @@ pub struct SecrecyRead {
 
 /// What the chats ask of the device node besides sending their frames.
 pub enum Command {
-    /// Ping a peer.
+    /// Ping a peer, asking how the ping went out when `report`.
     Ping {
         peer: PublicKey,
         options: SendOptions,
+        report: bool,
     },
     /// Begin a session with forward secrecy with a peer.
     StartSecrecy {
@@ -474,6 +558,8 @@ where
                 signal: pong.trace_signal.clone(),
                 truncated: pong.trace_truncated,
                 flooded: pong.flooded,
+                forward: pong.forward.as_ref().map(WayTrace::out),
+                retried: pong.via_route_retry,
             });
         }),
         node.on_ping_timeout(move |peer| inbox.push(Arrival::PingTimeout { peer })),
@@ -624,8 +710,16 @@ async fn execute<P: LocalPort, S: ChatStore, M: MacBackend>(
     command: Command,
 ) -> Option<Arrival> {
     match command {
-        Command::Ping { peer, options } => {
+        Command::Ping {
+            peer,
+            options,
+            report,
+        } => {
             let sent = match mesh.peer(peer).await {
+                Ok(connection) if report => connection
+                    .ping_with_report(PING_PADDING, &options)
+                    .await
+                    .is_ok(),
                 Ok(connection) => connection.ping(PING_PADDING, &options).await.is_ok(),
                 Err(_) => false,
             };

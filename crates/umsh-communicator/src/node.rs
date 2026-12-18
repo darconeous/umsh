@@ -258,6 +258,8 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
                 signal,
                 truncated,
                 flooded,
+                forward,
+                retried,
             } => chats.pong(
                 peer,
                 round_trip_ms,
@@ -265,6 +267,8 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
                 &signal,
                 truncated,
                 flooded,
+                forward,
+                retried,
                 now_ms,
                 events,
             ),

@@ -12,6 +12,7 @@ use core::fmt::Write as _;
 use umsh_core::options::HopSignal;
 use umsh_core::{PublicKey, RepeaterHint};
 use umsh_mac::CachedRoute;
+use umsh_node::ping_path::{Direction, Lost, PingPath, Reading, Stop};
 use umsh_text::node_adapter::RxSummary;
 use umsh_ux_communicator::heapless::{String, Vec};
 use umsh_ux_communicator::model::{
@@ -23,7 +24,7 @@ use umsh_text::ConversationKey;
 use super::Chats;
 use super::peers::long_age;
 use crate::store::ChatStore;
-use crate::task::{Command, HeldRoute, Learned};
+use crate::task::{Command, HeldRoute, Learned, WayTrace};
 
 /// How many peers' routes, and how many peers' pings, are kept. Past it,
 /// the one heard of longest ago goes.
@@ -80,18 +81,20 @@ pub(crate) struct Ping {
 }
 
 /// How a ping went.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a few kept on the heap, where a box would only add an allocation"
+)]
 enum Outcome {
-    /// An answer came, by way of `hints`, the repeater nearest this device
-    /// first, and past them more when `truncated`. `legs` are how each hop
-    /// of it was heard, the hop into this device first. `flooded` when
-    /// it got through only as a Route Retry.
+    /// An answer came, by way of `back`. `out` is the way the ping went,
+    /// when the peer reported it. `flooded` when it got through only by
+    /// flooding, and `retried` when only its Route Retry was answered.
     Reply {
         round_trip_ms: u64,
-        hops: Option<u8>,
-        hints: Vec<RepeaterHint, MAX_PATH>,
-        truncated: bool,
-        legs: Vec<Leg, { MAX_PATH + 1 }>,
+        back: WayTrace,
+        out: Option<WayTrace>,
         flooded: bool,
+        retried: bool,
     },
     NoReply,
 }
@@ -429,7 +432,9 @@ impl<S: ChatStore> Chats<S> {
     /// Takes a peer's answer to a ping, heard as `rx` says, and what each
     /// repeater it came by measured, `signal`, the nearest first. A
     /// `truncated` answer names only the repeaters nearest this device; a
-    /// `flooded` one got through only as a Route Retry.
+    /// `flooded` one got through only as a Route Retry. `forward` is the
+    /// way out the peer reported, and `retried` says only the Route Retry
+    /// was answered.
     #[allow(clippy::too_many_arguments)]
     pub fn pong(
         &mut self,
@@ -439,28 +444,27 @@ impl<S: ChatStore> Chats<S> {
         signal: &[HopSignal],
         truncated: bool,
         flooded: bool,
+        forward: Option<WayTrace>,
+        retried: bool,
         now_ms: u64,
         events: &mut dyn FnMut(NodeEvent),
     ) {
         self.hear(&peer, rx, now_ms, events);
-        let hints: Vec<RepeaterHint, MAX_PATH> =
-            rx.route_hints.iter().take(MAX_PATH).copied().collect();
-        let mut legs: Vec<Leg, { MAX_PATH + 1 }> = Vec::new();
-        _ = legs.push(match (rx.rssi_dbm, rx.snr_centibels) {
-            (Some(rssi), Some(snr)) => Leg::Heard(Signal { rssi, snr }),
-            _ => Leg::Unknown,
-        });
-        // Entry `i` is how repeater `i` heard the node beyond it.
-        for i in 0..hints.len() {
-            _ = legs.push(signal.get(i).map_or(Leg::Unknown, |&entry| leg(entry)));
-        }
+        // Its sender, the peer, is at the far end of its hints.
+        let back = WayTrace::new(
+            rx.hop_count,
+            &rx.route_hints,
+            signal,
+            truncated,
+            false,
+            (rx.rssi_dbm, rx.snr_centibels),
+        );
         let outcome = Outcome::Reply {
             round_trip_ms,
-            hops: rx.hop_count,
-            truncated: truncated || rx.route_hints.len() > MAX_PATH,
-            hints,
-            legs,
+            back,
+            out: forward,
             flooded,
+            retried,
         };
         self.settle_ping(peer, outcome, now_ms, events);
         // The answer can have taught the device node a route.
@@ -511,28 +515,28 @@ impl<S: ChatStore> Chats<S> {
             Outcome::NoReply => PingView::NoReply,
             Outcome::Reply {
                 round_trip_ms,
-                hops,
-                hints,
-                truncated,
-                legs,
+                back,
+                out,
                 flooded,
+                retried,
             } => PingView::Reply(PingReply {
                 round_trip_ms: u32::try_from(*round_trip_ms).unwrap_or(u32::MAX),
-                hops: *hops,
-                repeaters: self.path(hints),
+                hops: back.hop_count,
+                repeaters: self.path(&back.hints),
                 // Hops past the traced ones: the answer flooded through
                 // repeaters that named none, or its trace lost them. A
                 // truncated trace with no count leaves how many unknown.
-                unnamed: match hops.map(|hops| {
-                    hops.saturating_sub(u8::try_from(hints.len()).unwrap_or(u8::MAX) + 1)
-                }) {
-                    Some(0) | None if *truncated => None,
+                unnamed: match back
+                    .hop_count
+                    .map(|hops| hops.saturating_sub(back.hints.len() as u8 + 1))
+                {
+                    Some(0) | None if back.truncated => None,
                     count => Some(count.unwrap_or(0)),
                 },
-                legs: legs.clone(),
+                legs: back_legs(back),
                 flooded: *flooded,
-                retried: false,
-                ways: model::PingWays::default(),
+                retried: *retried,
+                ways: ways(back, out.as_ref()),
             }),
         })
     }
@@ -570,6 +574,75 @@ fn time_left(ms: u64) -> String<12> {
         _ = write!(left, "{} hr left", minutes / 60);
     }
     left
+}
+
+/// How each hop of the way back was heard, the hop into this device
+/// first.
+fn back_legs(back: &WayTrace) -> Vec<Leg, { MAX_PATH + 1 }> {
+    let mut legs = Vec::new();
+    _ = legs.push(match (back.rssi_dbm, back.snr_centibels) {
+        (Some(rssi), Some(snr)) => Leg::Heard(Signal { rssi, snr }),
+        _ => Leg::Unknown,
+    });
+    // Entry `i` is how repeater `i` heard the node beyond it.
+    for i in 0..back.hints.len() {
+        _ = legs.push(back.signal.get(i).map_or(Leg::Unknown, |&entry| leg(entry)));
+    }
+    legs
+}
+
+/// Both ways a ping crossed, laid out. Its own frame, never inlined: the
+/// layout is near a kilobyte, and is held only while it is read.
+#[inline(never)]
+fn ways(back: &WayTrace, out: Option<&WayTrace>) -> model::PingWays {
+    let path = PingPath::new(back.leg(), out.map(WayTrace::leg));
+    let lost = |lost: Option<Lost>| {
+        lost.map(|lost| model::LostStretch {
+            from_row: lost.from_row,
+            to_row: lost.to_row,
+            unnamed: lost.unnamed,
+        })
+    };
+    model::PingWays {
+        rows: path
+            .rows
+            .iter()
+            .map(|row| model::PingRow {
+                stop: match row.stop {
+                    Stop::Local => model::Stop::You,
+                    Stop::Repeater(hint) => model::Stop::Repeater(hint.0),
+                    Stop::Peer => model::Stop::Peer,
+                },
+                out: row.out,
+                back: row.back,
+            })
+            .collect(),
+        hops: path
+            .hops
+            .iter()
+            .map(|hop| model::PingHop {
+                way: match hop.direction {
+                    Direction::Out => model::Way::Out,
+                    Direction::Back => model::Way::Back,
+                },
+                number: hop.number,
+                heard_by: hop.heard_by,
+                leg: match hop.reading {
+                    Reading::Heard {
+                        rssi_dbm: Some(rssi),
+                        snr_centibels: Some(snr),
+                    } => Leg::Heard(Signal { rssi, snr }),
+                    Reading::Bridged => Leg::Bridge,
+                    Reading::Heard { .. } | Reading::Unknown => Leg::Unknown,
+                },
+            })
+            .collect(),
+        out_lost: lost(path.out_lost),
+        back_lost: lost(path.back_lost),
+        out_reported: path.out_reported,
+        out_hops: path.out_hops,
+        back_hops: path.back_hops,
+    }
 }
 
 /// How a repeater says it heard a hop.

@@ -23,6 +23,8 @@ node = [
     "umsh-ulcp-admin/display",
     "umsh-ulcp-admin/keyboard",
     "dep:umsh-node",
+    # A ping asks how it went out, and the answer's Route Report says.
+    "umsh-node/route-report-requester",
     "dep:umsh-mac",
     "dep:umsh-uri",
     "dep:embassy-sync",
