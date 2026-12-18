@@ -30,23 +30,27 @@ struct RegionPositionSource: Identifiable, Equatable {
 
     var title: String {
         switch origin {
-        case .advertised: "Where the node says it is"
-        case .gnss: "The node's own fix"
-        case .phone: "This phone"
-        case .manual: "Enter coordinates"
+        case .advertised:
+            String(localized: "Where the node says it is", comment: "Region lookup: a choice of position, the one the node advertises.")
+        case .gnss:
+            String(localized: "The node's own fix", comment: "Region lookup: a choice of position, from the node's GNSS receiver.")
+        case .phone:
+            String(localized: "This phone", comment: "Region lookup: a choice of position, this phone's own.")
+        case .manual:
+            String(localized: "Enter coordinates", comment: "Region lookup: a choice of position, typed in by hand.")
         }
     }
 
     var detail: String {
         switch origin {
         case .advertised:
-            "The position this node advertises to the mesh."
+            String(localized: "The position this node advertises to the mesh.", comment: "Region lookup: under the choice of the node's advertised position.")
         case .gnss:
-            "The node's receiver puts it somewhere other than where it advertises."
+            String(localized: "The node's receiver puts it somewhere other than where it advertises.", comment: "Region lookup: under the choice of the node's GNSS fix.")
         case .phone:
-            "Honest only while this phone and the node are in the same place."
+            String(localized: "Honest only while this phone and the node are in the same place.", comment: "Region lookup: under the choice of this phone's position.")
         case .manual:
-            "The right answer when you are configuring a node for somewhere you are not."
+            String(localized: "The right answer when you are configuring a node for somewhere you are not.", comment: "Region lookup: under the choice of typed coordinates.")
         }
     }
 

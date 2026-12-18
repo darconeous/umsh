@@ -68,9 +68,19 @@ struct PeerDetailView: View {
     @State private var messageCount: Int?
     @State private var showsClearDialog = false
     @State private var showsRemovalDialog = false
+    /// Whether this page is the one on screen rather than under a page
+    /// pushed over it, so only that one answers the menu bar.
+    @State private var isInFront = false
+    /// Whether the wide layout has room for its sections side by side.
+    @State private var usesTwoColumns = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.showOnMap) private var showOnMap
+    @Environment(\.openPeerPage) private var openPeerPage
     @Environment(\.readPhonePositionIfAuthorized) private var readPhonePositionIfAuthorized
+
+    /// How the page is laid out: a list on iPhone, wide where the width
+    /// is regular, or only its first part beside a conversation.
+    let layout: PeerPageLayout
 
     init(
         peer: PeerSummary,
@@ -78,7 +88,8 @@ struct PeerDetailView: View {
         conversations: Binding<[DirectConversationSummary]> = .constant([]),
         actions: PeerActions = .unavailable,
         messageActions: ChatMessageActions = .unavailable,
-        returnToConversation: (() -> Void)? = nil
+        returnToConversation: (() -> Void)? = nil,
+        layout: PeerPageLayout = .list
     ) {
         self.pushedPeer = peer
         _radioSnapshot = radioSnapshot
@@ -86,84 +97,48 @@ struct PeerDetailView: View {
         self.actions = actions
         self.messageActions = messageActions
         self.returnToConversation = returnToConversation
+        self.layout = layout
         _currentAlias = State(initialValue: peer.alias)
         _nameDraft = State(initialValue: peer.alias ?? "")
         _currentFavorite = State(initialValue: peer.isFavorite)
     }
 
     var body: some View {
-        List {
-            Section {
-                hero
-                    .frame(maxWidth: .infinity)
-                    .cardListRow()
-                if !verbs.isEmpty {
-                    ActionTileRow {
-                        ForEach(verbs, id: \.self) { verb in
-                            ActionTile(
-                                title: verb.title,
-                                systemImage: verb.systemImage,
-                                isBusy: isBusy(verb)
-                            ) {
-                                perform(verb)
-                            }
-                            .accessibilityIdentifier(verb.accessibilityIdentifier)
-                        }
-                    }
-                    .cardListRow()
-                }
-                if offersAddToPeers {
-                    Button {
-                        Task { await addToPeers() }
-                    } label: {
-                        Label {
-                            Text("Add to Peers", comment: "Button: save a node this phone has only heard of.")
-                        } icon: {
-                            Image(systemName: "person.crop.circle.badge.plus")
-                        }
-                        // A list row tints a label's icon with the accent
-                        // color, the button's own fill, which hides it.
-                        .foregroundStyle(.white)
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("peer.addToPeers")
-                    .cardListRow()
-                }
-                PeerGlanceStrip(
-                    lastHeard: peer.lastHeard,
-                    routeText: RoutePresentation.briefText(route),
-                    distance: distance,
-                    openRoute: route == nil ? nil : { destination = .route }
-                )
-                .cardListRow()
-                if let mapNode {
-                    PeerMapCard(
-                        node: mapNode,
-                        reportedAt: peer.advertisedIdentityReceivedAt,
-                        open: showOnMap.map { show in { show(peer) } }
-                    )
-                    .cardListRow()
-                }
-            }
-
-            notificationsSection
-            pfsSection
-            aboutSection
-            destructiveSection
-        }
+        laidOut
         // No navigation title: the name is the first thing on the page, and
         // printing it twice reads as two different facts.
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.top, 0, for: .scrollContent)
-        .toolbar { toolbar }
+        // Beside a conversation the bar belongs to the transcript, so Share
+        // is a tile there and the favorite waits for the whole page.
+        .toolbar {
+            if layout != .inspector {
+                toolbar
+            }
+        }
         // Return commits the name, and so does scrolling away from it. But
         // leaving the screen outright is the case worth catching: a name
         // typed and then navigated away from is one the operator believes
         // they gave this node.
         .scrollDismissesKeyboard(.interactively)
-        .onDisappear { Task { await saveName() } }
+        .onAppear { isInFront = true }
+        .onDisappear {
+            isInFront = false
+            Task { await saveName() }
+        }
+        // Published from a view of its own that exists only while this page
+        // answers the menu bar. Several pages can be alive in one scene—
+        // under a push, in another tab, beside a conversation—and SwiftUI
+        // does not say which of several scene values wins, so the pages not
+        // in front publish nothing rather than a nil that could mask the one
+        // that is. Toggling a background, not a wrapper, leaves the page's
+        // own views and their state alone.
+        .background {
+            if answersMenuBar {
+                Color.clear
+                    .focusedSceneValue(\.peerCommands, commands)
+            }
+        }
         // Anything inbound from this peer is what teaches the MAC a route, so
         // the cached route on screen is stale exactly when we hear from them.
         .task(id: RouteRefreshKey(address: peer.identity.canonicalAddress, lastHeard: peer.lastHeard)) {
@@ -202,12 +177,203 @@ struct PeerDetailView: View {
                 browsing: peerBrowsing,
                 onRouteChanged: { Task { await loadRoute() } }
             )
+            .presentationSizing(.form)
         }
         .sheet(isPresented: $showsShare) {
             IdentityCodeSheet(peer: peer)
+                .presentationSizing(.form)
         }
         .failureAlert($failure)
         .transientNoticePresenter()
+    }
+
+    // MARK: Layouts
+
+    @ViewBuilder
+    private var laidOut: some View {
+        switch layout {
+        case .list: listLayout
+        case .wide: wideLayout
+        case .inspector: inspectorLayout
+        }
+    }
+
+    private var listLayout: some View {
+        List {
+            Section {
+                hero
+                    .frame(maxWidth: .infinity)
+                    .cardListRow()
+                if !verbs.isEmpty {
+                    verbTiles(verbs)
+                        .cardListRow()
+                }
+                if offersAddToPeers {
+                    addToPeersButton
+                        .cardListRow()
+                }
+                glanceStrip
+                    .cardListRow()
+                if let mapNode {
+                    mapCard(mapNode)
+                        .cardListRow()
+                }
+            }
+
+            notificationsSection
+            pfsSection
+            aboutSection
+            destructiveSection
+        }
+    }
+
+    /// The page across a wide column: the verbs beside the name, then the
+    /// sections in two columns once there is room for two. Cards rather
+    /// than a list, since a list cannot set sections side by side.
+    private var wideLayout: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                wideHeader
+                glanceStrip
+                wideSections
+                if offersDestructive {
+                    GroupedCard {
+                        destructiveRows
+                    }
+                }
+            }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 20)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.size.width >= Self.twoColumnWidth
+        } action: { fits in
+            usesTwoColumns = fits
+        }
+    }
+
+    /// The narrowest page that still gives each of two columns room for a
+    /// switch row and a readable map.
+    nonisolated private static let twoColumnWidth: CGFloat = 640
+
+    private var wideHeader: some View {
+        let layout = usesTwoColumns
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 24))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+        return layout {
+            IdentityHeader(style: .profile) { diameter in
+                PeerAvatar(peer: peer, diameter: diameter)
+            } content: {
+                nameAndSubtitle(alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !verbs.isEmpty || offersAddToPeers {
+                VStack(spacing: 8) {
+                    if !verbs.isEmpty {
+                        verbTiles(verbs)
+                    }
+                    if offersAddToPeers {
+                        addToPeersButton
+                    }
+                }
+                // Tiles as wide as on a phone, not stretched across the
+                // page.
+                .frame(maxWidth: usesTwoColumns ? CGFloat(max(verbs.count, 3)) * 112 : .infinity)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    /// Where it is and how it is reached on the leading side; what this
+    /// phone does about it and what it is on the trailing side.
+    @ViewBuilder
+    private var wideSections: some View {
+        let hasLeading = mapNode != nil || shownRoute != nil
+        let layout = usesTwoColumns && hasLeading
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+        layout {
+            if hasLeading {
+                VStack(alignment: .leading, spacing: 24) {
+                    if let mapNode {
+                        mapCard(mapNode, height: 260)
+                    }
+                    if let shownRoute {
+                        GroupedCard {
+                            routeRail(shownRoute)
+                        } header: {
+                            routeHeader(shownRoute)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+            VStack(alignment: .leading, spacing: 24) {
+                if offersNotifications {
+                    GroupedCard {
+                        notificationRows
+                    } header: {
+                        notificationsHeader
+                    }
+                }
+                if offersPfs {
+                    GroupedCard {
+                        pfsRows
+                    }
+                }
+                GroupedCard {
+                    aboutRows
+                } header: {
+                    aboutHeader
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+    }
+
+    /// Beside a conversation: the page's first screen and its route, with
+    /// the way to the rest of it.
+    private var inspectorLayout: some View {
+        List {
+            Section {
+                hero
+                    .frame(maxWidth: .infinity)
+                    .cardListRow()
+                verbTiles(inspectorVerbs, sharing: true)
+                    .cardListRow()
+                if offersAddToPeers {
+                    addToPeersButton
+                        .cardListRow()
+                }
+                glanceStrip
+                    .cardListRow()
+                if let mapNode {
+                    mapCard(mapNode)
+                        .cardListRow()
+                }
+            }
+            if let shownRoute {
+                Section {
+                    routeRail(shownRoute)
+                } header: {
+                    routeHeader(shownRoute)
+                }
+            }
+            notificationsSection
+            if let openPeerPage {
+                Section {
+                    Button {
+                        openPeerPage(peer)
+                    } label: {
+                        GroupedCardLinkLabel {
+                            Text("Open Peer Page", comment: "Button beside a conversation: show the node's whole page in Peers.")
+                        }
+                    }
+                    .accessibilityIdentifier("peer.openPage")
+                }
+            }
+        }
     }
 
     // MARK: Hero
@@ -216,51 +382,58 @@ struct PeerDetailView: View {
         IdentityHeader(style: .hero) { diameter in
             PeerAvatar(peer: peer, diameter: diameter)
         } content: {
-            VStack(spacing: 4) {
-                if actions.updateAlias != nil, isStoredLocally, !peer.isUlcpDevice {
-                    // Emptied, it goes back to the name the node advertises
-                    // for itself, which is what having no name of our own
-                    // means.
-                    TextField(text: $nameDraft) {
-                        Text(verbatim: advertisedName)
-                    }
-                    .font(.title.bold())
-                    .multilineTextAlignment(.center)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .focused($isNamingFocused)
-                    .onSubmit { Task { await saveName() } }
-                    .onChange(of: isNamingFocused) { _, focused in
-                        if !focused { Task { await saveName() } }
-                    }
-                    // Sitting there, this is a label and reads like one—the
-                    // advertised name in full strength, not the gray of a
-                    // field waiting to be filled. The gray placeholder
-                    // beneath is uncovered only once editing starts, where it
-                    // means "nothing set".
-                    .overlay {
-                        if !isNamingFocused, nameDraft.isEmpty {
-                            Text(verbatim: advertisedName)
-                                .font(.title.bold())
-                                .foregroundStyle(.primary)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .accessibilityIdentifier("peer.name")
-                } else {
-                    Text(verbatim: displayedName)
-                        .font(.title.bold())
-                        .multilineTextAlignment(.center)
-                }
-                if let subtitle {
-                    Text(verbatim: subtitle)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-            }
+            nameAndSubtitle(alignment: .center)
         }
         .padding(.top, 4)
+    }
+
+    /// The name, editable where this phone can rename the node, over what
+    /// the node is.
+    private func nameAndSubtitle(alignment: HorizontalAlignment) -> some View {
+        let textAlignment: TextAlignment = alignment == .leading ? .leading : .center
+        return VStack(alignment: alignment, spacing: 4) {
+            if actions.updateAlias != nil, isStoredLocally, !peer.isUlcpDevice {
+                // Emptied, it goes back to the name the node advertises
+                // for itself, which is what having no name of our own
+                // means.
+                TextField(text: $nameDraft) {
+                    Text(verbatim: advertisedName)
+                }
+                .font(.title.bold())
+                .multilineTextAlignment(textAlignment)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($isNamingFocused)
+                .onSubmit { Task { await saveName() } }
+                .onChange(of: isNamingFocused) { _, focused in
+                    if !focused { Task { await saveName() } }
+                }
+                // Sitting there, this is a label and reads like one—the
+                // advertised name in full strength, not the gray of a
+                // field waiting to be filled. The gray placeholder
+                // beneath is uncovered only once editing starts, where it
+                // means "nothing set".
+                .overlay(alignment: Alignment(horizontal: alignment, vertical: .center)) {
+                    if !isNamingFocused, nameDraft.isEmpty {
+                        Text(verbatim: advertisedName)
+                            .font(.title.bold())
+                            .foregroundStyle(.primary)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .accessibilityIdentifier("peer.name")
+            } else {
+                Text(verbatim: displayedName)
+                    .font(.title.bold())
+                    .multilineTextAlignment(textAlignment)
+            }
+            if let subtitle {
+                Text(verbatim: subtitle)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(textAlignment)
+            }
+        }
     }
 
     /// What the node is, and the name it gives itself when this phone calls
@@ -340,129 +513,298 @@ struct PeerDetailView: View {
         !peer.isSaved && !peer.isUlcpDevice && isStoredLocally && actions.promoteToSaved != nil
     }
 
+    /// Beside a conversation, Message would only open the transcript
+    /// already on screen.
+    private var inspectorVerbs: [PeerVerb] {
+        verbs.filter { $0 != .message }
+    }
+
+    /// The verbs as tiles, with Share among them where the page has no bar
+    /// of its own to carry it.
+    private func verbTiles(_ verbs: [PeerVerb], sharing: Bool = false) -> some View {
+        ActionTileRow {
+            ForEach(verbs, id: \.self) { verb in
+                ActionTile(
+                    title: verb.title,
+                    systemImage: verb.systemImage,
+                    isBusy: isBusy(verb)
+                ) {
+                    perform(verb)
+                }
+                .accessibilityIdentifier(verb.accessibilityIdentifier)
+            }
+            if sharing {
+                ActionTile(
+                    title: LocalizedStringResource("Share", comment: "Tile: show a node's link and code to pass on. Keep short."),
+                    systemImage: "square.and.arrow.up"
+                ) {
+                    showsShare = true
+                }
+                .accessibilityIdentifier("peer.tile.share")
+            }
+        }
+    }
+
+    private var addToPeersButton: some View {
+        Button {
+            Task { await addToPeers() }
+        } label: {
+            Label {
+                Text("Add to Peers", comment: "Button: save a node this phone has only heard of.")
+            } icon: {
+                Image(systemName: "person.crop.circle.badge.plus")
+            }
+            // A list row tints a label's icon with the accent
+            // color, the button's own fill, which hides it.
+            .foregroundStyle(.white)
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .accessibilityIdentifier("peer.addToPeers")
+    }
+
+    private var glanceStrip: some View {
+        PeerGlanceStrip(
+            lastHeard: peer.lastHeard,
+            routeText: RoutePresentation.briefText(route),
+            distance: distance,
+            openRoute: route == nil ? nil : { destination = .route }
+        )
+    }
+
+    private func mapCard(_ node: MapNode, height: CGFloat = PeerMapCard.defaultHeight) -> some View {
+        PeerMapCard(
+            node: node,
+            reportedAt: peer.advertisedIdentityReceivedAt,
+            open: showOnMap.map { show in { show(peer) } },
+            height: height
+        )
+    }
+
+    /// Whether the menu bar's Peer menu acts on this page. Not beside a
+    /// conversation, where the menu bar belongs to the transcript; not
+    /// under another page; and not while this page presents something of
+    /// its own, which a sheet does not count as leaving—a second sheet
+    /// asked for then would be refused and come up later, unasked.
+    private var answersMenuBar: Bool {
+        layout != .inspector && isInFront
+            && !showsPing && !showsShare
+            && !showsClearDialog && !showsRemovalDialog && failure == nil
+    }
+
+    /// What the menu bar's Peer menu does to this page.
+    private var commands: PeerCommandActions {
+        let offered = verbs
+        let ping = offered.contains(.ping)
+        let manage = offered.contains(.manage)
+        var commands = PeerCommandActions(
+            key: [AnyHashable(peer.identity.canonicalAddress), AnyHashable(ping), AnyHashable(manage)],
+            share: { showsShare = true }
+        )
+        if ping {
+            commands.ping = { showsPing = true }
+        }
+        if manage {
+            commands.manage = { destination = .manage }
+        }
+        return commands
+    }
+
+    // MARK: Route
+
+    /// The route to draw as a path, once it has been read and there is a
+    /// mesh session to have read it from.
+    private var shownRoute: PeerRoute? {
+        guard let route, route.kind != .unavailable else { return nil }
+        return route
+    }
+
+    private func routeHeader(_ route: PeerRoute) -> some View {
+        HStack {
+            Text("Route", comment: "Section header on a peer page: the path this phone reaches the node by. A noun.")
+            Spacer()
+            if let hops = route.hopCount, !route.isDirect {
+                Text(verbatim: RoutePresentation.hopsText(Int(hops)))
+            }
+        }
+    }
+
+    private func routeRail(_ route: PeerRoute) -> some View {
+        RoutePathRail(
+            route: route,
+            peer: peer,
+            radioName: radioSnapshot.name,
+            knownPeers: actions.knownPeers,
+            open: { destination = .node($0) },
+            identifyRepeater: actions.identifyRepeater
+        )
+        .accessibilityIdentifier("peer.route")
+    }
+
     // MARK: Sections
+
+    // Each section's rows are built apart from the section, so the list
+    // and the wide layout's cards hold the same rows.
+
+    private var offersMessageNotifications: Bool {
+        conversation != nil && actions.setConversationNotifications != nil
+    }
+
+    /// A one-shot watch, offered wherever a row exists to hold it—transient
+    /// nodes included, since a node heard once and not saved is exactly the
+    /// kind one waits to hear again. Not the attached radio.
+    private var offersWatch: Bool {
+        actions.setNotifyWhenHeard != nil && isStoredLocally && !peer.isUlcpDevice
+    }
+
+    private var offersNotifications: Bool {
+        offersMessageNotifications || offersWatch
+    }
 
     @ViewBuilder
     private var notificationsSection: some View {
-        let offersMessages = conversation != nil && actions.setConversationNotifications != nil
-        // A one-shot watch, offered wherever a row exists to hold it—
-        // transient nodes included, since a node heard once and not saved is
-        // exactly the kind one waits to hear again. Not the attached radio.
-        let offersWatch = actions.setNotifyWhenHeard != nil && isStoredLocally && !peer.isUlcpDevice
-        if offersMessages || offersWatch {
+        if offersNotifications {
             Section {
-                if offersMessages, let conversation {
-                    Toggle(isOn: Binding(
-                        get: { pendingConversationNotifications ?? conversation.notificationsEnabled },
-                        set: { enabled in
-                            pendingConversationNotifications = enabled
-                            Task {
-                                await $failure.attempt(Self.notChangedTitle) {
-                                    try await actions.setConversationNotifications?(conversation, enabled)
-                                }
-                                // The lists have reloaded by now, so hand the
-                                // switch back to them—including when the write
-                                // failed and the old value is the answer.
-                                pendingConversationNotifications = nil
-                            }
-                        }
-                    )) {
-                        Text("Messages", comment: "Switch: notify for this node's messages.")
-                    }
-                    .accessibilityIdentifier("peer.notify.messages")
-                }
-                if offersWatch {
-                    Toggle(isOn: Binding(
-                        get: { pendingWatch ?? peer.notifyWhenHeard },
-                        set: { newValue in
-                            pendingWatch = newValue
-                            Task {
-                                let armed = await $failure.attempt(Self.notChangedTitle) {
-                                    try await actions.setNotifyWhenHeard?(peer, newValue)
-                                }
-                                if !armed { pendingWatch = nil }
-                            }
-                        }
-                    )) {
-                        Text("Next Time Heard", comment: "Switch: notify once, the next time anything is heard from this node.")
-                    }
-                    .accessibilityIdentifier("peer.notify.nextHeard")
-                }
+                notificationRows
             } header: {
-                Text("Notifications", comment: "Section header on a peer page.")
+                notificationsHeader
             }
+        }
+    }
+
+    private var notificationsHeader: some View {
+        Text("Notifications", comment: "Section header on a peer page.")
+    }
+
+    @ViewBuilder
+    private var notificationRows: some View {
+        if offersMessageNotifications, let conversation {
+            Toggle(isOn: Binding(
+                get: { pendingConversationNotifications ?? conversation.notificationsEnabled },
+                set: { enabled in
+                    pendingConversationNotifications = enabled
+                    Task {
+                        await $failure.attempt(Self.notChangedTitle) {
+                            try await actions.setConversationNotifications?(conversation, enabled)
+                        }
+                        // The lists have reloaded by now, so hand the
+                        // switch back to them—including when the write
+                        // failed and the old value is the answer.
+                        pendingConversationNotifications = nil
+                    }
+                }
+            )) {
+                Text("Messages", comment: "Switch: notify for this node's messages.")
+            }
+            .accessibilityIdentifier("peer.notify.messages")
+        }
+        if offersWatch {
+            Toggle(isOn: Binding(
+                get: { pendingWatch ?? peer.notifyWhenHeard },
+                set: { newValue in
+                    pendingWatch = newValue
+                    Task {
+                        let armed = await $failure.attempt(Self.notChangedTitle) {
+                            try await actions.setNotifyWhenHeard?(peer, newValue)
+                        }
+                        if !armed { pendingWatch = nil }
+                    }
+                }
+            )) {
+                Text("Next Time Heard", comment: "Switch: notify once, the next time anything is heard from this node.")
+            }
+            .accessibilityIdentifier("peer.notify.nextHeard")
         }
     }
 
     /// The standing preference and the live session, side by side. Only for
     /// a saved peer that can carry messages.
+    private var offersPfs: Bool {
+        actions.setAutoPfs != nil && peer.isSaved && isStoredLocally && !peer.isUlcpDevice
+            && verbs.contains(.message)
+    }
+
     @ViewBuilder
     private var pfsSection: some View {
-        if actions.setAutoPfs != nil, peer.isSaved, isStoredLocally, !peer.isUlcpDevice,
-           verbs.contains(.message) {
+        if offersPfs {
             Section {
-                Toggle(isOn: Binding(
-                    get: { pendingAutoPfs ?? peer.autoPfs },
-                    set: { enabled in
-                        pendingAutoPfs = enabled
-                        Task {
-                            let changed = await $failure.attempt(Self.notChangedTitle) {
-                                try await actions.setAutoPfs?(peer, enabled)
-                            }
-                            if !changed { pendingAutoPfs = nil }
-                        }
-                    }
-                )) {
-                    Text("Automatic PFS", comment: "Switch: send every message to this peer under PFS. PFS is an acronym and is not translated.")
-                }
-                .accessibilityIdentifier("peer.autoPfs")
-                Button {
-                    destination = .pfs
-                } label: {
-                    HStack {
-                        Text("PFS Session", comment: "Row label: the live PFS session with this peer. PFS is an acronym and is not translated.")
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        PfsPresentation.status(actions.pfsSessions[peer.identity.canonicalAddress]?.phase ?? .none)
-                            .foregroundStyle(.secondary)
-                        Image(systemName: "chevron.forward")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("peer.pfsSession")
+                pfsRows
             }
         }
     }
 
+    @ViewBuilder
+    private var pfsRows: some View {
+        Toggle(isOn: Binding(
+            get: { pendingAutoPfs ?? peer.autoPfs },
+            set: { enabled in
+                pendingAutoPfs = enabled
+                Task {
+                    let changed = await $failure.attempt(Self.notChangedTitle) {
+                        try await actions.setAutoPfs?(peer, enabled)
+                    }
+                    if !changed { pendingAutoPfs = nil }
+                }
+            }
+        )) {
+            Text("Automatic PFS", comment: "Switch: send every message to this peer under PFS. PFS is an acronym and is not translated.")
+        }
+        .accessibilityIdentifier("peer.autoPfs")
+        Button {
+            destination = .pfs
+        } label: {
+            HStack {
+                Text("PFS Session", comment: "Row label: the live PFS session with this peer. PFS is an acronym and is not translated.")
+                    .foregroundStyle(.primary)
+                Spacer()
+                PfsPresentation.status(actions.pfsSessions[peer.identity.canonicalAddress]?.phase ?? .none)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("peer.pfsSession")
+    }
+
     private var aboutSection: some View {
         Section {
-            CanonicalAddressView(address: peer.identity.canonicalAddress)
-            if let capabilities = peer.advertisedCapabilities, !capabilities.isEmpty {
-                LabeledContent {
-                    Text(verbatim: capabilities.listText)
-                        .multilineTextAlignment(.trailing)
-                } label: {
-                    Text("Capabilities", comment: "Row label: what a node advertises it can do.")
-                }
-                .accessibilityIdentifier("peer.capabilities")
-            }
-            if !peer.isUlcpDevice {
-                advertisedRow
-            }
-            if let identity = peer.advertisedIdentity, !peer.advertisedIdentityIsAttributable {
-                AdvertisedIdentityWarning(identity: identity)
-            }
-            if peer.isUlcpDevice {
-                LabeledContent {
-                    Text(verbatim: radioSnapshot.name ?? "—")
-                } label: {
-                    Text("Radio", comment: "Row label: the companion radio this identity belongs to.")
-                }
-            }
+            aboutRows
         } header: {
-            Text("About", comment: "Section header on a peer page.")
+            aboutHeader
+        }
+    }
+
+    private var aboutHeader: some View {
+        Text("About", comment: "Section header on a peer page.")
+    }
+
+    @ViewBuilder
+    private var aboutRows: some View {
+        CanonicalAddressView(address: peer.identity.canonicalAddress)
+        if let capabilities = peer.advertisedCapabilities, !capabilities.isEmpty {
+            LabeledContent {
+                Text(verbatim: capabilities.listText)
+                    .multilineTextAlignment(.trailing)
+            } label: {
+                Text("Capabilities", comment: "Row label: what a node advertises it can do.")
+            }
+            .accessibilityIdentifier("peer.capabilities")
+        }
+        if !peer.isUlcpDevice {
+            advertisedRow
+        }
+        if let identity = peer.advertisedIdentity, !peer.advertisedIdentityIsAttributable {
+            AdvertisedIdentityWarning(identity: identity)
+        }
+        if peer.isUlcpDevice {
+            LabeledContent {
+                Text(verbatim: radioSnapshot.name ?? "—")
+            } label: {
+                Text("Radio", comment: "Row label: the companion radio this identity belongs to.")
+            }
         }
     }
 
@@ -500,66 +842,81 @@ struct PeerDetailView: View {
         }
     }
 
+    private var offersClear: Bool {
+        conversation != nil
+    }
+
+    /// Removal is offered for any stored node except the radio's own, whose
+    /// release path is Forget Radio in Settings.
+    private var offersRemoval: Bool {
+        isStoredLocally && !peer.isUlcpDevice && peer.isSaved
+            && (actions.demoteToTransient != nil || actions.deletePeer != nil)
+    }
+
+    private var offersDestructive: Bool {
+        offersClear || offersRemoval
+    }
+
     @ViewBuilder
     private var destructiveSection: some View {
-        let offersClear = conversation != nil
-        // Removal is offered for any stored node except the radio's own,
-        // whose release path is Forget Radio in Settings.
-        let offersRemoval = isStoredLocally && !peer.isUlcpDevice && peer.isSaved
-            && (actions.demoteToTransient != nil || actions.deletePeer != nil)
-        if offersClear || offersRemoval {
+        if offersDestructive {
             Section {
-                if offersClear {
-                    Button(role: .destructive) {
-                        showsClearDialog = true
-                    } label: {
-                        Label {
-                            Text("Clear Messages…", comment: "Button: erase this node's conversation history.")
-                        } icon: {
-                            Image(systemName: "trash")
-                        }
-                    }
-                    .disabled(messageCount == 0)
-                    .accessibilityIdentifier("peer.clearMessages")
-                    .confirmationDialog(
-                        Text("Clear All Messages?", comment: "Confirmation title."),
-                        isPresented: $showsClearDialog,
-                        titleVisibility: .visible
-                    ) {
-                        Button(role: .destructive) {
-                            Task { await clearMessages() }
-                        } label: {
-                            Text("Clear \(messageCount ?? 0) Messages", comment: "Confirms erasing a conversation. Has plural variants.")
-                        }
-                        Button(role: .cancel) {} label: { Text("Cancel", comment: "Cancels a confirmation.") }
-                    } message: {
-                        Text("Erased from this phone only. \(displayedName) keeps their copy.", comment: "Confirmation message for clearing a conversation. The placeholder is the node's name.")
-                    }
+                destructiveRows
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var destructiveRows: some View {
+        if offersClear {
+            Button(role: .destructive) {
+                showsClearDialog = true
+            } label: {
+                Label {
+                    Text("Clear Messages…", comment: "Button: erase this node's conversation history.")
+                } icon: {
+                    Image(systemName: "trash")
                 }
-                if offersRemoval {
-                    Button(role: .destructive) {
-                        showsRemovalDialog = true
-                    } label: {
-                        Label {
-                            Text("Remove Peer…", comment: "Button: take this node off the Peers list or delete it.")
-                        } icon: {
-                            Image(systemName: "minus.circle")
-                        }
-                    }
-                    .accessibilityIdentifier("peer.remove")
-                    .confirmationDialog(
-                        Text("Remove \(displayedName)?", comment: "Confirmation title. The placeholder is the node's name."),
-                        isPresented: $showsRemovalDialog,
-                        titleVisibility: .visible
-                    ) {
-                        removalButtons
-                    } message: {
-                        if conversation != nil {
-                            Text("Removing keeps the conversation. Deleting erases it too.", comment: "Confirmation message for removing a node that has a conversation.")
-                        } else {
-                            Text("Nothing is sent to the node.", comment: "Confirmation message for deleting a node.")
-                        }
-                    }
+            }
+            .disabled(messageCount == 0)
+            .accessibilityIdentifier("peer.clearMessages")
+            .confirmationDialog(
+                Text("Clear All Messages?", comment: "Confirmation title."),
+                isPresented: $showsClearDialog,
+                titleVisibility: .visible
+            ) {
+                Button(role: .destructive) {
+                    Task { await clearMessages() }
+                } label: {
+                    Text("Clear \(messageCount ?? 0) Messages", comment: "Confirms erasing a conversation. Has plural variants.")
+                }
+                Button(role: .cancel) {} label: { Text("Cancel", comment: "Cancels a confirmation.") }
+            } message: {
+                Text("Erased from this phone only. \(displayedName) keeps their copy.", comment: "Confirmation message for clearing a conversation. The placeholder is the node's name.")
+            }
+        }
+        if offersRemoval {
+            Button(role: .destructive) {
+                showsRemovalDialog = true
+            } label: {
+                Label {
+                    Text("Remove Peer…", comment: "Button: take this node off the Peers list or delete it.")
+                } icon: {
+                    Image(systemName: "minus.circle")
+                }
+            }
+            .accessibilityIdentifier("peer.remove")
+            .confirmationDialog(
+                Text("Remove \(displayedName)?", comment: "Confirmation title. The placeholder is the node's name."),
+                isPresented: $showsRemovalDialog,
+                titleVisibility: .visible
+            ) {
+                removalButtons
+            } message: {
+                if conversation != nil {
+                    Text("Removing keeps the conversation. Deleting erases it too.", comment: "Confirmation message for removing a node that has a conversation.")
+                } else {
+                    Text("Nothing is sent to the node.", comment: "Confirmation message for deleting a node.")
                 }
             }
         }
@@ -662,20 +1019,27 @@ struct PeerDetailView: View {
                         : AnyView(PeerRepeatersScreen(peer: peer, actions: actions, browsing: peerBrowsing))
                 ) { [peer] in try await manageDevice(peer) }
             }
+        case let .node(other):
+            peerBrowsing.open(other)
         }
     }
 
     /// How a screen opened from here opens another node: by pushing this
-    /// same page for it.
+    /// same page for it, laid out for where it lands rather than for this
+    /// page. A screen opened from here may push from a sheet of its own,
+    /// as Ping does, which is narrow even when this page is wide. Beside a
+    /// conversation every push stays in the narrow inspector column.
     private var peerBrowsing: RemotePeerBrowsing {
-        RemotePeerBrowsing(knownPeers: actions.knownPeers) { peer in
+        let allowsWide = layout != .inspector
+        return RemotePeerBrowsing(knownPeers: actions.knownPeers) { peer in
             AnyView(
-                PeerDetailView(
+                PushedPeerPage(
                     peer: peer,
                     radioSnapshot: $radioSnapshot,
                     conversations: $conversations,
                     actions: actions,
-                    messageActions: messageActions
+                    messageActions: messageActions,
+                    allowsWide: allowsWide
                 )
             )
         }
@@ -867,6 +1231,8 @@ enum PeerPageDestination: Hashable {
     case neighbors
     case pfs
     case manage
+    /// Another node, opened from the route drawn on the page.
+    case node(PeerSummary)
 }
 
 /// A node's reported cell.
@@ -887,4 +1253,40 @@ private struct RouteRefreshKey: Hashable {
 private struct DistanceKey: Equatable {
     let peer: PeerLocation?
     let radio: RadioPosition?
+}
+
+/// How a peer page is laid out.
+enum PeerPageLayout {
+    /// One column, as on iPhone.
+    case list
+    /// Sections side by side, where the width is regular.
+    case wide
+    /// The page's first part, beside a conversation, with a way to the rest.
+    case inspector
+}
+
+/// A node's page pushed from another, choosing its layout from the width
+/// where it lands: the presenting page cannot know whether that is its own
+/// column or a form sheet one of its screens put up.
+private struct PushedPeerPage: View {
+    let peer: PeerSummary
+    @Binding var radioSnapshot: RadioSnapshot
+    @Binding var conversations: [DirectConversationSummary]
+    let actions: PeerActions
+    let messageActions: ChatMessageActions
+    /// False beside a conversation, where the column stays narrow whatever
+    /// the window's width.
+    let allowsWide: Bool
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        PeerDetailView(
+            peer: peer,
+            radioSnapshot: $radioSnapshot,
+            conversations: $conversations,
+            actions: actions,
+            messageActions: messageActions,
+            layout: allowsWide && sizeClass == .regular ? .wide : .list
+        )
+    }
 }

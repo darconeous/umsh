@@ -17,6 +17,11 @@ struct PeerMapCard: View {
     /// When this phone heard the location. `nil` for an imported bundle.
     let reportedAt: Date?
     let open: (() -> Void)?
+    /// How tall the map is. Taller where the page is wide enough to set it
+    /// beside other sections.
+    var height: CGFloat = PeerMapCard.defaultHeight
+
+    static let defaultHeight: CGFloat = 150
 
     private var cellMeters: Double? { node.cellMeters }
 
@@ -28,7 +33,7 @@ struct PeerMapCard: View {
                 Map(initialPosition: .region(region), interactionModes: []) {
                     MapNodeContent(node: node, drawsCell: true)
                 }
-                .frame(height: 150)
+                .frame(height: height)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 HStack {

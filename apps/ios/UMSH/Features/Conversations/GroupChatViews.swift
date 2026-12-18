@@ -91,6 +91,7 @@ struct GroupChatChooserView: View {
                     }
                 )
             }
+            .presentationSizing(.form)
         }
         .failureAlert($failure)
     }

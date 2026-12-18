@@ -74,11 +74,13 @@ struct GroupsView: View {
             NavigationStack {
                 GroupJoinView(actions: actions, rejoinable: suggested)
             }
+            .presentationSizing(.form)
         }
         .sheet(isPresented: $showsCreate) {
             NavigationStack {
                 GroupCreateView(actions: actions)
             }
+            .presentationSizing(.form)
         }
         .confirmationDialog(
             pendingLeave?.leaveTitle ?? "",

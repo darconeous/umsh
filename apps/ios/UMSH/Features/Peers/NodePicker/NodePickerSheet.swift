@@ -79,6 +79,7 @@ struct NodePickerSheet: View {
                 showsScanner = false
             }
         }
+        .presentationSizing(.form)
     }
 
     private var request: NodePickerListing.Request {

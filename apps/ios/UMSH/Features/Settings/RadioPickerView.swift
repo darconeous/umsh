@@ -154,7 +154,7 @@ struct RadioAccessoryActions: View {
             }
         } footer: {
             Text(removalProblem ?? accessories.inventory.problem
-                 ?? "Keep the radio nearby and open its pairing window. iOS will ask you to allow access.")
+                 ?? String(localized: "Keep the radio nearby and open its pairing window. iOS will ask you to allow access.", comment: "Footer under the button that adds a companion radio through the system accessory picker."))
         }
         .confirmationDialog("Forget the Previous Radio?", isPresented: $confirmsForget, titleVisibility: .visible) {
             Button("Forget Previous Radio", role: .destructive) {

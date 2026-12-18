@@ -136,7 +136,9 @@ struct PlacePicker: View {
     }
 
     private var note: String? {
-        phoneUnavailable ? "This phone could not find where it is. Move the map by hand." : nil
+        phoneUnavailable
+            ? String(localized: "This phone could not find where it is. Move the map by hand.", comment: "Place picker: this phone's location is unavailable.")
+            : nil
     }
 
     private var cellMeters: Double? {

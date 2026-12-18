@@ -4,7 +4,7 @@ The app's text lives in string catalogs: `UMSH/Localizable.xcstrings` for the
 app, `UMSH/InfoPlist.xcstrings` for the permission prompts, and
 `UMSHLanRadio/Localizable.xcstrings` for the extension. English is the source
 language. The catalogs are filled from the code; nobody edits the English
-entries by hand.
+entries by hand beyond their plural and device variants.
 
 ## Keeping the catalogs current
 
@@ -80,6 +80,14 @@ are touched; the peer page, Ping, and Route screens are the reference.
      that does not mirror, and check it under right-to-left.
 10. **Tests find elements by accessibility identifier,** never by their
     English text.
+11. **Text that names the device in the user's hand varies by device.** The
+    code carries the iPhone wording ("this phone", "Set From iPhone"), and
+    the catalog entry gets a device variation whose iPad value says "this
+    iPad", or "iPadOS" where it names the system. An entry that also has
+    plural variants nests them under both `ipad` and `iphone` and gives
+    `other` a plain value, since the fallback cannot itself vary. Never
+    branch on the device in code to pick the text. Text about other
+    people's phones ("Another phone's radio") stays as it is.
 
 ## Checking a screen
 

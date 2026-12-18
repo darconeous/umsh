@@ -332,7 +332,9 @@ struct RadioClock: Equatable, Sendable {
         guard let drift = drift(asOf: now), abs(drift) >= 2 else { return nil }
         let magnitude = Duration.seconds(abs(drift.rounded()))
             .formatted(.units(allowed: [.days, .hours, .minutes, .seconds], maximumUnitCount: 2))
-        return drift > 0 ? "\(magnitude) ahead of this iPhone" : "\(magnitude) behind this iPhone"
+        return drift > 0
+            ? String(localized: "\(magnitude) ahead of this iPhone", comment: "How far a device's clock runs ahead of this iPhone's, such as “3 min, 20 sec ahead of this iPhone”.")
+            : String(localized: "\(magnitude) behind this iPhone", comment: "How far a device's clock runs behind this iPhone's, such as “3 min, 20 sec behind this iPhone”.")
     }
 }
 

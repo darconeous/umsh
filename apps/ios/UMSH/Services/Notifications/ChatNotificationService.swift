@@ -47,16 +47,21 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         case requests
     }
 
-    /// Peer address of the conversation currently on screen, if any.
-    /// Read from the delegate callbacks; written by the UI on navigation.
-    private let visibleConversation = OSAllocatedUnfairLock<String?>(initialState: nil)
+    /// The conversations on screen, by address, each with how many
+    /// transcripts show it. Read from the delegate callbacks; written by the
+    /// UI on navigation. Counted rather than a single address because an
+    /// iPad shows a transcript in every window that has one open, and two
+    /// windows may show the same conversation.
+    private let visibleConversations = OSAllocatedUnfairLock<[String: Int]>(initialState: [:])
 
     /// The live subscriber's continuation, if any, and the destination a
     /// tap asked for while there was none. See `navigationRequests()`.
     private let tapState = OSAllocatedUnfairLock<TapState>(initialState: TapState())
 
     private struct TapState {
-        var continuation: AsyncStream<Destination>.Continuation?
+        /// Every window's subscription, oldest first, with the scene session
+        /// it navigates.
+        var subscribers: [(id: UUID, sceneID: String, continuation: AsyncStream<Destination>.Continuation)] = []
         var pending: Destination?
     }
 
@@ -116,26 +121,30 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
     }
 
     @objc private func applicationWillEnterForeground() {
-        if let visible = visibleConversation.withLock({ $0 }) {
+        for visible in visibleConversations.withLock({ Array($0.keys) }) {
             removeDeliveredNotifications(conversationAddress: visible)
         }
     }
 
     /// Where tapped notifications ask to go. The UI consumes this stream and
-    /// navigates. Each call starts a fresh subscription and ends any previous
-    /// one: the consuming task lives in the interface and restarts when the
-    /// interface is rebuilt, and a stream its cancelled predecessor had
-    /// terminated would swallow every later tap.
+    /// navigates. Each window with the tabs subscribes, naming its scene
+    /// session; a tap goes to the window the system brings forward for it,
+    /// or, where that one has no tabs, to the newest that does.
     ///
     /// A tap that arrives before anyone is subscribed is held rather than
     /// dropped. Tapping a notification is exactly what launches a terminated
     /// app, and this delegate is answering while the interface it routes
     /// through is still being built.
-    func navigationRequests() -> AsyncStream<Destination> {
+    func navigationRequests(sceneID: String) -> AsyncStream<Destination> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let id = UUID()
+            continuation.onTermination = { [tapState] _ in
+                tapState.withLock { state in
+                    state.subscribers.removeAll { $0.id == id }
+                }
+            }
             tapState.withLock { state in
-                state.continuation?.finish()
-                state.continuation = continuation
+                state.subscribers.append((id, sceneID, continuation))
                 if let pending = state.pending {
                     state.pending = nil
                     continuation.yield(pending)
@@ -144,14 +153,36 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         }
     }
 
-    func setVisibleConversation(conversationAddress: String?) {
-        visibleConversation.withLock { $0 = conversationAddress }
+    /// Hands a tap to the window the system brought forward for it. Where
+    /// that window has no tabs—a conversation window—the newest window that
+    /// does takes the tap and is brought forward in its place.
+    @MainActor
+    private func deliver(_ destination: Destination, toScene targetID: String?) {
+        let elsewhere: String? = tapState.withLock { state in
+            if let target = state.subscribers.last(where: { $0.sceneID == targetID }) {
+                target.continuation.yield(destination)
+                return nil
+            }
+            guard let newest = state.subscribers.last else {
+                state.pending = destination
+                return nil
+            }
+            newest.continuation.yield(destination)
+            return targetID == nil ? nil : newest.sceneID
+        }
+        if let elsewhere,
+           let session = UIApplication.shared.openSessions.first(where: { $0.persistentIdentifier == elsewhere }) {
+            UIApplication.shared.requestSceneSessionActivation(session, userActivity: nil, options: nil)
+        }
+    }
+
+    /// A transcript of this conversation came on screen.
+    func showVisibleConversation(conversationAddress: String) {
+        visibleConversations.withLock { $0[conversationAddress, default: 0] += 1 }
         // Opening the transcript is also the moment its delivered
         // notifications go stale: everything they announce is now on screen,
         // and they should not linger in Notification Center as unread bait.
-        if let conversationAddress {
-            removeDeliveredNotifications(conversationAddress: conversationAddress)
-        }
+        removeDeliveredNotifications(conversationAddress: conversationAddress)
     }
 
     /// Withdraw delivered notifications for a conversation the user is now
@@ -182,15 +213,14 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
     }
 
-    /// Clear only if this conversation is still the visible one. When the
-    /// user switches transcripts, the new view's appearance can precede the
-    /// old view's disappearance; the stale disappearance must not erase the
-    /// fresh state.
-    func clearVisibleConversation(ifMatching conversationAddress: String) {
-        visibleConversation.withLock { visible in
-            if visible == conversationAddress {
-                visible = nil
-            }
+    /// A transcript of this conversation went off screen. Counted, so the
+    /// order of one transcript's disappearance and another's appearance
+    /// does not matter: switching between two transcripts of one
+    /// conversation leaves it visible.
+    func hideVisibleConversation(conversationAddress: String) {
+        visibleConversations.withLock { visible in
+            guard let count = visible[conversationAddress] else { return }
+            visible[conversationAddress] = count > 1 ? count - 1 : nil
         }
     }
 
@@ -625,8 +655,10 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         let userInfo = notification.request.content.userInfo
         let conversationAddress = userInfo[Self.conversationAddressKey] as? String
         let alwaysPresent = userInfo[Self.alwaysPresentKey] as? Bool ?? false
-        let visible = visibleConversation.withLock { $0 }
-        if !alwaysPresent, let conversationAddress, conversationAddress == visible {
+        let isVisible = conversationAddress.map { address in
+            visibleConversations.withLock { $0[address] != nil }
+        } ?? false
+        if !alwaysPresent, isVisible {
             // The transcript is on screen; the message is already visible.
             completionHandler([])
         } else {
@@ -689,12 +721,9 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
             nil
         }
         if let destination {
-            tapState.withLock { state in
-                if let continuation = state.continuation {
-                    continuation.yield(destination)
-                } else {
-                    state.pending = destination
-                }
+            nonisolated(unsafe) let response = response
+            Task { @MainActor in
+                deliver(destination, toScene: response.targetScene?.session.persistentIdentifier)
             }
         }
         completionHandler()

@@ -299,4 +299,53 @@ extension MapNode {
     private static func date(_ milliseconds: Int64) -> Date {
         Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1_000)
     }
+
+    /// The way `route` reaches `target`, as far as the map can place it:
+    /// from `origin`, through each repeater the route names, to the target.
+    /// Empty when that is not enough for a line.
+    ///
+    /// A repeater hint is two bytes of a key: it narrows the field and never
+    /// proves which node forwarded anything. So a hop is placed only when one
+    /// node on the map could be it; one that several could be, or none, is
+    /// left out rather than guessed at, and the line runs straight past it.
+    /// A flooded or unlearned route names no path at all, and draws nothing.
+    /// Without an origin the line starts at the first hop it can place.
+    static func routeCoordinates(
+        to target: MapNode,
+        route: PeerRoute,
+        origin: CLLocationCoordinate2D?,
+        among nodes: [MapNode]
+    ) -> [CLLocationCoordinate2D] {
+        let hops: [CLLocationCoordinate2D]
+        if route.heldFloodFromStart != nil {
+            return []
+        } else if route.isDirect {
+            hops = []
+        } else if route.kind == .source {
+            hops = route.hints.compactMap {
+                placedRepeater($0, among: nodes, excluding: target.id)?.coordinate
+            }
+        } else {
+            return []
+        }
+        let coordinates = (origin.map { [$0] } ?? []) + hops + [target.coordinate]
+        return coordinates.count >= 2 ? coordinates : []
+    }
+
+    /// The one node `hint` can name, or `nil` when it could name several or
+    /// none. A node pinned twice—its own claim and a repeater's report of
+    /// it—is still one node, and its own claim is where it says it is.
+    private static func placedRepeater(
+        _ hint: MeshRepeaterHint,
+        among nodes: [MapNode],
+        excluding excluded: MapNodeID
+    ) -> MapNode? {
+        guard !hint.bytes.isEmpty else { return nil }
+        let candidates = nodes.filter { $0.id != excluded && $0.hint.starts(with: hint.bytes) }
+        let identities = Set(candidates.map { node -> AnyHashable in
+            node.peer.map { AnyHashable($0.id) } ?? AnyHashable(node.hint.bytes)
+        })
+        guard identities.count == 1 else { return nil }
+        return candidates.first { !$0.isReported } ?? candidates.first
+    }
 }

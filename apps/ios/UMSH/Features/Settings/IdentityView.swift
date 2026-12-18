@@ -124,10 +124,12 @@ struct IdentityDetailView: View {
                 link: link,
                 resolveLink: identityShareURI
             )
+            .presentationSizing(.form)
         }
         .sheet(isPresented: $editsName) {
             EditNameSheet(name: advertisedName, save: saveName)
                 .presentationDetents([.medium, .large])
+                .presentationSizing(.form)
         }
         .confirmationDialog(
             Text("Erase This Identity?", comment: "Title of the dialog confirming that this phone's private key is destroyed."),

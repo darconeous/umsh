@@ -28,12 +28,22 @@ struct PeersView: View {
     var contactExchange: ContactExchange?
     /// Add Peer's Scan Code, My Code, and Enter Address.
     var addPeerOtherWays: AddPeerOtherWays = .unavailable
+    /// The node beside the list where the width is regular, by peer id.
+    /// Owned by the app root so other tabs can open one.
+    @Binding var selection: Int64?
+    /// Bumped when a node is opened from elsewhere, so that its page comes
+    /// back to the top even when it is the one already selected.
+    var pageRequest: Int = 0
     @State private var showsAddPeer = false
     @State private var pendingImport: PendingPeerImport?
     /// Add Peer's Connect Radio was tapped: the radio's page opens once the
     /// sheet is down, since the app root cannot present over it.
     @State private var opensRadioAfterAddPeer = false
     @Environment(\.openRadioDetail) private var openRadioDetail
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Whether the list has been on screen in the stack since the width was
+    /// last regular, so that coming back to it is told apart from arriving.
+    @State private var listHasAppeared = false
     @AppStorage("peers.sort") private var sortOrder: PeersSortOrder = .alphabetic
     @State private var roleFilter: PeersRoleFilter = .all
     @State private var searchText = ""
@@ -55,11 +65,125 @@ struct PeersView: View {
     }
 
     var body: some View {
+        Group {
+            if sizeClass == .regular {
+                splitView
+            } else {
+                peerList
+            }
+        }
+        // A deleted node leaves nothing to show, and its row id could be
+        // handed to the next node saved. Checked at every width, and again
+        // when the stored rows have loaded, so a node removed while the
+        // window was narrow is not still selected when it widens.
+        .onChange(of: loadedPeerIDs, initial: true) { _, ids in
+            guard let ids, let selected = selection, !ids.contains(selected) else { return }
+            selection = nil
+        }
+    }
+
+    /// The stored rows' ids, or nil until they have been read: an empty
+    /// list before then says nothing about what was deleted.
+    private var loadedPeerIDs: [Int64]? {
+        isLoading ? nil : peers.map(\.id)
+    }
+
+    /// Where the width is regular: the list beside the selected node's page,
+    /// which replaces rather than pushes.
+    private var splitView: some View {
+        NavigationSplitView {
+            peerList
+                .navigationSplitViewColumnWidth(min: 320, ideal: 380)
+        } detail: {
+            NavigationStack {
+                selectedPeerPage
+                    .radioToolbar()
+            }
+            // A node opened from elsewhere starts at its page, not under
+            // whatever the page had pushed.
+            .id([AnyHashable(selection), AnyHashable(pageRequest)])
+        }
+        // A node opened from elsewhere is selected here rather than pushed.
+        .onChange(of: openedPeer, initial: true) { _, peer in
+            guard let peer else { return }
+            selection = peer.id
+            openedPeer = nil
+        }
+        .onAppear { listHasAppeared = false }
+    }
+
+    /// In the stack, `selection` follows the pushed page, so that whatever
+    /// is open stays open if the window widens. The list arriving pushes
+    /// what was left selected when the window narrowed; the list coming back
+    /// into view means the page was popped.
+    private func stackedListAppeared() {
+        guard sizeClass != .regular else { return }
+        if listHasAppeared {
+            selection = nil
+        } else {
+            listHasAppeared = true
+            if let selection, let peer = peers.first(where: { $0.id == selection }) {
+                openedPeer = peer
+            }
+        }
+    }
+
+    /// A node's page pushed over the list, recorded as the selection.
+    private func pushedPeerPage(_ peer: PeerSummary) -> some View {
+        PeerDetailView(
+            peer: peer,
+            radioSnapshot: $radioSnapshot,
+            conversations: $conversations,
+            actions: peerActions,
+            messageActions: messageActions
+        )
+        .onAppear { selection = peer.id }
+    }
+
+    @ViewBuilder
+    private var selectedPeerPage: some View {
+        // Looked up afresh on every reload, so the page follows the stored
+        // row rather than the value it was selected with.
+        if let selection, let peer = peers.first(where: { $0.id == selection }) {
+            PeerDetailView(
+                peer: peer,
+                radioSnapshot: $radioSnapshot,
+                conversations: $conversations,
+                actions: peerActions,
+                messageActions: messageActions,
+                layout: .wide
+            )
+            // The page seeds its state from the node it opens on, so a
+            // different node is a different page, not this one updated.
+            .id(peer.identity.canonicalAddress)
+        } else {
+            ContentUnavailableView {
+                Label {
+                    Text("No Peer Selected", comment: "Beside the Peers list when no node is selected.")
+                } icon: {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                }
+            }
+        }
+    }
+
+    /// Rows select where the list stands beside the page, and push where it
+    /// stands alone.
+    @ViewBuilder
+    private func peerListBody<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if sizeClass == .regular {
+            List(selection: $selection, content: content)
+        } else {
+            List(content: content)
+        }
+    }
+
+    private var peerList: some View {
         // One `List` at the root, with every state inside it, so the search
         // field belongs to a scroll view and hides until the list is dragged
         // down—the same reach the Conversations tab answers. Wrapped in
         // anything else it is pinned under the title with nowhere to go.
-        List {
+        peerListBody {
             if isSearching {
                 searchResults
             } else if peers.isEmpty, isLoading {
@@ -93,15 +217,11 @@ struct PeersView: View {
         .animation(UMSHAnimation.list, value: peers)
         .navigationTitle("Peers")
         .searchable(text: $searchText, prompt: "Name, alias, address, or hint")
-        .navigationDestination(item: $openedPeer) { peer in
-            PeerDetailView(
-                peer: peer,
-                radioSnapshot: $radioSnapshot,
-                conversations: $conversations,
-                actions: peerActions,
-                messageActions: messageActions
-            )
+        // Beside the page, an opened node is selected instead (splitView).
+        .navigationDestination(item: sizeClass == .regular ? .constant(nil) : $openedPeer) { peer in
+            pushedPeerPage(peer)
         }
+        .onAppear(perform: stackedListAppeared)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 sortAndFilterMenu
@@ -111,37 +231,8 @@ struct PeersView: View {
             }
         }
         .sheet(isPresented: $showsAddPeer, onDismiss: addPeerDismissed) {
-            if let contactExchange {
-                AddPeerSheet(
-                    exchange: contactExchange,
-                    inspectPeerIdentity: inspectPeerIdentity,
-                    save: holdImport,
-                    otherWays: addPeerOtherWays,
-                    connectRadio: {
-                        opensRadioAfterAddPeer = true
-                        showsAddPeer = false
-                    }
-                ) { peer in
-                    // Contacts crossed: the new peer's page, unsaved, with
-                    // its Message and Save Peer.
-                    PeerDetailView(
-                        peer: peer,
-                        radioSnapshot: $radioSnapshot,
-                        conversations: $conversations,
-                        actions: peerActions,
-                        messageActions: messageActions
-                    )
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showsAddPeer = false }
-                        }
-                    }
-                }
-            } else {
-                NavigationStack {
-                    NodeImportView(inspectPeerIdentity: inspectPeerIdentity, save: holdImport)
-                }
-            }
+            addPeerSheet
+                .presentationSizing(.form)
         }
         .confirmationDialog(
             peerPendingRemoval.map { Text("Remove \($0.displayName)?") } ?? Text("Remove Peer?"),
@@ -187,6 +278,41 @@ struct PeersView: View {
                  : "The node's record is deleted from this phone. Nothing is sent to the node.")
         }
         .failureAlert($failure)
+    }
+
+    @ViewBuilder
+    private var addPeerSheet: some View {
+        if let contactExchange {
+            AddPeerSheet(
+                exchange: contactExchange,
+                inspectPeerIdentity: inspectPeerIdentity,
+                save: holdImport,
+                otherWays: addPeerOtherWays,
+                connectRadio: {
+                    opensRadioAfterAddPeer = true
+                    showsAddPeer = false
+                }
+            ) { peer in
+                // Contacts crossed: the new peer's page, unsaved, with
+                // its Message and Save Peer.
+                PeerDetailView(
+                    peer: peer,
+                    radioSnapshot: $radioSnapshot,
+                    conversations: $conversations,
+                    actions: peerActions,
+                    messageActions: messageActions
+                )
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showsAddPeer = false }
+                    }
+                }
+            }
+        } else {
+            NavigationStack {
+                NodeImportView(inspectPeerIdentity: inspectPeerIdentity, save: holdImport)
+            }
+        }
     }
 
     /// The Add Peer sheet went: run its accepted import, and open the
@@ -288,59 +414,99 @@ struct PeersView: View {
     // MARK: - Rows
 
     private func peerRow(_ peer: PeerSummary) -> some View {
-        NavigationLink {
-            PeerDetailView(
-                peer: peer,
-                radioSnapshot: $radioSnapshot,
-                conversations: $conversations,
-                actions: peerActions,
-                messageActions: messageActions
-            )
-        } label: {
+        rowLink(peer)
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                if canFavorite(peer) {
+                    favoriteButton(peer)
+                        .tint(.yellow)
+                }
+                if canSave(peer) {
+                    saveButton(peer)
+                        .tint(.blue)
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if isRemovable(peer) {
+                    // Deliberately not role: .destructive—that role makes the
+                    // list animate the row away on the tap, and this button only
+                    // asks. The row must stand still behind the confirmation
+                    // dialog; the role belongs to the dialog's delete buttons.
+                    removeButton(peer)
+                        .tint(.red)
+                }
+            }
+    }
+
+    /// The row itself: a link that pushes the node's page, or where the list
+    /// stands beside the page, a row that selects it, with the swipe
+    /// actions also on its context menu for the pointer.
+    @ViewBuilder
+    private func rowLink(_ peer: PeerSummary) -> some View {
+        if sizeClass == .regular {
             PeerRow(peer: peer, subtitle: peer.roleLabel, showsFavoriteStar: peer.isFavorite)
-        }
-        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if peer.isSaved, !peer.isUlcpDevice, peerActions.setFavorite != nil {
-                Button {
-                    Task {
-                        await $failure.attempt(String(localized: "Not Changed", comment: "Alert title: a setting on a peer or conversation could not be changed.")) {
-                            try await peerActions.setFavorite?(peer, !peer.isFavorite)
-                        }
+                .tag(peer.id)
+                .contextMenu {
+                    if canFavorite(peer) {
+                        favoriteButton(peer)
                     }
-                } label: {
-                    Label(
-                        peer.isFavorite ? "Unfavorite" : "Favorite",
-                        systemImage: peer.isFavorite ? "star.slash" : "star"
-                    )
-                }
-                .tint(.yellow)
-            }
-            if !peer.isSaved, peerActions.promoteToSaved != nil {
-                Button {
-                    Task {
-                        await $failure.attempt(String(localized: "Peer Not Saved", comment: "Alert title.")) {
-                            try await peerActions.promoteToSaved?(peer)
-                        }
+                    if canSave(peer) {
+                        saveButton(peer)
                     }
-                } label: {
-                    Label("Save", systemImage: "square.and.arrow.down")
+                    if isRemovable(peer) {
+                        Divider()
+                        removeButton(peer, role: .destructive)
+                    }
                 }
-                .tint(.blue)
+        } else {
+            NavigationLink {
+                pushedPeerPage(peer)
+            } label: {
+                PeerRow(peer: peer, subtitle: peer.roleLabel, showsFavoriteStar: peer.isFavorite)
             }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if isRemovable(peer) {
-                // Deliberately not role: .destructive—that role makes the
-                // list animate the row away on the tap, and this button only
-                // asks. The row must stand still behind the confirmation
-                // dialog; the role belongs to the dialog's delete buttons.
-                Button {
-                    peerPendingRemoval = peer
-                } label: {
-                    Label("Remove", systemImage: "trash")
+    }
+
+    private func canFavorite(_ peer: PeerSummary) -> Bool {
+        peer.isSaved && !peer.isUlcpDevice && peerActions.setFavorite != nil
+    }
+
+    private func canSave(_ peer: PeerSummary) -> Bool {
+        !peer.isSaved && peerActions.promoteToSaved != nil
+    }
+
+    private func favoriteButton(_ peer: PeerSummary) -> some View {
+        Button {
+            Task {
+                await $failure.attempt(String(localized: "Not Changed", comment: "Alert title: a setting on a peer or conversation could not be changed.")) {
+                    try await peerActions.setFavorite?(peer, !peer.isFavorite)
                 }
-                .tint(.red)
             }
+        } label: {
+            Label(
+                peer.isFavorite ? "Unfavorite" : "Favorite",
+                systemImage: peer.isFavorite ? "star.slash" : "star"
+            )
+        }
+    }
+
+    private func saveButton(_ peer: PeerSummary) -> some View {
+        Button {
+            Task {
+                await $failure.attempt(String(localized: "Peer Not Saved", comment: "Alert title.")) {
+                    try await peerActions.promoteToSaved?(peer)
+                }
+            }
+        } label: {
+            Label("Save", systemImage: "square.and.arrow.down")
+        }
+    }
+
+    /// Only asks: the confirmation dialog does the removing.
+    private func removeButton(_ peer: PeerSummary, role: ButtonRole? = nil) -> some View {
+        Button(role: role) {
+            peerPendingRemoval = peer
+        } label: {
+            Label("Remove", systemImage: "trash")
         }
     }
 

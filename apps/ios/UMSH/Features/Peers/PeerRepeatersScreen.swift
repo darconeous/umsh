@@ -162,10 +162,12 @@ struct PeerRepeatersScreen: View {
                 listing = page
                 isFresh = true
             case .noAnswer:
-                problem = "The repeater did not answer. It may be out of reach, "
-                    + "or it may not keep a neighbor table."
+                problem = String(
+                    localized: "The repeater did not answer. It may be out of reach, or it may not keep a neighbor table.",
+                    comment: "A repeater's neighbors: it did not answer the ask."
+                )
             case .failed:
-                problem = "This phone could not send the request."
+                problem = String(localized: "This phone could not send the request.", comment: "Asking a node for its repeaters: the request never left this phone.")
             case let .unavailable(reason):
                 problem = reason
             }

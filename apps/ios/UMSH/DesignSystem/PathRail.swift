@@ -93,7 +93,7 @@ struct PathRail: View {
         switch stop.kind {
         case let .phone(radioName):
             IdentityRowLayout {
-                Image(systemName: "iphone.gen3")
+                Image(systemName: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone.gen3")
                     .foregroundStyle(.secondary)
                     .frame(width: Self.columnWidth, height: Self.columnWidth)
                     .background(Circle().fill(Color(uiColor: .secondarySystemGroupedBackground)))

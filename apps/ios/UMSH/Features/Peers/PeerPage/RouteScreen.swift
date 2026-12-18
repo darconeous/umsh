@@ -49,6 +49,7 @@ struct RouteScreen: View {
         .sheet(isPresented: $isAddingHop) {
             if let draft {
                 AddHopScreen(destination: peer, actions: actions, hops: Bindable(draft).hops)
+                    .presentationSizing(.form)
             }
         }
         .onChange(of: draft?.path) { _, _ in draft?.pingResult = nil }
@@ -62,23 +63,12 @@ struct RouteScreen: View {
     // MARK: Viewing
 
     private func pathSection(_ route: PeerRoute) -> some View {
-        let stops = [PathRailStop(id: 0, kind: .phone(radioName: radioName))]
-            + route.hints.enumerated().map { index, hint in
-                PathRailStop(
-                    id: index + 1,
-                    kind: .repeater(
-                        hint,
-                        named: RepeaterHintNaming.match(hint, among: actions.knownPeers),
-                        preceding: Array(route.hints.prefix(index))
-                    )
-                )
-            }
-            + [PathRailStop(id: route.hints.count + 1, kind: .peer(peer))]
-        return Section {
-            PathRail(
-                stops: stops,
-                legs: Self.legs(for: route),
-                isTentative: route.kind == .unknown || route.kind == .unavailable,
+        Section {
+            RoutePathRail(
+                route: route,
+                peer: peer,
+                radioName: radioName,
+                knownPeers: actions.knownPeers,
                 open: { openedPeer = $0 },
                 identifyRepeater: actions.identifyRepeater
             )
@@ -281,5 +271,43 @@ struct RouteScreen: View {
         _ = await clearManualPath(peer)
         await loadRoute()
         onRouteChanged()
+    }
+}
+
+/// A cached route drawn as a path: this phone, the repeaters it names in
+/// send order, then the node. The Route screen's path, and the route card
+/// on a peer page laid out wide or beside a conversation.
+struct RoutePathRail: View {
+    let route: PeerRoute
+    let peer: PeerSummary
+    let radioName: String?
+    /// What a repeater hint is matched against to put a name to it.
+    let knownPeers: [PeerSummary]
+    var open: ((PeerSummary) -> Void)? = nil
+    var identifyRepeater: ((Data, [Data]) async throws -> Void)? = nil
+
+    var body: some View {
+        PathRail(
+            stops: stops,
+            legs: RouteScreen.legs(for: route),
+            isTentative: route.kind == .unknown || route.kind == .unavailable,
+            open: open,
+            identifyRepeater: identifyRepeater
+        )
+    }
+
+    private var stops: [PathRailStop] {
+        [PathRailStop(id: 0, kind: .phone(radioName: radioName))]
+            + route.hints.enumerated().map { index, hint in
+                PathRailStop(
+                    id: index + 1,
+                    kind: .repeater(
+                        hint,
+                        named: RepeaterHintNaming.match(hint, among: knownPeers),
+                        preceding: Array(route.hints.prefix(index))
+                    )
+                )
+            }
+            + [PathRailStop(id: route.hints.count + 1, kind: .peer(peer))]
     }
 }

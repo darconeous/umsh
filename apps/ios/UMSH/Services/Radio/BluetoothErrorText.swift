@@ -24,19 +24,25 @@ enum BluetoothErrorText {
     }
     /// The device and this phone have no pairing, so the encrypted ULCP
     /// characteristics are unreadable.
-    static let notPaired = """
-        This device is not paired with this phone. Put it in pairing mode and \
-        try again—most UMSH devices accept a new pairing only for a short \
-        time after they are powered on.
-        """
+    static let notPaired = String(
+        localized: """
+            This device is not paired with this phone. Put it in pairing mode and \
+            try again—most UMSH devices accept a new pairing only for a short \
+            time after they are powered on.
+            """,
+        comment: "Bluetooth error: the radio and this phone have no pairing."
+    )
 
     /// The phone holds a pairing the device has since forgotten—a factory
     /// reset, or a bond table the device cleared. iOS will not re-pair until
     /// its stale record is removed, and only the user can remove it.
-    static let pairingLost = """
-        This device no longer recognizes its pairing with this phone. Forget \
-        it in Settings › Bluetooth, then pair with it again.
-        """
+    static let pairingLost = String(
+        localized: """
+            This device no longer recognizes its pairing with this phone. Forget \
+            it in Settings › Bluetooth, then pair with it again.
+            """,
+        comment: "Bluetooth error: the radio forgot its pairing with this phone."
+    )
 
     /// The phone is addressing attributes that are no longer where it
     /// remembers them.
@@ -47,11 +53,14 @@ enum BluetoothErrorText {
     /// whatever now occupies the old handles—a write lands on some
     /// unrelated attribute and is refused for its length, or the handle no
     /// longer exists at all. Nothing the app can do clears that cache.
-    static let staleDatabase = """
-        This phone is using an out-of-date copy of the device's Bluetooth \
-        services, which happens after the device's firmware changes. Forget \
-        the device in Settings › Bluetooth and pair with it again.
-        """
+    static let staleDatabase = String(
+        localized: """
+            This phone is using an out-of-date copy of the device's Bluetooth \
+            services, which happens after the device's firmware changes. Forget \
+            the device in Settings › Bluetooth and pair with it again.
+            """,
+        comment: "Bluetooth error: this phone remembers the radio's Bluetooth services from older firmware."
+    )
 
     static func describe(_ error: any Error) -> String {
         let error = error as NSError
@@ -94,10 +103,10 @@ enum BluetoothErrorText {
                     comment: "A Bluetooth connection to the radio timed out while being encrypted."
                 )
             case .tooManyLEPairedDevices:
-                return """
-                    This iPhone has paired with as many Bluetooth devices as it \
-                    can hold. Forget one in Settings › Bluetooth, then try again.
-                    """
+                return String(
+                    localized: "This iPhone has paired with as many Bluetooth devices as it can hold. Forget one in Settings › Bluetooth, then try again.",
+                    comment: "Bluetooth error: the iPhone's list of paired accessories is full."
+                )
             case .connectionTimeout:
                 return "The device stopped responding."
             case .peripheralDisconnected:

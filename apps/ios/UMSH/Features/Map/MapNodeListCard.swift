@@ -25,6 +25,10 @@ struct MapNodeListCard: View {
     @Binding var conversations: [DirectConversationSummary]
     var peerActions: PeerActions = .unavailable
     var messageActions: ChatMessageActions = .unavailable
+    /// Open a node's page from above the list. The map passes this so the
+    /// page outlives a resize that swaps the card for the panel; without
+    /// it, the list pushes the page itself.
+    var openDetails: ((PeerSummary) -> Void)? = nil
 
     /// The row's own tap belongs to the map—it selects and focuses, which
     /// is what a list beside a map is for. Details are a press or a swipe
@@ -136,7 +140,7 @@ struct MapNodeListCard: View {
             // key to address, and there is nothing behind it to show.
             if let peer = node.peer {
                 Button("Details", systemImage: "info.circle") {
-                    nodePendingDetail = peer
+                    showDetails(peer)
                 }
             }
         }
@@ -146,7 +150,15 @@ struct MapNodeListCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { selectedNodeID = node.id }
-        .modifier(NodeDetailsAffordances(peer: node.peer) { nodePendingDetail = $0 })
+        .modifier(NodeDetailsAffordances(peer: node.peer, open: showDetails))
+    }
+
+    private func showDetails(_ peer: PeerSummary) {
+        if let openDetails {
+            openDetails(peer)
+        } else {
+            nodePendingDetail = peer
+        }
     }
 
     /// How far off the node claims to be, from wherever we are.

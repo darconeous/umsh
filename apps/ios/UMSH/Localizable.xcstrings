@@ -38,7 +38,7 @@
       }
     },
     "%@ · %@" : {
-      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA battery reading from an earlier connection to the radio, then its age, such as “78% · 12 min. ago”.\nA node row's second line: its role, then when it was last heard, such as “Repeater · heard 5 min. ago”.\nA radio reading: signal strength, then signal-to-noise ratio.\nA radio's frequency and transmit power, such as “910.525 MHz · 22 dBm”.\nA radio's status, then its battery level, such as “Connected · 78%”.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.",
+      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA battery reading from an earlier connection to the radio, then its age, such as “78% · 12 min. ago”.\nA node row's second line: its role, then when it was last heard, such as “Repeater · heard 5 min. ago”.\nA radio reading: signal strength, then signal-to-noise ratio.\nA radio's frequency and transmit power, such as “910.525 MHz · 22 dBm”.\nA radio's status, then its battery level, such as “Connected · 78%”.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.\nFacts about a node side by side on its map callout, such as when it was heard, how far it is, and how many hops.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -117,6 +117,52 @@
         }
       }
     },
+    "%@ ahead of this iPhone" : {
+      "comment" : "How far a device's clock runs ahead of this iPhone's, such as “3 min, 20 sec ahead of this iPhone”.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ ahead of this iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ ahead of this iPhone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ behind this iPhone" : {
+      "comment" : "How far a device's clock runs behind this iPhone's, such as “3 min, 20 sec behind this iPhone”.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ behind this iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ behind this iPhone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%@ dB" : {
       "comment" : "A signal-to-noise ratio, in decibels. The placeholder is a number."
     },
@@ -160,6 +206,17 @@
     },
     "%@ left." : {
       "comment" : "Add Peer notice: the other device backed out or closed Add Peer; the placeholder is its model, such as iPhone."
+    },
+    "%@ of %@" : {
+      "comment" : "Radio popover: how much of its hourly transmit allowance the radio used, such as “2.1% of 10%”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
     },
     "%@ still holds your identity" : {
       "comment" : "Another radio this phone set up can still acknowledge for it. The placeholder is the radio's name."
@@ -451,7 +508,26 @@
       "comment" : "Footer under a group's region field."
     },
     "A companion radio is what puts this phone on the mesh. Without one you can still look around, but nothing is sent or received." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A companion radio is what puts this iPad on the mesh. Without one you can still look around, but nothing is sent or received."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A companion radio is what puts this phone on the mesh. Without one you can still look around, but nothing is sent or received."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "A device left on a frequency or modem profile the rest of the mesh is not using cannot be reached to change back." : {
       "comment" : "Confirmation message before applying new radio settings to a managed device."
@@ -478,7 +554,26 @@
       "comment" : "Device setup goal detail, under \"Set up a tracker\"."
     },
     "A new random key is generated on this phone. Everyone you share the invitation with becomes a full member: they can read everything sent here and send messages that appear to come from any member." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A new random key is generated on this iPad. Everyone you share the invitation with becomes a full member: they can read everything sent here and send messages that appear to come from any member."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A new random key is generated on this phone. Everyone you share the invitation with becomes a full member: they can read everything sent here and send messages that appear to come from any member."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "A node that forwards traffic for the mesh, optionally limited to particular routing regions." : {
       "comment" : "Device setup goal detail, under \"Set up a repeater\"."
@@ -499,10 +594,48 @@
 
     },
     "A restart keeps everything the device has saved. Erasing a device is only offered while it is connected to this phone." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A restart keeps everything the device has saved. Erasing a device is only offered while it is connected to this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A restart keeps everything the device has saved. Erasing a device is only offered while it is connected to this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "A scan lists what the device can hear from where it is, which is not what this phone can hear." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A scan lists what the device can hear from where it is, which is not what this iPad can hear."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A scan lists what the device can hear from where it is, which is not what this phone can hear."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "A static IPv6 address does not stop the device from also taking one the network advertises. The router may be a link-local address." : {
 
@@ -657,11 +790,41 @@
       "localizations" : {
         "en" : {
           "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This phone, the only one paired with this device, will be forgotten. The device then opens a pairing window so you can pair again."
+            "device" : {
+              "ipad" : {
+                "variations" : {
+                  "plural" : {
+                    "one" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "This iPad, the only one paired with this device, will be forgotten. The device then opens a pairing window so you can pair again."
+                      }
+                    },
+                    "other" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "All %lld phones and iPads paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again."
+                      }
+                    }
+                  }
+                }
+              },
+              "iphone" : {
+                "variations" : {
+                  "plural" : {
+                    "one" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "This phone, the only one paired with this device, will be forgotten. The device then opens a pairing window so you can pair again."
+                      }
+                    },
+                    "other" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "All %lld phones paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again."
+                      }
+                    }
+                  }
                 }
               },
               "other" : {
@@ -685,7 +848,27 @@
       "comment" : "Switch: whether messages from senders the user has not accepted are kept as requests or declined."
     },
     "Allow this radio in the iOS setup dialog." : {
-      "comment" : "Companion Radio page footer while a saved radio still needs the iOS accessory setup."
+      "comment" : "Companion Radio page footer while a saved radio still needs the iOS accessory setup.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Allow this radio in the iPadOS setup dialog."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Allow this radio in the iOS setup dialog."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Alphabetical" : {
       "comment" : "Sort order: by name."
@@ -742,7 +925,27 @@
 
     },
     "Answers nodes that ask who this phone is" : {
-      "comment" : "Subtitle of the Discoverable switch."
+      "comment" : "Subtitle of the Discoverable switch.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Answers nodes that ask who this iPad is"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Answers nodes that ask who this phone is"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Any capability" : {
 
@@ -1055,7 +1258,26 @@
 
     },
     "Center on This Phone" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Center on This iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Center on This Phone"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Certify" : {
       "comment" : "Button: certify that an action on the EMERGENCY group, such as a reaction or a request for a missing message, concerns a genuine emergency, and go on with it."
@@ -1085,13 +1307,13 @@
       "comment" : "VoiceOver: the radio's battery is charging."
     },
     "Chat" : {
-      "comment" : "Node role: a person's messaging device.\nTile: open the group's chat."
+      "comment" : "Menu bar menu: commands for conversations.\nNode role: a person's messaging device.\nTile: open the group's chat."
     },
     "Chat room" : {
       "comment" : "Node capability: hosts a shared conversation.\nNode role: hosts a shared conversation."
     },
     "Chats" : {
-      "comment" : "Tab, title, and search section for the list of conversations."
+      "comment" : "Menu bar command: show the Chats tab."
     },
     "Checking protected identity" : {
 
@@ -1195,7 +1417,7 @@
       "comment" : "Name of the companion radio's own identity, when it advertises none.\nUnder the name of the companion radio's own identity."
     },
     "Companion Radio" : {
-      "comment" : "Companion Radio page heading before the radio reports its name.\nSettings row title before a radio reports its name.\nTitle of the page about the phone's companion radio."
+      "comment" : "Companion Radio page heading before the radio reports its name.\nRadio popover heading before the radio reports its name.\nSettings row title before a radio reports its name.\nTitle of the page about the phone's companion radio."
     },
     "Companion Radio For" : {
       "comment" : "Managing a node: section header over the node whose companion radio this device is."
@@ -1220,13 +1442,71 @@
       "comment" : "Radio connection step: bringing the Bluetooth link up."
     },
     "Connect a companion radio set up for this phone to announce your identity." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Connect a companion radio set up for this iPad to announce your identity."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Connect a companion radio set up for this phone to announce your identity."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Connect a companion radio set up for this phone to ask." : {
-      "comment" : "Footer under Discover's ask when no radio can send it."
+      "comment" : "Footer under Discover's ask when no radio can send it.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Connect a companion radio set up for this iPad to ask."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Connect a companion radio set up for this phone to ask."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Connect a companion radio set up for this phone to hear nearby nodes." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Connect a companion radio set up for this iPad to hear nearby nodes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Connect a companion radio set up for this phone to hear nearby nodes."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Connect a companion radio to send messages" : {
       "comment" : "Why the composer cannot send: no radio is connected."
@@ -1280,7 +1560,27 @@
       "comment" : "Device setup: the radio profile was copied from this phone's radio. The placeholder is that radio's name."
     },
     "Copied from this phone's radio. Nodes on different profiles cannot hear each other." : {
-      "comment" : "Device setup: the radio profile was copied from this phone's radio, which has no name."
+      "comment" : "Device setup: the radio profile was copied from this phone's radio, which has no name.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied from this iPad's radio. Nodes on different profiles cannot hear each other."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied from this phone's radio. Nodes on different profiles cannot hear each other."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Copies the address." : {
       "comment" : "VoiceOver hint on the address row."
@@ -1377,6 +1677,9 @@
     "Delete Conversation" : {
 
     },
+    "Delete Conversation…" : {
+      "comment" : "Context menu command on a conversation: delete it, after a confirmation.\nMenu bar command: delete the conversation in front, after a confirmation."
+    },
     "Delete for Everyone" : {
       "comment" : "Button: deletes a sent message from every recipient's transcript, not only this phone's."
     },
@@ -1407,13 +1710,33 @@
 
     },
     "Destroys the private key; this phone becomes a new node. Old messages stay but are unreachable." : {
-      "comment" : "Body of the dialog confirming that this phone's private key is destroyed."
+      "comment" : "Body of the dialog confirming that this phone's private key is destroyed.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Destroys the private key; this iPad becomes a new node. Old messages stay but are unreachable."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Destroys the private key; this phone becomes a new node. Old messages stay but are unreachable."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Detached" : {
       "comment" : "Managing a node: the node whose companion radio this device is does not have it connected."
     },
     "Details" : {
-
+      "comment" : "Radio popover button: open the Companion Radio page."
     },
     "Details unreadable" : {
       "comment" : "Enter Address: the link carries details that cannot be read."
@@ -1620,6 +1943,9 @@
     "Enter an IP multicast group or a peer address, with an optional port." : {
       "comment" : "Managing a node: under the IP multicast group field."
     },
+    "Enter coordinates" : {
+      "comment" : "Region lookup: a choice of position, typed in by hand."
+    },
     "Enter DFU Mode" : {
 
     },
@@ -1663,10 +1989,50 @@
       "comment" : "Title of the dialog confirming that this phone's private key is destroyed."
     },
     "Erased from this phone only. %@ keeps their copy." : {
-      "comment" : "Confirmation message for clearing a conversation. The placeholder is the node's name."
+      "comment" : "Confirmation message for clearing a conversation. The placeholder is the node's name.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Erased from this iPad only. %@ keeps their copy."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Erased from this phone only. %@ keeps their copy."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Erased from this phone only. Everyone else in the group keeps their copy." : {
-      "comment" : "Confirmation message for clearing a group's chat."
+      "comment" : "Confirmation message for clearing a group's chat.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Erased from this iPad only. Everyone else in the group keeps their copy."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Erased from this phone only. Everyone else in the group keeps their copy."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Error" : {
       "comment" : "Accessibility label of the mark on an error line in the diagnostics log."
@@ -1687,7 +2053,27 @@
       "comment" : "Clear Pairings confirmation, device reached some other way than its own Bluetooth, when the count of paired phones is unknown."
     },
     "Every phone paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again." : {
-      "comment" : "Clear Pairings confirmation, over the device's own Bluetooth, when the count of paired phones is unknown."
+      "comment" : "Clear Pairings confirmation, over the device's own Bluetooth, when the count of paired phones is unknown.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Every phone and iPad paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Every phone paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Every sender is identified" : {
       "comment" : "How the Public group works: unattributed messages are ignored."
@@ -1699,7 +2085,26 @@
 
     },
     "Everything this phone knows about the node this member is speaking from." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Everything this iPad knows about the node this member is speaking from."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Everything this phone knows about the node this member is speaking from."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Expand" : {
 
@@ -1741,7 +2146,27 @@
 
     },
     "Filled in from where this phone is, using region data %@. Edit them freely—nothing is sent until you apply." : {
-      "comment" : "Device setup: footer after region suggestions were filled in. The placeholder is the region database's version, not translated."
+      "comment" : "Device setup: footer after region suggestions were filled in. The placeholder is the region database's version, not translated.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Filled in from where this iPad is, using region data %@. Edit them freely—nothing is sent until you apply."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Filled in from where this phone is, using region data %@. Edit them freely—nothing is sent until you apply."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Filter" : {
 
@@ -1753,7 +2178,26 @@
 
     },
     "Finding this phone…" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Finding this iPad…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Finding this phone…"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Finish Here" : {
 
@@ -1943,6 +2387,9 @@
     "Hidden Network" : {
       "comment" : "Switch: this Wi-Fi network does not broadcast its name."
     },
+    "Hide List" : {
+      "comment" : "Map toolbar button: fold the list of nodes away."
+    },
     "Hint" : {
 
     },
@@ -1954,6 +2401,29 @@
     },
     "Holding back" : {
       "comment" : "Adaptive forwarding state: the battery is low or the channel is busy, so the device forwards little or nothing."
+    },
+    "Honest only while this phone and the node are in the same place." : {
+      "comment" : "Region lookup: under the choice of this phone's position.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Honest only while this iPad and the node are in the same place."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Honest only while this phone and the node are in the same place."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Hop" : {
 
@@ -2024,6 +2494,9 @@
     "In your networks" : {
 
     },
+    "Info" : {
+      "comment" : "Toolbar button beside a conversation: show or hide the peer or group it is with."
+    },
     "Internet Server" : {
 
     },
@@ -2055,7 +2528,27 @@
       "comment" : "A message was kept, the radio could not take it, and recording that failed too."
     },
     "It is no longer on this phone." : {
-      "comment" : "A peer, group or conversation was removed while its screen was open."
+      "comment" : "A peer, group or conversation was removed while its screen was open.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "It is no longer on this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "It is no longer on this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "It saved its settings, but what it read back afterward is not what it was asked for. Read the device again before relying on this configuration." : {
 
@@ -2065,7 +2558,27 @@
     },
     "Its messages are removed from this phone." : {
       "comment" : "A message that appears when the user deletes a request.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Its messages are removed from this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Its messages are removed from this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Join" : {
 
@@ -2104,19 +2617,100 @@
 
     },
     "Keep it powered on and nearby. If this is the first time this phone has connected to it, iOS may ask you to pair." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Keep it powered on and nearby. If this is the first time this iPad has connected to it, iPadOS may ask you to pair."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Keep it powered on and nearby. If this is the first time this phone has connected to it, iOS may ask you to pair."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Keep Manual Path" : {
 
+    },
+    "Keep the radio nearby and open its pairing window. iOS will ask you to allow access." : {
+      "comment" : "Footer under the button that adds a companion radio through the system accessory picker.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Keep the radio nearby and open its pairing window. iPadOS will ask you to allow access."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Keep the radio nearby and open its pairing window. iOS will ask you to allow access."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Keep This Identity" : {
 
     },
     "Keeping it means everyone who knew this phone still recognizes it. Starting fresh destroys the key and mints a new one, so it arrives on the mesh as a node nobody has met." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Keeping it means everyone who knew this iPad still recognizes it. Starting fresh destroys the key and mints a new one, so it arrives on the mesh as a node nobody has met."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Keeping it means everyone who knew this phone still recognizes it. Starting fresh destroys the key and mints a new one, so it arrives on the mesh as a node nobody has met."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Kept on this phone." : {
-      "comment" : "Footer under a peer's local name."
+      "comment" : "Footer under a peer's local name.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Kept on this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Kept on this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Key" : {
       "comment" : "Section header: this phone's private key."
@@ -2264,7 +2858,26 @@
 
     },
     "Looking up the regions around this phone…" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Looking up the regions around this iPad…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Looking up the regions around this phone…"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Looking up this place…" : {
 
@@ -2279,13 +2892,33 @@
 
     },
     "Manage" : {
-      "comment" : "Tile: read and change the node's settings. A verb."
+      "comment" : "Menu bar command, a verb: manage the device in front.\nTile: read and change the node's settings. A verb."
     },
     "Manage Device" : {
       "comment" : "Row: open the companion radio's own settings."
     },
     "Manage this phone's radio from its companion radio screen." : {
-      "comment" : "Device setup: the chosen radio is this phone's own, which is managed elsewhere."
+      "comment" : "Device setup: the chosen radio is this phone's own, which is managed elsewhere.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Manage this iPad's radio from its companion radio screen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Manage this phone's radio from its companion radio screen."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Manual" : {
       "comment" : "Route kind: a path chosen by hand."
@@ -2294,7 +2927,10 @@
       "comment" : "Route kind: a hand-chosen route that floods from the start. The placeholder is a hop count."
     },
     "Map" : {
-
+      "comment" : "Menu bar command: show the Map tab."
+    },
+    "Mark as Read" : {
+      "comment" : "Context menu command on a conversation."
     },
     "Maximum Hops" : {
       "comment" : "Section header: how many hops a group's messages may flood."
@@ -2514,7 +3150,26 @@
 
     },
     "Nearby nodes see this name when they ask who this phone is, and it rides along with anything you say in a group. Leave it empty to stay a bare hint. You can change it later in Settings." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nearby nodes see this name when they ask who this iPad is, and it rides along with anything you say in a group. Leave it empty to stay a bare hint. You can change it later in Settings."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nearby nodes see this name when they ask who this phone is, and it rides along with anything you say in a group. Leave it empty to stay a bare hint. You can change it later in Settings."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Nearby radios will appear here." : {
 
@@ -2557,10 +3212,13 @@
 
     },
     "New Group Chat…" : {
-
+      "comment" : "Menu bar command: start a conversation in a group."
     },
     "New message" : {
       "comment" : "Notification title for a group message, when the group's name is not known yet."
+    },
+    "New Message" : {
+      "comment" : "Menu bar command: start a conversation with a peer."
     },
     "New Message…" : {
 
@@ -2593,8 +3251,31 @@
         }
       }
     },
+    "No answer. Pick from Known Repeaters instead." : {
+      "comment" : "Add Hop: the previous hop did not answer the ask for its repeaters."
+    },
     "No answer. This phone may not be one of its administrators." : {
-      "comment" : "Managing a node: it acknowledged a request but never answered."
+      "comment" : "Managing a node: it acknowledged a request but never answered.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No answer. This iPad may not be one of its administrators."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No answer. This phone may not be one of its administrators."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "No available radios. Turn on a paired radio nearby, or add a radio with its pairing window open." : {
 
@@ -2608,6 +3289,12 @@
     "No companion radio was found" : {
       "comment" : "A description of a radio problem.",
       "isCommentAutoGenerated" : true
+    },
+    "No Conversation" : {
+      "comment" : "Title of a conversation window whose conversation was deleted."
+    },
+    "No Conversation Selected" : {
+      "comment" : "Placeholder beside the conversation list when no conversation is open."
     },
     "No conversations" : {
 
@@ -2641,6 +3328,9 @@
     },
     "No path" : {
       "comment" : "VoiceOver label for the X on a ping that got no reply."
+    },
+    "No Peer Selected" : {
+      "comment" : "Beside the Peers list when no node is selected."
     },
     "No radio connected" : {
       "comment" : "VoiceOver, radio status: no companion radio is connected."
@@ -2783,7 +3473,27 @@
 
     },
     "Nothing is backed up. Every message on this phone is about to be gone for good." : {
-      "comment" : "Body of the second dialog confirming Start Over."
+      "comment" : "Body of the second dialog confirming Start Over.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nothing is backed up. Every message on this iPad is about to be gone for good."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nothing is backed up. Every message on this phone is about to be gone for good."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Nothing is sent to the node." : {
       "comment" : "Confirmation message for deleting a node."
@@ -2801,7 +3511,7 @@
 
     },
     "Notifications" : {
-      "comment" : "Section header on a group page.\nSection header on a peer page."
+      "comment" : "Context menu switch on a conversation: whether its messages notify.\nSection header on a group page.\nSection header on a peer page."
     },
     "Notifications off" : {
 
@@ -2834,10 +3544,35 @@
 
     },
     "Only paired radios advertising nearby appear here. Radios disappear after a few seconds without an advertisement. Manage this phone's companion radio from its own screen." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Only paired radios advertising nearby appear here. Radios disappear after a few seconds without an advertisement. Manage this iPad's companion radio from its own screen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Only paired radios advertising nearby appear here. Radios disappear after a few seconds without an advertisement. Manage this phone's companion radio from its own screen."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Open" : {
 
+    },
+    "Open in New Window" : {
+      "comment" : "Context menu command on a conversation: open it in a window of its own."
+    },
+    "Open Peer Page" : {
+      "comment" : "Button beside a conversation: show the node's whole page in Peers."
     },
     "Opening…" : {
 
@@ -2877,13 +3612,51 @@
       }
     },
     "Paired phones" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paired phones and iPads"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paired phones"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Pairing mode" : {
 
     },
     "Pairing mode lets another phone pair without pressing anything on the device. It closes by itself after a short while, or when a phone pairs. Clearing forgets every paired phone and the pairing PIN." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pairing mode lets another phone or iPad pair without pressing anything on the device. It closes by itself after a short while, or when one pairs. Clearing forgets every pairing and the pairing PIN."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pairing mode lets another phone pair without pressing anything on the device. It closes by itself after a short while, or when a phone pairs. Clearing forgets every paired phone and the pairing PIN."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Part Missing" : {
       "comment" : "Inside a message that came in part, where a part of it never arrived."
@@ -2899,6 +3672,9 @@
     },
     "Path" : {
       "comment" : "Section header: the repeaters a route goes through.\nSection header: the way a ping went out and its reply came back."
+    },
+    "Peer" : {
+      "comment" : "Menu bar menu: commands for the node whose page is in front."
     },
     "Peer keys" : {
       "comment" : "Row label: how many peer keys the radio holds for this phone."
@@ -2916,7 +3692,7 @@
       "comment" : "Alert title.\nAlert title: a message request's sender was not saved."
     },
     "Peers" : {
-
+      "comment" : "Menu bar command: show the Peers tab."
     },
     "People" : {
       "comment" : "Node picker filter: nodes that exchange text messages."
@@ -2931,7 +3707,7 @@
 
     },
     "Ping" : {
-      "comment" : "Tile: check that the node answers. A verb.\nTitle of the ping sheet. A noun."
+      "comment" : "Menu bar command, a verb: ping the node in front.\nTile: check that the node answers. A verb.\nTitle of the ping sheet. A noun."
     },
     "Ping Again" : {
       "comment" : "Button: send another ping."
@@ -3307,7 +4083,7 @@
 
     },
     "Reply" : {
-      "comment" : "Notification action that answers a message. A verb."
+      "comment" : "Menu bar command: reply to the newest message from someone else.\nNotification action that answers a message. A verb."
     },
     "Reply to an unknown message" : {
       "comment" : "The quote at the top of a reply whose original this phone does not have or could not identify."
@@ -3437,7 +4213,7 @@
       "comment" : "A node role this app has no name for, by its number."
     },
     "Route" : {
-      "comment" : "Strip label: how this phone reaches the node. A noun. Keep short.\nTitle of the screen showing how this phone reaches a node. A noun."
+      "comment" : "Section header on a peer page: the path this phone reaches the node by. A noun.\nStrip label: how this phone reaches the node. A noun. Keep short.\nTile on a map node's callout: how this phone reaches the node. A noun.\nTitle of the screen showing how this phone reaches a node. A noun."
     },
     "Route reset" : {
       "comment" : "Brief notice after the learned route was forgotten."
@@ -3514,6 +4290,9 @@
     "Scoped only" : {
 
     },
+    "Search Chats" : {
+      "comment" : "Menu bar command: search the conversation list."
+    },
     "Searching for companion radios" : {
 
     },
@@ -3564,11 +4343,41 @@
       "localizations" : {
         "en" : {
           "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Sent %1$lld hop to %2$@, which answers along with whatever else is in range of it—not of this phone."
+            "device" : {
+              "ipad" : {
+                "variations" : {
+                  "plural" : {
+                    "one" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hop to %2$@, which answers along with whatever else is in range of it—not of this iPad."
+                      }
+                    },
+                    "other" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hops to %2$@, which answers along with whatever else is in range of it—not of this iPad."
+                      }
+                    }
+                  }
+                }
+              },
+              "iphone" : {
+                "variations" : {
+                  "plural" : {
+                    "one" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hop to %2$@, which answers along with whatever else is in range of it—not of this phone."
+                      }
+                    },
+                    "other" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hops to %2$@, which answers along with whatever else is in range of it—not of this phone."
+                      }
+                    }
+                  }
                 }
               },
               "other" : {
@@ -3587,11 +4396,41 @@
       "localizations" : {
         "en" : {
           "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Sent %1$lld hop to %2$@. This phone has never heard what %3$@ is, so this only reaches anything if it forwards traffic; if it does not, nothing answers."
+            "device" : {
+              "ipad" : {
+                "variations" : {
+                  "plural" : {
+                    "one" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hop to %2$@. This iPad has never heard what %3$@ is, so this only reaches anything if it forwards traffic; if it does not, nothing answers."
+                      }
+                    },
+                    "other" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hops to %2$@. This iPad has never heard what %3$@ is, so this only reaches anything if it forwards traffic; if it does not, nothing answers."
+                      }
+                    }
+                  }
+                }
+              },
+              "iphone" : {
+                "variations" : {
+                  "plural" : {
+                    "one" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hop to %2$@. This phone has never heard what %3$@ is, so this only reaches anything if it forwards traffic; if it does not, nothing answers."
+                      }
+                    },
+                    "other" : {
+                      "stringUnit" : {
+                        "state" : "translated",
+                        "value" : "Sent %1$lld hops to %2$@. This phone has never heard what %3$@ is, so this only reaches anything if it forwards traffic; if it does not, nothing answers."
+                      }
+                    }
+                  }
                 }
               },
               "other" : {
@@ -3624,7 +4463,27 @@
       "comment" : "Device setup: the operator chose a radio profile for the device."
     },
     "Set From iPhone" : {
-
+      "comment" : "Button: set the device's clock from this iPhone's.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Set From iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Set From iPhone"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Set PIN…" : {
 
@@ -3654,22 +4513,81 @@
       "comment" : "Button: write the setup sheet's settings to a device being set up as a repeater."
     },
     "Set up this radio for the current phone identity before asking repeaters." : {
-      "comment" : "Why a repeater's neighbors could not be asked for: the radio is not this phone's."
+      "comment" : "Why a repeater's neighbors could not be asked for: the radio is not this phone's.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Set up this radio for this iPad's current identity before asking repeaters."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Set up this radio for the current phone identity before asking repeaters."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Set up this radio for the current phone identity to send messages" : {
-      "comment" : "Why the composer cannot send: the connected radio is not set up for this phone."
+      "comment" : "Why the composer cannot send: the connected radio is not set up for this phone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Set up this radio for this iPad's current identity to send messages"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Set up this radio for the current phone identity to send messages"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Set Up Tracker" : {
       "comment" : "Button: write the setup sheet's settings to a device being set up as a tracker."
     },
     "Setting up a device does not change which radio this phone uses, and the device is not claimed by this phone. Its own Bluetooth pairing still applies." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Setting up a device does not change which radio this iPad uses, and the device is not claimed by this iPad. Its own Bluetooth pairing still applies."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Setting up a device does not change which radio this phone uses, and the device is not claimed by this phone. Its own Bluetooth pairing still applies."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Setting Up…" : {
 
     },
     "Settings" : {
-      "comment" : "Managing a device: Limits level, its settings need the PIN."
+      "comment" : "Managing a device: Limits level, its settings need the PIN.\nMenu bar command: show the Settings tab."
     },
     "Settings Reported Differently" : {
       "comment" : "Device setup: headline of the result shown when the device reported a setting back other than what it was asked for."
@@ -3690,7 +4608,7 @@
       "comment" : "A LoRa spreading factor, such as SF9. SF is the usual abbreviation."
     },
     "Share" : {
-      "comment" : "Action tile: share this phone's identity link through the system share sheet.\nButton: open the system share sheet for a node's identity link.\nTitle of the sheet that shares a node's identity link.\nVoiceOver label for the button that shares a node's link."
+      "comment" : "Action tile: share this phone's identity link through the system share sheet.\nButton: open the system share sheet for a node's identity link.\nMenu bar command, a verb: share the node in front.\nTile: show a node's link and code to pass on. Keep short.\nTitle of the sheet that shares a node's identity link.\nVoiceOver label for the button that shares a node's link."
     },
     "Share location" : {
       "comment" : "Switch: whether this phone's identity carries its approximate location."
@@ -3719,11 +4637,23 @@
     "Show list" : {
 
     },
+    "Show List" : {
+      "comment" : "Map toolbar button: bring the list of nodes back."
+    },
     "Show older" : {
 
     },
     "Show on Map" : {
       "comment" : "VoiceOver label for the map card on a peer page."
+    },
+    "Show Peer" : {
+      "comment" : "Context menu command on a conversation: show the peer it is with."
+    },
+    "Show Peer Info" : {
+      "comment" : "Menu bar command: show or hide the peer or group beside the conversation."
+    },
+    "Show Requests" : {
+      "comment" : "Menu bar command: show messages from senders not yet accepted."
     },
     "Shows radio details" : {
 
@@ -3747,7 +4677,27 @@
 
     },
     "Something went wrong on this phone." : {
-      "comment" : "A command failed for a reason the app has no words for."
+      "comment" : "A command failed for a reason the app has no words for.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Something went wrong on this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Something went wrong on this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Sort" : {
 
@@ -3822,10 +4772,48 @@
       "comment" : "The phone's database failed."
     },
     "Stored on this phone and suggested to anyone you invite. It is not part of the key, so two people can call the same group different things." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stored on this iPad and suggested to anyone you invite. It is not part of the key, so two people can call the same group different things."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stored on this phone and suggested to anyone you invite. It is not part of the key, so two people can call the same group different things."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Stored only on this phone. An alias replaces the group's name here without changing it for anyone else." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stored only on this iPad. An alias replaces the group's name here without changing it for anyone else."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stored only on this phone. An alias replaces the group's name here without changing it for anyone else."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Suggested Groups" : {
 
@@ -4169,7 +5157,27 @@
       "comment" : "The Keychain refused to read a group key."
     },
     "The group key is deleted from this phone. Joining again requires a new invitation from someone still in the group. Its messages are removed from this phone." : {
-      "comment" : "Confirmation before leaving a private group."
+      "comment" : "Confirmation before leaving a private group.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The group key is deleted from this iPad. Joining again requires a new invitation from someone still in the group. Its messages are removed from this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The group key is deleted from this phone. Joining again requires a new invitation from someone still in the group. Its messages are removed from this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "The list is full (%lld of %lld)—remove one to add another." : {
       "comment" : "Device setup: administrators footer. Both placeholders are the list's capacity.",
@@ -4208,10 +5216,48 @@
       "comment" : "Shown on the Diagnostics page when the system log store will not open."
     },
     "The message history on this phone is removed. The peer keeps their copy." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The message history on this iPad is removed. The peer keeps their copy."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The message history on this phone is removed. The peer keeps their copy."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "The messages on this phone are removed. You stay in the group, and a new message opens this conversation again." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The messages on this iPad are removed. You stay in the group, and a new message opens this conversation again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The messages on this phone are removed. You stay in the group, and a new message opens this conversation again."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "The most repeaters a transmission may cross." : {
       "comment" : "Footer of the Routing page's Reach section."
@@ -4219,8 +5265,33 @@
     "The name is not a password. Anyone who knows it can join and read everything sent here." : {
 
     },
+    "The node's own fix" : {
+      "comment" : "Region lookup: a choice of position, from the node's GNSS receiver."
+    },
+    "The node's receiver puts it somewhere other than where it advertises." : {
+      "comment" : "Region lookup: under the choice of the node's GNSS fix."
+    },
     "The node's record is deleted from this phone. Nothing is sent to the node." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The node's record is deleted from this iPad. Nothing is sent to the node."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The node's record is deleted from this phone. Nothing is sent to the node."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "The operation was canceled." : {
       "comment" : "A request the person stopped."
@@ -4250,6 +5321,9 @@
           }
         }
       }
+    },
+    "The position this node advertises to the mesh." : {
+      "comment" : "Region lookup: under the choice of the node's advertised position."
     },
     "The positioning settings can't be set to their current values." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
@@ -4285,7 +5359,27 @@
       "isCommentAutoGenerated" : true
     },
     "The radio did not accept this phone's key." : {
-      "comment" : "Starting this phone's identity: the companion radio refused its host key."
+      "comment" : "Starting this phone's identity: the companion radio refused its host key.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The radio did not accept this iPad's key."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The radio did not accept this phone's key."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "The radio did not acknowledge a Bluetooth write" : {
       "comment" : "A radio problem.",
@@ -4322,7 +5416,26 @@
 
     },
     "The radio power-cycles and keeps everything it has saved, including its pairing with this phone. It disconnects while it restarts and reconnects on its own." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The radio power-cycles and keeps everything it has saved, including its pairing with this iPad. It disconnects while it restarts and reconnects on its own."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The radio power-cycles and keeps everything it has saved, including its pairing with this phone. It disconnects while it restarts and reconnects on its own."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "The radio recovered older settings after its last save could not be read. Save again to store the current configuration." : {
       "comment" : "Warning message when the radio's saved settings could not be read.",
@@ -4358,10 +5471,35 @@
 
     },
     "The region database knows of no regions around this phone, so this device forwards traffic from everywhere." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The region database knows of no regions around this iPad, so this device forwards traffic from everywhere."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The region database knows of no regions around this phone, so this device forwards traffic from everywhere."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The repeater did not answer. It may be out of reach, or it may not keep a neighbor table." : {
+      "comment" : "A repeater's neighbors: it did not answer the ask."
     },
     "The request did not reach the radio." : {
       "comment" : "Why a radio restart or factory reset was not sent."
+    },
+    "The right answer when you are configuring a node for somewhere you are not." : {
+      "comment" : "Region lookup: under the choice of typed coordinates."
     },
     "The saved companion radio is not known to Bluetooth" : {
       "comment" : "A radio is saved but is not known to Bluetooth.",
@@ -4399,7 +5537,27 @@
     },
     "Their messages are removed from this phone." : {
       "comment" : "A message displayed in a confirmation dialog when the user deletes a request.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Their messages are removed from this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Their messages are removed from this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Then a learned path can replace it." : {
       "comment" : "Footer under a manual path's hold."
@@ -4473,6 +5631,52 @@
     "This device is another phone's companion radio. Setting it up here changes what it does; its host keys, filters, and queued traffic are left alone." : {
 
     },
+    "This device is not paired with this phone. Put it in pairing mode and try again—most UMSH devices accept a new pairing only for a short time after they are powered on." : {
+      "comment" : "Bluetooth error: the radio and this phone have no pairing.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This device is not paired with this iPad. Put it in pairing mode and try again—most UMSH devices accept a new pairing only for a short time after they are powered on."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This device is not paired with this phone. Put it in pairing mode and try again—most UMSH devices accept a new pairing only for a short time after they are powered on."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This device no longer recognizes its pairing with this phone. Forget it in Settings › Bluetooth, then pair with it again." : {
+      "comment" : "Bluetooth error: the radio forgot its pairing with this phone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This device no longer recognizes its pairing with this iPad. Forget it in Settings › Bluetooth, then pair with it again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This device no longer recognizes its pairing with this phone. Forget it in Settings › Bluetooth, then pair with it again."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "This device relays floods it hears, subject to the limits below." : {
 
     },
@@ -4492,7 +5696,50 @@
       "comment" : "The warning before the first message sent on the EMERGENCY group: what sending there gives away."
     },
     "This iPhone" : {
-      "comment" : "Where this phone's private key is kept: on this device only."
+      "comment" : "Where this phone's private key is kept: on this device only.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPhone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This iPhone has paired with as many Bluetooth devices as it can hold. Forget one in Settings › Bluetooth, then try again." : {
+      "comment" : "Bluetooth error: the iPhone's list of paired accessories is full.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad has paired with as many Bluetooth devices as it can hold. Forget one in Settings › Bluetooth, then try again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPhone has paired with as many Bluetooth devices as it can hold. Forget one in Settings › Bluetooth, then try again."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This is the same key you already hold. Continuing updates its local details instead of adding a second group." : {
 
@@ -4513,66 +5760,462 @@
 
     },
     "This phone" : {
-      "comment" : "Device setup: this phone's own entry in a device's administrator list.\nManaging a node: the device is this phone's own companion radio.\nThe first node on a drawn path: the phone the user holds.\nThis phone's own entry in a device's list of nodes."
+      "comment" : "Device setup: this phone's own entry in a device's administrator list.\nManaging a node: the device is this phone's own companion radio.\nRegion lookup: a choice of position, this phone's own.\nThe first node on a drawn path: the phone the user holds.\nThis phone's own entry in a device's list of nodes.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone can only be removed over Bluetooth." : {
-      "comment" : "Footer under a device's administrators, while managing it over the mesh."
+      "comment" : "Footer under a device's administrators, while managing it over the mesh.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad can only be removed over Bluetooth."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone can only be removed over Bluetooth."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone could not find where it is." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad could not find where it is."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone could not find where it is."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone could not find where it is. Check that location access for UMSH is on in iOS Settings, or type coordinates instead." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad could not find where it is. Check that location access for UMSH is on in iPadOS Settings, or type coordinates instead."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone could not find where it is. Check that location access for UMSH is on in iOS Settings, or type coordinates instead."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This phone could not find where it is. Move the map by hand." : {
+      "comment" : "Place picker: this phone's location is unavailable.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad could not find where it is. Move the map by hand."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone could not find where it is. Move the map by hand."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This phone could not send the request." : {
+      "comment" : "Asking a node for its repeaters: the request never left this phone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad could not send the request."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone could not send the request."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone has no companion radio to copy a profile from, so this device keeps the profile it already had." : {
-      "comment" : "Device setup: no radio profile could be copied, and the device's own is left as it is."
+      "comment" : "Device setup: no radio profile could be copied, and the device's own is left as it is.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad has no companion radio to copy a profile from, so this device keeps the profile it already had."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone has no companion radio to copy a profile from, so this device keeps the profile it already had."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone has no companion radio to copy a profile from. Choose the profile your local mesh uses before continuing." : {
-      "comment" : "Device setup: no radio profile could be copied, and the operator must choose one."
+      "comment" : "Device setup: no radio profile could be copied, and the operator must choose one.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad has no companion radio to copy a profile from. Choose the profile your local mesh uses before continuing."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone has no companion radio to copy a profile from. Choose the profile your local mesh uses before continuing."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone has no evidence %@ repeats, so the ask stops at %@, the last repeater on the way there, and is answered by whatever is in range of it. %@" : {
       "comment" : "Footer under Discover's ask that stops short of a peer. The first placeholder is the peer, the second the repeater it stops at, the last a sentence about guessed repeater names.",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "This phone has no evidence %1$@ repeats, so the ask stops at %2$@, the last repeater on the way there, and is answered by whatever is in range of it. %3$@"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "new",
+                  "value" : "This iPad has no evidence %1$@ repeats, so the ask stops at %2$@, the last repeater on the way there, and is answered by whatever is in range of it. %3$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "new",
+                  "value" : "This phone has no evidence %1$@ repeats, so the ask stops at %2$@, the last repeater on the way there, and is answered by whatever is in range of it. %3$@"
+                }
+              }
+            }
           }
         }
       }
     },
     "This phone is already holding as many groups as it can. Leave one to make room." : {
-      "comment" : "Joining a group: the phone holds as many as it can."
+      "comment" : "Joining a group: the phone holds as many as it can.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad is already holding as many groups as it can. Leave one to make room."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone is already holding as many groups as it can. Leave one to make room."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This phone is using an out-of-date copy of the device's Bluetooth services, which happens after the device's firmware changes. Forget the device in Settings › Bluetooth and pair with it again." : {
+      "comment" : "Bluetooth error: this phone remembers the radio's Bluetooth services from older firmware.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad is using an out-of-date copy of the device's Bluetooth services, which happens after the device's firmware changes. Forget the device in Settings › Bluetooth and pair with it again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone is using an out-of-date copy of the device's Bluetooth services, which happens after the device's firmware changes. Forget the device in Settings › Bluetooth and pair with it again."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone now has an identity of its own—%@—and the key behind it never leaves the device." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad now has an identity of its own—%@—and the key behind it never leaves the device."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone now has an identity of its own—%@—and the key behind it never leaves the device."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone's key could not be removed." : {
-      "comment" : "Erasing this phone's identity: the Keychain kept its private key, so nothing was erased."
+      "comment" : "Erasing this phone's identity: the Keychain kept its private key, so nothing was erased.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad's key could not be removed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone's key could not be removed."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone's own node identity is not available, so it cannot list itself." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad's own node identity is not available, so it cannot list itself."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone's own node identity is not available, so it cannot list itself."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone's own radio is listed but cannot be set up from here—use the companion radio screen for that. Devices drop out of the list a few seconds after they stop advertising." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad's own radio is listed but cannot be set up from here—use the companion radio screen for that. Devices drop out of the list a few seconds after they stop advertising."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone's own radio is listed but cannot be set up from here—use the companion radio screen for that. Devices drop out of the list a few seconds after they stop advertising."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone's radio" : {
-      "comment" : "Device setup scan: a badge on the row for this phone's own radio."
+      "comment" : "Device setup scan: a badge on the row for this phone's own radio.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad's radio"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone's radio"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone's radio did not report its modem settings, so this device keeps the profile it already had." : {
-      "comment" : "Device setup: no radio profile could be copied, and the device's own is left as it is."
+      "comment" : "Device setup: no radio profile could be copied, and the device's own is left as it is.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad's radio did not report its modem settings, so this device keeps the profile it already had."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone's radio did not report its modem settings, so this device keeps the profile it already had."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone's radio did not report its modem settings. Choose the profile your local mesh uses before continuing." : {
-      "comment" : "Device setup: no radio profile could be copied, and the operator must choose one."
+      "comment" : "Device setup: no radio profile could be copied, and the operator must choose one.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad's radio did not report its modem settings. Choose the profile your local mesh uses before continuing."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone's radio did not report its modem settings. Choose the profile your local mesh uses before continuing."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This phone's routing did not take the path. Check the radio and try again." : {
-      "comment" : "Shown when saving a manual path failed."
+      "comment" : "Shown when saving a manual path failed.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This iPad's routing did not take the path. Check the radio and try again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This phone's routing did not take the path. Check the radio and try again."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This radio is no longer authorized." : {
       "comment" : "Device setup: a paired radio chosen from the system picker is no longer available to this app."
     },
     "This radio is not set up for this phone." : {
-      "comment" : "Why a ping could not be sent."
+      "comment" : "Why a ping could not be sent.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This radio is not set up for this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This radio is not set up for this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "This radio's position" : {
 
@@ -4643,10 +6286,49 @@
       "comment" : "Confirmation message before turning off Bluetooth on a device being set up over it."
     },
     "Turning Bluetooth off disconnects the radio this phone is using, and the mesh goes with it. The only way back is the controls on the device itself." : {
-      "comment" : "Confirmation message before turning off Bluetooth on the radio this phone is using."
+      "comment" : "Confirmation message before turning off Bluetooth on the radio this phone is using.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Turning Bluetooth off disconnects the radio this iPad is using, and the mesh goes with it. The only way back is the controls on the device itself."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Turning Bluetooth off disconnects the radio this phone is using, and the mesh goes with it. The only way back is the controls on the device itself."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Turning Bluetooth off disconnects this phone. The device keeps its pairings, but you will need another way to reach it to turn Bluetooth back on." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Turning Bluetooth off disconnects this iPad. The device keeps its pairings, but you will need another way to reach it to turn Bluetooth back on."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Turning Bluetooth off disconnects this phone. The device keeps its pairings, but you will need another way to reach it to turn Bluetooth back on."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Turning Bluetooth off prevents direct Bluetooth connections. The device keeps its pairings." : {
 
@@ -4667,7 +6349,26 @@
       "comment" : "File name of an exported diagnostics log, without extension. The placeholder is a date and time, such as 2026-11-21 2204."
     },
     "UMSH found the key for **%@** on this phone, from an install that is gone. Its messages, contacts, and groups went with it and cannot be recovered." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "UMSH found the key for **%@** on this iPad, from an install that is gone. Its messages, contacts, and groups went with it and cannot be recovered."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "UMSH found the key for **%@** on this phone, from an install that is gone. Its messages, contacts, and groups went with it and cannot be recovered."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "UMSH USA/Canada" : {
       "comment" : "Radio profile name. “UMSH” stays; translate the country names."
@@ -4742,10 +6443,49 @@
 
     },
     "Use This iPhone's Time Zone" : {
-
+      "comment" : "Button: give the device this iPhone's time zone.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use This iPad's Time Zone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use This iPhone's Time Zone"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Use This Phone's Position" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use This iPad's Position"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Use This Phone's Position"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Use This Place" : {
 
@@ -4864,6 +6604,9 @@
     "Where the device is meant to be, for anything it dates locally." : {
 
     },
+    "Where the node says it is" : {
+      "comment" : "Region lookup: a choice of position, the one the node advertises."
+    },
     "Where to ask" : {
 
     },
@@ -4895,7 +6638,26 @@
 
     },
     "Without this phone on the list, its settings can only be changed from here, over Bluetooth." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Without this iPad on the list, its settings can only be changed from here, over Bluetooth."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Without this phone on the list, its settings can only be changed from here, over Bluetooth."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "yellow" : {
       "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, yellow”."
@@ -4916,7 +6678,27 @@
       "comment" : "Notification body under the title saying a watched node is on the air."
     },
     "You can join again with its name. Its messages are removed from this phone." : {
-      "comment" : "Confirmation before leaving a group joined by name."
+      "comment" : "Confirmation before leaving a group joined by name.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You can join again with its name. Its messages are removed from this iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You can join again with its name. Its messages are removed from this phone."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "You deleted a message" : {
 

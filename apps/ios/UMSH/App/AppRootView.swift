@@ -15,7 +15,26 @@ struct AppRootView: View {
     /// that mutate a summary in place still get the Bindings they take.
     @Bindable var runtime: AppRuntime
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selectedTab: AppTab = .conversations
+    /// The conversation beside the list where the width is regular, by
+    /// list item id. Compact width pushes instead and leaves this alone.
+    @State private var chatSelection: String?
+    /// The node beside the Peers list where the width is regular.
+    @State private var peerSelection: Int64?
+    /// The Settings page beside the overview where the width is regular.
+    @State private var settingsSelection: SettingsPage?
+    /// Bumped each time something asks Settings for a page, so asking again
+    /// for the page already shown brings it back from whatever it pushed.
+    @State private var settingsPageRequest = 0
+    /// Bumped when a node is opened from elsewhere; see `PeersView`.
+    @State private var peerPageRequest = 0
+    /// New Message or New Group Chat, asked for from the menu bar or the
+    /// Chats toolbar.
+    @State private var newConversationSheet: NewConversationSheet?
+    /// Whether the Chats search field is active, so the menu bar can start a
+    /// search.
+    @State private var searchesChats = false
     @State private var showsRadioDetail = false
     @State private var showsDiscovery = false
     /// A node the Map tab has been asked to fly to, by its row.
@@ -41,6 +60,8 @@ struct AppRootView: View {
     @State private var incomingGroupImport: IncomingGroupImport?
     /// A tapped notification, until bootstrap is done and it can be opened.
     @State private var incomingNotificationTap: IncomingNotificationTap?
+    /// This window's scene session, which notification taps are routed by.
+    @State private var sceneSessionID: String?
     /// The Requests screen is open over the chat list.
     @State private var showsRequests = false
     /// Read here as well as in the runtime: this is the control the Settings
@@ -126,161 +147,236 @@ struct AppRootView: View {
         )
     }
 
+    /// A tab's content: in a navigation stack carrying the radio's toolbar
+    /// item, except where the width is regular and the tab lays itself out
+    /// as a split view, which brings its own stacks and puts the item on its
+    /// detail column.
+    @ViewBuilder
+    private func tabRoot<Content: View>(splits: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        if splits, sizeClass == .regular {
+            content()
+        } else {
+            NavigationStack {
+                content()
+                    .radioToolbar()
+            }
+        }
+    }
+
+    /// What the menu bar can do in this window.
+    ///
+    /// Nothing, while something is up over the tabs: a sheet asked for under
+    /// another is refused and comes up later, unasked, and a tab switched
+    /// under one changes what the reader returns to.
+    private var appCommands: AppCommandActions {
+        AppCommandActions(
+            selectTab: { tab in
+                guard !windowPresents() else { return }
+                selectedTab = tab
+            },
+            newMessage: {
+                guard !windowPresents() else { return }
+                selectedTab = .conversations
+                newConversationSheet = .peerImport
+            },
+            newGroupChat: {
+                guard !windowPresents() else { return }
+                selectedTab = .conversations
+                newConversationSheet = .groupChooser
+            },
+            showRequests: {
+                guard !windowPresents() else { return }
+                selectedTab = .conversations
+                openedConversation = nil
+                openedGroupConversation = nil
+                chatSelection = nil
+                showsRequests = true
+            },
+            searchChats: {
+                guard !windowPresents() else { return }
+                selectedTab = .conversations
+                searchesChats = true
+            }
+        )
+    }
+
+    /// Whether this view puts something up over the tabs. The menu bar's
+    /// commands are withdrawn while it does.
+    private var rootPresents: Bool {
+        linkedPeer != nil || incomingGroupImport != nil || incomingPeerImport != nil
+            || showsRadioDetail || showsDiscovery || newConversationSheet != nil
+            || firstRunBinding.wrappedValue != nil
+    }
+
+    /// Whether anything is presented in this window, a tab's own sheets
+    /// included, which this view does not hold.
+    private func windowPresents() -> Bool {
+        guard let sceneSessionID else { return false }
+        let scene = UIApplication.shared.connectedScenes.first {
+            $0.session.persistentIdentifier == sceneSessionID
+        } as? UIWindowScene
+        return scene?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
+    }
+
     private var mainInterface: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack {
-                ConversationsView(
-                    items: runtime.conversationItems,
-                    conversations: $runtime.conversations,
-                    groups: runtime.groups,
-                    peers: runtime.peers,
-                    radioSnapshot: runtime.radioSnapshot,
-                    isLoading: isBootstrapping,
-                    inspectPeerIdentity: runtime.inspectPeerIdentity,
-                    savePeer: runtime.savePeer,
-                    messageActions: runtime.messageActions,
-                    deleteConversation: runtime.deleteConversation,
-                    peerActions: runtime.peerActions,
-                    groupActions: GroupConversationActions(
-                        start: runtime.startGroupConversation,
-                        conversation: runtime.groupConversation(at:),
-                        delete: runtime.deleteGroupConversation,
-                        requestMemberIdentity: runtime.requestMemberIdentity,
-                        setNotifications: runtime.setGroupNotifications,
-                        certifyEmergency: { try runtime.certifyEmergency() }
-                    ),
-                    groupManagementActions: groupManagementActions,
-                    requests: runtime.messageRequests,
-                    requestActions: runtime.messageRequestActions,
-                    showsRequests: $showsRequests,
-                    openedConversation: $openedConversation,
-                    openedGroupConversation: $openedGroupConversation
-                )
-                    .appRadioToolbar(runtime.radioSnapshot, reconnectRadio: runtime.reconnectRadio, selectRadio: runtime.selectRadio) {
-                        showsRadioDetail = true
-                    }
-            }
-            .tabItem {
+            Tab(value: AppTab.conversations) {
+                tabRoot(splits: true) {
+                    ConversationsView(
+                        items: runtime.conversationItems,
+                        conversations: $runtime.conversations,
+                        groups: runtime.groups,
+                        peers: runtime.peers,
+                        radioSnapshot: runtime.radioSnapshot,
+                        isLoading: isBootstrapping,
+                        inspectPeerIdentity: runtime.inspectPeerIdentity,
+                        savePeer: runtime.savePeer,
+                        messageActions: runtime.messageActions,
+                        deleteConversation: runtime.deleteConversation,
+                        peerActions: runtime.peerActions,
+                        groupActions: GroupConversationActions(
+                            start: runtime.startGroupConversation,
+                            conversation: runtime.groupConversation(at:),
+                            delete: runtime.deleteGroupConversation,
+                            requestMemberIdentity: runtime.requestMemberIdentity,
+                            setNotifications: runtime.setGroupNotifications,
+                            certifyEmergency: { try runtime.certifyEmergency() }
+                        ),
+                        groupManagementActions: groupManagementActions,
+                        requests: runtime.messageRequests,
+                        requestActions: runtime.messageRequestActions,
+                        showsRequests: $showsRequests,
+                        openedConversation: $openedConversation,
+                        openedGroupConversation: $openedGroupConversation,
+                        selection: $chatSelection,
+                        newConversationSheet: $newConversationSheet,
+                        searchPresented: $searchesChats
+                    )
+                }
+            } label: {
                 Label("Chats", systemImage: "bubble.left.and.bubble.right")
             }
-            .tag(AppTab.conversations)
 
-            NavigationStack {
-                PeersView(
-                    radioSnapshot: $runtime.radioSnapshot,
-                    conversations: $runtime.conversations,
-                    peers: runtime.peers,
-                    openedPeer: $openedPeer,
-                    isLoading: isBootstrapping,
-                    inspectPeerIdentity: runtime.inspectPeerIdentity,
-                    savePeer: { preview, details, startConversation in
-                        try await runtime.savePeer(preview, details: details, startConversation: startConversation)
-                    },
-                    openConversation: { conversation in
-                        selectedTab = .conversations
-                        openedConversation = conversation
-                    },
-                    peerActions: runtime.peerActions,
-                    messageActions: runtime.messageActions,
-                    discoverPeers: { openDiscovery(nil) },
-                    contactExchange: runtime.contactExchange,
-                    addPeerOtherWays: addPeerOtherWays
-                )
-                    .appRadioToolbar(runtime.radioSnapshot, reconnectRadio: runtime.reconnectRadio, selectRadio: runtime.selectRadio) {
-                        showsRadioDetail = true
-                    }
-            }
-            .tabItem {
+            Tab(value: AppTab.peers) {
+                tabRoot(splits: true) {
+                    PeersView(
+                        radioSnapshot: $runtime.radioSnapshot,
+                        conversations: $runtime.conversations,
+                        peers: runtime.peers,
+                        openedPeer: $openedPeer,
+                        isLoading: isBootstrapping,
+                        inspectPeerIdentity: runtime.inspectPeerIdentity,
+                        savePeer: { preview, details, startConversation in
+                            try await runtime.savePeer(preview, details: details, startConversation: startConversation)
+                        },
+                        openConversation: { conversation in
+                            selectedTab = .conversations
+                            openedConversation = conversation
+                        },
+                        peerActions: runtime.peerActions,
+                        messageActions: runtime.messageActions,
+                        discoverPeers: { openDiscovery(nil) },
+                        contactExchange: runtime.contactExchange,
+                        addPeerOtherWays: addPeerOtherWays,
+                        selection: $peerSelection,
+                        pageRequest: peerPageRequest
+                    )
+                }
+            } label: {
                 Label("Peers", systemImage: "point.3.connected.trianglepath.dotted")
             }
-            .tag(AppTab.peers)
 
-            NavigationStack {
-                NodeMapView(
-                    radioSnapshot: $runtime.radioSnapshot,
-                    conversations: $runtime.conversations,
-                    nodes: runtime.mapNodes,
-                    isLoading: isBootstrapping,
-                    peerActions: runtime.peerActions,
-                    messageActions: runtime.messageActions,
-                    openPeersList: { selectedTab = .peers },
-                    openConversation: { conversation in
-                        selectedTab = .conversations
-                        openedConversation = conversation
-                    },
-                    discoverPeers: { openDiscovery(nil) },
-                    refreshPosition: runtime.refreshRadioPosition,
-                    focusRequest: $mapFocus
-                )
-                    .appRadioToolbar(runtime.radioSnapshot, reconnectRadio: runtime.reconnectRadio, selectRadio: runtime.selectRadio) {
-                        showsRadioDetail = true
-                    }
-            }
-            .tabItem {
+            Tab(value: AppTab.map) {
+                tabRoot(splits: false) {
+                    NodeMapView(
+                        radioSnapshot: $runtime.radioSnapshot,
+                        conversations: $runtime.conversations,
+                        nodes: runtime.mapNodes,
+                        isLoading: isBootstrapping,
+                        peerActions: runtime.peerActions,
+                        messageActions: runtime.messageActions,
+                        openPeersList: { selectedTab = .peers },
+                        openConversation: { conversation in
+                            selectedTab = .conversations
+                            openedConversation = conversation
+                        },
+                        discoverPeers: { openDiscovery(nil) },
+                        refreshPosition: runtime.refreshRadioPosition,
+                        focusRequest: $mapFocus
+                    )
+                }
+            } label: {
                 Label("Map", systemImage: "map")
             }
-            .tag(AppTab.map)
 
-            NavigationStack {
-                SettingsView(
-                    identity: runtime.localIdentity,
-                    identityError: runtime.identityError,
-                    isLoadingIdentity: runtime.isLoadingIdentity,
-                    createIdentity: runtime.createIdentity,
-                    advertisedName: runtime.advertisedName,
-                    saveAdvertisedName: runtime.saveAdvertisedName,
-                    advertiseIdentity: runtime.advertiseIdentity,
-                    identityShareURI: runtime.identityShareURI,
-                    phoneDiscoverable: phoneDiscoverable,
-                    setPhoneDiscoverable: { enabled in
-                        phoneDiscoverable = enabled
-                        await runtime.pushPolicy()
-                    },
-                    eraseIdentity: runtime.eraseIdentity,
-                    startOver: runtime.startOver,
-                    radioSnapshot: $runtime.radioSnapshot,
-                    connectRadio: runtime.connectRadio,
-                    reconnectRadio: runtime.reconnectRadio,
-                    refreshRadio: runtime.refreshRadio,
-                    disconnectRadio: runtime.disconnectRadio,
-                    forgetRadio: runtime.forgetRadio,
-                    factoryResetRadio: runtime.factoryResetRadio,
-                    rebootRadio: runtime.rebootRadio,
-                    discoverRadios: runtime.discoverRadios,
-                    selectRadio: runtime.selectRadio,
-                    stopDiscovery: runtime.stopRadioDiscovery,
-                    saveDevicePeer: runtime.saveAdministeredDevice,
-                    deviceSetupServices: runtime.deviceSetupServices,
-                    isPeerSaved: { address in
-                        runtime.peers.contains { $0.identity.canonicalAddress == address && $0.isSaved }
-                    },
-                    peerActions: runtime.peerActions,
-                    conversations: $runtime.conversations,
-                    messageActions: runtime.messageActions,
-                    groups: runtime.groups,
-                    groupConversations: runtime.groupConversations,
-                    groupActions: groupManagementActions,
-                    strandedRadios: runtime.strandedRadios,
-                    isRevokingStrandedRadios: runtime.isRevokingClaimedRadios,
-                    retryRevocation: runtime.retryClaimedRadioRevocation,
-                    seedMessages: runtime.seedGeneratedMessages,
-                    stagedPeerSendsMessage: runtime.stagedPeerSendsMessage,
-                    stagedPeerLosesGroupMessage: runtime.stagedPeerLosesGroupMessage,
-                    stagedPeerReacts: runtime.stagedPeerReacts,
-                    stagedPeerReplies: runtime.stagedPeerReplies,
-                    stagedPeerMeets: runtime.stagedPeerMeets,
-                    stagedPeersBothAsk: runtime.stagedPeersBothAsk,
-                    stagedDropTransmissions: runtime.stagedDropTransmissions,
-                    stagedRemoteDevicesReachable: runtime.stagedRemoteDevicesReachable
-                )
-                    .appRadioToolbar(runtime.radioSnapshot, reconnectRadio: runtime.reconnectRadio, selectRadio: runtime.selectRadio) {
-                        showsRadioDetail = true
-                    }
-            }
-            .tabItem {
+            Tab(value: AppTab.settings) {
+                tabRoot(splits: true) {
+                    SettingsView(
+                        identity: runtime.localIdentity,
+                        identityError: runtime.identityError,
+                        isLoadingIdentity: runtime.isLoadingIdentity,
+                        createIdentity: runtime.createIdentity,
+                        advertisedName: runtime.advertisedName,
+                        saveAdvertisedName: runtime.saveAdvertisedName,
+                        advertiseIdentity: runtime.advertiseIdentity,
+                        identityShareURI: runtime.identityShareURI,
+                        phoneDiscoverable: phoneDiscoverable,
+                        setPhoneDiscoverable: { enabled in
+                            phoneDiscoverable = enabled
+                            await runtime.pushPolicy()
+                        },
+                        eraseIdentity: runtime.eraseIdentity,
+                        startOver: runtime.startOver,
+                        radioSnapshot: $runtime.radioSnapshot,
+                        connectRadio: runtime.connectRadio,
+                        reconnectRadio: runtime.reconnectRadio,
+                        refreshRadio: runtime.refreshRadio,
+                        disconnectRadio: runtime.disconnectRadio,
+                        forgetRadio: runtime.forgetRadio,
+                        factoryResetRadio: runtime.factoryResetRadio,
+                        rebootRadio: runtime.rebootRadio,
+                        discoverRadios: runtime.discoverRadios,
+                        selectRadio: runtime.selectRadio,
+                        stopDiscovery: runtime.stopRadioDiscovery,
+                        saveDevicePeer: runtime.saveAdministeredDevice,
+                        deviceSetupServices: runtime.deviceSetupServices,
+                        isPeerSaved: { address in
+                            runtime.peers.contains { $0.identity.canonicalAddress == address && $0.isSaved }
+                        },
+                        peerActions: runtime.peerActions,
+                        conversations: $runtime.conversations,
+                        messageActions: runtime.messageActions,
+                        groups: runtime.groups,
+                        groupConversations: runtime.groupConversations,
+                        groupActions: groupManagementActions,
+                        strandedRadios: runtime.strandedRadios,
+                        isRevokingStrandedRadios: runtime.isRevokingClaimedRadios,
+                        retryRevocation: runtime.retryClaimedRadioRevocation,
+                        seedMessages: runtime.seedGeneratedMessages,
+                        stagedPeerSendsMessage: runtime.stagedPeerSendsMessage,
+                        stagedPeerLosesGroupMessage: runtime.stagedPeerLosesGroupMessage,
+                        stagedPeerReacts: runtime.stagedPeerReacts,
+                        stagedPeerReplies: runtime.stagedPeerReplies,
+                        stagedPeerMeets: runtime.stagedPeerMeets,
+                        stagedPeersBothAsk: runtime.stagedPeersBothAsk,
+                        stagedDropTransmissions: runtime.stagedDropTransmissions,
+                        stagedRemoteDevicesReachable: runtime.stagedRemoteDevicesReachable,
+                        selection: $settingsSelection,
+                        pageRequest: settingsPageRequest
+                    )
+                }
+            } label: {
                 Label("Settings", systemImage: "gearshape")
             }
-            .tag(AppTab.settings)
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        // The floating tab bar first, as in the design: the sidebar holds the
+        // same four tabs, for those who open it.
+        .defaultAdaptableTabBarPlacement(.tabBar)
+        .background {
+            if !rootPresents {
+                Color.clear.focusedSceneValue(\.appCommands, appCommands)
+            }
         }
         .onOpenURL { url in
             guard url.scheme?.lowercased() == "umsh" else { return }
@@ -291,6 +387,7 @@ struct AppRootView: View {
             if ScannedCode.kind(of: uri) == .group {
                 incomingGroupImport = IncomingGroupImport(uri: uri)
                 selectedTab = .settings
+                openSettingsPage(.groups)
             } else {
                 incomingPeerLink = IncomingPeerLink(uri: uri)
             }
@@ -319,11 +416,13 @@ struct AppRootView: View {
                 pendingLinkedDiscovery = PendingDiscovery(vantage: vantage)
                 linkedPeer = nil
             }
+            .presentationSizing(.form)
         }
         .sheet(item: $incomingGroupImport) { item in
             NavigationStack {
                 GroupJoinView(actions: groupManagementActions, initialInput: item.uri)
             }
+            .presentationSizing(.form)
         }
         .sheet(item: $incomingPeerImport, onDismiss: completePendingPeerImport) { item in
             NavigationStack {
@@ -341,6 +440,7 @@ struct AppRootView: View {
                     initialInput: item.uri
                 )
             }
+            .presentationSizing(.form)
         }
         .sheet(isPresented: $showsRadioDetail) {
             NavigationStack {
@@ -388,6 +488,7 @@ struct AppRootView: View {
                     openedConversation = conversation
                 }
             )
+            .presentationSizing(.form)
         }
         // One cover for both first-run screens rather than two stacked on
         // the same view, which SwiftUI resolves by presenting whichever it
@@ -419,8 +520,15 @@ struct AppRootView: View {
         // business doing. Everything else the pipeline listens to is
         // subscribed by the runtime, which outlives this view and every
         // scene it belongs to.
-        .task {
-            for await destination in notificationService.navigationRequests() {
+        //
+        // Subscribed under this window's scene session, once it is known, so
+        // a tap lands in the window the system brings forward for it.
+        .background {
+            SceneSessionReader { sceneSessionID = $0 }
+        }
+        .task(id: sceneSessionID) {
+            guard let sceneSessionID else { return }
+            for await destination in notificationService.navigationRequests(sceneID: sceneSessionID) {
                 incomingNotificationTap = IncomingNotificationTap(destination: destination)
             }
         }
@@ -429,41 +537,27 @@ struct AppRootView: View {
         .task(id: isBootstrapping ? nil : incomingNotificationTap?.id) {
             await openIncomingNotificationTap()
         }
-        // Every path into a transcript gets the same reader—the
-        // conversations list, a peer's profile, a notification tap—without
-        // each one carrying it as a parameter.
-        .environment(\.transcriptLoader, runtime.transcriptLoader)
-        .environment(
-            \.ownChatName,
-            runtime.advertisedName.isEmpty ? String(localized: "You") : runtime.advertisedName
-        )
-        .environment(\.forwardSecretConversations, runtime.forwardSecretConversations)
-        .environment(\.draftAdditions, runtime.draftAdditions)
-        .environment(
-            \.visibleConversationReporter,
-            VisibleConversationReporter(
-                appeared: { [notificationService] address in
-                    notificationService.setVisibleConversation(conversationAddress: address)
-                },
-                disappeared: { [notificationService] address in
-                    notificationService.clearVisibleConversation(ifMatching: address)
-                }
-            )
-        )
-        // Any region editor below this—the setup sheet, the remote
-        // repeater screen—can ask what covers a place, and read where
-        // this phone is to ask about. Both are seams rather than data: the
-        // database answers, and nothing it is asked about is stored.
-        .environment(\.regionService, runtime.regionService)
-        .environment(\.readPhonePosition) { await runtime.locationService.readOnce() }
-        // A peer page measures how far away its node is, but never asks for
-        // the permission to do it.
-        .environment(\.readPhonePositionIfAuthorized) { await runtime.locationService.readOnceIfAuthorized() }
+        .appEnvironment(runtime)
         // Any peer page below this can open the Map tab on its node.
         .environment(\.showOnMap, showOnMap)
         // A composer with no radio behind it offers the way to attach one, and
         // the sheet that does it lives here.
-        .environment(\.openRadioDetail) { showsRadioDetail = true }
+        .environment(\.openRadioDetail, openRadioDetails)
+        // Any column can carry the radio's toolbar item; this is what it
+        // reports and does.
+        .environment(
+            \.radioToolbarContext,
+            RadioToolbarContext(
+                snapshot: runtime.radioSnapshot,
+                reconnectRadio: runtime.reconnectRadio,
+                selectRadio: runtime.selectRadio,
+                disconnectRadio: runtime.disconnectRadio,
+                openDetails: openRadioDetails
+            )
+        )
+        // Any partial peer page below this—a conversation's inspector—can
+        // open the whole page in Peers.
+        .environment(\.openPeerPage, openPeerPage)
         // Any peer page below this—in Peers, on the Map, in a transcript's
         // info view—can aim discovery at the node it is showing. The
         // Discover sheet overrides this for its own subtree, so a peer page
@@ -526,6 +620,7 @@ struct AppRootView: View {
             incomingPeerImport = IncomingPeerImport(uri: link.uri)
         case let .success(preview) where preview.publicIdentity.canonicalAddress == ownAddress:
             selectedTab = .settings
+            openSettingsPage(.identity)
         case .success:
             switch recorded {
             case let .success(peer):
@@ -546,9 +641,6 @@ struct AppRootView: View {
         openDiscovery(pending.vantage)
     }
 
-    /// Open Discover Peers with its ask aimed at `vantage`—nil for this
-    /// phone's own neighborhood.
-    @MainActor
     /// Fly the Map tab to a node, from wherever its page was open. A sheet
     /// over the tabs would hide the map, so it goes first.
     private func showOnMap(_ peer: PeerSummary) {
@@ -558,6 +650,39 @@ struct AppRootView: View {
         selectedTab = .map
     }
 
+    /// Open a node's whole page in the Peers tab. A sheet over the tabs
+    /// would hide it, so it goes first.
+    private func openPeerPage(_ peer: PeerSummary) {
+        linkedPeer = nil
+        showsDiscovery = false
+        selectedTab = .peers
+        openedPeer = peer
+        peerPageRequest += 1
+    }
+
+    /// Show a Settings page beside the list where the width is regular. Where
+    /// it is compact, the tab opens on its overview, as it always has.
+    private func openSettingsPage(_ page: SettingsPage) {
+        guard sizeClass == .regular else { return }
+        settingsSelection = page
+        settingsPageRequest += 1
+    }
+
+    /// Open the whole Companion Radio page: a sheet on iPhone, and on iPad
+    /// the Settings page beside its list, where the room is.
+    private func openRadioDetails() {
+        if sizeClass == .regular {
+            linkedPeer = nil
+            showsDiscovery = false
+            selectedTab = .settings
+            openSettingsPage(.radio)
+        } else {
+            showsRadioDetail = true
+        }
+    }
+
+    /// Open Discover Peers with its ask aimed at `vantage`—nil for this
+    /// phone's own neighborhood.
     private func openDiscovery(_ vantage: SolicitVantage?) {
         discoveryVantage = vantage
         showsDiscovery = true
@@ -577,6 +702,7 @@ struct AppRootView: View {
             selectedTab = .conversations
             openedConversation = nil
             openedGroupConversation = nil
+            chatSelection = nil
             showsRequests = true
         }
         // Cleared only once opened: clearing it changes this task's id, which
@@ -628,6 +754,7 @@ struct AppRootView: View {
         guard peer.offersTextMessages else {
             selectedTab = .peers
             openedPeer = peer
+            peerPageRequest += 1
             return
         }
         selectedTab = .conversations
@@ -674,42 +801,43 @@ struct AppRootView: View {
     }
 }
 
-private enum AppTab: Hashable {
-    case conversations
-    case peers
-    case map
-    case settings
-}
-
-private extension View {
-    func appRadioToolbar(
-        _ snapshot: RadioSnapshot,
-        reconnectRadio: @escaping () async -> Void,
-        selectRadio: @escaping (UUID) async throws -> Void,
-        action: @escaping () -> Void
-    ) -> some View {
-        toolbar {
-            ToolbarItem(placement: .principal) {
-                RadioToolbarItem(snapshot: snapshot, action: action)
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            // Animated inside the inset, over the banner alone: an
-            // `.animation` on the outside would reach the whole tab tree and
-            // animate whatever else changed in the same update.
-            //
-            // Keyed on whether there is a problem at all, not on the snapshot:
-            // snapshots republish many times a second while the link is busy,
-            // and the banner's text changing under a steady problem is not an
-            // arrival.
-            Group {
-                if snapshot.problemDescription != nil {
-                    RadioProblemBanner(snapshot: snapshot, action: action, reconnectRadio: reconnectRadio, selectRadio: selectRadio)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
-            .animation(UMSHAnimation.accessory, value: snapshot.problemDescription != nil)
-        }
+extension View {
+    /// What every window's conversations and peer pages read, whichever
+    /// window they are in: the transcript reader, the composer's state, and
+    /// the services a peer page measures with.
+    @MainActor
+    func appEnvironment(_ runtime: AppRuntime) -> some View {
+        self
+            // Every path into a transcript gets the same reader—the
+            // conversations list, a peer's profile, a notification tap—without
+            // each one carrying it as a parameter.
+            .environment(\.transcriptLoader, runtime.transcriptLoader)
+            .environment(
+                \.ownChatName,
+                runtime.advertisedName.isEmpty ? String(localized: "You") : runtime.advertisedName
+            )
+            .environment(\.forwardSecretConversations, runtime.forwardSecretConversations)
+            .environment(\.draftAdditions, runtime.draftAdditions)
+            .environment(
+                \.visibleConversationReporter,
+                VisibleConversationReporter(
+                    appeared: { [service = ChatNotificationService.shared] address in
+                        service.showVisibleConversation(conversationAddress: address)
+                    },
+                    disappeared: { [service = ChatNotificationService.shared] address in
+                        service.hideVisibleConversation(conversationAddress: address)
+                    }
+                )
+            )
+            // Any region editor below this—the setup sheet, the remote
+            // repeater screen—can ask what covers a place, and read where
+            // this phone is to ask about. Both are seams rather than data: the
+            // database answers, and nothing it is asked about is stored.
+            .environment(\.regionService, runtime.regionService)
+            .environment(\.readPhonePosition) { await runtime.locationService.readOnce() }
+            // A peer page measures how far away its node is, but never asks for
+            // the permission to do it.
+            .environment(\.readPhonePositionIfAuthorized) { await runtime.locationService.readOnceIfAuthorized() }
     }
 }
 

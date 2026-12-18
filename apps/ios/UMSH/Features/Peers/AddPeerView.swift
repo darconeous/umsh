@@ -137,6 +137,7 @@ struct AddPeerView: View {
                     name: otherWays.advertisedName,
                     resolveLink: otherWays.identityShareURI
                 )
+                .presentationSizing(.form)
             }
         }
     }

@@ -173,3 +173,54 @@ struct MapBottomCard<Header: View, Content: View>: View {
 
     private var maxHeight: CGFloat { restingHeight(for: .tall) }
 }
+
+/// The card's place where the width is regular: a panel floating on the
+/// map's leading edge, full height, the way Find My and Maps hold their
+/// lists on iPad.
+///
+/// It does not move. A wide map has room beside the list as well as above
+/// it, so there is nothing to trade by dragging; the panel is shown or
+/// folded away whole.
+struct MapSidePanel<Header: View, Content: View>: View {
+    let width: CGFloat
+    @ViewBuilder var header: () -> Header
+    @ViewBuilder var content: () -> Content
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 26, style: .continuous)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header()
+                .padding(.top, 14)
+                .padding(.bottom, 10)
+            content()
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .frame(width: width)
+        .frame(maxHeight: .infinity)
+        .clipShape(shape)
+        .modifier(PanelGlass(shape: shape))
+        // A touch anywhere on the panel belongs to the panel, never to the
+        // map behind it.
+        .contentShape(shape)
+    }
+}
+
+/// The glass the system's own floating panels are made of, or the material
+/// that stood in for it before there was any.
+private struct PanelGlass: ViewModifier {
+    let shape: RoundedRectangle
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+        }
+    }
+}

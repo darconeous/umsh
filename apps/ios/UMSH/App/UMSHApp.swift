@@ -414,6 +414,17 @@ struct UMSHApp: App {
         WindowGroup {
             AppRootHost(delegate: appDelegate)
         }
+        .commands {
+            AppCommands()
+        }
+
+        // A conversation in a window of its own, on iPad. Links and
+        // notification taps are for the windows with the tabs, which know
+        // where to take them.
+        WindowGroup(id: ConversationWindow.sceneID, for: String.self) { $itemID in
+            ConversationWindowHost(delegate: appDelegate, itemID: itemID)
+        }
+        .handlesExternalEvents(matching: [])
     }
 }
 

@@ -743,6 +743,20 @@ otherwise valid. Restore never merges with an identity already on the phone;
 replacing one is a separate, explicitly destructive action reached from
 Identity settings, not from onboarding.
 
+## N. iPad layout
+
+[![iPad mockups: Chats with the sidebar shown, Chats with the peer inspector, portrait transcript and list, the radio popover, Peers with a repeater, the Map with a callout, Settings with Companion Radio, Add Peer as a form sheet, a conversation's context menu, the menu bar, and two windows in Stage Manager](mockups/ipad.svg)](mockups/ipad.svg)
+
+The same screens, nouns, and order as iPhone, laid out for iPadOS 26. The tabs
+are a sidebar-adaptable tab view: the floating tab bar is the default, and the
+sidebar, when opened, holds the same four tabs and nothing else. Group
+conversations stay in the Chats list. Chats, Peers, and Settings are split
+views, so picking a row replaces the detail instead of pushing it. The peer
+page opens beside a conversation as an inspector. The radio item opens a
+popover. Modal flows are form sheets. Conversations open in their own windows,
+and every command is in the menu bar with a shortcut. At compact widths every
+screen falls back to the iPhone layout.
+
 ## Navigation map
 
 ```text

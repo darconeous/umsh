@@ -81,7 +81,14 @@ struct RadioDetailView: View {
     var retryRevocation: () async -> Void = {}
     /// Presented as a sheet rather than pushed, so it needs its own way out.
     var showsDoneButton = false
+    /// Shown where there is nothing to go back to, as a split view's
+    /// detail: forgetting or erasing the radio leaves the page up, empty,
+    /// rather than closing it.
+    var staysAfterRemoval = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Whether the wide layout has room to set sections side by side.
+    @State private var fitsTwoColumns = false
     @State private var confirmsForget = false
     @State private var confirmsFactoryReset = false
     /// The last restart or factory reset that could not be sent. One slot
@@ -144,11 +151,124 @@ struct RadioDetailView: View {
         RadioBoardCatalog.bundled.board(modelID: radioAccessories.modelID(for: snapshot.localIdentifier))
     }
 
+    /// Where the width is regular the page is laid out as cards, so that
+    /// sections can sit side by side; elsewhere it is a list.
+    private var usesWideLayout: Bool {
+        sizeClass == .regular
+    }
+
     var body: some View {
+        layout
+            .navigationTitle(Text("Companion Radio", comment: "Title of the page about the phone's companion radio."))
+            .navigationBarTitleDisplayMode(.inline)
+            .task {
+                await refresh()
+            }
+            .refreshable {
+                await refresh()
+            }
+            .toolbar {
+                if showsDoneButton {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
+            .confirmationDialog(
+                "Forget This Companion Radio?",
+                isPresented: $confirmsForget,
+                titleVisibility: .visible
+            ) {
+                Button("Forget This Radio", role: .destructive) {
+                    Task {
+                        await forget()
+                        if !staysAfterRemoval {
+                            dismiss()
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if RadioAccessories.usesSystemPicker {
+                    Text("The app stops reconnecting to this radio. To add it again, open its pairing window and choose Find a Radio.", comment: "Forget radio confirmation, when radios are added through the iOS accessory picker.")
+                } else {
+                    Text("The app stops reconnecting to this radio. To add it again, choose Find a Radio.", comment: "Forget radio confirmation.")
+                }
+            }
+            .confirmationDialog(
+                "Restart This Radio?",
+                isPresented: $confirmsReboot,
+                titleVisibility: .visible
+            ) {
+                Button("Restart", role: .destructive) {
+                    Task {
+                        do {
+                            try await reboot()
+                        } catch {
+                            failure = FailureNotice(
+                                title: String(localized: "Restart Not Sent", comment: "Alert title: the radio was not asked to restart."),
+                                message: Self.radioActionUnsent
+                            )
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The radio power-cycles and keeps everything it has saved, including its pairing with this phone. It disconnects while it restarts and reconnects on its own.")
+            }
+            .confirmationDialog(
+                "Factory Reset This Radio?",
+                isPresented: $confirmsFactoryReset,
+                titleVisibility: .visible
+            ) {
+                Button("Erase Everything and Reboot", role: .destructive) {
+                    Task {
+                        do {
+                            try await factoryReset()
+                            if !staysAfterRemoval {
+                                dismiss()
+                            }
+                        } catch {
+                            failure = FailureNotice(
+                                title: String(localized: "Factory Reset Not Sent", comment: "Alert title: the radio was not asked to factory reset."),
+                                message: Self.radioActionUnsent
+                            )
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Permanently erases the radio's saved settings, its device identity, and every Bluetooth pairing, then reboots it to a blank factory state. This cannot be undone—you will need to set the radio up again from scratch.")
+            }
+            .failureAlert($failure)
+            .sheet(isPresented: $showsRadioPicker, onDismiss: { Task { await stopDiscovery() } }) {
+                NavigationStack {
+                    RadioPickerView(
+                        discoverRadios: discoverRadios,
+                        selectRadio: selectRadio,
+                        stopDiscovery: stopDiscovery
+                    )
+                }
+                .presentationSizing(.form)
+            }
+    }
+
+    // MARK: Layout
+
+    @ViewBuilder
+    private var layout: some View {
+        if usesWideLayout {
+            wideLayout
+        } else {
+            listLayout
+        }
+    }
+
+    private var listLayout: some View {
         List {
             #if DEBUG && targetEnvironment(simulator)
             Section {
-                Toggle("Local network", isOn: $lanRadioEnabled)
+                lanRadioToggle
             }
             #endif
             if mode == .empty {
@@ -171,138 +291,149 @@ struct RadioDetailView: View {
                 if let deviceIdentity = snapshot.deviceIdentity {
                     identitySection(deviceIdentity)
                     Section {
-                        LabeledContent {
-                            Text(verbatim: deviceIdentity.canonicalAddress)
-                                .font(.body.monospaced())
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .textSelection(.enabled)
-                        } label: {
-                            Text("Radio ID", comment: "Row label: the radio's own node address.")
-                        }
+                        radioIDRow(deviceIdentity)
                     } header: {
-                        Text("Connection", comment: "Section header on the Companion Radio page.")
+                        connectionHeader
                     }
                 }
                 maintenanceSection
             }
         }
-        .navigationTitle(Text("Companion Radio", comment: "Title of the page about the phone's companion radio."))
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            await refresh()
-        }
-        .refreshable {
-            await refresh()
-        }
-        .toolbar {
-            if showsDoneButton {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+    }
+
+    /// The same sections as the list, as cards: the header across the top
+    /// with its buttons trailing, then pairs side by side where they fit.
+    private var wideLayout: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                #if DEBUG && targetEnvironment(simulator)
+                GroupedCard {
+                    lanRadioToggle
                 }
-            }
-        }
-        .confirmationDialog(
-            "Forget This Companion Radio?",
-            isPresented: $confirmsForget,
-            titleVisibility: .visible
-        ) {
-            Button("Forget This Radio", role: .destructive) {
-                Task {
-                    await forget()
-                    dismiss()
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if RadioAccessories.usesSystemPicker {
-                Text("The app stops reconnecting to this radio. To add it again, open its pairing window and choose Find a Radio.", comment: "Forget radio confirmation, when radios are added through the iOS accessory picker.")
-            } else {
-                Text("The app stops reconnecting to this radio. To add it again, choose Find a Radio.", comment: "Forget radio confirmation.")
-            }
-        }
-        .confirmationDialog(
-            "Restart This Radio?",
-            isPresented: $confirmsReboot,
-            titleVisibility: .visible
-        ) {
-            Button("Restart", role: .destructive) {
-                Task {
-                    do {
-                        try await reboot()
-                    } catch {
-                        failure = FailureNotice(
-                            title: String(localized: "Restart Not Sent", comment: "Alert title: the radio was not asked to restart."),
-                            message: Self.radioActionUnsent
-                        )
+                #endif
+                if mode == .empty {
+                    VStack(spacing: 28) {
+                        emptyContent
+                        strandedCard
+                    }
+                    .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                } else {
+                    wideHeader
+                    strandedCard
+                    if mode == .connected, snapshot.provisioning != nil, let manageCompanion = peerActions.manageCompanion {
+                        GroupedCard {
+                            manageRow(manageCompanion)
+                        }
+                    }
+                    columns {
+                        if mode == .connected, let provisioning = snapshot.provisioning {
+                            GroupedCard {
+                                meshRows(provisioning)
+                            } header: {
+                                meshHeader
+                            }
+                        }
+                    } trailing: {
+                        if mode == .connected, let provisioning = snapshot.provisioning, provisioning.hasHostFiltering {
+                            GroupedCard {
+                                offlineRows(provisioning)
+                            } header: {
+                                offlineHeader
+                            }
+                        }
+                    }
+                    columns {
+                        if let deviceIdentity = snapshot.deviceIdentity {
+                            VStack(spacing: 28) {
+                                GroupedCard {
+                                    identityRow(deviceIdentity)
+                                } header: {
+                                    identityHeader
+                                }
+                                GroupedCard {
+                                    radioIDRow(deviceIdentity)
+                                } header: {
+                                    connectionHeader
+                                }
+                            }
+                        }
+                    } trailing: {
+                        GroupedCard {
+                            maintenanceRows
+                        } header: {
+                            maintenanceHeader
+                        }
+                        .buttonStyle(CardRowButtonStyle())
                     }
                 }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The radio power-cycles and keeps everything it has saved, including its pairing with this phone. It disconnects while it restarts and reconnects on its own.")
+            .labeledContentStyle(CardRowLabeledContentStyle())
+            .padding(.horizontal, fitsTwoColumns ? 40 : 20)
+            .padding(.vertical, 20)
         }
-        .confirmationDialog(
-            "Factory Reset This Radio?",
-            isPresented: $confirmsFactoryReset,
-            titleVisibility: .visible
-        ) {
-            Button("Erase Everything and Reboot", role: .destructive) {
-                Task {
-                    do {
-                        try await factoryReset()
-                        dismiss()
-                    } catch {
-                        failure = FailureNotice(
-                            title: String(localized: "Factory Reset Not Sent", comment: "Alert title: the radio was not asked to factory reset."),
-                            message: Self.radioActionUnsent
-                        )
-                    }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Permanently erases the radio's saved settings, its device identity, and every Bluetooth pairing, then reboots it to a blank factory state. This cannot be undone—you will need to set the radio up again from scratch.")
-        }
-        .failureAlert($failure)
-        .sheet(isPresented: $showsRadioPicker, onDismiss: { Task { await stopDiscovery() } }) {
-            NavigationStack {
-                RadioPickerView(
-                    discoverRadios: discoverRadios,
-                    selectRadio: selectRadio,
-                    stopDiscovery: stopDiscovery
-                )
-            }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.size.width >= 640
+        } action: { fits in
+            fitsTwoColumns = fits
         }
     }
+
+    /// Two cards beside each other where there is room, and one above the
+    /// other where there is not. Either may be absent; the other then takes
+    /// the whole width. Only the layout changes with the width, never the
+    /// cards' place in the view tree: a link given a new identity by a
+    /// rotation would pop the page pushed from it.
+    private func columns<Leading: View, Trailing: View>(
+        @ViewBuilder _ leading: () -> Leading,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        let layout = fitsTwoColumns && !dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 28))
+        return layout {
+            leading()
+            trailing()
+        }
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private var lanRadioToggle: some View {
+        Toggle("Local network", isOn: $lanRadioEnabled)
+    }
+    #endif
 
     // MARK: Empty
 
     private var emptySection: some View {
         Section {
-            ContentUnavailableView {
-                Label {
-                    Text("No Companion Radio", comment: "Companion Radio page title when no radio is saved.")
-                } icon: {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .foregroundStyle(.tint)
-                }
-            } description: {
-                VStack(spacing: 6) {
-                    Text("A radio carries your messages.", comment: "Companion Radio page, under No Companion Radio.")
-                    if let emptyReason {
-                        Text(emptyReason)
-                            .fontWeight(.medium)
-                    }
-                }
-            } actions: {
-                findRadioButton
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-            }
+            emptyContent
         }
         .cardListRow()
+    }
+
+    private var emptyContent: some View {
+        ContentUnavailableView {
+            Label {
+                Text("No Companion Radio", comment: "Companion Radio page title when no radio is saved.")
+            } icon: {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(.tint)
+            }
+        } description: {
+            VStack(spacing: 6) {
+                Text("A radio carries your messages.", comment: "Companion Radio page, under No Companion Radio.")
+                if let emptyReason {
+                    Text(emptyReason)
+                        .fontWeight(.medium)
+                }
+            }
+        } actions: {
+            findRadioButton
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+        }
     }
 
     @ViewBuilder
@@ -326,43 +457,77 @@ struct RadioDetailView: View {
     private var headerSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 16) {
-                let identity = AnyLayout(dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: 16)))
-                identity {
-                    boardPhoto
-                    VStack(alignment: .leading, spacing: 4) {
-                        Group {
-                            if let name = snapshot.name {
-                                Text(verbatim: name)
-                            } else {
-                                Text("Companion Radio", comment: "Companion Radio page heading before the radio reports its name.")
-                            }
-                        }
-                        .font(.title3.weight(.bold))
-                        if let model = board?.name ?? snapshot.provisioning?.deviceModel {
-                            Text(verbatim: model)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        statusArea
-                            .padding(.top, 4)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                headerIdentity(prominent: false)
                 headerButtons
             }
             .padding(.vertical, 6)
         } footer: {
-            if needsMigration {
-                Text("Allow this radio in the iOS setup dialog.", comment: "Companion Radio page footer while a saved radio still needs the iOS accessory setup.")
-            } else if mode == .waiting {
-                Text("Connects when the radio is on and nearby.", comment: "Companion Radio page footer while waiting for a saved radio.")
-            }
+            headerFooter
         }
     }
 
-    private var boardPhoto: some View {
+    /// The header on the page's own background, as the Settings app heads
+    /// a wide page: the buttons trailing where they fit beside it.
+    private var wideHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if fitsTwoColumns, !dynamicTypeSize.isAccessibilitySize {
+                HStack(alignment: .top, spacing: 24) {
+                    headerIdentity(prominent: true)
+                    HStack(spacing: 12) { headerButtonList }
+                        .headerButtonStyle()
+                        .fixedSize()
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerIdentity(prominent: true)
+                    headerButtons
+                }
+            }
+            headerFooter
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// The board's photo, then its name, model and state. Prominent is the
+    /// larger size a wide page heads with.
+    private func headerIdentity(prominent: Bool) -> some View {
+        let identity = AnyLayout(dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: prominent ? 20 : 16)))
+        return identity {
+            boardPhoto(size: prominent ? photoSize * 10 / 7 : photoSize)
+            VStack(alignment: .leading, spacing: 4) {
+                Group {
+                    if let name = snapshot.name {
+                        Text(verbatim: name)
+                    } else {
+                        Text("Companion Radio", comment: "Companion Radio page heading before the radio reports its name.")
+                    }
+                }
+                .font(prominent ? .title.weight(.bold) : .title3.weight(.bold))
+                if let model = board?.name ?? snapshot.provisioning?.deviceModel {
+                    Text(verbatim: model)
+                        .font(prominent ? .body : .subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                statusArea
+                    .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var headerFooter: some View {
+        if needsMigration {
+            Text("Allow this radio in the iOS setup dialog.", comment: "Companion Radio page footer while a saved radio still needs the iOS accessory setup.")
+        } else if mode == .waiting {
+            Text("Connects when the radio is on and nearby.", comment: "Companion Radio page footer while waiting for a saved radio.")
+        }
+    }
+
+    private func boardPhoto(size photoSize: CGFloat) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: photoSize * 0.19, style: .continuous)
                 .fill(Color(.tertiarySystemFill))
@@ -467,9 +632,7 @@ struct RadioDetailView: View {
             HStack(spacing: 12) { headerButtonList }
             VStack(spacing: 10) { headerButtonList }
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
+        .headerButtonStyle()
     }
 
     @ViewBuilder
@@ -573,10 +736,23 @@ struct RadioDetailView: View {
     private var strandedSection: some View {
         if !strandedRadios.isEmpty {
             Section {
-                ForEach(strandedRadios, id: \.deviceAddress) { radio in
-                    strandedRadioRow(radio)
-                }
+                strandedRows
             }
+        }
+    }
+
+    @ViewBuilder
+    private var strandedCard: some View {
+        if !strandedRadios.isEmpty {
+            GroupedCard {
+                strandedRows
+            }
+        }
+    }
+
+    private var strandedRows: some View {
+        ForEach(strandedRadios, id: \.deviceAddress) { radio in
+            strandedRadioRow(radio)
         }
     }
 
@@ -609,117 +785,139 @@ struct RadioDetailView: View {
 
     private func manageSection(_ manageCompanion: @escaping @MainActor (String) async throws -> ManageDeviceModel) -> some View {
         Section {
-            // The same management sheet every device gets, over this
-            // radio's own link: reads refresh on sight, and the radio's
-            // unsolicited announcements keep the screens current.
-            NavigationLink {
-                let name = snapshot.name ?? String(
-                    localized: "Radio",
-                    comment: "What to call the attached radio before it reports a name."
-                )
-                ManageDeviceScreen(browsing: companionBrowsing) {
-                    try await manageCompanion(name)
-                }
-            } label: {
-                Label {
-                    Text("Manage Device", comment: "Row: open the companion radio's own settings.")
-                        .fontWeight(.semibold)
-                } icon: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-            }
-            .accessibilityIdentifier("radio.manage")
+            manageRow(manageCompanion)
         }
+    }
+
+    private func manageRow(_ manageCompanion: @escaping @MainActor (String) async throws -> ManageDeviceModel) -> some View {
+        // The same management sheet every device gets, over this
+        // radio's own link: reads refresh on sight, and the radio's
+        // unsolicited announcements keep the screens current.
+        pageLink {
+            let name = snapshot.name ?? String(
+                localized: "Radio",
+                comment: "What to call the attached radio before it reports a name."
+            )
+            ManageDeviceScreen(browsing: companionBrowsing) {
+                try await manageCompanion(name)
+            }
+        } label: {
+            Label {
+                Text("Manage Device", comment: "Row: open the companion radio's own settings.")
+                    .fontWeight(.semibold)
+            } icon: {
+                Image(systemName: "slider.horizontal.3")
+            }
+        }
+        .accessibilityIdentifier("radio.manage")
     }
 
     private func meshSection(_ provisioning: RadioProvisioningSummary) -> some View {
         Section {
-            NavigationLink {
-                List {
-                    RadioProvisioningSections(provisioning: provisioning)
-                }
-                .navigationTitle(Text("Mesh Radio", comment: "Title of the page listing every value of the radio's mesh settings."))
-                .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(RadioPresetNames.title(for: provisioning))
-                    Text(verbatim: RadioPresetNames.phySummary(provisioning))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityIdentifier("radio.mesh")
-            if provisioning.dutyCycleLimit != nil || provisioning.dutyCycleNow != nil {
-                LabeledContent {
-                    if let limit = provisioning.dutyCycleLimit {
-                        if limit == UInt16.max {
-                            Text("None", comment: "Transmit limit value: the radio has no duty-cycle limit.")
-                        } else {
-                            Text(verbatim: formattedDutyCycle(limit))
-                        }
-                    }
-                } label: {
-                    Text("Transmit limit", comment: "Row label: the most of each hour the radio may spend transmitting.")
-                    if let used = provisioning.dutyCycleNow {
-                        Text("\(formattedDutyCycle(used)) used in the past hour", comment: "Under Transmit limit: how much of the past hour the radio spent transmitting. The placeholder is a percentage, such as 2.1%.")
-                    }
-                }
-            }
-            if let saved = provisioning.saved {
-                LabeledContent {
-                    if saved == .current {
-                        Image(systemName: "checkmark")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.green)
-                            .accessibilityLabel(saved.summary)
-                    } else {
-                        Text(saved.summary)
-                    }
-                } label: {
-                    Text("Saved for restart", comment: "Row label: whether the radio has its settings saved for its next start.")
-                    if let warning = saved.warning {
-                        Text(warning)
-                    }
-                }
-            }
+            meshRows(provisioning)
         } header: {
-            Text("Mesh radio", comment: "Section header: the companion radio's mesh settings.")
+            meshHeader
+        }
+    }
+
+    private var meshHeader: some View {
+        Text("Mesh radio", comment: "Section header: the companion radio's mesh settings.")
+    }
+
+    @ViewBuilder
+    private func meshRows(_ provisioning: RadioProvisioningSummary) -> some View {
+        pageLink {
+            List {
+                RadioProvisioningSections(provisioning: provisioning)
+            }
+            .navigationTitle(Text("Mesh Radio", comment: "Title of the page listing every value of the radio's mesh settings."))
+            .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(RadioPresetNames.title(for: provisioning))
+                Text(verbatim: RadioPresetNames.phySummary(provisioning))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("radio.mesh")
+        if provisioning.dutyCycleLimit != nil || provisioning.dutyCycleNow != nil {
+            LabeledContent {
+                if let limit = provisioning.dutyCycleLimit {
+                    if limit == UInt16.max {
+                        Text("None", comment: "Transmit limit value: the radio has no duty-cycle limit.")
+                    } else {
+                        Text(verbatim: formattedDutyCycle(limit))
+                    }
+                }
+            } label: {
+                Text("Transmit limit", comment: "Row label: the most of each hour the radio may spend transmitting.")
+                if let used = provisioning.dutyCycleNow {
+                    Text("\(formattedDutyCycle(used)) used in the past hour", comment: "Under Transmit limit: how much of the past hour the radio spent transmitting. The placeholder is a percentage, such as 2.1%.")
+                }
+            }
+        }
+        if let saved = provisioning.saved {
+            LabeledContent {
+                if saved == .current {
+                    Image(systemName: "checkmark")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.green)
+                        .accessibilityLabel(saved.summary)
+                } else {
+                    Text(saved.summary)
+                }
+            } label: {
+                Text("Saved for restart", comment: "Row label: whether the radio has its settings saved for its next start.")
+                if let warning = saved.warning {
+                    Text(warning)
+                }
+            }
         }
     }
 
     private func offlineSection(_ provisioning: RadioProvisioningSummary) -> some View {
         Section {
-            countRow(provisioning.filterCount) {
-                Text("Receive filters", comment: "Row label: how many receive filters the radio holds for this phone.")
-            }
-            countRow(provisioning.hostGroupCount) {
-                Text("Group keys", comment: "Row label: how many group keys the radio holds for this phone.")
-            }
-            countRow(provisioning.hostPeerCount) {
-                Text("Peer keys", comment: "Row label: how many peer keys the radio holds for this phone.")
-            }
-            countRow(provisioning.queuedFrames) {
-                Text("Queued frames", comment: "Row label: how many frames the radio holds for this phone.")
-            }
-            countRow(provisioning.droppedFrames.map(Int.init)) {
-                Text("Dropped frames", comment: "Row label: how many frames the radio could not hold for this phone.")
-            }
-            if let autoAck = provisioning.autoAcknowledgmentEnabled {
-                LabeledContent {
-                    if autoAck {
-                        Image(systemName: "checkmark")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.green)
-                            .accessibilityLabel(Text("On", comment: "Delegated acknowledgments are on."))
-                    } else {
-                        Text("Off", comment: "Delegated acknowledgments are off.")
-                    }
-                } label: {
-                    Text("Delegated acknowledgments", comment: "Row label: whether the radio acknowledges messages for this phone while it is away.")
-                }
-            }
+            offlineRows(provisioning)
         } header: {
-            Text("Offline assistance", comment: "Section header: what the radio does for this phone while it is away.")
+            offlineHeader
+        }
+    }
+
+    private var offlineHeader: some View {
+        Text("Offline assistance", comment: "Section header: what the radio does for this phone while it is away.")
+    }
+
+    @ViewBuilder
+    private func offlineRows(_ provisioning: RadioProvisioningSummary) -> some View {
+        countRow(provisioning.filterCount) {
+            Text("Receive filters", comment: "Row label: how many receive filters the radio holds for this phone.")
+        }
+        countRow(provisioning.hostGroupCount) {
+            Text("Group keys", comment: "Row label: how many group keys the radio holds for this phone.")
+        }
+        countRow(provisioning.hostPeerCount) {
+            Text("Peer keys", comment: "Row label: how many peer keys the radio holds for this phone.")
+        }
+        countRow(provisioning.queuedFrames) {
+            Text("Queued frames", comment: "Row label: how many frames the radio holds for this phone.")
+        }
+        countRow(provisioning.droppedFrames.map(Int.init)) {
+            Text("Dropped frames", comment: "Row label: how many frames the radio could not hold for this phone.")
+        }
+        if let autoAck = provisioning.autoAcknowledgmentEnabled {
+            LabeledContent {
+                if autoAck {
+                    Image(systemName: "checkmark")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.green)
+                        .accessibilityLabel(Text("On", comment: "Delegated acknowledgments are on."))
+                } else {
+                    Text("Off", comment: "Delegated acknowledgments are off.")
+                }
+            } label: {
+                Text("Delegated acknowledgments", comment: "Row label: whether the radio acknowledges messages for this phone while it is away.")
+            }
         }
     }
 
@@ -736,80 +934,136 @@ struct RadioDetailView: View {
 
     private func identitySection(_ deviceIdentity: MeshPublicIdentity) -> some View {
         Section {
-            NavigationLink {
-                PeerDetailView(
-                    peer: PeerSummary(
-                        id: 0,
-                        identity: deviceIdentity,
-                        alias: nil,
-                        advertisedName: snapshot.name,
-                        systemRole: .companionRadio,
-                        storedRole: .unknown
-                    ),
-                    radioSnapshot: $snapshot,
-                    conversations: conversations,
-                    actions: peerActions,
-                    messageActions: messageActions
-                )
-            } label: {
-                HStack(spacing: 12) {
-                    PeerAvatar(hint: deviceIdentity.hint, shape: .hexagon, diameter: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let name = snapshot.name {
-                            Text(verbatim: name)
-                        }
-                        Text(verbatim: deviceIdentity.hint.text)
-                            .font(snapshot.name == nil ? .body.monospaced() : .subheadline.monospaced())
-                            .foregroundStyle(snapshot.name == nil ? .primary : .secondary)
+            identityRow(deviceIdentity)
+        } header: {
+            identityHeader
+        }
+    }
+
+    private var identityHeader: some View {
+        Text("Radio identity", comment: "Section header: the companion radio's own node on the mesh.")
+    }
+
+    private func identityRow(_ deviceIdentity: MeshPublicIdentity) -> some View {
+        pageLink {
+            PeerDetailView(
+                peer: PeerSummary(
+                    id: 0,
+                    identity: deviceIdentity,
+                    alias: nil,
+                    advertisedName: snapshot.name,
+                    systemRole: .companionRadio,
+                    storedRole: .unknown
+                ),
+                radioSnapshot: $snapshot,
+                conversations: conversations,
+                actions: peerActions,
+                messageActions: messageActions
+            )
+        } label: {
+            HStack(spacing: 12) {
+                PeerAvatar(hint: deviceIdentity.hint, shape: .hexagon, diameter: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let name = snapshot.name {
+                        Text(verbatim: name)
                     }
+                    Text(verbatim: deviceIdentity.hint.text)
+                        .font(snapshot.name == nil ? .body.monospaced() : .subheadline.monospaced())
+                        .foregroundStyle(snapshot.name == nil ? .primary : .secondary)
                 }
             }
-            .accessibilityIdentifier("radio.identity")
-        } header: {
-            Text("Radio identity", comment: "Section header: the companion radio's own node on the mesh.")
         }
+        .accessibilityIdentifier("radio.identity")
+    }
+
+    private func radioIDRow(_ deviceIdentity: MeshPublicIdentity) -> some View {
+        LabeledContent {
+            Text(verbatim: deviceIdentity.canonicalAddress)
+                .font(.body.monospaced())
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        } label: {
+            Text("Radio ID", comment: "Row label: the radio's own node address.")
+        }
+    }
+
+    private var connectionHeader: some View {
+        Text("Connection", comment: "Section header on the Companion Radio page.")
     }
 
     private var maintenanceSection: some View {
         Section {
+            maintenanceRows
+        } header: {
+            maintenanceHeader
+        }
+    }
+
+    private var maintenanceHeader: some View {
+        Text("Maintenance", comment: "Section header on the Companion Radio page: choosing, restarting, and resetting the radio.")
+    }
+
+    @ViewBuilder
+    private var maintenanceRows: some View {
+        Button {
+            showsRadioPicker = true
+        } label: {
+            Label {
+                Text("Choose Another Radio", comment: "Button: pick a different companion radio.")
+            } icon: {
+                Image(systemName: "arrow.left.arrow.right")
+            }
+        }
+        .accessibilityIdentifier("radio.chooseAnother")
+        if isLinkUp, snapshot.provisioning?.supportsReboot == true {
+            // A restart keeps everything, so it sits above the control
+            // that does not: it is the one to reach for first when a
+            // radio is behaving oddly.
             Button {
-                showsRadioPicker = true
+                confirmsReboot = true
             } label: {
                 Label {
-                    Text("Choose Another Radio", comment: "Button: pick a different companion radio.")
+                    Text("Restart Radio…", comment: "Button: restart the companion radio, after a confirmation.")
                 } icon: {
-                    Image(systemName: "arrow.left.arrow.right")
+                    Image(systemName: "arrow.clockwise")
                 }
             }
-            .accessibilityIdentifier("radio.chooseAnother")
-            if isLinkUp, snapshot.provisioning?.supportsReboot == true {
-                // A restart keeps everything, so it sits above the control
-                // that does not: it is the one to reach for first when a
-                // radio is behaving oddly.
-                Button {
-                    confirmsReboot = true
-                } label: {
-                    Label {
-                        Text("Restart Radio…", comment: "Button: restart the companion radio, after a confirmation.")
-                    } icon: {
-                        Image(systemName: "arrow.clockwise")
-                    }
+            .accessibilityIdentifier("radio.restart")
+            Button(role: .destructive) {
+                confirmsFactoryReset = true
+            } label: {
+                Label {
+                    Text("Factory Reset Radio…", comment: "Button: erase the companion radio, after a confirmation.")
+                } icon: {
+                    Image(systemName: "trash")
                 }
-                .accessibilityIdentifier("radio.restart")
-                Button(role: .destructive) {
-                    confirmsFactoryReset = true
-                } label: {
-                    Label {
-                        Text("Factory Reset Radio…", comment: "Button: erase the companion radio, after a confirmation.")
-                    } icon: {
-                        Image(systemName: "trash")
-                    }
-                }
-                .foregroundStyle(.red)
-                .accessibilityIdentifier("radio.factoryReset")
             }
-        } header: {
-            Text("Maintenance", comment: "Section header on the Companion Radio page: choosing, restarting, and resetting the radio.")
+            .foregroundStyle(.red)
+            .accessibilityIdentifier("radio.factoryReset")
+        }
+    }
+
+    /// A row that pushes a page: a list's own link, or in a card a label
+    /// with the chevron the list would have drawn.
+    @ViewBuilder
+    private func pageLink<Destination: View, Label: View>(
+        @ViewBuilder destination: () -> Destination,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        if usesWideLayout {
+            // A pushed page can take its link's environment, so it is
+            // handed back the styles the cards set for themselves.
+            NavigationLink {
+                destination()
+                    .buttonStyle(.automatic)
+                    .labeledContentStyle(.automatic)
+            } label: {
+                GroupedCardLinkLabel(label: label)
+            }
+            .buttonStyle(.plain)
+        } else {
+            NavigationLink(destination: destination, label: label)
         }
     }
 
@@ -900,5 +1154,69 @@ struct RadioConnectionSteps: View {
         case .ready:
             String(localized: "Ready", comment: "Radio connection step: carrying mesh traffic.")
         }
+    }
+}
+
+private extension View {
+    /// The Companion Radio header's buttons, in the list and beside the
+    /// wide header alike.
+    func headerButtonStyle() -> some View {
+        buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+    }
+}
+
+/// A `LabeledContent` row in a card, laid out as a list row is: the title,
+/// any lines under it smaller and secondary, and the value trailing, or
+/// under them at the accessibility sizes, where the two would not fit side
+/// by side.
+private struct CardRowLabeledContentStyle: LabeledContentStyle {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                label(configuration)
+                configuration.content
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                label(configuration)
+                Spacer(minLength: 0)
+                configuration.content
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func label(_ configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Group(subviews: configuration.label) { lines in
+                if let title = lines.first {
+                    title
+                }
+                ForEach(lines.dropFirst()) { line in
+                    line
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// A button row in a card, tappable across the whole row as a list row is,
+/// not only on its text and icon.
+private struct CardRowButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            // The card's own minimum row height, so the target fills it.
+            configuration.label
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
     }
 }

@@ -156,6 +156,7 @@ struct GroupDetailView: View {
         }
         .sheet(item: $invitation) { item in
             GroupInviteSheet(group: group, invitation: item.uri)
+                .presentationSizing(.form)
         }
         .failureAlert($failure)
         .transientNoticePresenter()
