@@ -466,15 +466,16 @@ impl Holes {
 /// The arc turning about the device asked, in `rect`: a faint track, and
 /// two fifths of it lit, a step further each spinner step, both stopping
 /// at `holes`. Painted from the time it is painted at, so that a step
-/// paints it alone.
+/// paints it alone. Both edges of each are smoothed as a circle's are.
 fn draw_arc(state: &State, p: &mut Painter<'_>, rect: Rect, holes: Holes) {
     use core::f32::consts::{FRAC_PI_2, TAU};
+    /// Columns blended at a time.
+    const CHUNK: usize = 64;
     let g = radar::geometry(state.metrics());
     let (w, h) = (rect.size.width as i32, rect.size.height as i32);
-    // Distances squared in half pixels, from the middle of `rect`.
+    // Radii in half pixels, distances squared in half pixels, from the
+    // middle of `rect`.
     let (r, wide) = (2 * g.arc as i32, g.arc_dot as i32);
-    let track = ((r - 1) * (r - 1), (r + 1) * (r + 1));
-    let lit = ((r - wide) * (r - wide), (r + wide) * (r + wide));
     let phase = f32::from(radar::arc_phase(state.uptime)) / f32::from(radar::ARC_PHASES);
     let start = phase * TAU - FRAC_PI_2;
     let end = start + ARC_SPAN * TAU;
@@ -487,39 +488,45 @@ fn draw_arc(state: &State, p: &mut Painter<'_>, rect: Rect, holes: Holes) {
         ..(clip.origin.y + clip.size.height as i32 - rect.origin.y).min(h);
     for y in rows {
         let dy = 2 * y + 1 - h;
-        let mut run: Option<(i32, Rgb565)> = None;
-        for x in 0..=w {
-            let color = (x < w && !holes.hold(x, y))
-                .then(|| {
-                    let dx = 2 * x + 1 - w;
-                    let d = dx * dx + dy * dy;
-                    let (fx, fy) = (dx as f32, dy as f32);
-                    // Clockwise of the start, and short of the end.
-                    let within = from.0 * fy - from.1 * fx >= 0.0 && fx * to.1 - fy * to.0 >= 0.0;
-                    if within && (lit.0..lit.1).contains(&d) {
-                        Some(theme::ACCENT)
-                    } else if (track.0..track.1).contains(&d) {
-                        Some(ARC_TRACK)
-                    } else {
-                        None
-                    }
-                })
-                .flatten();
-            if run.map(|(_, c)| c) != color {
-                if let Some((x0, c)) = run {
-                    p.fill(
-                        Rect::new(
-                            Point::new(rect.origin.x + x0, rect.origin.y + y),
-                            Size::new((x - x0) as u32, 1),
-                        ),
-                        Corners::NONE,
-                        c,
-                    );
+        for x0 in (0..w).step_by(CHUNK) {
+            let (mut track, mut lit) = ([0; CHUNK], [0; CHUNK]);
+            let n = (w - x0).min(CHUNK as i32);
+            for (i, x) in (x0..x0 + n).enumerate() {
+                if holes.hold(x, y) {
+                    continue;
                 }
-                run = color.map(|c| (x, c));
+                let dx = 2 * x + 1 - w;
+                let d = dx * dx + dy * dy;
+                track[i] = band_cover(d, r - 1, r + 1);
+                let (fx, fy) = (dx as f32, dy as f32);
+                // Clockwise of the start, and short of the end.
+                if from.0 * fy - from.1 * fx >= 0.0 && fx * to.1 - fy * to.0 >= 0.0 {
+                    lit[i] = band_cover(d, r - wide, r + wide);
+                }
             }
+            let at = Point::new(rect.origin.x + x0, rect.origin.y + y);
+            let n = n as usize;
+            p.coverage_span(at, &track[..n], ARC_TRACK);
+            p.coverage_span(at, &lit[..n], theme::ACCENT);
         }
     }
+}
+
+/// How much of a pixel its center's squared distance `d` from the center
+/// covers of the band between the radii `inner` and `outer`, all in half
+/// pixels: the disc within `outer`, less the one within `inner`, each by
+/// the engine's rule for a circle's edge.
+fn band_cover(d: i32, inner: i32, outer: i32) -> u8 {
+    // `((r + ½)² - dist²) / 2r` within 0 and 1, of 255 rounded to
+    // nearest, doubled.
+    let disc = |radius: i32| {
+        if radius <= 0 {
+            return 0;
+        }
+        let band = 4 * radius;
+        (((radius + 1).pow(2) - d).clamp(0, band) * 255 + band / 2) / band
+    };
+    (disc(outer) - disc(inner)).max(0) as u8
 }
 
 // --- Crowd ---

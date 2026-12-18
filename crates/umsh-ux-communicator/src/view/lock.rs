@@ -613,13 +613,22 @@ mod tests {
             gui.damage_all();
             let _ = gui.paint(state, &mut Framebuffer::new(&mut full, w, h).unwrap());
             assert!(partial == full, "{ms} ms: painted by damage, it differs");
-            // How far down the bar is filled, in its middle column.
+            // How far down the bar is filled, in its middle column: the
+            // pixels nearer the fill than the track, its smoothed ends
+            // being blends of the two.
             let x = bar_x(m) + BAR_WIDTH / 2;
-            let accent = RawU16::from(theme::ACCENT).into_inner().to_be_bytes();
+            let channels = |pixel: u16| [pixel >> 11, (pixel >> 5) & 0x3f, pixel & 0x1f];
+            let off = |a: u16, b: u16| -> u16 {
+                let (a, b) = (channels(a), channels(b));
+                (0..3).map(|c| a[c].abs_diff(b[c])).sum()
+            };
+            let accent = RawU16::from(theme::ACCENT).into_inner();
+            let track = RawU16::from(theme::LINE).into_inner();
             (CARDS_Y..CARDS_Y + CARDS_HEIGHT)
                 .filter(|&y| {
                     let i = ((y * w + x) * 2) as usize;
-                    partial[i..i + 2] == accent
+                    let pixel = u16::from_be_bytes([partial[i], partial[i + 1]]);
+                    off(pixel, accent) < off(pixel, track)
                 })
                 .count() as u32
         };

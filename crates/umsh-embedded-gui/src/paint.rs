@@ -2,12 +2,14 @@
 //! buffer, all clipped.
 //!
 //! The engine paints nodes through these, and so do a [`Font`] and a
-//! canvas node. Each works a span at a time; only a circle's edge goes a
+//! canvas node. Each works a span at a time; only a curve's edge goes a
 //! pixel at a time.
 //!
-//! Circles are antialiased, their edge pixels blended by how much of each
-//! they cover. Rectangles, rounded or not, are not: a pixel is in or out by
-//! the rule `embedded-graphics` 0.8 uses for the same shape.
+//! Circles and rounded corners are antialiased, their edge pixels blended
+//! by how much of each they cover; straight edges are whole pixels. Of a
+//! rounded rectangle, the pixels at least half covered are the ones
+//! `embedded-graphics` 0.8 draws. Corners that share a row or a column are
+//! not smoothed: a pixel is in or out by its rule.
 //!
 //! [`Font`]: crate::Font
 
@@ -134,8 +136,13 @@ impl Painter<'_> {
         let shape = RoundedRect::new(edges(rect), radii(corners));
         let pattern = pattern(color);
         for y in self.rows(shape.top, shape.bottom) {
-            let (x0, x1) = shape.span(y);
-            self.paint_span(y, x0, x1, pattern);
+            match shape.run(y) {
+                Some(run) => self.paint_run(y, run, None, pattern),
+                None => {
+                    let (x0, x1) = shape.span(y);
+                    self.paint_span(y, x0, x1, pattern);
+                }
+            }
         }
     }
 
@@ -159,14 +166,20 @@ impl Painter<'_> {
                 radii(corners).map(|r| r.saturating_sub(u64::from(width))),
             )
         });
+        // Smoothed only if the hole is too.
+        let smooth = inner.as_ref().is_none_or(|inner| inner.discs.is_some());
         let pattern = pattern(color);
         for y in self.rows(outer.top, outer.bottom) {
-            let (x0, x1) = outer.span(y);
-            let hole = inner
+            let inner = inner
                 .as_ref()
-                .filter(|inner| (inner.top..inner.bottom).contains(&y))
-                .and_then(|inner| inner.held(y, x0, x1));
-            match hole {
+                .filter(|inner| (inner.top..inner.bottom).contains(&y));
+            if let Some(run) = outer.run(y).filter(|_| smooth) {
+                let hole = inner.and_then(|inner| inner.run(y));
+                self.paint_run(y, run, hole, pattern);
+                continue;
+            }
+            let (x0, x1) = outer.span(y);
+            match inner.and_then(|inner| inner.held(y, x0, x1)) {
                 Some((hole0, hole1)) => {
                     self.paint_span(y, x0, hole0, pattern);
                     self.paint_span(y, hole1, x1, pattern);
@@ -178,15 +191,11 @@ impl Painter<'_> {
 
     /// Fills the circle inside `rect`, its edge smoothed.
     pub fn fill_circle(&mut self, rect: Rect, color: Rgb565) {
-        let circle = Circle::inscribed(rect);
-        let d = circle.diameter;
+        let (top, circle) = Disc::inscribed(rect);
         let pattern = pattern(color);
-        for y in self.rows(circle.top, circle.top + d) {
-            if let Some([x0, solid0, solid1, x1]) = circle.run(y, d) {
-                let cover = |x| circle.cover(x, y, d);
-                self.paint_cover(y, x0, solid0, pattern, cover);
-                self.paint_span(y, solid0, solid1, pattern);
-                self.paint_cover(y, solid1, x1, pattern, cover);
+        for y in self.rows(top, top + circle.diameter) {
+            if let Some(run) = circle.row(y) {
+                self.paint_run(y, run, None, pattern);
             }
         }
     }
@@ -197,32 +206,17 @@ impl Painter<'_> {
         if width == 0 {
             return;
         }
-        let circle = Circle::inscribed(rect);
-        let d = circle.diameter;
+        let (top, circle) = Disc::inscribed(rect);
         // The hole shares the circle's center.
-        let hole = d - 2 * i64::from(width);
+        let hole = circle.diameter - 2 * i64::from(width);
         if hole <= 0 {
             return self.fill_circle(rect, color);
         }
+        let hole = circle.within(hole);
         let pattern = pattern(color);
-        for y in self.rows(circle.top, circle.top + d) {
-            let Some([x0, solid0, solid1, x1]) = circle.run(y, d) else {
-                continue;
-            };
-            let outer = |x| circle.cover(x, y, d);
-            self.paint_cover(y, x0, solid0, pattern, outer);
-            self.paint_cover(y, solid1, x1, pattern, outer);
-            // The hole's edge lies within the solid run, the hole being at
-            // least a pixel in from the edge.
-            match circle.run(y, hole) {
-                Some([h0, open0, open1, h1]) => {
-                    let inner = |x| 255 - circle.cover(x, y, hole);
-                    self.paint_span(y, solid0, h0, pattern);
-                    self.paint_cover(y, h0, open0, pattern, inner);
-                    self.paint_cover(y, open1, h1, pattern, inner);
-                    self.paint_span(y, h1, solid1, pattern);
-                }
-                None => self.paint_span(y, solid0, solid1, pattern),
+        for y in self.rows(top, top + circle.diameter) {
+            if let Some(run) = circle.row(y) {
+                self.paint_run(y, run, hole.row(y), pattern);
             }
         }
     }
@@ -504,32 +498,53 @@ impl Painter<'_> {
         }
     }
 
-    /// One run of row `y` blended pixel by pixel, by `cover` of each
-    /// column, 0 (none) to 255 (all), faded by the painter's alpha: a
-    /// smoothed edge.
-    fn paint_cover(
+    /// Row `y` of a smoothed shape, solid between its edges but for
+    /// `hole`, which lies within its solid run.
+    fn paint_run(&mut self, y: i64, run: Run, hole: Option<Run>, pattern: [u8; 2]) {
+        let [x0, solid0, solid1, x1] = run.ends;
+        self.paint_edge(y, x0, solid0, pattern, run.left, false);
+        match hole {
+            Some(hole) => {
+                let [h0, open0, open1, h1] = hole.ends.map(|x| x.clamp(solid0, solid1));
+                self.paint_span(y, solid0, h0, pattern);
+                self.paint_edge(y, h0, open0, pattern, hole.left, true);
+                self.paint_edge(y, open1, h1, pattern, hole.right, true);
+                self.paint_span(y, h1, solid1, pattern);
+            }
+            None => self.paint_span(y, solid0, solid1, pattern),
+        }
+        self.paint_edge(y, solid1, x1, pattern, run.right, false);
+    }
+
+    /// The pixels of row `y` from `x0` to one short of `x1` blended by how
+    /// much of each `disc` covers, or leaves uncovered if `hole`, faded by
+    /// the painter's alpha: a smoothed edge.
+    fn paint_edge(
         &mut self,
         y: i64,
         x0: i64,
         x1: i64,
         pattern: [u8; 2],
-        cover: impl Fn(i64) -> u8,
+        disc: Option<Disc>,
+        hole: bool,
     ) {
         let alpha = self.alpha;
-        if alpha == 0 {
+        let Some(disc) = disc.filter(|_| alpha > 0) else {
             return;
-        }
+        };
         let Some((bytes, start)) = self.span_mut(y, x0, x1) else {
             return;
         };
         for (x, pixel) in (start..).zip(bytes.as_chunks_mut::<2>().0) {
-            blend_into(pixel, pattern, scale(cover(x), alpha));
+            let cover = disc.cover(x, y);
+            let cover = if hole { 255 - cover } else { cover };
+            *pixel = blend_cover(*pixel, pattern, scale(cover, alpha));
         }
     }
 }
 
-/// `color` over `dst`, by `alpha`: 0 leaves `dst`, 255 is `color`. Each
-/// 5- or 6-bit channel moves `alpha / 255` of the way, rounded to nearest.
+/// `color` over `dst`, by `alpha`: 0 leaves `dst`, 255 is `color`, and
+/// between, as [`Blend`] works it out.
 #[must_use]
 pub(crate) fn blend(dst: [u8; 2], color: Rgb565, alpha: u8) -> [u8; 2] {
     blend_raw(dst, pattern(color), alpha)
@@ -547,6 +562,17 @@ fn blend_raw(dst: [u8; 2], src: [u8; 2], alpha: u8) -> [u8; 2] {
 #[inline]
 fn blend_into(pixel: &mut [u8; 2], src: [u8; 2], alpha: u8) {
     *pixel = blend_raw(*pixel, src, alpha);
+}
+
+/// `src` over `dst` by `alpha`, a smoothed edge's coverage: as
+/// [`blend_raw`], each channel rounded to nearest. Rounded down, a pixel
+/// nearly covered would fall a step short of the color.
+fn blend_cover(dst: [u8; 2], src: [u8; 2], alpha: u8) -> [u8; 2] {
+    match alpha {
+        0 => dst,
+        255 => src,
+        _ => Blend::new(src, alpha).rounded().over(dst),
+    }
 }
 
 /// One color at one alpha, to lay over many pixels.
@@ -575,6 +601,17 @@ impl Blend {
             red_blue: red_blue * alpha,
             green: green * alpha,
             rest: 256 - alpha,
+        }
+    }
+
+    /// The same, each channel rounded to nearest: half of 256 more in each
+    /// lane, red's sum still under 2^13.
+    #[inline]
+    fn rounded(self) -> Self {
+        Self {
+            red_blue: self.red_blue + (0x80 << 16 | 0x80),
+            green: self.green + 0x80,
+            ..self
         }
     }
 
@@ -709,6 +746,9 @@ struct RoundedRect {
     radii: [i64; 4],
     /// No two corners share a row or a column: each row is one run.
     apart: bool,
+    /// With the corners apart, their circles, clockwise from the top left,
+    /// to smooth them by.
+    discs: Option<[Disc; 4]>,
 }
 
 impl RoundedRect {
@@ -717,12 +757,29 @@ impl RoundedRect {
         let height = (bottom - top).unsigned_abs();
         // Capped as circles are, so squared doubled distances fit.
         let radii =
-            confine(radii, width, height).map(|r| r.min(u64::from(Circle::MAX_DIAMETER)) as i64);
+            confine(radii, width, height).map(|r| r.min(u64::from(Disc::MAX_DIAMETER)) as i64);
         let [top_left, top_right, bottom_right, bottom_left] = radii;
         let (width, height) = (right - left, bottom - top);
         // Diagonal corners too: any top one with any bottom one.
         let apart = top_left.max(bottom_left) + top_right.max(bottom_right) <= width
             && top_left.max(top_right) + bottom_left.max(bottom_right) <= height;
+        let discs = apart.then(|| {
+            [0, 1, 2, 3].map(|corner| {
+                let r = radii[corner];
+                // Each in the square `2r` across in its corner.
+                let x2 = if corner == 0 || corner == 3 {
+                    2 * left + 2 * r - 1
+                } else {
+                    2 * right - 2 * r - 1
+                };
+                let y2 = if corner < 2 {
+                    2 * top + 2 * r - 1
+                } else {
+                    2 * bottom - 2 * r - 1
+                };
+                Disc::new(x2, y2, 2 * r)
+            })
+        });
         Self {
             left,
             top,
@@ -730,7 +787,48 @@ impl RoundedRect {
             bottom,
             radii,
             apart,
+            discs,
         }
+    }
+
+    /// Row `y`'s run with its corners smoothed, if the corners are apart.
+    /// `y` lies in the rectangle.
+    ///
+    /// A corner's pixels are blended as its circle covers them, out to its
+    /// inner column; the rest of the row is solid.
+    fn run(&self, y: i64) -> Option<Run> {
+        let discs = self.discs.as_ref()?;
+        // The corner of a side whose rows hold `y`, if either's do: with
+        // the corners apart, never both.
+        let corner = |top: usize, bottom: usize| {
+            if y < self.top + self.radii[top] {
+                Some(top)
+            } else if y >= self.bottom - self.radii[bottom] {
+                Some(bottom)
+            } else {
+                None
+            }
+        };
+        let mut ends = [self.left, self.left, self.right, self.right];
+        let left = corner(0, 3).map(|c| {
+            let inner = self.left + self.radii[c];
+            let [x0, solid0] = discs[c]
+                .run(y)
+                .map_or([inner; 2], |[x0, solid0, ..]| [x0, solid0.min(inner)]);
+            ends[0] = x0;
+            ends[1] = solid0;
+            discs[c]
+        });
+        let right = corner(1, 2).map(|c| {
+            let inner = self.right - self.radii[c];
+            let [solid1, x1] = discs[c]
+                .run(y)
+                .map_or([inner; 2], |[.., solid1, x1]| [solid1.max(inner), x1]);
+            ends[2] = solid1;
+            ends[3] = x1;
+            discs[c]
+        });
+        Some(Run { ends, left, right })
     }
 
     /// [`extent`](Self::extent), the run of row `y` held within `x0..x1`:
@@ -889,65 +987,108 @@ fn corner_inset(r: i64, row: i64) -> i64 {
     half_extent(threshold(diameter) - dy * dy, true).map_or(r, |dx| (diameter - 1 - dx) / 2)
 }
 
-/// The circle inscribed in a rectangle, centered in it.
-struct Circle {
-    /// The center's doubled coordinates.
-    center_x2: i64,
-    center_y2: i64,
-    top: i64,
-    diameter: i64,
+/// One row of a smoothed shape: its first covered pixel, its first and
+/// one past its last wholly covered one, and one past its last covered
+/// one; and the circles whose edges cover the pixels between, left and
+/// right, where the row meets a curve. With none wholly covered, the
+/// middle two are where the left curve's pixels end.
+#[derive(Clone, Copy)]
+struct Run {
+    ends: [i64; 4],
+    left: Option<Disc>,
+    right: Option<Disc>,
 }
 
-impl Circle {
+/// A circle by its doubled center and its diameter: a whole one, its
+/// hole, or a rounded corner's. The doubled center is odd where the
+/// diameter is even, the center then lying between pixels.
+#[derive(Clone, Copy)]
+struct Disc {
+    center_x2: i64,
+    center_y2: i64,
+    diameter: i64,
+    /// `255 << 32` over the band [`cover`](Self::cover) spreads across,
+    /// rounded up: no pixel divides.
+    unit: u64,
+}
+
+impl Disc {
     /// Diameters past this are drawn this size: well past any screen, and
     /// small enough that squared doubled distances fit an `i64`.
     const MAX_DIAMETER: u32 = 1 << 29;
 
-    fn inscribed(rect: Rect) -> Self {
+    fn new(center_x2: i64, center_y2: i64, diameter: i64) -> Self {
+        let band = 4 * diameter.unsigned_abs();
+        Self {
+            center_x2,
+            center_y2,
+            diameter,
+            unit: if band == 0 {
+                0
+            } else {
+                (255u64 << 32).div_ceil(band)
+            },
+        }
+    }
+
+    /// The circle inscribed in `rect`, centered in it, and its top row.
+    fn inscribed(rect: Rect) -> (i64, Self) {
         let Size { width, height } = rect.size;
         let diameter = width.min(height).min(Self::MAX_DIAMETER);
         let left = i64::from(rect.origin.x) + i64::from((width - diameter) / 2);
         let top = i64::from(rect.origin.y) + i64::from((height - diameter) / 2);
         let diameter = i64::from(diameter);
-        Self {
-            center_x2: 2 * left + diameter - 1,
-            center_y2: 2 * top + diameter - 1,
-            top,
-            diameter,
-        }
+        let center = |edge: i64| 2 * edge + diameter - 1;
+        (top, Self::new(center(left), center(top), diameter))
     }
 
-    /// Row `y`'s run of the circle `diameter` across with this center (the
-    /// circle's own or a hole's, so `diameter` has its parity), if the row
-    /// has one: its first covered pixel, its first and one past its last
-    /// wholly covered one, and one past its last covered one. With none
-    /// wholly covered, the middle two are the run's end.
-    fn run(&self, y: i64, diameter: i64) -> Option<[i64; 4]> {
+    /// The circle `diameter` across, of this one's parity, with this one's
+    /// center: its hole.
+    fn within(&self, diameter: i64) -> Self {
+        Self::new(self.center_x2, self.center_y2, diameter)
+    }
+
+    /// Row `y`'s run, if the row has one, its curve this circle's both
+    /// sides.
+    fn row(&self, y: i64) -> Option<Run> {
+        let disc = Some(*self);
+        self.run(y).map(|ends| Run {
+            ends,
+            left: disc,
+            right: disc,
+        })
+    }
+
+    /// Row `y`'s run, if the row has one, as [`Run::ends`].
+    fn run(&self, y: i64) -> Option<[i64; 4]> {
+        let d = self.diameter;
         let dy = 2 * y - self.center_y2;
         let odd = self.center_x2 % 2 != 0;
         // By `cover`, covered where the squared doubled distance is under
         // `(d + 1)²`, and wholly from `(d - 1)²` in.
-        let reach = half_extent((diameter + 1).pow(2) - dy * dy, odd)?;
-        let solid = half_extent((diameter - 1).pow(2) - dy * dy + 1, odd);
+        let reach = half_extent((d + 1).pow(2) - dy * dy, odd)?;
+        let solid = half_extent((d - 1).pow(2) - dy * dy + 1, odd);
         // `center_x2 ± dx` is even: the doubled pixel positions.
         let at = |dx: i64| (self.center_x2 + dx).div_euclid(2);
-        let end = at(reach) + 1;
-        let [solid0, solid1] = solid.map_or([end; 2], |dx| [at(-dx), at(dx) + 1]);
-        Some([at(-reach), solid0, solid1, end])
+        // With none wholly covered, split at the center.
+        let middle = (self.center_x2 + 1).div_euclid(2);
+        let [solid0, solid1] = solid.map_or([middle; 2], |dx| [at(-dx), at(dx) + 1]);
+        Some([at(-reach), solid0, solid1, at(reach) + 1])
     }
 
-    /// How much of pixel `(x, y)` the circle `diameter` across with this
-    /// center covers, 0 to 255: `r + ½` less the pixel center's distance,
-    /// within 0 and 1. The distance is taken across that band linearly in
-    /// its square, `((r + ½)² - dist²) / 2r`, no root needed: exact at
-    /// both ends, over by at most `1 / 8r` between.
-    fn cover(&self, x: i64, y: i64, diameter: i64) -> u8 {
+    /// How much of pixel `(x, y)` the circle covers, 0 to 255 rounded to
+    /// nearest: `r + ½` less the pixel center's distance, within 0 and 1.
+    /// The distance is taken across that band linearly in its square,
+    /// `((r + ½)² - dist²) / 2r`, no root needed: exact at both ends, over
+    /// by at most `1 / 8r` between.
+    fn cover(&self, x: i64, y: i64) -> u8 {
+        let d = self.diameter;
         let (dx, dy) = (2 * x - self.center_x2, 2 * y - self.center_y2);
         // Doubled: `4((r + ½)² - dist²)` over `4 * 2r`.
-        let band = 4 * diameter;
-        let reach = ((diameter + 1).pow(2) - dx * dx - dy * dy).clamp(0, band);
-        // At most 255, and `255 * band` fits: diameters are capped.
-        (255 * reach / band) as u8
+        let reach = ((d + 1).pow(2) - dx * dx - dy * dy).clamp(0, 4 * d);
+        // `reach * unit` is under `255 * 2^32` and a band more; past 255
+        // only for a band of 2^31 or more.
+        ((reach.unsigned_abs() * self.unit + (1 << 31)) >> 32).min(255) as u8
     }
 }
 
@@ -1238,6 +1379,26 @@ mod tests {
         frame.art()
     }
 
+    /// As [`ours`], `#` where `FG` covers at least half the pixel: what
+    /// `embedded-graphics` draws of a smoothed shape.
+    fn half(w: u32, h: u32, paint: impl FnOnce(&mut Painter<'_>)) -> Vec<String> {
+        let mut frame = Frame::new(w, h);
+        frame.draw(paint);
+        (0..h)
+            .map(|y| {
+                (0..w)
+                    .map(|x| {
+                        if covered(&frame, x, y) >= 0.5 {
+                            '#'
+                        } else {
+                            '.'
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     #[test]
     fn framebuffer_length() {
         let mut bytes = [0; 8];
@@ -1282,7 +1443,7 @@ mod tests {
 
     #[test]
     fn rounded_radius_two_by_hand() {
-        let art = ours(6, 6, |p| p.fill(r(0, 0, 6, 6), Corners::all(2), FG));
+        let art = half(6, 6, |p| p.fill(r(0, 0, 6, 6), Corners::all(2), FG));
         assert_eq!(
             art,
             [".####.", "######", "######", "######", "######", ".####."]
@@ -1295,7 +1456,7 @@ mod tests {
             for (w, h) in [(20, 20), (17, 11), (10, 30), (3, 3), (1, 7)] {
                 let rect = r(2, 1, w, h);
                 let (fw, fh) = (w + 4, h + 3);
-                let filled = ours(fw, fh, |p| p.fill(rect, Corners::all(radius), FG));
+                let filled = half(fw, fh, |p| p.fill(rect, Corners::all(radius), FG));
                 assert_eq!(
                     filled,
                     eg_rounded(fw, fh, rect, radius, 0),
@@ -1314,7 +1475,7 @@ mod tests {
             bottom_right: 8,
             bottom_left: 2,
         };
-        let art = ours(12, 12, |p| p.fill(r(0, 0, 12, 12), corners, FG));
+        let art = half(12, 12, |p| p.fill(r(0, 0, 12, 12), corners, FG));
         let mut grid = Grid::new(12, 12);
         RoundedRectangle::new(
             eg_rect(r(0, 0, 12, 12)),
@@ -1379,10 +1540,10 @@ mod tests {
         // Corners past what confinement fixes: one overruns its own edge,
         // or two diagonal ones overlap.
         let (fill, stroke) = (
-            ours(6, 11, |p| {
+            half(6, 11, |p| {
                 p.fill(r(2, 0, 2, 10), corners_of([13, 0, 1, 12]), FG);
             }),
-            ours(8, 7, |p| {
+            half(8, 7, |p| {
                 p.stroke(r(0, -1, 6, 6), corners_of([12, 2, 12, 2]), 2, FG);
             }),
         );
@@ -1399,7 +1560,7 @@ mod tests {
                     for set in [[a, 0, b, 0], [a, b, 0, 0], [a, b, a, b], [0, a, 1, b]] {
                         let corners = corners_of(set);
                         assert_eq!(
-                            ours(fw, fh, |p| p.fill(rect, corners, FG)),
+                            half(fw, fh, |p| p.fill(rect, corners, FG)),
                             eg_uneven(fw, fh, rect, set, 0),
                             "fill {set:?}, {w}x{h}"
                         );
@@ -1409,7 +1570,7 @@ mod tests {
                                 continue;
                             }
                             assert_eq!(
-                                ours(fw, fh, |p| p.stroke(rect, corners, width, FG)),
+                                half(fw, fh, |p| p.stroke(rect, corners, width, FG)),
                                 eg_uneven(fw, fh, rect, set, width),
                                 "stroke {width} {set:?}, {w}x{h}"
                             );
@@ -1436,8 +1597,8 @@ mod tests {
 
     #[test]
     fn rounded_fill_clipped_matches_unclipped() {
-        let full = ours(16, 16, |p| p.fill(r(0, 0, 16, 16), Corners::all(5), FG));
-        let clipped = ours(16, 16, |p| {
+        let full = half(16, 16, |p| p.fill(r(0, 0, 16, 16), Corners::all(5), FG));
+        let clipped = half(16, 16, |p| {
             p.clip_to(r(3, 2, 7, 9))
                 .fill(r(0, 0, 16, 16), Corners::all(5), FG);
         });
@@ -1473,7 +1634,7 @@ mod tests {
                     let rect = r(1, 2, w, h);
                     let (fw, fh) = (w + 3, h + 4);
                     assert_eq!(
-                        ours(fw, fh, |p| p.stroke(rect, Corners::all(radius), width, FG)),
+                        half(fw, fh, |p| p.stroke(rect, Corners::all(radius), width, FG)),
                         eg_rounded(fw, fh, rect, radius, width),
                         "radius {radius}, width {width}, {w}x{h}"
                     );
@@ -1492,14 +1653,22 @@ mod tests {
         let mut frame = Frame::new(2, 2);
         frame.draw(|p| p.fill_circle(r(0, 0, 2, 2), FG));
         for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            assert_eq!(frame.at(x, y), blend(pattern(BG), FG, 223), "({x}, {y})");
+            assert_eq!(
+                frame.at(x, y),
+                blend_cover(pattern(BG), pattern(FG), 223),
+                "({x}, {y})"
+            );
         }
         // Three across: a solid cross, its corners two thirds in.
         let mut frame = Frame::new(3, 3);
         frame.draw(|p| p.fill_circle(r(0, 0, 3, 3), FG));
         assert_eq!(frame.art(), [".#.", "###", ".#."]);
         for (x, y) in [(0, 0), (2, 0), (0, 2), (2, 2)] {
-            assert_eq!(frame.at(x, y), blend(pattern(BG), FG, 170), "({x}, {y})");
+            assert_eq!(
+                frame.at(x, y),
+                blend_cover(pattern(BG), pattern(FG), 170),
+                "({x}, {y})"
+            );
         }
         // Nothing at all.
         let art = ours(3, 3, |p| {
@@ -1684,22 +1853,100 @@ mod tests {
     }
 
     #[test]
+    fn cover_matches_dividing() {
+        for d in (1..=300).chain([1 << 20, 1 << 29, 1 << 30]) {
+            let disc = Disc::new(d - 1, d - 1, d);
+            let band = 4 * d;
+            for (x, y) in (-1..=d.min(300)).flat_map(|x| [(x, 0), (x, d / 2), (x, x)]) {
+                let (dx, dy) = (2 * x - (d - 1), 2 * y - (d - 1));
+                let reach = ((d + 1).pow(2) - dx * dx - dy * dy).clamp(0, band);
+                let want = (2 * 255 * reach + band) / (2 * band);
+                assert_eq!(i64::from(disc.cover(x, y)), want, "{d} ({x}, {y})");
+            }
+        }
+    }
+
+    #[test]
+    fn nearly_covered_edges_keep_their_color() {
+        // A step apart in every channel, as the radar's rings are from
+        // its fill.
+        let (ground, ring) = (Rgb565::new(1, 5, 3), Rgb565::new(2, 6, 4));
+        assert_eq!(
+            blend_cover(pattern(ground), pattern(ring), 254),
+            pattern(ring)
+        );
+        assert_eq!(
+            blend_cover(pattern(ring), pattern(ground), 254),
+            pattern(ground)
+        );
+        assert_eq!(
+            blend_cover(pattern(ground), pattern(ring), 1),
+            pattern(ground)
+        );
+        let mut frame = Frame::new(162, 162);
+        frame.draw(|p| {
+            p.fill(r(0, 0, 162, 162), Corners::NONE, ground);
+            p.stroke_circle(r(1, 1, 160, 160), 1, ring);
+        });
+        for (x, y) in [(1, 80), (1, 81), (160, 80), (80, 1), (81, 160)] {
+            assert_eq!(frame.at(x, y), pattern(ring), "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn rounded_corners_are_smooth() {
+        let (w, h, radius) = (30u32, 12u32, 6u32);
+        let mut frame = Frame::new(w + 2, h + 2);
+        frame.draw(|p| p.fill(r(1, 1, w, h), Corners::all(radius), FG));
+        let (rr, mut total, mut blended) = (radius, 0.0, 0);
+        for y in 0..h + 2 {
+            for x in 0..w + 2 {
+                let pixel = frame.at(x, y);
+                let (mx, my) = (w + 1 - x, h + 1 - y);
+                assert_eq!(pixel, frame.at(mx, y), "({x}, {y}) across");
+                assert_eq!(pixel, frame.at(x, my), "({x}, {y}) down");
+                // Away from the corners, whole pixels.
+                let corner = !(1 + rr..=w - rr).contains(&x) && !(1 + rr..=h - rr).contains(&y);
+                let inside = (1..=w).contains(&x) && (1..=h).contains(&y);
+                if !corner {
+                    let want = if inside { FG } else { BG };
+                    assert_eq!(pixel, pattern(want), "({x}, {y})");
+                } else if pixel != pattern(FG) && pixel != pattern(BG) {
+                    blended += 1;
+                }
+                total += covered(&frame, x, y);
+            }
+        }
+        assert!(blended >= 4 * 4, "{blended} blended");
+        let round = f64::from(rr);
+        let area = f64::from(w * h) - (4.0 - core::f64::consts::PI) * round * round;
+        assert!((total - area).abs() <= round, "covers {total}, not {area}");
+        // A stroke's hole is smoothed too: its corners blend.
+        let mut ring = Frame::new(w + 2, h + 2);
+        ring.draw(|p| p.stroke(r(1, 1, w, h), Corners::all(radius), 2, FG));
+        let hole_corner = ring.at(3 + 1, 3);
+        assert!(hole_corner != pattern(FG) && hole_corner != pattern(BG));
+    }
+
+    #[test]
     fn circle_opacity_scales_its_edge() {
         for opacity in [0, 1, 128, 254] {
-            let circle = Circle::inscribed(r(0, 0, 9, 9));
+            let (_, circle) = Disc::inscribed(r(0, 0, 9, 9));
             let mut solid = Frame::new(9, 9);
             solid.draw(|p| p.fill_circle(r(0, 0, 9, 9), FG));
             let mut faded = Frame::new(9, 9);
             faded.draw(|p| p.with_opacity(opacity).fill_circle(r(0, 0, 9, 9), FG));
             for y in 0..9 {
                 for x in 0..9 {
-                    let cover = circle.cover(i64::from(x), i64::from(y), 9);
-                    assert_eq!(solid.at(x, y), blend(pattern(BG), FG, cover));
-                    assert_eq!(
-                        faded.at(x, y),
-                        blend(pattern(BG), FG, scale(cover, opacity)),
-                        "{opacity} ({x}, {y})"
-                    );
+                    let cover = circle.cover(i64::from(x), i64::from(y));
+                    assert_eq!(solid.at(x, y), blend_cover(pattern(BG), pattern(FG), cover));
+                    // A whole pixel fades as a span does.
+                    let want = if cover == 255 {
+                        blend(pattern(BG), FG, opacity)
+                    } else {
+                        blend_cover(pattern(BG), pattern(FG), scale(cover, opacity))
+                    };
+                    assert_eq!(faded.at(x, y), want, "{opacity} ({x}, {y})");
                 }
             }
         }
