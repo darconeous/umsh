@@ -69,8 +69,9 @@ struct DiscoverPeersView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            // The tick drives only the wait before the next ask.
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
+            // The tick drives only the wait before the next ask. A clock,
+            // not a timeline: this is the root of the navigation stack.
+            LiveClock(.every(seconds: 1)) { _ in
                 List {
                     solicitSection(wait: discoveryWait?() ?? .zero)
                     resultsSection

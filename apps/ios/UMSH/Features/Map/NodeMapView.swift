@@ -44,8 +44,6 @@ struct NodeMapView: View {
     @AppStorage("map.recency") private var recencyFilter: MapRecencyFilter = .standard
     @State private var cardDetent: MapCardDetent = .peek
     @State private var viewport = MapViewport()
-    /// The map's clock; see `body`.
-    @State private var now = Date.now
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.layoutDirection) private var layoutDirection
@@ -126,11 +124,11 @@ struct NodeMapView: View {
         // re-renders a quiet mesh. The task ends off screen, so other tabs
         // pay nothing.
         //
-        // A task rather than a `TimelineView`: a timeline at the root of a
-        // navigation stack whose bar is laid out for a regular width sends
-        // the bar and the timeline into a layout loop that never settles.
-        content(now: now)
-            .task { await tickEveryMinute() }
+        // A clock rather than a `TimelineView`, which loops at the root of
+        // a navigation stack.
+        LiveClock(.everyMinute) { now in
+            content(now: now)
+        }
         // The map is the one screen that keeps asking: it draws the radio's
         // marker and measures every row's distance from it. A radio with no
         // receiver has nothing to answer with, so it is never asked.
@@ -266,20 +264,6 @@ struct NodeMapView: View {
                     }
                 }
             }
-    }
-
-    /// Keeps `now` current to the minute, as `TimelineView(.everyMinute)`
-    /// would: once on appearing, then at the top of every minute.
-    private func tickEveryMinute() async {
-        while !Task.isCancelled {
-            now = .now
-            let next = Calendar.current.nextDate(
-                after: now,
-                matching: DateComponents(second: 0),
-                matchingPolicy: .nextTime
-            ) ?? now.addingTimeInterval(60)
-            try? await Task.sleep(for: .seconds(next.timeIntervalSince(now)))
-        }
     }
 
     private func content(now: Date) -> some View {

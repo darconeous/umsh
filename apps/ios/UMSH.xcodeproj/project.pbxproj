@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A7E1C0DE00000000000000A1 /* UMSHTests/ReadMappingParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1C0DE00000000000000A2 /* UMSHTests/ReadMappingParityTests.swift */; };
+		A1C0FFEE0000000000000001 /* UMSH/DesignSystem/LiveClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000002 /* UMSH/DesignSystem/LiveClock.swift */; };
 		5E0ECE9BF2A30716F951C0FF /* UMSH/DesignSystem/AgeText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */; };
 		182F15C2D24710187EC8B1E4 /* UMSHTests/PeerPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */; };
 		10000000000000000000D205 /* UMSHTests/MessageGapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000D205 /* UMSHTests/MessageGapTests.swift */; };
@@ -225,6 +226,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A1C0FFEE0000000000000002 /* UMSH/DesignSystem/LiveClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/LiveClock.swift; sourceTree = "<group>"; };
 		0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/AgeText.swift; sourceTree = "<group>"; };
 		552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/PeerPageTests.swift; sourceTree = "<group>"; };
 		20000000000000000000D205 /* UMSHTests/MessageGapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/MessageGapTests.swift; sourceTree = "<group>"; };
@@ -651,6 +653,7 @@
 				2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */,
 				5F0C2A7E91D34B8A6E1F0A02 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift */,
 				0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */,
+				A1C0FFEE0000000000000002 /* UMSH/DesignSystem/LiveClock.swift */,
 				200000000000000000000017 /* UMSH/Assets.xcassets */,
 				2A7E5C0D2B9F4E61A8D3C501 /* UMSH/LaunchScreen.storyboard */,
 				200000000000000000000050 /* UMSH/PrivacyInfo.xcprivacy */,
@@ -853,6 +856,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E0ECE9BF2A30716F951C0FF /* UMSH/DesignSystem/AgeText.swift in Sources */,
+				A1C0FFEE0000000000000001 /* UMSH/DesignSystem/LiveClock.swift in Sources */,
 				EB3AAE62871B3321615CB398 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift in Sources */,
 				5F0C2A7E91D34B8A6E1F0A01 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift in Sources */,
 				E25BEDF28FDAF14A33F068DB /* UMSH/Features/Peers/PeerPage/PingSheet.swift in Sources */,

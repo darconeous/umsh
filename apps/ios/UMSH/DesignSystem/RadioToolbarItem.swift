@@ -6,9 +6,9 @@ struct RadioToolbarItem: View {
 
     var body: some View {
         // Each minute, so a past battery reading's age in the label stays
-        // true.
-        TimelineView(.everyMinute) { context in
-            button(now: context.date)
+        // true. A clock, not a timeline: this sits in a navigation bar.
+        LiveClock(.everyMinute) { now in
+            button(now: now)
         }
     }
 
@@ -66,9 +66,11 @@ struct RadioProblemBanner: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(problemDescription)
                         .font(.subheadline.weight(.semibold))
-                    // Each minute, so a past battery reading's age stays true.
-                    TimelineView(.everyMinute) { context in
-                        Text(snapshot.accessibleSummary(now: context.date))
+                    // Each minute, so a past battery reading's age stays
+                    // true. A clock, not a timeline: this sits along the
+                    // navigation bar.
+                    LiveClock(.everyMinute) { now in
+                        Text(snapshot.accessibleSummary(now: now))
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
