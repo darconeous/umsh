@@ -3,20 +3,19 @@ name = "draft-uep-rquattle-pair-secrets"
 title = "Pair Secrets"
 type = "standards"
 status = "draft"
-revision = 0
-requires = [3, 4, 5, 7, 9, 19]
+revision = 1
+requires = [3, 4, 5, 6, 7, 9, 19]
 see-also = [8, 12, 16, 22]
 +++
 
-This UEP defines pair secrets: a 32-byte secret that two nodes hold in common
-and mix into their pairwise keys. Keys derived with a pair secret do not rest
-on X25519 alone: an attacker who can compute two nodes' X25519 shared secret
-from their addresses still cannot derive them.
+This UEP defines a **pairwise secret ratchet**. At each step, two nodes mix
+fresh secret material into the secret they share, confirm the result, and
+erase the old secret. A step takes place when the nodes redeem a token
+carried outside the mesh or complete a key encapsulation exchange over it.
 
-The UEP defines how the keys are derived, the two ways two nodes come to
-hold a pair secret (a token carried outside the mesh, and a key encapsulation
-exchange), the Pair payload that carries them, and what a node does when its
-peer no longer holds the secret.
+The nodes mix the pair secret into their pairwise keys. An attacker who can
+compute their X25519 shared secret from their addresses still needs the pair
+secret to derive those keys.
 
 ## Pair Secrets {#pair-secrets}
 
@@ -24,15 +23,13 @@ A **pair secret** is a 32-byte value that two nodes hold for the pair of
 their long-term [addresses](../uep-0004.md#addresses). Two nodes that hold none
 hold the **empty secret**.
 
-A **method** gives both nodes an input and derives a pair secret from it. A
-method either **starts** a pair secret, replacing whatever the pair held, or
-**extends** it, so that deriving the new secret takes both the old one and
-the input:
+A **method** gives both nodes the same fresh input. Every method **extends**
+the current secret, beginning with the empty secret on the first step.
 
-| Method | Name | Effect | The input reaches both nodes |
-|---:|---|---|---|
-| 1 | [Token](#tokens) | Starts | Outside the mesh |
-| 2 | [ML-KEM-768](#ml-kem) | Extends | By key encapsulation, over the mesh |
+| Method | Name | The input reaches both nodes |
+|---:|---|---|
+| 1 | [Token](#tokens) | Outside the mesh |
+| 2 | [ML-KEM-768](#ml-kem) | By key encapsulation, over the mesh |
 
 A node implements any subset of the methods.
 
@@ -73,8 +70,9 @@ P_new = HKDF-SHA256(ikm = INPUT,
 ```
 
 - `METHOD` is the method's number, in one byte.
-- `P_old` is the secret being extended. It is 32 zero bytes when that is the
-  empty secret, and for a method that starts a secret.
+- `P_old` is the current secret. The empty secret enters this derivation as
+  32 zero bytes. A node MUST NOT try the empty secret in place of a
+  nonempty current secret.
 - `INPUT` and `CONTEXT` are the method's:
 
 | Method | `INPUT` | `CONTEXT` |
@@ -82,45 +80,47 @@ P_new = HKDF-SHA256(ikm = INPUT,
 | Token | The 32-byte token | Empty |
 | ML-KEM-768 | The 32-byte shared secret `K` | `SHA-256(ek ‖ ct)` |
 
-### Current, Pending, and Previous {#switching}
+### Current and Pending {#switching}
 
-For each peer, a node holds up to three secrets:
+For each peer a node holds a **current** secret, which may be empty, and at
+most one **pending** secret. A pending secret is in one of two states.
 
-- **Current**: the secret it sends under. It may be the empty secret.
-- **Pending**: a secret it has derived and has not yet seen its peer use.
-- **Previous**: the secret the current one replaced.
+| State | Held by | Waiting for |
+|---|---|---|
+| **Prepared** | The responder | The peer's Confirm |
+| **Offered** | The initiator or token redeemer | Proof that the peer has switched |
 
-**Sending.** A node secures every unicast and group unicast it sends a peer
-with the keys of its current secret for that peer. The two exceptions are a
-[Confirm](#confirmation), which is secured with the pending secret, and
-[Secret Missing](#missing).
+An issuer derives a token's candidate secret as the Confirm arrives. It
+can switch directly, without storing a prepared secret.
 
-**Receiving.** In the authentication step of the
-[receive procedure](../uep-0007.md#receive-procedure), the pairwise keys of a
-candidate address are those of each secret the node holds for it: current,
-pending, and previous. A node that holds no empty secret for an address does
-not accept a packet from it under the empty secret's keys.
+A node takes one step at a time with a peer. While exchanging or holding a
+pending secret it neither starts nor accepts another exchange or redemption
+with that peer. The exceptions are [crossed proposals](#crossed-proposals),
+[crossed offers](#crossed-offers), and a [new attempt](#ending) after an
+exchange ends.
 
-**Switching.** A node's pending secret for a peer becomes its current one
-when either happens:
+**Traffic.** A node sends and receives unicast and group unicast under its
+current secret. During [authentication](../uep-0007.md#receive-procedure)
+it also tries the pending secret for each candidate address that has one.
+It uses pending keys only as [Confirmation](#confirmation) allows. The only
+other key trials are for [redemption](#redemption) and
+[Secret Missing](#missing). A node defers traffic that requires the new
+secret until it switches.
 
-- the node accepts a packet from the peer that is secured with it, or
-- a packet the node sent the peer under it is
-  [acknowledged](../uep-0007.md#acknowledgments).
-
-The secret that was current becomes the previous one, and any earlier
-previous secret is erased. A node erases the previous secret 5 minutes after
-the switch.
-
-**Holding.** A node holds a pending secret until it becomes current or a
-later derivation for the same peer replaces it. A node MAY erase a pending
-secret that has stayed pending for a day.
+**Switching.** To switch, a node makes the new secret current, clears the
+pending state, and erases the old secret and its derived keys. It stops
+retransmitting packets secured under the old secret and ends any
+[session](#sessions) with the peer. It accepts no further traffic under the
+old secret. A switch leaves the addresses' [frame counters and replay
+windows](../uep-0007.md#frame-counters) in place.
 
 **Storage.** A node MUST keep its current and pending secrets in durable
-storage, and MUST store a pending secret before it sends the message that
-lets its peer derive or use that secret, as each method states. It MUST NOT
-write a pair secret to a log or to any medium it does not control, and erases
-one so that it cannot be recovered.
+storage, including the pending state, method, and carriage needed to resume
+confirmation after a restart. A switch and the retirement of any token it
+consumes MUST survive a restart together. A node MUST finish storing the
+switch before sending under the new current secret. It MUST NOT write a
+pair secret to a log or to any medium it does not control, and erases one
+so that it cannot be recovered.
 
 ## Pair Payload {#payload}
 
@@ -142,9 +142,10 @@ A Pair payload is a payload of the Pair
 | 3 | [Data](#data) | `ID` (2 B), `OFFSET` (2 B), then 1 or more bytes |
 | 4 | [End](#ending) | `ID` (2 B), `REASON` (1 B) |
 | 5 | [Secret Missing](#missing) | None |
+| 6 | [Confirmed](#confirmation) | None |
 
-`ID` names an [exchange](#exchanges) in every message of it. `OFFSET` is
-big-endian.
+`ID` names an [exchange](#exchanges). `OFFSET` is big-endian. Confirm and
+Confirmed identify the secret by the keys that authenticate the packet.
 
 A receiver ignores a kind it does not recognize and a payload shorter than
 its kind's fields. It ignores any bytes after the fields of a kind other than
@@ -156,12 +157,16 @@ A Pair payload is carried by [unicast](../uep-0005.md#unicast) or
 [group unicast](../uep-0005.md#group-unicast), and never by multicast or
 broadcast ([UEP-0005](../uep-0005.md#compatibility)).
 
-- A sender MUST encrypt the packet that carries a Pair payload.
+- A sender MUST encrypt the packet that carries a Pair payload. A receiver
+  discards an unencrypted Pair payload.
 - A Pair payload travels between long-term addresses. A node discards one
   that arrives under a [forward secrecy session](../uep-0009.md#session-traffic).
-- Every kind but Secret Missing is sent with an acknowledgment requested.
-- The messages of an exchange are carried the way its Propose was
-  ([UEP-0005 §response-carriage](../uep-0005.md#response-carriage)).
+- Propose, Accept, Data, and End request an acknowledgment. Confirm,
+  Confirmed, and Secret Missing request none.
+- An exchange and its confirmation use the carriage of Propose throughout,
+  including the same group for group unicast. A receiver ignores a message
+  that changes carriage. A response follows
+  [UEP-0005 §response-carriage](../uep-0005.md#response-carriage).
 
 ## Tokens {#tokens}
 
@@ -191,10 +196,10 @@ write a token into a URI meant for more than one reader.
 
 ### Outstanding Tokens {#outstanding-tokens}
 
-A token is **outstanding** from when the issuer draws it until it is redeemed
-or expires. An issuer:
+A token is **outstanding** from when the issuer draws it until it is
+redeemed, withdrawn, or expires. An issuer:
 
-- forgets a token when it is redeemed, and never accepts it again,
+- forgets a token when it is redeemed or withdrawn, and never accepts it again,
 - gives each token a lifetime and forgets the token when that passes, and
 - bounds how many tokens are outstanding at once.
 
@@ -204,48 +209,46 @@ channel a longer lifetime.
 
 ### Redemption {#redemption}
 
-1. The redeemer derives the secret the token [starts](#derivation) for its
-   own address and the issuer's, stores it as its pending secret for the
-   issuer, and sends the issuer a [Confirm](#confirmation) secured with it.
-   That Confirm is a unicast that carries the redeemer's full
-   [source address](../uep-0005.md#source-address).
-2. The issuer receives a unicast with a full source address and a 16-byte
-   MIC that no key it holds verifies. For each outstanding token, it derives
-   the secret that token starts for the packet's source and tries that
-   secret's keys.
-3. If one verifies and the packet carries a Confirm, the issuer takes that
-   secret as its current secret for the source, forgets the token, and
-   accepts and acknowledges the packet. The secret that was current becomes
-   the previous one, and any pending secret and any exchange in progress with
-   that address are discarded. If the packet carries anything else, the
-   issuer discards it and the token stays outstanding.
-4. The redeemer's pending secret becomes current when its Confirm is
-   acknowledged, as [switching](#switching) defines.
+1. The redeemer [extends](#derivation) its current secret for the issuer
+   with the token, stores the result as offered, and sends
+   [Confirm](#confirmation). Every such Confirm is a unicast carrying the
+   redeemer's full [source address](../uep-0005.md#source-address).
+2. The issuer receives an encrypted unicast with a full source address, a
+   16-byte MIC, and no acknowledgment requested. If no key it holds verifies
+   the MIC, it tries each outstanding token in turn, extending its current
+   secret for that source and trying the resulting keys.
+3. A match admits only a Confirm or the [Echo Response](#probes) to a
+   probe that Confirm prompted. The issuer checks for a
+   [step in progress](#switching) and resolves any
+   [crossed offers](#crossed-offers). If it accepts the offer, it consumes
+   the token, switches, and answers with Confirmed.
 
-The issuer stores the new secret before it acknowledges the Confirm, or
-before it sends anything else under it.
+The redeemer can erase the token once it has stored the offer. A further
+Confirm after redemption verifies under the issuer's current secret and
+needs no token.
 
 ## Exchanges {#exchanges}
 
-An **exchange** extends the secret two nodes hold. The **initiator** proposes
-it, and the **responder** answers:
+An **exchange** supplies the input for a method that runs over the mesh.
+The **initiator** proposes it, and the **responder** answers:
 
 1. The initiator sends [Propose](#propose), naming a method.
 2. The responder sends [Accept](#propose), or declines.
 3. The two nodes send each other what the method requires, in
    [Data](#data) messages.
-4. Each node derives the new secret and holds it as pending. The secret it
-   extends is the one whose keys secured the Accept.
-5. The initiator sends [Confirm](#confirmation).
+4. Each node extends the current secret that secured Propose and Accept.
+   The responder prepares the result and the initiator offers it.
+5. The initiator sends [Confirm](#confirmation) and the responder answers
+   with Confirmed.
 
-A node has at most one exchange in progress with a peer. An exchange that
-ends before a node has derived the new secret leaves that node's secrets as
-they were.
+Propose, Accept, Data, and End all use the current secret. A node ignores
+Accept, Data, and End unless the peer, ID, carriage, and stage of the
+exchange admit them.
 
 ### Propose and Accept {#propose}
 
 The initiator chooses `ID` at random. A Propose for a method that defines no
-fields ends after `METHOD`.
+fields ends after `METHOD`. Token uses [redemption](#redemption) alone.
 
 An initiator that holds the empty secret for the responder SHOULD send
 Propose by group unicast on a group it knows the responder to belong to,
@@ -256,11 +259,13 @@ key as well.
 A responder MAY decline any Propose, and then sends nothing or sends
 [End](#ending). It declines a Propose:
 
-- for a method it does not implement, or
-- that arrives while another exchange with the same peer is in progress.
+- for a method that has no exchange or that it does not implement, or
+- while busy with another step for that peer, subject to the
+  [exceptions](#switching).
 
-A Propose that repeats the `ID` of the exchange in progress is answered with
-the same Accept again, and begins nothing.
+A responder answers a repeat of the same Propose in an exchange in progress
+with the same Accept. An initiator acts on the first Accept alone. Neither
+node restarts a transfer or generates another key pair on a repeat.
 
 ### Data {#data}
 
@@ -288,35 +293,14 @@ The method is a key encapsulation with ML-KEM-768
 2. The responder checks `ek` as FIPS 203 §7.2 requires of an encapsulation
    key, and ends the exchange with End (Failed) if the check fails.
    Otherwise it encapsulates to `ek`, which yields the shared secret `K` and
-   the 1088-byte ciphertext `ct`. It derives the new secret, stores it as
-   pending, and then sends `ct` in Data messages.
+   the 1088-byte ciphertext `ct`. It MUST derive the new secret and store
+   it as prepared before sending `ct` in Data messages.
 3. The initiator decapsulates `ct` to `K`, derives the new secret, and
-   stores it as pending.
+   stores it as offered.
 
-The initiator MUST generate a key pair for each exchange, and MUST erase its
-decapsulation key when the exchange ends, however it ends. Each node erases
-`K` once it has derived the secret.
-
-### Confirmation {#confirmation}
-
-A **Confirm** shows its receiver that the sender holds a secret the receiver
-has not yet seen it use. A node sends one secured with its pending secret,
-with a 16-byte MIC:
-
-- an initiator, once it has derived an exchange's secret and stored it, and
-- a [redeemer](#redemption), once it has stored a token's secret.
-
-The receiver accepts the Confirm under its own pending secret, which makes
-that secret current. Its acknowledgment does the same for the sender. From
-then on, each node sends under the new secret.
-
-A Confirm secured with a secret that is already the receiver's current one is
-acknowledged and changes nothing.
-
-A node whose Confirm was not acknowledged goes on sending under its current
-secret. It SHOULD send Confirm again when a packet it sends the peer under
-its current secret goes unacknowledged, and MAY at other times. It SHOULD NOT
-send more than one Confirm to a peer every 10 minutes.
+The initiator MUST generate a key pair for each exchange and erase its
+decapsulation key on decapsulation or when the exchange ends, whichever
+comes first. Each node erases `K` once it has derived the secret.
 
 ### Crossed Proposals {#crossed-proposals}
 
@@ -345,6 +329,109 @@ nothing in reply. It ignores any other End.
 A node ends an exchange when no message of it has arrived for 10 minutes, and
 MAY send End (Timed out).
 
+A switch completes the exchange locally. However the exchange ends, the
+node releases its transfer buffers. End, timeout, and restart leave pending
+secrets available for confirmation.
+
+If the transfer failed before the initiator could derive the secret, it
+may propose a new exchange with a fresh ID. After the old exchange ends,
+a responder MAY discard its prepared secret on accepting a Propose from
+the same peer with a different ID and a frame counter later than any it
+received from that peer in the old exchange. A responder that allows this
+keeps the old ID and counter with the prepared secret. An initiator with
+an outstanding offer MUST retry confirmation instead.
+
+## Confirmation {#confirmation}
+
+The initiator or redeemer offers `Q`, the extension of `P`. The responder
+or issuer switches first.
+
+```text
+Initiator or redeemer                     Responder or issuer
+
+Current P, offered Q                      Current P
+                      Confirm under Q
+                   -------------------->
+                                          Switch to Q
+                     Confirmed under Q
+                   <--------------------
+Switch to Q
+```
+
+Both messages MUST be encrypted, carry a 16-byte MIC, and request no
+acknowledgment. A receiver discards either message that fails these checks.
+Only a new packet that passes the
+[receive procedure](../uep-0007.md#receive-procedure), including replay
+and admission checks, can consume a token or cause a switch. A node unable
+to store the result declines the step without consuming a token or sending
+Confirmed.
+
+1. The sender MUST store `Q` as offered before sending **Confirm** under it.
+2. On accepting Confirm under its prepared secret or accepting a token
+   [redemption](#redemption), the receiver [switches](#switching) to `Q`
+   and sends **Confirmed** under it. On accepting Confirm under its nonempty
+   current secret, it sends Confirmed again and changes nothing.
+3. On accepting Confirmed under its offered secret, the sender switches to
+   it. The sender also switches if it accepts an encrypted unicast or group
+   unicast from the peer's long-term address under that secret with a
+   16-byte MIC and a payload other than Pair or a
+   [MAC command](../uep-0006.md#encoding). The peer can send such traffic
+   only after switching. The sender stores the switch before acknowledging
+   or delivering that packet.
+
+A MAC ack, an Ack MIC option, and counter resynchronization never establish
+that the peer has switched. A node ignores Confirm and Confirmed in all
+other states. Except for [counter probes](#probes), it discards any other
+packet under a pending secret before recording its counter, acknowledging
+it, or delivering it.
+
+### Retrying {#retrying}
+
+If either message is lost, the sender repeats Confirm under the same
+offered secret with a fresh frame counter. It SHOULD allow time for the
+reply to return, retry while a token is likely still outstanding, and
+back off between attempts. It MAY suspend retries while idle and resume
+when it next has traffic for the peer. The receiver answers each fresh
+Confirm under its current secret even after the exchange ends or the
+redeemed token's lifetime passes.
+
+The peer may already have switched. A node MUST NOT expire or replace an
+offer, even after a restart, except on confirmation, resolution of
+[crossed offers](#crossed-offers), or its [holder's direction](#missing).
+
+### Crossed Offers {#crossed-offers}
+
+If two nodes redeem each other's tokens at once, each can receive a valid
+Confirm extending its current secret while it holds a token offer of its
+own. The offer **sent by the lower address** stands, using the comparison
+of [Crossed Proposals](#crossed-proposals).
+
+- The lower node withdraws the token that matched the incoming Confirm,
+  keeps its own offer, and retries it. It sends no Confirmed for the losing
+  offer.
+- The higher node discards its offer as part of switching to the incoming
+  one and answers with Confirmed.
+
+After switching, a node can verify a retry of the winning Confirm under
+its current secret. A delayed Confirm for the losing offer fails because
+the issuer now extends a different secret.
+
+### Counter Probes {#probes}
+
+If replay detection calls for
+[counter resynchronization](../uep-0007.md#counter-resynchronization) on
+Confirm or Confirmed, the receiver discards the message and may send an
+[Echo Request](../uep-0006.md#echo) with a fresh nonce. The request and
+response use the same keys and carriage as the discarded message, encryption,
+a 16-byte MIC, and no acknowledgment request. A node answers such a request
+under its offered secret even while waiting for Confirmed. A redeemer uses
+its full source address for these probes. When trying a token, an issuer
+accepts an Echo Response only if it matches the outstanding probe under
+that candidate secret.
+
+The probe can restore a counter baseline. It neither consumes a token nor
+switches a secret. The sender retries Confirm with a fresh counter.
+
 ## Forward Secrecy Sessions {#sessions}
 
 The two ephemeral addresses of a [session](../uep-0009.md#sessions) hold no pair
@@ -353,10 +440,11 @@ secret of their own. They derive their
 [PFS Session Response](../uep-0009.md#pfs-session-response): `ss`, `PK_a`, and
 `PK_b` are the ephemeral addresses', and `P` is that secret.
 
-That secret is the session's for as long as the session lasts. A later change
-to the secret the two long-term addresses hold does not change it. A session
-whose response was secured with the empty secret has the keys UEP-0009 gives
-it.
+A session whose response was secured with the empty secret has the keys
+UEP-0009 gives it. When a node switches or forgets the pair secret, it
+abandons any session handshake with the peer, ends the session locally,
+and [erases its ephemeral private key](../uep-0009.md#session-lifetime).
+It need not send End PFS Session. A new session requires a new handshake.
 
 ## A Peer without the Secret {#missing}
 
@@ -365,29 +453,38 @@ secret, and the peer does not accept what it sends. Neither node can repair
 this on its own: a message that restored the empty secret would let anyone
 who can compute the pair's X25519 shared secret do the same.
 
-- A node MAY try the empty secret's keys on a unicast or group unicast that
-  no secret it holds verifies. When they verify, and
+- A node MAY try the empty secret's keys for diagnosis on a unicast or
+  group unicast that no secret it holds verifies. When they verify, and
   [replay detection](../uep-0007.md#replay-detection) would accept the packet's
   frame counter, the node discards the packet without acknowledging it or
   recording its counter. It MAY then send **Secret Missing** to the source.
 - Secret Missing is secured with the empty secret's keys and requests no
   acknowledgment. A node SHOULD send a peer at most one per hour, and never
   sends one in answer to a Secret Missing.
-- A node that accepts a Secret Missing from a peer learns that the peer holds
-  a secret it does not. It changes nothing.
+- A node MAY tell its holder of a possible mismatch. It discards both the
+  diagnostic packet and Secret Missing before recording a counter, acting
+  on an Ack MIC option, or initiating counter resynchronization. Neither
+  changes any secret or exchange.
 
-Each node MAY tell its holder. The pair holds a secret in common again once
-one of them redeems a [token](#tokens) from the other.
+If an offer is outstanding, the sender first [retries Confirm](#retrying).
+If the two current secrets differ and no pending secret bridges them, the
+same token will extend them to two different secrets.
 
-A node's holder MAY also direct it to forget the secrets it holds for a peer,
-which leaves the empty secret as its current one. A node never does so on its
-own.
+If the holders establish that a token expired unused or was withdrawn
+before redemption, the redeemer's holder may cancel the offer, leaving the
+current secret in place. A missing reply alone cannot tell the redeemer
+whether the token was used.
+
+Only a node's holder may direct it to forget the pair's secrets. The node
+ends any exchange and [session](#sessions) with the peer, erases the
+current and pending secrets, and returns to the empty secret. Once both
+nodes hold the empty secret, they can pair again with a fresh [token](#tokens).
 
 ## Limits {#limits}
 
 An ML-KEM-768 exchange carries 2272 bytes of key and ciphertext: at least
 eleven packets at the [LoRa MTU](../uep-0012.md#framing), beside its Propose,
-Accept, and Confirm.
+Accept, Confirm, and Confirmed.
 
 **A responder** SHOULD:
 
@@ -415,9 +512,10 @@ registry, the payload type Pair, carried by unicast and group unicast only.
 Until it is allocated, the payload type is the
 [experimental value](../uep-0001.md#experimental-values) 60001.
 
-This UEP creates the **Pair Secret Methods** registry: values 0 to 255,
-allocated by a standards UEP that states whether the method starts or extends
-a secret. Value 0 is reserved, and values 240 to 255 are
+This UEP creates the **Pair Secret Methods** registry. Values 0 to 255 are
+allocated by a standards UEP that defines how the nodes obtain the method's
+`INPUT` and `CONTEXT` for [derivation](#derivation). Value 0 is reserved,
+and values 240 to 255 are
 [experimental](../uep-0001.md#experimental-values). This UEP allocates:
 
 | Value | Method | Defined in |
@@ -447,18 +545,23 @@ A pair secret does not protect:
 ### Tokens {#token-security}
 
 A token is as secret as the path its URI took. Anyone who reads the URI
-before the token is redeemed can redeem it first, under an address of their
-own; the intended redeemer's Confirm then goes unanswered, which its holder
-sees. Anyone who reads the URI at any time, and can also compute the pair's
-X25519 shared secret, can derive the secret the token started.
+before redemption can redeem it first under an address of their own. The
+intended redeemer's Confirm then goes unanswered.
 
-A token sent over the mesh under keys that rest on X25519 alone is read the
-same way. An issuer MUST NOT send one under the empty secret's keys, nor
-between the [session keys](../uep-0022.md#session-keys) of a Meet exchange.
+For a pair extending the empty secret, anyone who learns the token and the
+two addresses can derive the pair secret. Deriving the pairwise keys also
+takes the X25519 shared secret. For an established pair, even someone who
+knows both the token and the X25519 shared secret still needs the current
+pair secret to produce a valid Confirm.
 
-A later ML-KEM-768 exchange shuts out a reader of the URI who only records
-traffic. It does not shut out one who alters it, as the next section
-describes.
+An attacker who records a token sent under keys that rest on X25519 alone
+can read it on learning the X25519 shared secret. An issuer MUST NOT send
+one under the empty secret's keys, nor between the
+[session keys](../uep-0022.md#session-keys) of a Meet exchange.
+
+A later ML-KEM-768 exchange protects subsequent traffic against a reader of
+the URI who only records the exchange. Protection against an active attacker
+depends on the keys that carry the exchange.
 
 Redeeming a token gives the redeemer a pair secret with the issuer. Whether
 the redeemer becomes a saved contact is for the issuer's holder to decide.
@@ -477,9 +580,8 @@ An exchange is as authentic as the keys that carry it:
 - **By group unicast, over the empty secret**, the
   [keys](../uep-0007.md#group-unicast-keys) require the group's as well, so
   that attacker must also hold the group key.
-- **Over a secret that is not empty**, the exchange is as authentic as that
-  secret. A pair that starts a secret from a token and then extends it with
-  ML-KEM-768 relies on X25519 for neither secrecy nor authenticity.
+- **Over a nonempty secret**, an attacker who knows the X25519 shared secret
+  still needs the pair secret to impersonate either node to the other.
 
 A group key is only as secret as its own history. One that reached a member
 in a packet secured under the empty secret is known to anyone who recorded
@@ -493,21 +595,24 @@ discloses its state to the peer.
 
 ### Extending {#extending-security}
 
-Deriving an extended secret takes the secret it extends and the method's
-input, so extending never makes a secret easier to derive. Starting a secret
-from a token discards what the pair held, and rests on the token alone.
+Each step takes both the current secret and the method's input. Disclosure
+of a later input alone does not reveal an earlier secret. If the current
+secret leaks, a fresh input unknown to the attacker can protect subsequent
+traffic once the nodes switch. An attacker who can still read either
+node's storage can learn the new secret there.
+
+Order matters. Extending a secret with two inputs in opposite orders gives
+different results. The nodes resolve [crossed offers](#crossed-offers)
+before taking another step.
 
 ### Refusing the Empty Secret {#downgrade}
 
-Once a node's previous secret is erased, it accepts nothing from its peer
-under the empty secret. An attacker who can compute the pair's X25519 shared
-secret therefore cannot send as the peer by claiming that the peer lost its
-secret.
-
-A Secret Missing is secured with the empty secret's keys, so such an attacker
-can forge one. It moves no key. A holder who answers one by directing a node
-to forget its secrets has done what the attacker wanted; redeeming a token in
-person has not.
+From the moment a node switches, it refuses traffic secured with the empty
+secret. Anyone who can compute the pair's X25519 shared secret can forge
+a unicast Secret Missing. A holder who forgets the pair secret on that
+evidence alone exposes the pair to impersonation. The holders should verify
+the loss independently and exchange a fresh token in person before resuming
+sensitive traffic.
 
 ### Forward Secrecy {#forward-secrecy}
 
@@ -528,15 +633,13 @@ any unicast with a full source address does.
 
 ### Resource Use {#resource-use}
 
-A Propose and its Accept are small, and a responder commits nothing until it
-accepts. An ML-KEM-768 initiator sends its whole encapsulation key before the
-responder sends any ciphertext, so a responder never sends more than it has
-received. A node that cannot authenticate to a responder cannot start an
-exchange with it.
+A responder receives the entire encapsulation key before sending any
+ciphertext. Pending secrets can outlive exchanges. A node should account
+for durable storage when admitting a new peer or accepting a Propose.
 
-Each unicast with a full source address and a 16-byte MIC that an issuer
-cannot verify costs it one X25519 computation, as it does without this UEP,
-and one trial for each outstanding token.
+An issuer can reuse the same X25519 computation across all the key trials
+for a packet. A packet eligible for [redemption](#redemption) that no key
+verifies costs one extra derivation and MIC trial per outstanding token.
 
 ## References {#references}
 
@@ -553,7 +656,7 @@ lower of the two.
 
 ### Token {#token-vectors}
 
-A token starts a secret for Node A and Node B:
+Node A and Node B extend the empty secret with a token.
 
 ```text
 Token:  A0 A1 A2 A3 A4 A5 A6 A7 A8 A9 AA AB AC AD AE AF
@@ -574,22 +677,26 @@ umsh:n:GySVDr1omr3GTodgWFH7qD1ZKav9C5NMPFjdpwb33LvU?pt=Bp3BbhbyBNoTt3LgewDgCf2ck
 
 ### Redemption {#redemption-vectors}
 
-Node B redeems the token. Its Confirm is an acknowledgment-requested unicast
-to Node A carrying its full address, frame counter 1, secured with the keys
-above:
+Node B redeems the token. Its Confirm to Node A carries B's full address
+and frame counter 1. Both packets use the keys above and request no
+acknowledgment.
 
 ```text
-Packet:  DC ED 54 A5 6C 28 FD 05 8C 18 C8 8C 6C CE 2A F9
+Packet:  D4 ED 54 A5 6C 28 FD 05 8C 18 C8 8C 6C CE 2A F9
          81 D2 D1 1C 85 1B 12 3E D5 B6 9B 78 76 77 3E D0
-         99 EA 3F 83 E0 00 00 00 01 FF 0E 83 35 6E 2F 42
-         60 8C D3 80 80 BE AB 60 A1 16 FE EE AE D5
-V, MIC:  2F 42 60 8C D3 80 80 BE AB 60 A1 16 FE EE AE D5
+         99 EA 3F 83 E0 00 00 00 01 FF E6 25 EE 48 CF E5
+         FD 8F 2F 9F 9D 80 0E BD 95 4F 06 8E 27 D4
+V, MIC:  CF E5 FD 8F 2F 9F 9D 80 0E BD 95 4F 06 8E 27 D4
 ```
 
-Node A's MAC ack:
+Node A switches and sends Confirmed to Node B with A's node hint and
+frame counter 1.
 
 ```text
-Packet:  C8 2F 42 60 8C 51 2A 56 B1
+Packet:  D0 6C 28 FD ED 54 A5 E0 00 00 00 01 FF F1 D1 33
+         A2 6C ED 15 EF 05 9D B2 F7 03 86 F8 02 A3 A8 3D
+         09
+V, MIC:  6C ED 15 EF 05 9D B2 F7 03 86 F8 02 A3 A8 3D 09
 ```
 
 ### ML-KEM-768 {#ml-kem-vectors}
@@ -627,6 +734,18 @@ P:      F2 9C 3B 69 62 D1 5E 14 C2 C9 18 21 77 76 08 25
         57 AE B5 96 70 12 E1 7B DF 26 86 C6 00 02 FC CF
 ```
 
+### A Second Token {#second-token-vectors}
+
+Starting with `P` from the [Token](#token-vectors) vector, both nodes extend
+it directly with another token. The resulting `P` is shown below.
+
+```text
+Token:  C0 C1 C2 C3 C4 C5 C6 C7 C8 C9 CA CB CC CD CE CF
+        D0 D1 D2 D3 D4 D5 D6 D7 D8 D9 DA DB DC DD DE DF
+P:      EE 47 0B 27 12 AB F9 5B 7D 65 74 AD 6F F5 A8 79
+        92 A7 54 C4 36 8F AE DC 2A 15 D4 11 84 F6 BF 1E
+```
+
 ### Payloads {#payload-vectors}
 
 Each is a payload, starting with the experimental payload type 60001
@@ -640,5 +759,22 @@ Each is a payload, starting with the experimental payload type 60001
 | Data at offset 226, its first four bytes | `E1 D4 03 03 12 34 00 E2 79 63 E4 37` |
 | End (Busy) | `E1 D4 03 04 12 34 01` |
 | Secret Missing | `E1 D4 03 05` |
+| Confirmed | `E1 D4 03 06` |
 
 The Data carries bytes of the encapsulation key above, from offset 226.
+
+### Switching Examples {#switching-examples}
+
+In each case A and B begin with the same current secret `P`. B offers
+`Q`. B's address is lower than A's.
+
+| Event | Result |
+|---|---|
+| Confirm is lost | Both keep `P`. B retries under `Q` with a new counter. |
+| A probes B's counter under `Q` | B answers under `Q`. Neither node switches until confirmation resumes. |
+| The exchange times out after B sends Confirm, before A receives it | A retains its prepared `Q` and B its offered `Q`. A can still accept Confirm. |
+| A switches and Confirmed is lost | A holds only `Q`. B retains `P` and its offer of `Q` across a restart. A answers B's fresh Confirm under `Q` even after the token expires. |
+| B receives a MAC ack or a packet under `P` carrying an Ack MIC | B keeps its offer. |
+| B accepts a new encrypted text message from A under `Q` with a 16-byte MIC | B switches to `Q` and delivers the message. |
+| A and B each redeem the other's token and send Confirm before receiving one | B keeps its offer. A drops its offer, installs `Q`, and returns Confirmed. B installs `Q`. |
+| A receives a packet under `P` after switching | A neither delivers it nor advances B's counter. |
