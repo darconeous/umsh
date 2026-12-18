@@ -809,15 +809,16 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
             fill("M-1.2 4.6 A1.2 1.2 0 1 0 1.2 4.6 A1.2 1.2 0 1 0 -1.2 4.6 Z"),
         ],
     ),
-    // A ping answered only on its retry: the retry arrows, drawn over a
-    // disc as the check is.
+    // A ping answered only on its retry: a clockwise arrow coming around
+    // again, drawn over a disc as the check is. The head is solid and
+    // tangent to the arc, filling the gap it leaves at the top right.
     (
         "RETRY",
         16,
-        0.85,
+        1.0,
         &[
-            stroke("M5.7 -1.1 A5.7 5.7 0 1 0 2 5.4", 2.2),
-            stroke("M8.9 -4.1 L5.7 0.1 L1.9 -3.3", 2.2),
+            stroke("M4.98 0.26 A5.0 5.0 0 1 1 -0.87 -4.22", 2.0),
+            fill("M-1.42 -7.38 L3.66 -5.02 L-0.31 -1.07 Z"),
         ],
     ),
     // A way out a ping's answer did not report: a question mark in a ring.
