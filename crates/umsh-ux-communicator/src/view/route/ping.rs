@@ -155,7 +155,7 @@ fn latest_row(
                         (theme::GREEN, &icon::CHECK)
                     };
                     ui.stack(|ui| {
-                        ui.mask(&icon::MARK_DISC).color(disc);
+                        ui.circle().fill(disc).size(MARK, MARK);
                         ui.mask(mark).color(theme::BACKGROUND);
                     })
                     .align_children(Alignment::CENTER)

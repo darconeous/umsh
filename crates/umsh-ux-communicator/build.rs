@@ -573,14 +573,6 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
     ("BACK", 14, 1.0, &[stroke("M3 -6 L-3 0 L3 6", 2.0)]),
     ("CHEVRON", 14, 1.0, &[stroke("M-3 -6 L3 0 L-3 6", 2.0)]),
     ("CHECK", 16, 1.0, &[stroke("M-5 0 L-1.5 4 L5 -4", 2.2)]),
-    // The disc the Ping screen sets its check or retry mark on, smoothed
-    // as the circle primitive is not.
-    (
-        "MARK_DISC",
-        22,
-        1.0,
-        &[fill("M-11 0 A11 11 0 1 0 11 0 A11 11 0 1 0 -11 0 Z")],
-    ),
     // The map's buttons: Move's four arrows, zooming in and out, north,
     // and the pin over a map with nothing on it.
     (

@@ -2,10 +2,12 @@
 //! buffer, all clipped.
 //!
 //! The engine paints nodes through these, and so do a [`Font`] and a
-//! canvas node. Each works a span at a time, never a pixel at a time.
+//! canvas node. Each works a span at a time; only a circle's edge goes a
+//! pixel at a time.
 //!
-//! Shapes are not antialiased: a pixel is in or out by the rule
-//! `embedded-graphics` 0.8 uses for the same shape.
+//! Circles are antialiased, their edge pixels blended by how much of each
+//! they cover. Rectangles, rounded or not, are not: a pixel is in or out by
+//! the rule `embedded-graphics` 0.8 uses for the same shape.
 //!
 //! [`Font`]: crate::Font
 
@@ -174,40 +176,53 @@ impl Painter<'_> {
         }
     }
 
-    /// Fills the circle inside `rect`.
+    /// Fills the circle inside `rect`, its edge smoothed.
     pub fn fill_circle(&mut self, rect: Rect, color: Rgb565) {
         let circle = Circle::inscribed(rect);
-        let threshold = threshold(circle.diameter);
+        let d = circle.diameter;
         let pattern = pattern(color);
-        for y in self.rows(circle.top, circle.top + circle.diameter) {
-            if let Some((x0, x1)) = circle.span(y, threshold) {
-                self.paint_span(y, x0, x1, pattern);
+        for y in self.rows(circle.top, circle.top + d) {
+            if let Some([x0, solid0, solid1, x1]) = circle.run(y, d) {
+                let cover = |x| circle.cover(x, y, d);
+                self.paint_cover(y, x0, solid0, pattern, cover);
+                self.paint_span(y, solid0, solid1, pattern);
+                self.paint_cover(y, solid1, x1, pattern, cover);
             }
         }
     }
 
-    /// Strokes the inside edge of the circle inside `rect`, `width` wide.
+    /// Strokes the inside edge of the circle inside `rect`, `width` wide,
+    /// both its edges smoothed. A stroke as wide as the radius is a fill.
     pub fn stroke_circle(&mut self, rect: Rect, width: u32, color: Rgb565) {
         if width == 0 {
             return;
         }
         let circle = Circle::inscribed(rect);
-        let outer = threshold(circle.diameter);
-        // The hole shares the circle's center, so its rows' spans come from
-        // the same center with a smaller threshold.
-        let hole_diameter = circle.diameter - 2 * i64::from(width);
-        let inner = (hole_diameter > 0).then(|| threshold(hole_diameter));
+        let d = circle.diameter;
+        // The hole shares the circle's center.
+        let hole = d - 2 * i64::from(width);
+        if hole <= 0 {
+            return self.fill_circle(rect, color);
+        }
         let pattern = pattern(color);
-        for y in self.rows(circle.top, circle.top + circle.diameter) {
-            let Some((x0, x1)) = circle.span(y, outer) else {
+        for y in self.rows(circle.top, circle.top + d) {
+            let Some([x0, solid0, solid1, x1]) = circle.run(y, d) else {
                 continue;
             };
-            match inner.and_then(|inner| circle.span(y, inner)) {
-                Some((hole0, hole1)) => {
-                    self.paint_span(y, x0, hole0, pattern);
-                    self.paint_span(y, hole1, x1, pattern);
+            let outer = |x| circle.cover(x, y, d);
+            self.paint_cover(y, x0, solid0, pattern, outer);
+            self.paint_cover(y, solid1, x1, pattern, outer);
+            // The hole's edge lies within the solid run, the hole being at
+            // least a pixel in from the edge.
+            match circle.run(y, hole) {
+                Some([h0, open0, open1, h1]) => {
+                    let inner = |x| 255 - circle.cover(x, y, hole);
+                    self.paint_span(y, solid0, h0, pattern);
+                    self.paint_cover(y, h0, open0, pattern, inner);
+                    self.paint_cover(y, open1, h1, pattern, inner);
+                    self.paint_span(y, h1, solid1, pattern);
                 }
-                None => self.paint_span(y, x0, x1, pattern),
+                None => self.paint_span(y, solid0, solid1, pattern),
             }
         }
     }
@@ -486,6 +501,29 @@ impl Painter<'_> {
             for pixel in bytes.as_chunks_mut::<2>().0 {
                 *pixel = blend.over(*pixel);
             }
+        }
+    }
+
+    /// One run of row `y` blended pixel by pixel, by `cover` of each
+    /// column, 0 (none) to 255 (all), faded by the painter's alpha: a
+    /// smoothed edge.
+    fn paint_cover(
+        &mut self,
+        y: i64,
+        x0: i64,
+        x1: i64,
+        pattern: [u8; 2],
+        cover: impl Fn(i64) -> u8,
+    ) {
+        let alpha = self.alpha;
+        if alpha == 0 {
+            return;
+        }
+        let Some((bytes, start)) = self.span_mut(y, x0, x1) else {
+            return;
+        };
+        for (x, pixel) in (start..).zip(bytes.as_chunks_mut::<2>().0) {
+            blend_into(pixel, pattern, scale(cover(x), alpha));
         }
     }
 }
@@ -879,16 +917,37 @@ impl Circle {
         }
     }
 
-    /// Row `y`'s run of the circle with this center and `threshold`, from
-    /// its first pixel to one past its last, if the row has one.
-    fn span(&self, y: i64, threshold: i64) -> Option<(i64, i64)> {
+    /// Row `y`'s run of the circle `diameter` across with this center (the
+    /// circle's own or a hole's, so `diameter` has its parity), if the row
+    /// has one: its first covered pixel, its first and one past its last
+    /// wholly covered one, and one past its last covered one. With none
+    /// wholly covered, the middle two are the run's end.
+    fn run(&self, y: i64, diameter: i64) -> Option<[i64; 4]> {
         let dy = 2 * y - self.center_y2;
-        let dx = half_extent(threshold - dy * dy, self.center_x2 % 2 != 0)?;
+        let odd = self.center_x2 % 2 != 0;
+        // By `cover`, covered where the squared doubled distance is under
+        // `(d + 1)²`, and wholly from `(d - 1)²` in.
+        let reach = half_extent((diameter + 1).pow(2) - dy * dy, odd)?;
+        let solid = half_extent((diameter - 1).pow(2) - dy * dy + 1, odd);
         // `center_x2 ± dx` is even: the doubled pixel positions.
-        Some((
-            (self.center_x2 - dx).div_euclid(2),
-            (self.center_x2 + dx).div_euclid(2) + 1,
-        ))
+        let at = |dx: i64| (self.center_x2 + dx).div_euclid(2);
+        let end = at(reach) + 1;
+        let [solid0, solid1] = solid.map_or([end; 2], |dx| [at(-dx), at(dx) + 1]);
+        Some([at(-reach), solid0, solid1, end])
+    }
+
+    /// How much of pixel `(x, y)` the circle `diameter` across with this
+    /// center covers, 0 to 255: `r + ½` less the pixel center's distance,
+    /// within 0 and 1. The distance is taken across that band linearly in
+    /// its square, `((r + ½)² - dist²) / 2r`, no root needed: exact at
+    /// both ends, over by at most `1 / 8r` between.
+    fn cover(&self, x: i64, y: i64, diameter: i64) -> u8 {
+        let (dx, dy) = (2 * x - self.center_x2, 2 * y - self.center_y2);
+        // Doubled: `4((r + ½)² - dist²)` over `4 * 2r`.
+        let band = 4 * diameter;
+        let reach = ((diameter + 1).pow(2) - dx * dx - dy * dy).clamp(0, band);
+        // At most 255, and `255 * band` fits: diameters are capped.
+        (255 * reach / band) as u8
     }
 }
 
@@ -1004,7 +1063,7 @@ mod tests {
         DrawTarget, OriginDimensions, Pixel, Point as EgPoint, Primitive, Size as EgSize,
     };
     use embedded_graphics::primitives::{
-        Circle as EgCircle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle, StrokeAlignment,
+        PrimitiveStyleBuilder, Rectangle, RoundedRectangle, StrokeAlignment,
     };
 
     use super::*;
@@ -1135,24 +1194,6 @@ mod tests {
         grid.art()
     }
 
-    fn eg_circle(w: u32, h: u32, at: Point, diameter: u32, stroke: u32) -> Vec<String> {
-        let mut grid = Grid::new(w, h);
-        let style = if stroke == 0 {
-            PrimitiveStyleBuilder::new().fill_color(BinaryColor::On)
-        } else {
-            PrimitiveStyleBuilder::new()
-                .stroke_color(BinaryColor::On)
-                .stroke_width(stroke)
-                .stroke_alignment(StrokeAlignment::Inside)
-        }
-        .build();
-        EgCircle::new(EgPoint::new(at.x, at.y), diameter)
-            .into_styled(style)
-            .draw(&mut grid)
-            .unwrap();
-        grid.art()
-    }
-
     /// The `embedded-graphics` rule for a square-radius rounded rectangle,
     /// pixel by pixel, written out from its source.
     fn rule_rounded(w: u32, h: u32, rect: Rect, radius: u32) -> Vec<String> {
@@ -1186,26 +1227,6 @@ mod tests {
             .map(|y| {
                 (0..i64::from(w))
                     .map(|x| if inside(x, y) { '#' } else { '.' })
-                    .collect()
-            })
-            .collect()
-    }
-
-    /// The circle rule pixel by pixel, written out from its source.
-    fn rule_circle(w: u32, h: u32, at: Point, d: u32) -> Vec<String> {
-        let d = i64::from(d);
-        let (cx, cy) = (2 * i64::from(at.x) + d - 1, 2 * i64::from(at.y) + d - 1);
-        (0..i64::from(h))
-            .map(|y| {
-                (0..i64::from(w))
-                    .map(|x| {
-                        let (dx, dy) = (2 * x - cx, 2 * y - cy);
-                        if dx * dx + dy * dy < threshold(d) {
-                            '#'
-                        } else {
-                            '.'
-                        }
-                    })
                     .collect()
             })
             .collect()
@@ -1462,50 +1483,226 @@ mod tests {
     }
 
     #[test]
-    fn circles_match_embedded_graphics() {
-        for d in [1, 2, 3, 4, 5, 6, 7, 16, 31] {
-            let at = Point::new(1, 2);
-            let (w, h) = (d + 3, d + 4);
-            let filled = ours(w, h, |p| p.fill_circle(Rect::new(at, Size::new(d, d)), FG));
-            assert_eq!(filled, eg_circle(w, h, at, d, 0), "diameter {d}");
-            assert_eq!(filled, rule_circle(w, h, at, d), "rule {d}");
-            for width in [1, 2, 3] {
-                assert_eq!(
-                    ours(w, h, |p| {
-                        p.stroke_circle(Rect::new(at, Size::new(d, d)), width, FG);
-                    }),
-                    eg_circle(w, h, at, d, width),
-                    "diameter {d}, width {width}"
+    fn circle_by_hand() {
+        // One pixel: whole.
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.fill_circle(r(1, 1, 1, 1), FG));
+        assert_eq!(frame.art(), ["...", ".#.", "..."]);
+        // Two across: each pixel center a half pixel's diagonal in.
+        let mut frame = Frame::new(2, 2);
+        frame.draw(|p| p.fill_circle(r(0, 0, 2, 2), FG));
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            assert_eq!(frame.at(x, y), blend(pattern(BG), FG, 223), "({x}, {y})");
+        }
+        // Three across: a solid cross, its corners two thirds in.
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.fill_circle(r(0, 0, 3, 3), FG));
+        assert_eq!(frame.art(), [".#.", "###", ".#."]);
+        for (x, y) in [(0, 0), (2, 0), (0, 2), (2, 2)] {
+            assert_eq!(frame.at(x, y), blend(pattern(BG), FG, 170), "({x}, {y})");
+        }
+        // Nothing at all.
+        let art = ours(3, 3, |p| {
+            p.fill_circle(r(1, 1, 0, 0), FG);
+            p.fill_circle(r(1, 1, 3, 0), FG);
+            p.stroke_circle(r(1, 1, 0, 2), 1, FG);
+        });
+        assert_eq!(art, ["..."; 3]);
+    }
+
+    /// The fraction of pixel `(x, y)` that `FG` covers, over `BG`.
+    fn covered(frame: &Frame, x: u32, y: u32) -> f64 {
+        let green = (u16::from_be_bytes(frame.at(x, y)) >> 5) & 0x3f;
+        f64::from(green) / 63.0
+    }
+
+    #[test]
+    fn circles_are_round_and_smooth() {
+        for d in 1..=41u32 {
+            let at = Point::new(2, 3);
+            let (w, h) = (d + 4, d + 5);
+            let mut frame = Frame::new(w, h);
+            frame.draw(|p| p.fill_circle(Rect::new(at, Size::new(d, d)), FG));
+            let (left, top) = (at.x as u32, at.y as u32);
+            let mut total = 0.0;
+            for y in 0..h {
+                for x in 0..w {
+                    let inside = (left..left + d).contains(&x) && (top..top + d).contains(&y);
+                    if !inside {
+                        assert_eq!(frame.at(x, y), pattern(BG), "{d}: ({x}, {y}) outside");
+                        continue;
+                    }
+                    let (mx, my) = (2 * left + d - 1 - x, 2 * top + d - 1 - y);
+                    let pixel = frame.at(x, y);
+                    assert_eq!(pixel, frame.at(mx, y), "{d}: ({x}, {y}) across");
+                    assert_eq!(pixel, frame.at(x, my), "{d}: ({x}, {y}) down");
+                    let (tx, ty) = (y - top + left, x - left + top);
+                    assert_eq!(pixel, frame.at(tx, ty), "{d}: ({x}, {y}) diagonal");
+                    // A pixel's center a pixel or more inside the edge:
+                    // solid.
+                    let (dx, dy) = (
+                        2 * i64::from(x) - i64::from(2 * left + d - 1),
+                        2 * i64::from(y) - i64::from(2 * top + d - 1),
+                    );
+                    if dx * dx + dy * dy <= i64::from(d).saturating_sub(2).pow(2) {
+                        assert_eq!(pixel, pattern(FG), "{d}: ({x}, {y}) solid");
+                    }
+                    total += covered(&frame, x, y);
+                }
+            }
+            let area = core::f64::consts::PI * f64::from(d) * f64::from(d) / 4.0;
+            assert!(
+                (total - area).abs() <= f64::from(d) * 0.5,
+                "{d}: covers {total}, not {area}"
+            );
+        }
+    }
+
+    #[test]
+    fn circle_is_centered_in_its_rect() {
+        let square = ours(9, 4, |p| p.fill_circle(r(2, 0, 4, 4), FG));
+        let wide = ours(9, 4, |p| p.fill_circle(r(0, 0, 9, 4), FG));
+        assert_eq!(wide, square);
+        let mut square = Frame::new(3, 8);
+        square.draw(|p| p.fill_circle(r(0, 2, 3, 3), FG));
+        let mut tall = Frame::new(3, 8);
+        tall.draw(|p| p.fill_circle(r(0, 0, 3, 8), FG));
+        assert_eq!(tall.bytes, square.bytes);
+    }
+
+    #[test]
+    fn circle_stroke_leaves_a_smooth_hole() {
+        for d in 1..=33u32 {
+            for width in 1..=4u32 {
+                let (n, rect) = (d + 2, r(1, 1, d, d));
+                let mut fill = Frame::new(n, n);
+                fill.draw(|p| p.fill_circle(rect, FG));
+                let mut ring = Frame::new(n, n);
+                ring.draw(|p| p.stroke_circle(rect, width, FG));
+                let hole = i64::from(d) - 2 * i64::from(width);
+                if hole <= 0 {
+                    assert_eq!(ring.bytes, fill.bytes, "{d} by {width}: a fill");
+                    continue;
+                }
+                let mut total = 0.0;
+                for y in 0..n {
+                    for x in 0..n {
+                        let c = i64::from(d) + 1;
+                        let (dx, dy) = (2 * i64::from(x) - c, 2 * i64::from(y) - c);
+                        let far = dx * dx + dy * dy;
+                        let (pixel, at) = (ring.at(x, y), (x, y));
+                        if far <= (hole - 1).pow(2) {
+                            assert_eq!(pixel, pattern(BG), "{d} by {width}: {at:?} in the hole");
+                        } else if far >= (hole + 1).pow(2) {
+                            // Clear of the hole's edge: as the fill.
+                            assert_eq!(pixel, fill.at(x, y), "{d} by {width}: {at:?}");
+                        } else {
+                            let (a, b) = (covered(&ring, x, y), covered(&fill, x, y));
+                            assert!(a <= b, "{d} by {width}: {at:?} {a} over {b}");
+                        }
+                        assert_eq!(pixel, ring.at(n - 1 - x, y), "{d} by {width}: {at:?}");
+                        assert_eq!(pixel, ring.at(x, n - 1 - y), "{d} by {width}: {at:?}");
+                        total += covered(&ring, x, y);
+                    }
+                }
+                let quarter = core::f64::consts::PI / 4.0;
+                let (d, hole) = (f64::from(d), hole as f64);
+                let area = quarter * (d * d - hole * hole);
+                assert!(
+                    (total - area).abs() <= d,
+                    "{d} by {width}: covers {total}, not {area}"
                 );
+            }
+        }
+        // Width zero: nothing.
+        assert_eq!(
+            ours(4, 4, |p| p.stroke_circle(r(0, 0, 4, 4), 0, FG)),
+            ["...."; 4]
+        );
+    }
+
+    #[test]
+    fn circle_clipped_matches_unclipped() {
+        let full = |paint: &dyn Fn(&mut Painter<'_>)| {
+            let mut frame = Frame::new(20, 20);
+            frame.draw(|p| paint(p));
+            frame
+        };
+        type Paint = fn(&mut Painter<'_>);
+        let shapes: [Paint; 2] = [
+            |p| p.fill_circle(r(1, 2, 17, 17), FG),
+            |p| p.stroke_circle(r(1, 2, 16, 16), 3, FG),
+        ];
+        for paint in shapes {
+            let whole = full(&paint);
+            for clip in [
+                r(3, 4, 7, 9),
+                r(0, 0, 9, 20),
+                r(12, 15, 20, 20),
+                r(5, 0, 1, 1),
+            ] {
+                let clipped = full(&|p: &mut Painter<'_>| paint(&mut p.clip_to(clip)));
+                for y in 0..20 {
+                    for x in 0..20 {
+                        let inside = clip.contains(Point::new(x as i32, y as i32));
+                        let want = if inside { whole.at(x, y) } else { pattern(BG) };
+                        assert_eq!(clipped.at(x, y), want, "{clip:?} ({x}, {y})");
+                    }
+                }
+            }
+        }
+        // Off the frame's top left: the window of the same circle drawn
+        // whole.
+        let whole = full(&|p| p.fill_circle(r(1, 2, 17, 17), FG));
+        let mut part = Frame::new(10, 10);
+        part.draw(|p| p.fill_circle(r(-5, -6, 17, 17), FG));
+        for y in 0..10 {
+            for x in 0..10 {
+                assert_eq!(part.at(x, y), whole.at(x + 6, y + 8), "({x}, {y})");
             }
         }
     }
 
     #[test]
-    fn circle_by_hand() {
-        assert_eq!(
-            ours(4, 4, |p| p.fill_circle(r(0, 0, 4, 4), FG)),
-            [".##.", "####", "####", ".##."]
-        );
-        assert_eq!(
-            ours(5, 5, |p| p.fill_circle(r(0, 0, 5, 5), FG)),
-            [".###.", "#####", "#####", "#####", ".###."]
-        );
-        assert_eq!(
-            ours(5, 5, |p| p.stroke_circle(r(0, 0, 5, 5), 1, FG)),
-            [".###.", "##.##", "#...#", "##.##", ".###."]
-        );
+    fn circle_at_the_largest_diameter() {
+        // Centered half a pixel off the frame's top left corner: all of
+        // the frame is well inside.
+        let big = 1 << 29;
+        let art = ours(4, 4, |p| {
+            p.fill_circle(r(-(1 << 28), -(1 << 28), big, big), FG);
+        });
+        assert_eq!(art, ["####"; 4]);
+        // Past the cap, as large; stroked, its edge far off the frame.
+        let capped = ours(4, 4, |p| {
+            p.fill_circle(r(i32::MIN + 1, i32::MIN + 1, u32::MAX, u32::MAX), FG);
+        });
+        assert_eq!(capped, art);
+        let art = ours(4, 4, |p| {
+            p.stroke_circle(r(-(1 << 28), -(1 << 28), big, big), 9, FG);
+        });
+        assert_eq!(art, ["...."; 4]);
     }
 
     #[test]
-    fn circle_is_centered_in_its_rect() {
-        let wide = ours(9, 4, |p| p.fill_circle(r(0, 0, 9, 4), FG));
-        assert_eq!(wide, ["...##....", "..####...", "..####...", "...##...."]);
-        let tall = ours(3, 8, |p| p.fill_circle(r(0, 0, 3, 8), FG));
-        assert_eq!(
-            tall,
-            ["...", "...", ".#.", "###", ".#.", "...", "...", "..."]
-        );
+    fn circle_opacity_scales_its_edge() {
+        for opacity in [0, 1, 128, 254] {
+            let circle = Circle::inscribed(r(0, 0, 9, 9));
+            let mut solid = Frame::new(9, 9);
+            solid.draw(|p| p.fill_circle(r(0, 0, 9, 9), FG));
+            let mut faded = Frame::new(9, 9);
+            faded.draw(|p| p.with_opacity(opacity).fill_circle(r(0, 0, 9, 9), FG));
+            for y in 0..9 {
+                for x in 0..9 {
+                    let cover = circle.cover(i64::from(x), i64::from(y), 9);
+                    assert_eq!(solid.at(x, y), blend(pattern(BG), FG, cover));
+                    assert_eq!(
+                        faded.at(x, y),
+                        blend(pattern(BG), FG, scale(cover, opacity)),
+                        "{opacity} ({x}, {y})"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -1932,8 +2129,13 @@ mod tests {
         assert_eq!(frame.at(1, 0), blend(pattern(BG), FG, scale(8 * 17, 128)));
         assert_eq!(frame.at(2, 0), blend(pattern(BG), red, 128));
         assert_eq!(frame.at(3, 0), blend(pattern(BG), red, 64));
-        for (x, y) in [(0, 1), (1, 2), (2, 1), (3, 2), (4, 1)] {
+        for (x, y) in [(0, 1), (1, 2), (4, 1)] {
             assert_eq!(frame.at(x, y), blend(pattern(BG), FG, 128), "({x}, {y})");
+        }
+        // Two across, the stroke is a fill, its pixels each part covered.
+        for (x, y) in [(2, 1), (3, 2)] {
+            let half = blend(pattern(BG), FG, scale(223, 128));
+            assert_eq!(frame.at(x, y), half, "({x}, {y})");
         }
     }
 
