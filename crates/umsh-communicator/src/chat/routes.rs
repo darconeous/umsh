@@ -431,10 +431,10 @@ impl<S: ChatStore> Chats<S> {
 
     /// Takes a peer's answer to a ping, heard as `rx` says, and what each
     /// repeater it came by measured, `signal`, the nearest first. A
-    /// `truncated` answer names only the repeaters nearest this device; a
-    /// `flooded` one got through only as a Route Retry. `forward` is the
-    /// way out the peer reported, and `retried` says only the Route Retry
-    /// was answered.
+    /// `truncated` answer names only the repeaters nearest this device. A
+    /// `retried` one was answered only as a Route Retry, and a `flooded`
+    /// one as the flooded retry. `forward` is the way out the peer
+    /// reported.
     #[allow(clippy::too_many_arguments)]
     pub fn pong(
         &mut self,

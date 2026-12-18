@@ -63,11 +63,10 @@ pub enum Arrival {
     /// A peer answered a ping. `signal` is what each repeater the answer
     /// came by measured, the nearest first, when there is one for each.
     /// `truncated` says the answer's trace lost its farthest hops in
-    /// transit, so `rx.route_hints` names only the nearest. `flooded`
-    /// says it got through only as a Route Retry, once the route it was
-    /// first sent along had failed. `forward` is the way out, when the
-    /// peer answered with a Route Report; `retried` says only the Route
-    /// Retry was answered.
+    /// transit, so `rx.route_hints` names only the nearest. `retried`
+    /// says only a Route Retry was answered, and `flooded` that the retry
+    /// answered was the flooded one. `forward` is the way out, when the
+    /// peer answered with a Route Report.
     Pong {
         peer: PublicKey,
         round_trip_ms: u64,
