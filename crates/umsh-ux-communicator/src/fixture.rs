@@ -2697,20 +2697,118 @@ impl Store {
         }
     }
 
-    /// The answer to a ping to `peer`: from Pat directly, from Jo by way of
-    /// the route to them, and from Rick across a bridge and a repeater
-    /// nobody named.
+    /// The answer to a ping to `peer`: from Pat directly both ways; from Jo
+    /// out by Riverbend and Ridge Runner and back by Bald Knob, not known
+    /// until it is identified, and Riverbend; and from Rick, answered only
+    /// on the retry and with a plain acknowledgment that says nothing of
+    /// the way out, back across a repeater nobody named and Riverbend,
+    /// which bridged it.
     fn ping_reply(&self, peer: PeerId) -> Option<PingReply> {
+        use crate::model::{LostStretch, PingHop, PingRow, PingWays, Stop, Way};
         let heard = |rssi, snr| Leg::Heard(Signal { rssi, snr });
-        let (carriers, unnamed, legs, round_trip_ms): (&[Carrier], u8, &[Leg], u32) = match peer {
-            1 => (&[], 0, &[Leg::Heard(DIRECT_SIGNAL)], 400),
+        let hint = |carrier: &Carrier| repeater_hint(carrier.address).map(|(hint, _)| hint);
+        let row = |stop, out, back| PingRow { stop, out, back };
+        let hop = |way, number, heard_by, leg| PingHop {
+            way,
+            number: Some(number),
+            heard_by,
+            leg,
+        };
+        let you = row(Stop::You, true, true);
+        let them = row(Stop::Peer, true, true);
+        // The way back's repeaters, the nearest first, how many more it
+        // crossed unnamed, its hops, the nearest first, and how both ways
+        // lay out.
+        let (carriers, unnamed, legs, round_trip_ms, retried, ways): (
+            &[Carrier],
+            u8,
+            &[Leg],
+            u32,
+            bool,
+            PingWays,
+        ) = match peer {
+            1 => (
+                &[],
+                0,
+                &[Leg::Heard(DIRECT_SIGNAL)],
+                400,
+                false,
+                PingWays {
+                    rows: [you, them].into_iter().collect(),
+                    hops: [
+                        hop(Way::Out, 1, 1, heard(-95, 80)),
+                        hop(Way::Back, 1, 0, Leg::Heard(DIRECT_SIGNAL)),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    out_lost: None,
+                    back_lost: None,
+                    out_reported: true,
+                    out_hops: Some(1),
+                    back_hops: Some(1),
+                },
+            ),
             2 => (
                 &[RIVERBEND, BALD_KNOB],
                 0,
                 &[heard(-97, 65), heard(-104, 38), heard(-110, -15)],
                 1_400,
+                false,
+                PingWays {
+                    rows: [
+                        you,
+                        row(Stop::Repeater(hint(&RIVERBEND)?), true, true),
+                        row(Stop::Repeater(hint(&RIDGE_RUNNER)?), true, false),
+                        row(Stop::Repeater(hint(&BALD_KNOB)?), false, true),
+                        them,
+                    ]
+                    .into_iter()
+                    .collect(),
+                    hops: [
+                        hop(Way::Out, 1, 1, heard(-102, 45)),
+                        hop(Way::Out, 2, 2, heard(-108, 10)),
+                        hop(Way::Out, 3, 4, heard(-99, 70)),
+                        hop(Way::Back, 1, 3, heard(-110, -15)),
+                        hop(Way::Back, 2, 1, heard(-104, 38)),
+                        hop(Way::Back, 3, 0, heard(-97, 65)),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    out_lost: None,
+                    back_lost: None,
+                    out_reported: true,
+                    out_hops: Some(3),
+                    back_hops: Some(3),
+                },
             ),
-            _ => (&[RIVERBEND], 1, &[heard(-101, 20), Leg::Bridge], 2_100),
+            _ => (
+                &[RIVERBEND],
+                1,
+                &[Leg::Bridge, heard(-101, 20)],
+                2_100,
+                true,
+                PingWays {
+                    rows: [
+                        you,
+                        row(Stop::Repeater(hint(&RIVERBEND)?), false, true),
+                        them,
+                    ]
+                    .into_iter()
+                    .collect(),
+                    // The hop into Riverbend came from the repeater nobody
+                    // named, so is left out.
+                    hops: [hop(Way::Back, 3, 0, Leg::Bridge)].into_iter().collect(),
+                    out_lost: None,
+                    back_lost: Some(LostStretch {
+                        from_row: 1,
+                        to_row: 2,
+                        unnamed: Some(1),
+                    }),
+                    out_reported: false,
+                    out_hops: None,
+                    back_hops: Some(3),
+                },
+            ),
         };
         let repeaters: Vec<Repeater, MAX_PATH> = carriers
             .iter()
@@ -2723,8 +2821,8 @@ impl Store {
             unnamed: Some(unnamed),
             legs: legs.iter().copied().collect(),
             flooded: false,
-            retried: false,
-            ways: crate::model::PingWays::default(),
+            retried,
+            ways,
         })
     }
 

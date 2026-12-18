@@ -232,8 +232,10 @@ repeater both ways crossed is one row tied to both rails; any other sits
 beside its own rail. Each hop is a numbered triangle pointing the way it was
 sent, just before the stop that heard it, with that reading beside it. The
 wheel walks the repeaters, and focus rings the name, since the rails run
-through every row. A node that answers with a plain ack leaves the way out a
-dotted rail with a question mark.
+through every row. An unmatched hint asks who it is by way of the repeaters
+before it; one only a way out that lost its start names has no such way, so
+it takes no focus, as on the phones. A node that answers with a plain ack
+leaves the way out a dotted rail with a question mark.
 
 ### Manual route
 

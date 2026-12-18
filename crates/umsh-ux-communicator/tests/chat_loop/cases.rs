@@ -22,7 +22,7 @@ use umsh_ux_communicator::nav::{
 use umsh_ux_communicator::model::Cue;
 use umsh_ux_communicator::model::WifiStatus;
 use umsh_ux_communicator::model::{LoraChoice, SPREADING_FACTORS, TRANSMIT_LIMITS};
-use umsh_ux_communicator::model::{Leg, PeerRoute, PingView, RouteKind, route_text};
+use umsh_ux_communicator::model::{Leg, PeerRoute, PingReply, PingView, RouteKind, Way, route_text};
 use umsh_ux_communicator::shell::{Interface, Shell};
 use umsh_ux_communicator::{fixture, ui, zones};
 
@@ -6193,6 +6193,142 @@ fn a_ping_waits_then_shows_the_path_its_answer_took() {
     assert_eq!(earlier.len(), 1);
     assert_eq!(earlier[0].round_trip_ms, Some(1_400));
     assert_eq!(earlier[0].hops, Some(3));
+    assert_eq!(earlier[0].out_hops, Some(3));
+}
+
+/// Pings the saved peer `name` from their page, and waits for the answer.
+fn answered_ping(app: &mut impl Interface, store: &fixture::Store, name: &str) -> PingReply {
+    open_peer(app, name);
+    turn_to(app, keys::PEER_PING);
+    run(app, &[Input::Press]);
+    let at = store.next_deadline().expect("the answer is due");
+    store.advance(at);
+    input::events(app, at);
+    match shown_ping(app.state()) {
+        Some(PingView::Reply(reply)) => reply,
+        other => panic!("no reply: {other:?}"),
+    }
+}
+
+#[test]
+fn turning_walks_the_repeaters_either_way_crossed() {
+    let store = store();
+    let mut app = app!(store);
+    let reply = answered_ping(&mut app, store, "Jo Reyes");
+    // This device, a repeater both ways crossed, one only the way out did,
+    // one only the way back did, and the peer.
+    let ways = &reply.ways;
+    assert_eq!(ways.rows.len(), 5);
+    assert_eq!((ways.rows[1].out, ways.rows[1].back), (true, true));
+    assert_eq!((ways.rows[2].out, ways.rows[2].back), (true, false));
+    assert_eq!((ways.rows[3].out, ways.rows[3].back), (false, true));
+    assert_eq!(focus(app.state()), Some(keys::PING_AGAIN));
+    // The wheel stops on the repeaters in order, never on this device, the
+    // peer, or the gaps between.
+    let mut stops = Vec::new();
+    for _ in 0..3 {
+        run(&mut app, &[Input::Turn(1)]);
+        stops.extend(focus(app.state()));
+    }
+    assert_eq!(
+        stops,
+        [keys::ping_stop(1), keys::ping_stop(2), keys::ping_stop(3)]
+    );
+    let all = reachable(&mut app);
+    for key in [keys::ping_stop(0), keys::ping_stop(4), keys::ping_gap(1)] {
+        assert!(!all.contains(&key), "stopped on {key:?}");
+    }
+}
+
+#[test]
+fn a_known_repeater_on_a_ping_opens_and_backspace_returns() {
+    let store = store();
+    let mut app = app!(store);
+    answered_ping(&mut app, store, "Jo Reyes");
+    turn_to(&mut app, keys::ping_stop(2));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(shown_name(app.state()), "Ridge Runner");
+    run(&mut app, &[Input::Backspace]);
+    assert!(shown_ping(app.state()).is_some());
+    assert_eq!(focus(app.state()), Some(keys::ping_stop(2)));
+}
+
+#[test]
+fn an_unknown_repeater_on_the_way_back_is_asked_by_way_of_those_before_it() {
+    let store = store();
+    let mut app = app!(store);
+    let reply = answered_ping(&mut app, store, "Jo Reyes");
+    let umsh_ux_communicator::model::Stop::Repeater(nearby) = reply.ways.rows[1].stop else {
+        panic!("not a repeater");
+    };
+    let umsh_ux_communicator::model::Stop::Repeater(unknown) = reply.ways.rows[3].stop else {
+        panic!("not a repeater");
+    };
+    // Only the way back crossed it, by way of the repeater both crossed;
+    // not the one only the way out did.
+    assert_eq!(reply.ways.before(3).as_deref(), Some(&[nearby][..]));
+    assert!(app.state().node.repeater(unknown).unwrap().address.is_none());
+    turn_to(&mut app, keys::ping_stop(3));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().identifying().as_slice(), [unknown]);
+    assert_eq!(store.repeater_route().as_slice(), [nearby]);
+
+    let at = store.next_deadline().expect("the answer is due");
+    store.advance(at);
+    input::events(&mut app, at);
+    let named = app.state().node.repeater(unknown).unwrap();
+    assert_eq!(&*named.name, "Bald Knob");
+    assert!(named.address.is_some());
+}
+
+#[test]
+fn a_plain_acknowledgment_leaves_the_way_out_unreported() {
+    let store = store();
+    let mut app = app!(store);
+    let reply = answered_ping(&mut app, store, "Rick Alvarez");
+    let ways = &reply.ways;
+    assert!(reply.retried);
+    assert!(!ways.out_reported);
+    assert_eq!((ways.out_hops, ways.back_hops), (None, Some(3)));
+    // Every repeater lies on the way back alone, and the way back lost
+    // its far end to one nobody named.
+    let repeaters = &ways.rows[1..ways.rows.len() - 1];
+    assert!(repeaters.iter().all(|row| !row.out && row.back));
+    assert_eq!(ways.back_lost.and_then(|lost| lost.unnamed), Some(1));
+    assert!(ways.hops.iter().all(|hop| hop.way == Way::Back));
+    assert_eq!(ways.hops[0].leg, Leg::Bridge);
+    // Its repeater is still a stop; Ping again counts no way out.
+    turn_to(&mut app, keys::ping_stop(1));
+    turn_to(&mut app, keys::PING_AGAIN);
+    run(&mut app, &[Input::Press]);
+    let Screen::Ping { earlier, .. } = app.state().screen() else {
+        panic!("not on a ping");
+    };
+    assert_eq!((earlier[0].out_hops, earlier[0].hops), (None, Some(3)));
+}
+
+#[test]
+fn earlier_pings_keep_both_counts() {
+    let store = store();
+    let mut app = app!(store);
+    answered_ping(&mut app, store, "Pat Okafor");
+    for _ in 0..2 {
+        turn_to(&mut app, keys::PING_AGAIN);
+        run(&mut app, &[Input::Press]);
+        let at = store.next_deadline().expect("the answer is due");
+        store.advance(at);
+        input::events(&mut app, at);
+    }
+    let Screen::Ping { earlier, .. } = app.state().screen() else {
+        panic!("not on a ping");
+    };
+    assert_eq!(earlier.len(), 2);
+    for ping in earlier {
+        assert_eq!(
+            (ping.round_trip_ms, ping.out_hops, ping.hops),
+            (Some(400), Some(1), Some(1))
+        );
+    }
 }
 
 #[test]

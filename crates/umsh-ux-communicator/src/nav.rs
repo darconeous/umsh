@@ -21,9 +21,9 @@ use crate::model::{
     DiscoverFilter, Draft, Found, FoundKind, GroupAccess, GroupEntry, HintRead, Invite, KeyRepeat,
     KeyboardSettings, Listing, LoraChoice, MAX_ARRIVING, MAX_FOUND, MAX_HINT_READS, MAX_LISTED,
     MAX_PATH, MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry,
-    PeerId, PingView, PlaceId, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES,
+    PeerId, PingRow, PingView, PlaceId, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES,
     RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State,
-    TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
+    Stop, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -72,6 +72,8 @@ pub struct PingSummary {
     pub round_trip_ms: Option<u32>,
     /// How many hops its reply took.
     pub hops: Option<u8>,
+    /// How many hops the ping took on its way out, where the peer said.
+    pub out_hops: Option<u8>,
     /// When it settled, on the board's clock.
     pub at: u64,
 }
@@ -113,6 +115,10 @@ pub mod keys {
     const ADMIN_ROW: u32 = 0x3700_0000;
     const ADMIN_PICK: u32 = 0x3800_0000;
     const ARRIVING: u32 = 0x3900_0000;
+    /// The Ping screen's two ways: its stops by row, then the gaps between
+    /// them.
+    const PING_WAY: u32 = 0x3A00_0000;
+    const PING_GAP: u32 = 0x100;
     /// Add hop's known repeaters, then the repeater hints typed text fixes.
     const PICK: u32 = 0x3000_0000;
     const PICK_HINT: u32 = 0x100;
@@ -235,7 +241,8 @@ pub mod keys {
     /// Rows of the Route and Ping screens that never take focus, named so
     /// their lists can tell their rows apart: a path's own, past the
     /// repeaters' [`path`] keys; Route's readouts; and how Ping's pings
-    /// went, the earlier ones by [`ping_earlier`].
+    /// went, the earlier ones by [`ping_earlier`]. Ping's ways are
+    /// [`ping_stop`] and [`ping_gap`].
     pub const PATH_YOU: FocusKey = FocusKey(PATH | 0x100);
     pub const PATH_FIRST_HOP: FocusKey = FocusKey(PATH | 0x101);
     pub const PATH_UNNAMED: FocusKey = FocusKey(PATH | 0x102);
@@ -246,6 +253,20 @@ pub mod keys {
     pub const ROUTE_CONFIRMED: FocusKey = FocusKey(0x2C00_0022);
     pub const PING_LATEST: FocusKey = FocusKey(0x2C00_0023);
     pub const PING_EARLIER: FocusKey = FocusKey(0x2C00_0024);
+
+    /// The Ping screen's stop at `row` of the ways a ping crossed, top to
+    /// bottom. Only a repeater's is focused.
+    #[must_use]
+    pub const fn ping_stop(row: usize) -> FocusKey {
+        FocusKey(PING_WAY | (row as u32 & 0xFF))
+    }
+
+    /// The Ping screen's gap `gap` of those ways, between rows `gap - 1`
+    /// and `gap`. Never focused.
+    #[must_use]
+    pub const fn ping_gap(gap: usize) -> FocusKey {
+        FocusKey(PING_WAY | PING_GAP | (gap as u32 & 0xFF))
+    }
 
     /// The Ping screen's earlier ping at `index`, the latest first. Never
     /// focused.
@@ -718,7 +739,7 @@ pub mod keys {
         FocusKey(DETAIL_LIST.0 | (index as u32 + 1))
     }
 
-    /// A repeater's row on a path, the Route screen's or the Ping screen's,
+    /// A repeater's row on the Route screen's path, or the route editor's,
     /// by its place from this device.
     #[must_use]
     pub const fn path(index: usize) -> FocusKey {
@@ -1074,7 +1095,7 @@ pub enum Screen {
         asked: Asked,
         focus: FocusState,
     },
-    /// Pings to a saved peer, and the path the latest answer took. How the
+    /// Pings to a saved peer, and both ways the latest crossed. How the
     /// latest went is the node's.
     Ping {
         peer: PeerId,
@@ -2931,9 +2952,13 @@ impl State {
         let Some(at) = settled_at.take() else {
             return;
         };
-        let (round_trip_ms, hops) = match node.ping_view(*peer) {
-            Some(PingView::Reply(reply)) => (Some(reply.round_trip_ms), reply.hops),
-            _ => (None, None),
+        let (round_trip_ms, hops, out_hops) = match node.ping_view(*peer) {
+            Some(PingView::Reply(reply)) => (
+                Some(reply.round_trip_ms),
+                reply.ways.back_hops.or(reply.hops),
+                reply.ways.out_hops.filter(|_| reply.ways.out_reported),
+            ),
+            _ => (None, None, None),
         };
         if earlier.is_full() {
             earlier.pop();
@@ -2943,6 +2968,7 @@ impl State {
             PingSummary {
                 round_trip_ms,
                 hops,
+                out_hops,
                 at,
             },
         );
@@ -5485,7 +5511,6 @@ impl State {
     /// plausibly is, or asks who it is when no known node could be. A
     /// repeater on a path is asked by way of the repeaters before it.
     pub fn open_repeater(&mut self, index: usize) {
-        let uptime = self.uptime;
         let node = self.node;
         // A path is the node's, read as it stands; a message's repeaters
         // are its details'.
@@ -5496,38 +5521,72 @@ impl State {
             Some(&Screen::Route { peer, .. }) => {
                 path_stop(node.peer_route(peer).map(|r| r.repeaters), index)
             }
-            Some(&Screen::Ping { peer, .. }) => match node.ping_view(peer) {
-                Some(PingView::Reply(reply)) => path_stop(Some(reply.repeaters), index),
-                _ => (None, heapless::Vec::new()),
-            },
             _ => (None, heapless::Vec::new()),
         };
         let Some(repeater) = repeater else {
             return;
         };
+        self.open_or_ask(repeater.address, repeater.hint, Some(&before));
+    }
+
+    /// Opens the node the repeater at `row` of the ways the latest ping
+    /// shown crossed most plausibly is, or asks who it is by way of the
+    /// repeaters before it there. One no way names whole is not asked, as
+    /// there is no way to steer the question to it.
+    pub fn open_ping_stop(&mut self, row: usize) {
+        let node = self.node;
+        let Some(&Screen::Ping { peer, .. }) = self.screens.last() else {
+            return;
+        };
+        let Some(PingView::Reply(reply)) = node.ping_view(peer) else {
+            return;
+        };
+        let Some(&PingRow {
+            stop: Stop::Repeater(hint),
+            ..
+        }) = reply.ways.rows.get(row)
+        else {
+            return;
+        };
+        let before = reply.ways.before(row);
+        drop(reply);
+        let address = node.repeater(hint).and_then(|repeater| repeater.address);
+        self.open_or_ask(address, hint, before.as_deref());
+    }
+
+    /// Opens the known node at `address`, or without one asks who the
+    /// repeater under `hint` is by way of the repeaters `before` it; not
+    /// when there are none to go by.
+    fn open_or_ask(
+        &mut self,
+        address: Option<SharedText>,
+        hint: [u8; 2],
+        before: Option<&[[u8; 2]]>,
+    ) {
+        let uptime = self.uptime;
+        let node = self.node;
+        if let Some(address) = address {
+            if let Some(member) = node.known_member(&address) {
+                self.show_known(member);
+            }
+            return;
+        }
+        let Some(before) = before else {
+            return;
+        };
         let Some(asked) = self.screens.last_mut().and_then(Screen::asked_mut) else {
             return;
         };
-        match repeater.address {
-            Some(address) => {
-                if let Some(member) = node.known_member(&address) {
-                    self.show_known(member);
-                }
-            }
-            None => {
-                let hint = repeater.hint;
-                if asked
-                    .iter()
-                    .any(|&(asked, until)| asked == hint && until > uptime)
-                {
-                    return;
-                }
-                // Those that gave up waiting make room.
-                asked.retain(|&(asked, until)| asked != hint && until > uptime);
-                if asked.push((hint, uptime + IDENTIFY_WAIT_MS)).is_ok() {
-                    node.identify_repeater(hint, &before);
-                }
-            }
+        if asked
+            .iter()
+            .any(|&(asked, until)| asked == hint && until > uptime)
+        {
+            return;
+        }
+        // Those that gave up waiting make room.
+        asked.retain(|&(asked, until)| asked != hint && until > uptime);
+        if asked.push((hint, uptime + IDENTIFY_WAIT_MS)).is_ok() {
+            node.identify_repeater(hint, before);
         }
     }
 

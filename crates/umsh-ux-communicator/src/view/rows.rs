@@ -27,6 +27,8 @@ const BAR: u32 = 3;
 const BAR_GAP: u32 = 2;
 const BAR_BASE: u32 = 4;
 const BAR_STEP: u32 = 3;
+/// How wide [`bars`] are.
+pub(crate) const BARS_WIDTH: u32 = 4 * BAR + 3 * BAR_GAP;
 
 /// When a list row shows lit.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

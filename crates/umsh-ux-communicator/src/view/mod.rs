@@ -1588,6 +1588,50 @@ mod tests {
         }
     }
 
+    /// The ping screen's two ways: different ways out and back, the same
+    /// way direct, a way out not reported, and no reply.
+    #[test]
+    fn the_ping_ways_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            for (name, label, least) in [
+                ("Jo Reyes", "ping-ways", 4),
+                ("Pat Okafor", "ping-direct", 1),
+                ("Rick Alvarez", "ping-unreported", 2),
+                ("Dana Cho", "ping-no-reply", 1),
+            ] {
+                damage_matches_from(
+                    board,
+                    label,
+                    pinged(board, name, 1),
+                    |_| {},
+                    Reach::Focus(least),
+                );
+            }
+            turned_to_the_end(board, "ping-earlier", pinged(board, "Jo Reyes", 3));
+        }
+    }
+
+    /// `state` turned as far on as focus goes, painted, which shows what
+    /// lies past its last stop.
+    fn turned_to_the_end(board: &'static Board, name: &str, mut state: State) {
+        let name = &std::format!("{}-{name}", label(board));
+        let config = config(board);
+        let (w, h) = (config.size.width, config.size.height);
+        let mut gui = Gui::new(config);
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        for _ in 0..12 {
+            let _ = gui.move_focus(&mut state, Move::Next);
+        }
+        for _ in 0..60 {
+            now += Duration::from_millis(16);
+            gui.settle(&mut state, now);
+        }
+        let mut pixels = vec![0u8; (w * h * 2) as usize];
+        let _ = gui.paint(&state, &mut Framebuffer::new(&mut pixels, w, h).unwrap());
+        shot(name, 2, &pixels, w, h);
+    }
+
     /// The route to `name` being edited, as `change` leaves it, the route
     /// first held through `stops` repeaters where that is more than none.
     fn editing(board: &'static Board, name: &str, stops: u8, change: fn(&mut State)) -> State {

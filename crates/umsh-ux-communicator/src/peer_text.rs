@@ -39,18 +39,35 @@ fn minus(negative: bool) -> &'static str {
 
 /// A reading, such as `−97 dBm · SNR 6.5 dB`, with true minuses.
 pub(crate) fn signal_text(signal: Signal) -> String<32> {
-    let snr = signal.snr.unsigned_abs();
+    let mut text = String::new();
+    _ = core::fmt::write(
+        &mut text,
+        format_args!("{} \u{B7} {}", dbm_text(signal), snr_text(signal)),
+    );
+    text
+}
+
+/// A reading's strength alone, such as `−97 dBm`.
+pub(crate) fn dbm_text(signal: Signal) -> String<12> {
     let mut text = String::new();
     _ = core::fmt::write(
         &mut text,
         format_args!(
-            "{}{} dBm \u{B7} SNR {}{}.{} dB",
+            "{}{} dBm",
             minus(signal.rssi < 0),
-            signal.rssi.unsigned_abs(),
-            minus(signal.snr < 0),
-            snr / 10,
-            snr % 10,
+            signal.rssi.unsigned_abs()
         ),
+    );
+    text
+}
+
+/// A reading's signal-to-noise ratio alone, such as `SNR 6.5 dB`.
+pub(crate) fn snr_text(signal: Signal) -> String<16> {
+    let snr = signal.snr.unsigned_abs();
+    let mut text = String::new();
+    _ = core::fmt::write(
+        &mut text,
+        format_args!("SNR {}{}.{} dB", minus(signal.snr < 0), snr / 10, snr % 10),
     );
     text
 }

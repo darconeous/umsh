@@ -74,6 +74,10 @@ pub const GLANCE_LINE: Rgb565 = rgb(0x34414F);
 pub const LEVEL_OFF: Rgb565 = rgb(0x3A414B);
 /// The rail joining the nodes of a path.
 pub const RAIL: Rgb565 = rgb(0x3A414B);
+/// A ping's way back, beside its way out in the accent.
+pub const WAY_BACK: Rgb565 = rgb(0x2EC4B6);
+/// A way nothing says the course of, dotted: one still awaited, or lost.
+pub const WAY_UNSAID: Rgb565 = rgb(0x59626D);
 pub const MENU_LINE: Rgb565 = rgb(0x2E3540);
 /// `EMERGENCY`'s red, which its badge is filled with, and the warning
 /// before sending there is framed in.

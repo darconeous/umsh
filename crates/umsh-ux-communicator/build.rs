@@ -46,11 +46,13 @@ const SPECS: &[Spec] = &[
         tdeck: TDECK_UI,
         only: None,
     },
+    // Beside the text sizes, the Pager's 13 for a ping's SNR under its
+    // reading.
     Spec {
         name: "MEDIUM",
         file: SANS,
         weight: 500.0,
-        pager: PAGER_UI,
+        pager: &[13, 16, 17, 20],
         tdeck: TDECK_UI,
         only: None,
     },
@@ -807,6 +809,36 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
             fill("M-1.2 4.6 A1.2 1.2 0 1 0 1.2 4.6 A1.2 1.2 0 1 0 -1.2 4.6 Z"),
         ],
     ),
+    // A ping answered only on its retry: the retry arrows, drawn over a
+    // disc as the check is.
+    (
+        "RETRY",
+        16,
+        0.85,
+        &[
+            stroke("M5.7 -1.1 A5.7 5.7 0 1 0 2 5.4", 2.2),
+            stroke("M8.9 -4.1 L5.7 0.1 L1.9 -3.3", 2.2),
+        ],
+    ),
+    // A way out a ping's answer did not report: a question mark in a ring.
+    (
+        "UNREPORTED",
+        18,
+        1.0,
+        &[
+            stroke("M-7.8 0 A7.8 7.8 0 1 0 7.8 0 A7.8 7.8 0 1 0 -7.8 0 Z", 1.6),
+            stroke("M-2.6 -2.2 A2.7 2.7 0 1 1 1.4 0.2 Q0 1 0 2.4", 1.8),
+            fill("M-1.1 4.8 A1.1 1.1 0 1 0 1.1 4.8 A1.1 1.1 0 1 0 -1.1 4.8 Z"),
+        ],
+    ),
+    // A hop of a ping, pointing the way it was sent: down the way out, up
+    // the way back. The Pager's, the T-Deck's, and the one set in text.
+    ("HOP_DOWN_24", 24, 1.0, &[fill(HOP_DOWN)]),
+    ("HOP_UP_24", 24, 1.0, &[fill(HOP_UP)]),
+    ("HOP_DOWN_20", 20, 0.833, &[fill(HOP_DOWN)]),
+    ("HOP_UP_20", 20, 0.833, &[fill(HOP_UP)]),
+    ("HOP_DOWN_10", 12, 0.42, &[fill(HOP_DOWN)]),
+    ("HOP_UP_10", 12, 0.42, &[fill(HOP_UP)]),
     // A device on Add peer before anything is exchanged: the outline of
     // its kind of hardware, drawn over its session color. At the size of
     // the radar's disc and of a header's.
@@ -890,6 +922,10 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
         &[stroke("M2.6 -12.8 A16 16 0 0 1 2.6 12.8", 2.0)],
     ),
 ];
+
+/// A hop's triangle, 24 across.
+const HOP_DOWN: &str = "M-12 -10.5 H12 L0 10.5 Z";
+const HOP_UP: &str = "M-12 10.5 H12 L0 -10.5 Z";
 
 /// A handheld with a screen over a row of keys, landscape.
 const HANDHELD: &[Layer] = &[

@@ -1,13 +1,14 @@
-//! Pings to a saved peer: how the latest went, Ping again once it has, the
-//! path its answer took, and the pings before it. Backspace goes back.
+//! Pings to a saved peer: how the latest went, Ping again once it has,
+//! both ways it crossed, and the pings before it. Backspace goes back.
 
 use heapless::{String, Vec};
+use umsh_embedded_gui::Mask;
 use umsh_embedded_gui::prelude::*;
 
 use super::ROW;
-use super::path::{self, Heard, Path, PathRow};
+use super::two_way::{self, WayRow, Ways};
 use crate::board::Metrics;
-use crate::model::{Leg, PeerId, PingView, State, age, hops_text};
+use crate::model::{PeerId, PingView, State, age, hops_text};
 use crate::nav::{MAX_EARLIER, PingSummary, keys};
 use crate::view::header::{about, titled};
 use crate::view::setting::{Row, titled_page};
@@ -29,7 +30,7 @@ const TRAILING: u32 = 14;
 enum Entry {
     Latest,
     Again,
-    Path(PathRow),
+    Way(WayRow),
     /// The caption over the earlier pings.
     Earlier,
     /// The earlier ping at this place, the latest first.
@@ -41,16 +42,16 @@ impl Entry {
         match self {
             Self::Latest => keys::PING_LATEST,
             Self::Again => keys::PING_AGAIN,
-            Self::Path(row) => row.key(),
+            Self::Way(row) => row.key(),
             Self::Earlier => keys::PING_EARLIER,
             Self::Before(i) => keys::ping_earlier(usize::from(i)),
         }
     }
 }
 
-/// The latest, Ping again, the path's rows, the caption, and the earlier
+/// The latest, Ping again, the ways' rows, the caption, and the earlier
 /// pings.
-const ENTRIES: usize = 3 + path::ROWS + MAX_EARLIER;
+const ENTRIES: usize = 3 + two_way::ROWS + MAX_EARLIER;
 
 /// Pings to the saved peer `id`: the latest as the node says it went, and
 /// the `earlier` ones. Nothing where the peer is gone.
@@ -67,29 +68,20 @@ pub(super) fn view(state: &State, ui: &mut Ui, id: PeerId, earlier: &[PingSummar
         _ => None,
     };
     let settled = matches!(latest, Some(PingView::Reply(_) | PingView::NoReply));
-    // Each hop of the answer's path as it was heard, where anyone said, up
-    // to the last repeater named: past it, nobody did.
-    let heard: Heard = reply
-        .into_iter()
-        .flat_map(|reply| reply.legs.iter().take(reply.repeaters.len() + 1))
-        .map(|&leg| (leg != Leg::Unknown).then_some(leg))
-        .collect();
     let phase = state.spinner_phase();
-    let path = Path {
+    let identifying = state.identifying();
+    let ways = Ways {
+        ways: reply.map(|reply| &reply.ways),
         peer: &peer,
-        repeaters: reply.map_or(&[][..], |r| r.repeaters.as_slice()),
-        unnamed: reply.map_or(Some(0), |r| r.unnamed),
-        heard,
-        identifying: state.identifying(),
+        identifying: &identifying,
         phase,
-        dim: reply.is_none(),
     };
     let mut entries: Vec<Entry, ENTRIES> = Vec::new();
     _ = entries.push(Entry::Latest);
     if settled {
         _ = entries.push(Entry::Again);
     }
-    entries.extend(path.rows().into_iter().map(Entry::Path));
+    entries.extend(ways.list().into_iter().map(Entry::Way));
     if !earlier.is_empty() {
         _ = entries.push(Entry::Earlier);
     }
@@ -118,7 +110,7 @@ pub(super) fn view(state: &State, ui: &mut Ui, id: PeerId, earlier: &[PingSummar
                         .show(ui, m)
                         .on_press(State::ping_again);
                 }
-                Entry::Path(row) => path::row(ui, m, &path, row),
+                Entry::Way(row) => two_way::row(ui, m, state, &ways, row),
                 Entry::Earlier => {
                     ui.stack(|ui| {
                         line(ui, "Earlier", &font::BOLD, m.small, theme::TEXT_SECONDARY)
@@ -139,7 +131,8 @@ pub(super) fn view(state: &State, ui: &mut Ui, id: PeerId, earlier: &[PingSummar
 }
 
 /// How the latest ping went: the time counting up beside a spinner while
-/// it waits, the round trip and how far the answer came, or that none did.
+/// it waits; the round trip, and how many hops each way took; or that no
+/// answer came.
 #[inline(never)]
 fn latest_row(
     ui: &mut Ui,
@@ -154,16 +147,27 @@ fn latest_row(
         line_of(ui, |ui| {
             let (big, color, hops) = match latest {
                 Some(PingView::Reply(reply)) => {
+                    // Answered only on its retry: the retry arrows in place
+                    // of the check.
+                    let (disc, mark) = if reply.retried {
+                        (theme::AMBER, &icon::RETRY)
+                    } else {
+                        (theme::GREEN, &icon::CHECK)
+                    };
                     ui.stack(|ui| {
-                        ui.circle().fill(theme::GREEN).size(MARK, MARK);
-                        ui.mask(&icon::CHECK).color(theme::BACKGROUND);
+                        ui.circle().fill(disc).size(MARK, MARK);
+                        ui.mask(mark).color(theme::BACKGROUND);
                     })
                     .align_children(Alignment::CENTER)
                     .size(MARK, MARK);
+                    let ways = &reply.ways;
                     (
                         seconds(u64::from(reply.round_trip_ms).div_ceil(100)),
                         theme::TEXT,
-                        reply.hops.map(hops_text),
+                        (
+                            ways.out_hops.filter(|_| ways.out_reported),
+                            ways.back_hops.or(reply.hops),
+                        ),
                     )
                 }
                 Some(PingView::NoReply) => {
@@ -171,7 +175,7 @@ fn latest_row(
                     (
                         String::try_from("No reply").unwrap_or_default(),
                         theme::AMBER,
-                        None,
+                        (None, None),
                     )
                 }
                 Some(PingView::Waiting) | None => {
@@ -179,26 +183,47 @@ fn latest_row(
                     (
                         seconds(elapsed.unwrap_or_default() / 100),
                         theme::TEXT_SECONDARY,
-                        None,
+                        (None, None),
                     )
                 }
             };
             line(ui, big.as_str(), &font::BOLD, m.title, color);
             ui.spacer();
-            if let Some(hops) = hops {
-                line(
-                    ui,
-                    hops.as_str(),
-                    &font::REGULAR,
-                    m.secondary,
-                    theme::TEXT_SECONDARY,
-                );
-            }
+            hops_lines(ui, m, hops);
         })
         .gap(10);
     })
     .fill_width()
     .height(LATEST);
+}
+
+/// How many hops each way took, where known: the way out over the way back.
+fn hops_lines(ui: &mut Ui, m: &'static Metrics, (out, back): (Option<u8>, Option<u8>)) {
+    if out.is_none() && back.is_none() {
+        return;
+    }
+    ui.column(|ui| {
+        for (mask, color, hops) in [
+            (&icon::HOP_DOWN_10, theme::ACCENT, out),
+            (&icon::HOP_UP_10, theme::WAY_BACK, back),
+        ] {
+            if let Some(hops) = hops {
+                ui.row(|ui| {
+                    ui.mask(mask).color(color);
+                    line(
+                        ui,
+                        hops_text(hops).as_str(),
+                        &font::REGULAR,
+                        m.small,
+                        theme::TEXT_SECONDARY,
+                    );
+                })
+                .gap(4)
+                .align_children(Align::Center);
+            }
+        }
+    })
+    .align_children(Align::End);
 }
 
 /// A row's line across, its pieces centered on it: as tall as the
@@ -212,28 +237,28 @@ fn line_of(ui: &mut Ui, pieces: impl FnOnce(&mut Ui)) -> Node<'_, kind::Linear> 
 }
 
 /// A ping before the latest, settled `ago` seconds since: its round trip
-/// and how far its answer came, or that none did.
+/// and how many hops each way took, or that no answer came.
 #[inline(never)]
 fn earlier_row(ui: &mut Ui, m: &'static Metrics, ping: PingSummary, ago: u64) {
-    let mut what: String<24> = String::new();
-    let color = match ping.round_trip_ms {
-        Some(ms) => {
-            _ = what.push_str(&seconds(u64::from(ms).div_ceil(100)));
-            if let Some(hops) = ping.hops {
-                _ = what.push_str(" \u{B7} ");
-                _ = what.push_str(&hops_text(hops));
-            }
-            theme::TEXT
-        }
-        None => {
-            _ = what.push_str("No reply");
-            theme::AMBER
-        }
-    };
     let ago = age(Some(0), Some(u32::try_from(ago).unwrap_or(u32::MAX)));
     ui.stack(|ui| {
         line_of(ui, |ui| {
-            line(ui, what.as_str(), &font::REGULAR, m.body, color);
+            match ping.round_trip_ms {
+                Some(ms) => {
+                    line(
+                        ui,
+                        seconds(u64::from(ms).div_ceil(100)).as_str(),
+                        &font::REGULAR,
+                        m.body,
+                        theme::TEXT,
+                    );
+                    hop_count(ui, m, &icon::HOP_DOWN_10, theme::ACCENT, ping.out_hops);
+                    hop_count(ui, m, &icon::HOP_UP_10, theme::WAY_BACK, ping.hops);
+                }
+                None => {
+                    line(ui, "No reply", &font::REGULAR, m.body, theme::AMBER);
+                }
+            }
             ui.spacer();
             line(ui, ago, &font::REGULAR, m.secondary, theme::TEXT_TERTIARY);
         })
@@ -242,6 +267,26 @@ fn earlier_row(ui: &mut Ui, m: &'static Metrics, ping: PingSummary, ago: u64) {
     })
     .fill_width()
     .height(ROW);
+}
+
+/// How many hops one way took, beside the triangle `mask` standing for
+/// it, where known.
+fn hop_count(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    mask: &'static Mask,
+    color: Rgb565,
+    hops: Option<u8>,
+) {
+    let Some(hops) = hops else {
+        return;
+    };
+    ui.row(|ui| {
+        ui.mask(mask).color(color);
+        line(ui, hops, &font::REGULAR, m.secondary, theme::TEXT);
+    })
+    .gap(2)
+    .align_children(Align::Center);
 }
 
 /// `tenths` of a second, such as `1.4 s`.
