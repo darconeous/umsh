@@ -1688,7 +1688,29 @@ fn initialize_mac<CS: CounterStore + 'static>(
 /// The caller spawns the loops and must do so promptly: `NODE_UP` is set
 /// here, so a `PROP_IDENT` read arriving between this returning and the
 /// spawns would wait on the signal.
-pub async fn bring_up<CS: CounterStore + 'static>(
+pub fn bring_up<CS: CounterStore + 'static>(
+    mac_arena: &'static mut DeviceNodeMacArena<CS>,
+    identity_secret: &[u8; 32],
+    node_seed: [u8; 32],
+    t_frame_ms: u32,
+    counters: CS,
+    duty: &'static umsh_ulcp_device::DutyLedger,
+    hooks: NodeHooks,
+) -> impl core::future::Future<Output = DeviceNodeParts<CS>> {
+    bring_up_with_packet_logging::<CS, true>(
+        mac_arena,
+        identity_secret,
+        node_seed,
+        t_frame_ms,
+        counters,
+        duty,
+        hooks,
+    )
+}
+
+/// Like [`bring_up`], with a choice of whether to install the debug sink's
+/// per-packet observers. Boards without a sink can omit them.
+pub async fn bring_up_with_packet_logging<CS: CounterStore + 'static, const LOG_PACKETS: bool>(
     mac_arena: &'static mut DeviceNodeMacArena<CS>,
     identity_secret: &[u8; 32],
     node_seed: [u8; 32],
@@ -1702,7 +1724,8 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     let identity = SoftwareIdentity::from_secret_bytes(identity_secret);
     // Retained for the device-domain sync gate, which compares the
     // session's live PROP_DEV_KEY against the key this MAC actually holds.
-    let node_key = umsh_crypto::NodeIdentity::public_key(&identity).0;
+    let public_key = *umsh_crypto::NodeIdentity::public_key(&identity);
+    let node_key = public_key.0;
     NODE_KEY.lock(|key| key.replace(Some(node_key)));
     let identity_id = mac_cell
         .try_borrow_mut()
@@ -1727,20 +1750,22 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     // (multicast on a provisioned device group shows up here) and it
     // never consumes the packet. The subscription is leaked because the
     // node lives for the rest of the boot.
-    core::mem::forget(node.on_receive(|packet| {
-        let group_hint = packet
-            .group()
-            .map(|info| u16::from_be_bytes(info.hint().0))
-            .unwrap_or(0);
-        debug_log(format_args!(
-            "node rx: {:?} group={:04x} len={} auth={}",
-            packet.packet_family(),
-            group_hint,
-            packet.payload().len(),
-            packet.source_authenticated(),
-        ));
-        false
-    }));
+    if LOG_PACKETS {
+        core::mem::forget(node.on_receive(|packet| {
+            let group_hint = packet
+                .group()
+                .map(|info| u16::from_be_bytes(info.hint().0))
+                .unwrap_or(0);
+            debug_log(format_args!(
+                "node rx: {:?} group={:04x} len={} auth={}",
+                packet.packet_family(),
+                group_hint,
+                packet.payload().len(),
+                packet.source_authenticated(),
+            ));
+            false
+        }));
+    }
     // Node Management Requests. The tap only decides whether the sender
     // is entitled to be heard and queues what is; the exchange itself is
     // run by `admin_responder::responder_loop`, which the board spawns.
@@ -1771,18 +1796,20 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     // Identity Request observability tap. The actual reply is produced by
     // the built-in responder enabled below (a targeted unicast identity,
     // echoing any NONCE); this handler only logs, and never consumes.
-    core::mem::forget(node.on_mac_command(|from, command| {
-        if let umsh_node::OwnedMacCommand::IdentityRequest { options } = command {
-            let nonce = umsh_node::mac_command::IdentityRequestFilters::new(options)
-                .nonce()
-                .ok()
-                .flatten();
-            debug_log(format_args!(
-                "node identity-request: from {:02x}{:02x}.. nonce={:?}",
-                from.0[0], from.0[1], nonce
-            ));
-        }
-    }));
+    if LOG_PACKETS {
+        core::mem::forget(node.on_mac_command(|from, command| {
+            if let umsh_node::OwnedMacCommand::IdentityRequest { options } = command {
+                let nonce = umsh_node::mac_command::IdentityRequestFilters::new(options)
+                    .nonce()
+                    .ok()
+                    .flatten();
+                debug_log(format_args!(
+                    "node identity-request: from {:02x}{:02x}.. nonce={:?}",
+                    from.0[0], from.0[1], nonce
+                ));
+            }
+        }));
+    }
     // Enable the built-in Identity Request responder. Role and
     // capabilities start derived and are corrected by the first
     // device-domain sync; the name tracks the live device name via
@@ -1793,8 +1820,6 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     // broadcast fallback: a request whose source can't be resolved to a key
     // is dropped by the node's receive path before the responder runs.
     {
-        use umsh_crypto::NodeIdentity as _;
-        let public_key = *SoftwareIdentity::from_secret_bytes(identity_secret).public_key();
         let (role, capabilities) = advertised_identity(repeater_mode::OFF, false, false, None);
         let mut profile = NodeIdentityProfile::new(public_key, role, capabilities);
         profile.name = profile_name();
@@ -1811,7 +1836,7 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     NODE_UP.store(true, Ordering::Relaxed);
     DeviceNodeParts {
         host,
-        node: node.clone(),
+        node,
         mac: MacHandle::new(mac_cell),
         node_key,
     }

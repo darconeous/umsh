@@ -299,20 +299,23 @@ pub fn latest_snapshot<'a>(
 
 /// Consider one journal slot while mounting without retaining its flash buffer.
 pub fn consider_snapshot(
-    current: Option<(u32, Snapshot)>,
+    mut current: Option<(u32, Snapshot)>,
     address: u32,
     bytes: &[u8; SLOT_SIZE],
 ) -> Option<(u32, Snapshot)> {
-    let Some(candidate) = Snapshot::decode(bytes) else {
-        return current;
-    };
+    if let Some(candidate) = Snapshot::decode(bytes) {
+        consider_decoded(&mut current, address, candidate);
+    }
+    current
+}
+
+/// Select the newest valid slot when the caller already decoded the record.
+pub fn consider_decoded(current: &mut Option<(u32, Snapshot)>, address: u32, candidate: Snapshot) {
     if current
         .as_ref()
         .is_none_or(|(_, snapshot)| generation_is_newer(candidate.generation, snapshot.generation))
     {
-        Some((address, candidate))
-    } else {
-        current
+        *current = Some((address, candidate));
     }
 }
 
@@ -621,6 +624,20 @@ mod tests {
         corrupt[COMMIT_OFFSET..].fill(0);
         corrupt[24] ^= 1;
         assert_eq!(Snapshot::decode(&corrupt), None);
+    }
+
+    #[test]
+    fn decoded_slots_keep_the_first_record_on_a_tie_and_ignore_older_records() {
+        let mut first = sample();
+        first.generation = 7;
+        let mut other = first.clone();
+        other.pin = None;
+        let mut latest = None;
+        consider_decoded(&mut latest, PAGE0, first.clone());
+        consider_decoded(&mut latest, PAGE1, other.clone());
+        other.generation -= 1;
+        consider_decoded(&mut latest, PAGE1 + SLOT_SIZE as u32, other);
+        assert_eq!(latest, Some((PAGE0, first)));
     }
 
     #[test]

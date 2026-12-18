@@ -756,10 +756,10 @@ mod firmware {
                 while address < page + ble_store::PAGE_SIZE {
                     let mut bytes = [0u8; ble_store::SLOT_SIZE];
                     if flash.read(address, &mut bytes).is_ok() {
-                        if Snapshot::decode(&bytes).is_some() {
+                        if let Some(candidate) = Snapshot::decode(&bytes) {
                             valid_records = valid_records.saturating_add(1);
+                            ble_store::consider_decoded(&mut latest, address, candidate);
                         }
-                        latest = ble_store::consider_snapshot(latest, address, &bytes);
                     } else {
                         read_failures = read_failures.saturating_add(1);
                     }
@@ -1376,7 +1376,7 @@ mod firmware {
         }
     }
 
-    async fn initialize_pairing_deadline() {
+    fn initialize_pairing_deadline() {
         PAIRING_DEADLINE.lock(|d| {
             if PAIRING_MODE.load(Ordering::Acquire) {
                 d.borrow_mut().open(
@@ -2455,17 +2455,24 @@ mod firmware {
         core::future::pending().await
     }
 
-    async fn pairing_timeout<C: Controller, P: PacketPool>(stack: &Stack<'_, C, P>) -> ! {
-        async fn at(deadline: Option<u64>) {
-            match deadline {
-                Some(deadline) => Timer::at(Instant::from_millis(deadline)).await,
-                None => core::future::pending::<()>().await,
-            }
+    async fn wait_for_deadline(deadline: Option<u64>) {
+        match deadline {
+            Some(deadline) => Timer::at(Instant::from_millis(deadline)).await,
+            None => core::future::pending::<()>().await,
         }
+    }
+
+    async fn pairing_timeout<C: Controller, P: PacketPool>(stack: &Stack<'_, C, P>) -> ! {
         loop {
             let window = PAIRING_DEADLINE.lock(|d| d.borrow().at());
             let lockout = PAIRING_LOCKOUT_DEADLINE.lock(|d| d.borrow().at());
-            match select3(at(window), at(lockout), PAIRING_TIMER_RESET.wait()).await {
+            match select3(
+                wait_for_deadline(window),
+                wait_for_deadline(lockout),
+                PAIRING_TIMER_RESET.wait(),
+            )
+            .await
+            {
                 Either3::First(()) => {
                     set_pairing_mode(false);
                     set_ble_led_mode(0);
@@ -2982,6 +2989,7 @@ mod firmware {
             if let Some(completion) = outbound.completion {
                 completion.complete(false);
             }
+            #[cfg(feature = "ble-debug")]
             debug_log(format_args!(
                 "ble outbound dropped attached={} bonded={} level={:?}",
                 attached,
@@ -3033,16 +3041,19 @@ mod firmware {
                 return Err(error);
             }
         }
-        let peer = conn.raw().peer_identity();
-        debug_log(format_args!(
-            "connected peer={} kind={} irk={} table_match={} level={:?} mtu={}",
-            peer.addr,
-            peer.addr.to_bytes()[0],
-            peer.irk.is_some(),
-            conn.raw().is_bonded_peer(),
-            conn.raw().security_level(),
-            conn.raw().att_mtu(),
-        ));
+        #[cfg(feature = "ble-debug")]
+        {
+            let peer = conn.raw().peer_identity();
+            debug_log(format_args!(
+                "connected peer={} kind={} irk={} table_match={} level={:?} mtu={}",
+                peer.addr,
+                peer.addr.to_bytes()[0],
+                peer.irk.is_some(),
+                conn.raw().is_bonded_peer(),
+                conn.raw().security_level(),
+                conn.raw().att_mtu(),
+            ));
+        }
         let mut attached = false;
         let mut name_announced = false;
         set_ble_link(BleLinkState::Connected);
@@ -3103,6 +3114,7 @@ mod firmware {
                     break;
                 }
                 Either3::First(GattConnectionEvent::PairingComplete { bond, .. }) => {
+                    #[cfg(feature = "ble-debug")]
                     debug_log(format_args!(
                         "pairing-complete bond={} table_match={}",
                         bond.is_some(),
@@ -3183,6 +3195,7 @@ mod firmware {
                 }
                 Either3::First(GattConnectionEvent::Encrypted { bond, .. }) => {
                     sync_gap_device_name(server, store).await;
+                    #[cfg(feature = "ble-debug")]
                     debug_log(format_args!(
                         "encrypted event_bond={} table_match={} level={:?}",
                         bond.is_some(),
@@ -3276,6 +3289,7 @@ mod firmware {
                         continue;
                     }
 
+                    #[cfg(feature = "ble-debug")]
                     match &event {
                         GattEvent::Read(read) => debug_log(format_args!(
                             "gatt read handle=0x{:04x} level={:?}",
@@ -3352,6 +3366,7 @@ mod firmware {
                     } else {
                         !protected
                     };
+                    #[cfg(feature = "ble-debug")]
                     if protected {
                         let peer = conn.raw().peer_identity();
                         debug_log(format_args!(
@@ -3411,7 +3426,7 @@ mod firmware {
                         break;
                     }
 
-                    if frame_in && bonded {
+                    let (input, link) = if frame_in && bonded {
                         match reassembler.push(&inbound) {
                             Some(Ok(frame)) => {
                                 let mut value: FrameBuf = heapless::Vec::new();
@@ -3421,21 +3436,7 @@ mod firmware {
                                             "gatt frame-in complete len={}",
                                             frame.len()
                                         ));
-                                        // Waits for room, but keeps carrying
-                                        // the driver's BLE output meanwhile:
-                                        // this task is the only one that
-                                        // drains it, and the driver may be
-                                        // blocked sending to it.
-                                        if let Delivered::Disconnected = queue_input(
-                                            server,
-                                            conn,
-                                            attached,
-                                            InEvent::Frame(Transport::Ble, value),
-                                        )
-                                        .await?
-                                        {
-                                            break;
-                                        }
+                                        (InEvent::Frame(Transport::Ble, value), None)
                                     }
                                     Err(()) => {
                                         debug_log(format_args!(
@@ -3458,55 +3459,48 @@ mod firmware {
                                 conn.raw().disconnect();
                                 break;
                             }
-                            None => debug_log(format_args!(
-                                "gatt frame-in segment accepted segment-len={} complete=false",
-                                inbound.len()
-                            )),
+                            None => {
+                                debug_log(format_args!(
+                                    "gatt frame-in segment accepted segment-len={} complete=false",
+                                    inbound.len()
+                                ));
+                                continue;
+                            }
                         }
-                    }
-                    if cccd && bonded {
+                    } else if cccd && bonded {
                         let subscribed = server.ulcp.frame_out.should_notify(conn);
-                        match (attached, subscribed) {
-                            (false, true) => {
-                                debug_log(format_args!("cccd subscribed=true"));
-                                attached = true;
-                                if let Delivered::Disconnected = queue_input(
-                                    server,
-                                    conn,
-                                    attached,
-                                    InEvent::Attached(Transport::Ble),
-                                )
-                                .await?
-                                {
-                                    break;
-                                }
-                                // Publish only after enqueueing, so teardown knows
-                                // whether the protocol session needs a detach.
-                                set_ble_link(BleLinkState::Attached);
-                            }
-                            (true, false) => {
-                                debug_log(format_args!("cccd subscribed=false"));
-                                attached = false;
-                                reassembler.reset();
-                                if let Delivered::Disconnected = queue_input(
-                                    server,
-                                    conn,
-                                    attached,
-                                    InEvent::Detached(Transport::Ble),
-                                )
-                                .await?
-                                {
-                                    break;
-                                }
-                                set_ble_link(BleLinkState::Connected);
-                            }
-                            (false, false) => debug_log(format_args!(
-                                "cccd state unchanged attached=false subscribed=false"
-                            )),
-                            (true, true) => debug_log(format_args!(
-                                "cccd state unchanged attached=true subscribed=true"
-                            )),
+                        if attached == subscribed {
+                            debug_log(format_args!(
+                                "cccd state unchanged attached={attached} subscribed={subscribed}"
+                            ));
+                            continue;
                         }
+                        debug_log(format_args!("cccd subscribed={subscribed}"));
+                        attached = subscribed;
+                        if subscribed {
+                            (
+                                InEvent::Attached(Transport::Ble),
+                                Some(BleLinkState::Attached),
+                            )
+                        } else {
+                            reassembler.reset();
+                            (
+                                InEvent::Detached(Transport::Ble),
+                                Some(BleLinkState::Connected),
+                            )
+                        }
+                    } else {
+                        continue;
+                    };
+                    // Keep draining the driver's BLE output while waiting for input space.
+                    if let Delivered::Disconnected =
+                        queue_input(server, conn, attached, input).await?
+                    {
+                        break;
+                    }
+                    // Publish after enqueueing so teardown knows whether to detach.
+                    if let Some(link) = link {
+                        set_ble_link(link);
                     }
                 }
                 Either3::First(GattConnectionEvent::PhyUpdated { tx_phy, rx_phy }) => {
@@ -3642,25 +3636,17 @@ mod firmware {
                 drop(advertiser);
                 continue;
             }
-            match select3(
+            // Reconfigure after advertise() completes, even if a refresh
+            // deadline passed while HCI setup was in progress.
+            match select4(
                 advertiser.accept(),
-                async {
-                    // Reconfigure only after advertise() has completed. A
-                    // boot deadline crossed during HCI setup fires immediately.
-                    select(ADV_POLICY_CHANGED.wait(), async {
-                        if let Some(deadline) = refresh_at_ms {
-                            Timer::at(Instant::from_millis(deadline)).await;
-                        } else {
-                            core::future::pending::<()>().await;
-                        }
-                    })
-                    .await;
-                },
+                ADV_POLICY_CHANGED.wait(),
+                wait_for_deadline(refresh_at_ms),
                 DEVICE_NAME_CHANGED.wait(),
             )
             .await
             {
-                Either3::First(Ok(connection)) => {
+                Either4::First(Ok(connection)) => {
                     match connection.with_attribute_server(server) {
                         Ok(connection) => {
                             let result =
@@ -3683,10 +3669,10 @@ mod firmware {
                     // gets a fresh RPA and a clean transmit-completion ledger.
                     return;
                 }
-                Either3::First(Err(error)) => {
+                Either4::First(Err(error)) => {
                     debug_log(format_args!("advertising error={error:?}"))
                 }
-                Either3::Second(()) | Either3::Third(()) => {}
+                Either4::Second(()) | Either4::Third(()) | Either4::Fourth(()) => {}
             }
         }
     }
@@ -3709,7 +3695,7 @@ mod firmware {
     {
         #[cfg(feature = "ble-debug")]
         init_foreign_crate_logging();
-        let store = BleStoreMutex::new(store);
+        let mut store = BleStoreMutex::new(store);
         let mut resources: HostResources<
             _,
             DefaultPacketPool,
@@ -3725,7 +3711,7 @@ mod firmware {
         if FORCE_PAIRING_AT_BOOT.load(Ordering::Acquire) {
             INPUT_CH.send(InEvent::ForceBluetoothOn).await;
         }
-        initialize_pairing_deadline().await;
+        initialize_pairing_deadline();
         // The force-on command above is queued, not yet applied. Seed the
         // requested pairing state; heartbeat gates visibility on live BLE
         // enablement so the blink appears as soon as force-on takes effect.
@@ -3744,7 +3730,9 @@ mod firmware {
             BLE_REKEY_PENDING.store(false, Ordering::Release);
             BLE_WIPE_WAITING_REPLY.store(false, Ordering::Release);
             let started = Instant::now();
-            let initial = store.lock().await.snapshot().clone();
+            // The connection and configuration tasks borrow the store only
+            // while this iteration's stack is running.
+            let initial = store.get_mut().snapshot();
             if initial.privacy_migration_pending {
                 debug_log(format_args!("BLE blocked: privacy migration not committed"));
                 BLE_CONTROLLER_STATE.fail();
@@ -3841,7 +3829,7 @@ mod firmware {
                     .await
                     {
                         Either4::First(pin) => {
-                            let ok = store.lock().await.set_pin(pin).await.is_ok();
+                            let ok = store.get_mut().set_pin(pin).await.is_ok();
                             if ok {
                                 PAIRING_PIN.store(pin.unwrap_or(u32::MAX), Ordering::Release);
                             }
@@ -3855,7 +3843,7 @@ mod firmware {
                         }
                         Either4::Third(_) => {
                             let irk = next_local_irk(&store).await;
-                            let ok = store.lock().await.forget_hosts(irk).await.is_ok();
+                            let ok = store.get_mut().forget_hosts(irk).await.is_ok();
                             if ok {
                                 set_bond_count(0);
                                 PAIRING_PIN.store(u32::MAX, Ordering::Release);
@@ -7094,8 +7082,9 @@ mod firmware {
         // for good. That boot runs on a volatile key instead, and the
         // record waits for a host to install or clear one.
         let stored_identity = driver::stored_device_identity(identity_payload.as_deref());
-        let boot_identity_keys = match stored_identity {
-            proto_store::StoredIdentity::Keys { secret, public } => Some((secret, public)),
+        let unreadable = matches!(stored_identity, proto_store::StoredIdentity::Unparseable);
+        let (identity_secret, identity_public) = match stored_identity {
+            proto_store::StoredIdentity::Keys { secret, public } => (secret, public),
             proto_store::StoredIdentity::Absent | proto_store::StoredIdentity::Unparseable => {
                 // Redrawn until `admits_identity` accepts its key; the loop
                 // is written out because the TRNG is async.
@@ -7107,7 +7096,7 @@ mod firmware {
                         break (public, record);
                     }
                 };
-                if stored_identity == proto_store::StoredIdentity::Unparseable {
+                if unreadable {
                     debug_log(format_args!(
                         "device identity record UNREADABLE len={}—kept; volatile key={} this boot",
                         identity_payload.as_ref().map_or(0, |payload| payload.len()),
@@ -7129,17 +7118,15 @@ mod firmware {
                         )),
                     }
                 }
-                Some((secret, public))
+                (secret, public)
             }
         };
         // A replaced identity leaves its TX boundary behind in the
         // counter journal; drop it so the map cannot silt up. Not under
         // a volatile key: the boundary it would drop may be the kept
         // record's.
-        if stored_identity != proto_store::StoredIdentity::Unparseable
-            && let Some((_, public)) = boot_identity_keys.as_ref()
-        {
-            prune_stale_tx_counters(node_counters, public).await;
+        if !unreadable {
+            prune_stale_tx_counters(node_counters, &identity_public).await;
         }
         // Seed the identity-generation and device-node CSPRNGs from the
         // TRNG; in the BLE image this must happen while the peripheral
@@ -7247,9 +7234,6 @@ mod firmware {
             super::panic::breadcrumb_mark(7);
             (controller, ble_store)
         };
-        // The session surfaces only the public key; the secret stays with
-        // the device node.
-        let boot_identity = boot_identity_keys.map(|(_secret, public)| public);
 
         // ── USB stack ────────────────────────────────────────────────────────
         // HardwareVbusDetect cannot share POWER with MPSL, so the cable is
@@ -7439,7 +7423,8 @@ mod firmware {
                 proto_store,
                 boot_snapshot,
                 identity_store,
-                boot_identity,
+                // The session surfaces only the public key.
+                Some(identity_public),
                 identity_rng,
                 node_counters,
                 #[cfg(feature = "ulcp-i2c")]
@@ -7459,9 +7444,6 @@ mod firmware {
         //
         // Report a previous panic independently of node startup. An
         // unrelated crash must not suppress identity or mesh service.
-        let (identity_secret, _public) = boot_identity_keys
-            .as_ref()
-            .expect("a device identity is generated at boot when none is stored");
         let t_frame_ms = umsh_radio_loraphy::airtime_ms(
             lora_phy::mod_params::SpreadingFactor::_7,
             lora_phy::mod_params::Bandwidth::_62KHz,
@@ -7470,7 +7452,7 @@ mod firmware {
         );
         super::device_node::bring_up(
             spawner,
-            identity_secret,
+            &identity_secret,
             node_seed,
             t_frame_ms,
             node_counters,

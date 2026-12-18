@@ -154,7 +154,7 @@ pub async fn bring_up(
     // reply rather than only from the first name change.
     set_device_name(&crate::firmware::device_name_snapshot().await);
     let hooks = hooks();
-    let parts = node::bring_up(
+    let parts = node::bring_up_with_packet_logging::<_, { cfg!(feature = "ble-debug") }>(
         // SAFETY: sole borrow; `bring_up` is called at most once.
         unsafe { &mut *&raw mut NODE_MAC_ARENA },
         identity_secret,
