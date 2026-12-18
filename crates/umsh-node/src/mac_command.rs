@@ -972,20 +972,21 @@ impl PeerRepeatersResponseBuilder {
     /// Returns whether it was taken, so a responder stops packing and issues
     /// a cursor at the first refusal rather than at a count it guessed.
     pub fn try_push(&mut self, entry: &PeerRepeaterEntry<'_>) -> Result<bool, AppEncodeError> {
-        let encoded = entry.encode()?;
-        // Every entry but the last is followed by its terminator, and the
-        // last one may omit it—so an entry fits when it and one separator
-        // do.
-        let separator = usize::from(!self.entries.is_empty());
-        let options = self.encode_options()?.len() + self.cursor_reserve;
-        if options + 1 + self.entries.len() + separator + encoded.len() > self.budget {
-            return Ok(false);
-        }
-        if separator == 1 {
+        let before = self.entries.len();
+        if before != 0 {
             self.entries.push(0xFF);
         }
-        self.entries.extend_from_slice(&encoded);
-        Ok(true)
+        if let Err(error) = entry.append(&mut self.entries) {
+            self.entries.truncate(before);
+            return Err(error);
+        }
+        let fits = self.encode_options().map(|options| {
+            options.len() + self.cursor_reserve + 1 + self.entries.len() <= self.budget
+        });
+        if !matches!(fits, Ok(true)) {
+            self.entries.truncate(before);
+        }
+        fits
     }
 
     fn encode_options(&self) -> Result<Vec<u8>, AppEncodeError> {
@@ -1043,14 +1044,13 @@ pub struct PeerRepeaterEntry<'a> {
 }
 
 impl PeerRepeaterEntry<'_> {
-    fn encode(&self) -> Result<Vec<u8>, AppEncodeError> {
+    fn append(&self, buf: &mut Vec<u8>) -> Result<(), AppEncodeError> {
         if !(REPEATER_HINT_LEN..=NODE_HINT_LEN).contains(&self.hint.len()) {
             return Err(AppEncodeError::InvalidField);
         }
-        let mut buf = Vec::new();
         let mut last_number = 0u16;
         put_option(
-            &mut buf,
+            buf,
             &mut last_number,
             peer_repeater_entry::NODE_HINT,
             self.hint,
@@ -1060,7 +1060,7 @@ impl PeerRepeaterEntry<'_> {
                 return Err(AppEncodeError::InvalidField);
             }
             put_option(
-                &mut buf,
+                buf,
                 &mut last_number,
                 peer_repeater_entry::NODE_NAME,
                 name.as_bytes(),
@@ -1073,7 +1073,7 @@ impl PeerRepeaterEntry<'_> {
             let rssi =
                 u8::try_from(-rssi_dbm.clamp(-255, 0)).map_err(|_| AppEncodeError::InvalidField)?;
             put_option(
-                &mut buf,
+                buf,
                 &mut last_number,
                 peer_repeater_entry::RSSI_SNR,
                 &[rssi, quarter_db_byte(snr)],
@@ -1086,7 +1086,7 @@ impl PeerRepeaterEntry<'_> {
                 _ => &bytes[..],
             };
             put_option(
-                &mut buf,
+                buf,
                 &mut last_number,
                 peer_repeater_entry::LAST_HEARD,
                 minimal,
@@ -1096,7 +1096,7 @@ impl PeerRepeaterEntry<'_> {
             && !location.is_unspecified()
         {
             put_option(
-                &mut buf,
+                buf,
                 &mut last_number,
                 peer_repeater_entry::LOCATION,
                 location.as_bytes(),
@@ -1107,13 +1107,13 @@ impl PeerRepeaterEntry<'_> {
                 return Err(AppEncodeError::InvalidField);
             }
             put_option(
-                &mut buf,
+                buf,
                 &mut last_number,
                 peer_repeater_entry::REGIONS,
                 self.regions,
             )?;
         }
-        Ok(buf)
+        Ok(())
     }
 }
 
@@ -1124,11 +1124,15 @@ fn put_option(
     number: u16,
     value: &[u8],
 ) -> Result<(), AppEncodeError> {
-    let mut scratch = alloc::vec![0u8; value.len() + 8];
-    let mut encoder = OptionEncoder::with_last_number(&mut scratch, *last_number);
-    encoder.put(number, value).map_err(AppEncodeError::Core)?;
+    let start = buf.len();
+    buf.resize(start + value.len() + 8, 0);
+    let mut encoder = OptionEncoder::with_last_number(&mut buf[start..], *last_number);
+    if let Err(error) = encoder.put(number, value) {
+        buf.truncate(start);
+        return Err(AppEncodeError::Core(error));
+    }
     let written = encoder.finish();
-    buf.extend_from_slice(&scratch[..written]);
+    buf.truncate(start + written);
     *last_number = number;
     Ok(())
 }

@@ -1177,62 +1177,46 @@ pub(crate) async fn accept_request<M: MacBackend>(
         .borrow()
         .pfs
         .answer_to(&peer_long_term, &peer_ephemeral, now_ms);
-    if let Some((local_public, duration_minutes)) = answer {
-        // The response was lost, or the peer asked again before it arrived.
-        let sent = send_pfs_command(
+    let fresh = answer.is_none();
+    let (local_public, duration_minutes) = if let Some(existing) = answer {
+        existing
+    } else {
+        if !state
+            .borrow_mut()
+            .pfs
+            .admit_request(&peer_long_term, now_ms)
+        {
+            return Ok(false);
+        }
+        if !admit_peer_ephemeral(state, mac, parent, &peer_long_term, &peer_ephemeral).await {
+            return Ok(false);
+        }
+        // The accepted lifetime is what the response carries, so both sides hold
+        // the session to the same one.
+        let duration_minutes = session_minutes(duration_minutes);
+        begin_session(
+            state,
+            mac,
+            &peer_long_term,
+            duration_minutes,
+            true,
+            carriage.counter,
+        )
+        .await?;
+        let Some(local_public) = establish(
+            state,
             mac,
             parent,
             &peer_long_term,
-            carriage.group,
-            &MacCommand::PfsSessionResponse {
-                ephemeral_key: local_public,
-                duration_minutes,
-            },
-            options,
+            peer_ephemeral,
+            duration_minutes,
+            carriage.counter,
         )
-        .await?;
-        if let Some(receipt) = sent {
-            state
-                .borrow_mut()
-                .pfs
-                .note_response(&local_public, SendToken::new(parent, receipt));
-        }
-        return Ok(false);
-    }
-    if !state
-        .borrow_mut()
-        .pfs
-        .admit_request(&peer_long_term, now_ms)
-    {
-        return Ok(false);
-    }
-    if !admit_peer_ephemeral(state, mac, parent, &peer_long_term, &peer_ephemeral).await {
-        return Ok(false);
-    }
-    // The accepted lifetime is what the response carries, so both sides hold
-    // the session to the same one.
-    let duration_minutes = session_minutes(duration_minutes);
-    begin_session(
-        state,
-        mac,
-        &peer_long_term,
-        duration_minutes,
-        true,
-        carriage.counter,
-    )
-    .await?;
-    let Some(local_public) = establish(
-        state,
-        mac,
-        parent,
-        &peer_long_term,
-        peer_ephemeral,
-        duration_minutes,
-        carriage.counter,
-    )
-    .await?
-    else {
-        return Ok(false);
+        .await?
+        else {
+            return Ok(false);
+        };
+        (local_public, duration_minutes)
     };
     let sent = send_pfs_command(
         mac,
@@ -1249,7 +1233,9 @@ pub(crate) async fn accept_request<M: MacBackend>(
     let sent = match sent {
         Ok(sent) => sent,
         Err(error) => {
-            abandon(state, mac, &local_public).await;
+            if fresh {
+                abandon(state, mac, &local_public).await;
+            }
             return Err(error);
         }
     };
@@ -1259,8 +1245,10 @@ pub(crate) async fn accept_request<M: MacBackend>(
             .pfs
             .note_response(&local_public, SendToken::new(parent, receipt));
     }
-    state.pfs.note_answered(&peer_long_term, now_ms);
-    Ok(true)
+    if fresh {
+        state.pfs.note_answered(&peer_long_term, now_ms);
+    }
+    Ok(fresh)
 }
 
 /// Accept an inbound PFS response for an existing request, and report whether
@@ -1914,18 +1902,17 @@ async fn send_pfs_command<M: MacBackend>(
         full_source: false,
         ..options.clone()
     };
-    let mut body = [0u8; 80];
-    let len = mac_command::encode(command, &mut body)?;
-    let mut payload = Vec::with_capacity(len + 1);
-    payload.push(PayloadType::MacCommand as u8);
-    payload.extend_from_slice(&body[..len]);
+    let mut frame = [0u8; 1 + 1 + 32 + 2];
+    frame[0] = PayloadType::MacCommand as u8;
+    let len = mac_command::encode(command, &mut frame[1..])?;
+    let payload = &frame[..1 + len];
     match group {
         Some(group) => mac
-            .send_group_unicast(from, peer, &group, &payload, options)
+            .send_group_unicast(from, peer, &group, payload, options)
             .await
             .map_err(Into::into),
         None => mac
-            .send_unicast(from, peer, &payload, options)
+            .send_unicast(from, peer, payload, options)
             .await
             .map_err(Into::into),
     }

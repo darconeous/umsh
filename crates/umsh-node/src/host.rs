@@ -120,17 +120,6 @@ impl<M: MacBackend> Host<M> {
             .map(|(_, node)| node.clone())
     }
 
-    #[cfg(feature = "software-crypto")]
-    fn route_node(&self, identity_id: LocalIdentityId) -> Option<LocalNode<M>> {
-        if let Some(node) = self.node(identity_id) {
-            return Some(node);
-        }
-        self.nodes
-            .iter()
-            .find(|(_, node)| node.owns_ephemeral_identity(identity_id))
-            .map(|(_, node)| node.clone())
-    }
-
     /// Drive the shared MAC until one wake cycle completes.
     ///
     /// This is a single wake-driven step, not a non-blocking poll. It waits until the MAC has
@@ -146,27 +135,18 @@ impl<M: MacBackend> Host<M> {
         let wait_began_ms = self.mac.now_ms().await;
         // The queues and the fields the event closure reads are borrowed,
         // not shared: they are disjoint from `self.mac`, which drives it.
-        let pending_pfs: Deferred<PfsCommand> = RefCell::new(Vec::new());
-        let pending_identity: Deferred<(LocalNode<M>, IdentityResponsePlan)> =
-            RefCell::new(Vec::new());
-        let pending_peer_repeaters: Deferred<PeerRepeaterRequest<M>> = RefCell::new(Vec::new());
-        let pending_mobility: Deferred<(umsh_core::PublicKey, bool)> = RefCell::new(Vec::new());
+        let mut pending_pfs: Deferred<PfsCommand> = Vec::new();
+        let mut pending_identity: Deferred<(&LocalNode<M>, IdentityResponsePlan)> = Vec::new();
+        let mut pending_peer_repeaters: Deferred<PeerRepeaterRequest<'_, M>> = Vec::new();
+        let mut pending_mobility: Deferred<(umsh_core::PublicKey, bool)> = Vec::new();
         #[cfg(feature = "software-crypto")]
-        let undelivered_pfs: Deferred<(LocalNode<M>, PublicKey)> = RefCell::new(Vec::new());
+        let mut undelivered_pfs: Deferred<(&LocalNode<M>, PublicKey)> = Vec::new();
         // Traffic for a retired session, answered once the event is done.
-        let retired_heard: Deferred<(LocalNode<M>, umsh_core::PublicKey)> =
-            RefCell::new(Vec::new());
-        let pending_pfs_ref = &pending_pfs;
-        let pending_identity_ref = &pending_identity;
-        let pending_peer_repeaters_ref = &pending_peer_repeaters;
-        let pending_mobility_ref = &pending_mobility;
-        #[cfg(feature = "software-crypto")]
-        let undelivered_pfs_ref = &undelivered_pfs;
-        let retired_heard_ref = &retired_heard;
+        let mut retired_heard: Deferred<(&LocalNode<M>, umsh_core::PublicKey)> = Vec::new();
         let dispatcher = &self.dispatcher;
         let nodes = &self.nodes;
         self.mac
-            .next_event(move |identity_id, event| {
+            .next_event(|identity_id, event| {
                 dispatcher
                     .borrow_mut()
                     .dispatch_ticket_state(identity_id, &event);
@@ -175,7 +155,7 @@ impl<M: MacBackend> Host<M> {
                 };
                 match event {
                     umsh_mac::MacEventRef::Received(packet) => {
-                        if !meet_admits(&node, identity_id, &packet) {
+                        if !meet_admits(node, identity_id, &packet) {
                             return;
                         }
                         // A frame under a session this node answered is the
@@ -211,13 +191,13 @@ impl<M: MacBackend> Host<M> {
                             }
                         } else if let Some(from) = packet.from_key() {
                             dispatch_payload_callbacks(
-                                &node,
+                                node,
                                 &packet,
                                 from,
-                                pending_pfs_ref,
-                                pending_identity_ref,
-                                pending_peer_repeaters_ref,
-                                pending_mobility_ref,
+                                &mut pending_pfs,
+                                &mut pending_identity,
+                                &mut pending_peer_repeaters,
+                                &mut pending_mobility,
                                 packet.received_at_ms().unwrap_or(wait_began_ms),
                             );
                         }
@@ -270,9 +250,7 @@ impl<M: MacBackend> Host<M> {
                         {
                             node.settle_pfs_close(token, false);
                             if let Some(session) = node.note_pfs_delivery(identity_id, false) {
-                                undelivered_pfs_ref
-                                    .borrow_mut()
-                                    .push((node.clone(), session));
+                                undelivered_pfs.push((node, session));
                             }
                         }
                         // Likewise a ping the MAC gave up on is a ping
@@ -314,7 +292,7 @@ impl<M: MacBackend> Host<M> {
                     }
                     umsh_mac::MacEventRef::TxAbandoned { receipt: None, .. } => {}
                     umsh_mac::MacEventRef::RetiredAddressHeard { address } => {
-                        retired_heard_ref.borrow_mut().push((node, address));
+                        retired_heard.push((node, address));
                     }
                 }
             })
@@ -340,24 +318,21 @@ impl<M: MacBackend> Host<M> {
             })
             .await;
 
-        let queued: Vec<PfsCommand> = core::mem::take(&mut *pending_pfs.borrow_mut());
         // Forward secrecy needs the software crypto back end; without it, a
         // peer's request goes unanswered.
         #[cfg(feature = "software-crypto")]
-        for (identity_id, from, carriage, command) in queued {
+        for (identity_id, from, carriage, command) in pending_pfs {
             self.handle_pfs_command(identity_id, from, carriage, command)
                 .await;
         }
         #[cfg(not(feature = "software-crypto"))]
-        drop(queued);
+        drop(pending_pfs);
 
         // Sessions whose sends kept going undelivered: the peer most
         // likely no longer holds its half.
         #[cfg(feature = "software-crypto")]
         {
-            let undelivered: Vec<(LocalNode<M>, PublicKey)> =
-                core::mem::take(&mut *undelivered_pfs.borrow_mut());
-            for (node, session) in undelivered {
+            for (node, session) in undelivered_pfs {
                 if let Some(peer) = node
                     .end_undelivered_pfs(&session, &self.pfs_control_options)
                     .await
@@ -367,32 +342,24 @@ impl<M: MacBackend> Host<M> {
             }
         }
 
-        let heard: Vec<(LocalNode<M>, umsh_core::PublicKey)> =
-            core::mem::take(&mut *retired_heard.borrow_mut());
         #[cfg(feature = "software-crypto")]
-        for (node, address) in heard {
+        for (node, address) in retired_heard {
             node.close_retired_pfs(&address, &self.pfs_control_options)
                 .await;
         }
         #[cfg(not(feature = "software-crypto"))]
-        drop(heard);
+        drop(retired_heard);
 
-        let identity_replies: Vec<(LocalNode<M>, IdentityResponsePlan)> =
-            core::mem::take(&mut *pending_identity.borrow_mut());
-        for (node, plan) in identity_replies {
+        for (node, plan) in pending_identity {
             node.send_identity_response(plan).await;
         }
 
-        let peer_repeater_requests: Vec<PeerRepeaterRequest<M>> =
-            core::mem::take(&mut *pending_peer_repeaters.borrow_mut());
-        for (node, from, group, request, hops) in peer_repeater_requests {
+        for (node, from, group, request, hops) in pending_peer_repeaters {
             node.answer_peer_repeaters_request(from, group, &request, hops)
                 .await;
         }
 
-        let mobility: Vec<(umsh_core::PublicKey, bool)> =
-            core::mem::take(&mut *pending_mobility.borrow_mut());
-        for (peer, mobile) in mobility {
+        for (peer, mobile) in pending_mobility {
             self.mac.set_peer_mobile(&peer, mobile).await;
         }
 
@@ -458,13 +425,13 @@ impl<M: MacBackend> Host<M> {
 
     #[cfg(feature = "software-crypto")]
     async fn handle_pfs_command(
-        &mut self,
+        &self,
         identity_id: LocalIdentityId,
         from: PublicKey,
         carriage: PfsCarriage,
         command: OwnedMacCommand,
     ) {
-        let Some(node) = self.route_node(identity_id) else {
+        let Some(node) = route_node(&self.nodes, identity_id) else {
             return;
         };
 
@@ -512,18 +479,18 @@ async fn service_node_timeouts<M: MacBackend>(
 fn route_node<M: MacBackend>(
     nodes: &[(LocalIdentityId, LocalNode<M>)],
     identity_id: LocalIdentityId,
-) -> Option<LocalNode<M>> {
+) -> Option<&LocalNode<M>> {
     let node = nodes
         .iter()
         .find(|(id, _)| *id == identity_id)
-        .map(|(_, node)| node.clone());
+        .map(|(_, node)| node);
     // An ephemeral identity answers for the node that made it.
     #[cfg(feature = "software-crypto")]
     let node = node.or_else(|| {
         nodes
             .iter()
             .find(|(_, node)| node.owns_ephemeral_identity(identity_id))
-            .map(|(_, node)| node.clone())
+            .map(|(_, node)| node)
     });
     node
 }
@@ -669,14 +636,14 @@ pub(crate) struct PfsCarriage {
 }
 
 /// Work a pump cycle's synchronous dispatch leaves for after it returns.
-type Deferred<T> = RefCell<Vec<T>>;
+type Deferred<T> = Vec<T>;
 /// A MAC command answered by the PFS machinery: identity, sender, how it
 /// arrived, and the command.
 type PfsCommand = (LocalIdentityId, PublicKey, PfsCarriage, OwnedMacCommand);
 /// A Peer Repeaters Request to answer: the node asked, who asked, the group
 /// it arrived on, the request's body, and how many radio links it crossed.
-type PeerRepeaterRequest<M> = (
-    LocalNode<M>,
+type PeerRepeaterRequest<'a, M> = (
+    &'a LocalNode<M>,
     umsh_core::PublicKey,
     Option<umsh_core::GroupKey>,
     Vec<u8>,
@@ -687,14 +654,14 @@ type PeerRepeaterRequest<M> = (
     clippy::too_many_arguments,
     reason = "the deferred-work queues of one pump cycle"
 )]
-fn dispatch_payload_callbacks<M: MacBackend>(
-    node: &LocalNode<M>,
+fn dispatch_payload_callbacks<'a, M: MacBackend>(
+    node: &'a LocalNode<M>,
     packet: &ReceivedPacketRef<'_>,
     from: umsh_core::PublicKey,
-    pending_pfs: &Deferred<PfsCommand>,
-    pending_identity: &Deferred<(LocalNode<M>, IdentityResponsePlan)>,
-    pending_peer_repeaters: &Deferred<PeerRepeaterRequest<M>>,
-    pending_mobility: &Deferred<(umsh_core::PublicKey, bool)>,
+    pending_pfs: &mut Deferred<PfsCommand>,
+    pending_identity: &mut Deferred<(&'a LocalNode<M>, IdentityResponsePlan)>,
+    pending_peer_repeaters: &mut Deferred<PeerRepeaterRequest<'a, M>>,
+    pending_mobility: &mut Deferred<(umsh_core::PublicKey, bool)>,
     received_at_ms: u64,
 ) {
     if packet.payload_type() == PayloadType::NodeIdentity {
@@ -710,7 +677,7 @@ fn dispatch_payload_callbacks<M: MacBackend>(
                 .capabilities
                 .contains(crate::NodeCapabilities::MOBILE);
             if trusted && (mobile || update == IdentityUpdate::Replace) {
-                pending_mobility.borrow_mut().push((from, mobile));
+                pending_mobility.push((from, mobile));
             }
             // Recorded before the callback so an observer that asks for the
             // peer-repeater listing from inside it sees this identity in it.
@@ -760,7 +727,7 @@ fn dispatch_payload_callbacks<M: MacBackend>(
             && let Some(plan) =
                 node.evaluate_identity_request(packet, from, options, received_at_ms)
         {
-            pending_identity.borrow_mut().push((node.clone(), plan));
+            pending_identity.push((node, plan));
         }
         // Peer Repeaters Request: the answer needs the MAC's transmitter
         // observations, which only an async borrow reaches, so it is
@@ -768,8 +735,8 @@ fn dispatch_payload_callbacks<M: MacBackend>(
         if let mac_command::MacCommand::PeerRepeatersRequest { options } = command
             && node.answers_peer_repeaters_request(&from)
         {
-            pending_peer_repeaters.borrow_mut().push((
-                node.clone(),
+            pending_peer_repeaters.push((
+                node,
                 from,
                 reply_group,
                 Vec::from(options),
@@ -788,9 +755,7 @@ fn dispatch_payload_callbacks<M: MacBackend>(
                 group: reply_group,
                 counter: packet.header().sec_info.map(|info| info.frame_counter),
             };
-            pending_pfs
-                .borrow_mut()
-                .push((node.identity_id(), from, carriage, owned));
+            pending_pfs.push((node.identity_id(), from, carriage, owned));
         }
     }
 }

@@ -2853,6 +2853,28 @@ impl<
         self.finish_send(from, destination, payload, &prepared, signature.as_ref())
     }
 
+    fn plan_send_shape(
+        &self,
+        from: LocalIdentityId,
+        destination: SendDestination<'_>,
+        payload: &[u8],
+        options: &SendOptions,
+    ) -> Result<shape::SendShape, SendError> {
+        let source_key = *self
+            .identity(from)
+            .ok_or(SendError::IdentityMissing)?
+            .identity()
+            .public_key();
+        let chain = self.resolve_send_shapes(destination, options)?;
+        self.choose_send_shape(
+            destination,
+            &source_key,
+            &chain,
+            payload,
+            options.flood_hops,
+        )
+    }
+
     /// Choose a broadcast or multicast's shape and take its receipt, frame
     /// counter and salt.
     fn prepare_send(
@@ -2868,19 +2890,7 @@ impl<
         // out unencrypted anyway.
         let options = &Self::sanitized_send_options(destination, options);
         self.enforce_send_policy(destination.group(), options, false)?;
-        let source_key = *self
-            .identity(from)
-            .ok_or(SendError::IdentityMissing)?
-            .identity()
-            .public_key();
-        let chain = self.resolve_send_shapes(destination, options)?;
-        let shape = self.choose_send_shape(
-            destination,
-            &source_key,
-            &chain,
-            payload,
-            options.flood_hops,
-        )?;
+        let shape = self.plan_send_shape(from, destination, payload, options)?;
         let receipt = self
             .identity_mut(from)
             .ok_or(SendError::IdentityMissing)?
@@ -3503,19 +3513,7 @@ impl<
             ),
             None => (pairwise_keys, SendDestination::Unicast(peer)),
         };
-        let source_key = *self
-            .identity(from)
-            .ok_or(SendError::IdentityMissing)?
-            .identity()
-            .public_key();
-        let chain = self.resolve_send_shapes(destination, options)?;
-        let shape = self.choose_send_shape(
-            destination,
-            &source_key,
-            &chain,
-            payload,
-            options.flood_hops,
-        )?;
+        let shape = self.plan_send_shape(from, destination, payload, options)?;
 
         if options.ack_requested {
             self.ensure_acked_room(from, peer)?;
@@ -4919,7 +4917,10 @@ impl<
             let meet_only = self.answers_meet_only(local_id);
             self.admit_full_key_source(local_id, frame, header, rx, header.source, None)
                 .await;
-            for (peer_id, peer_key) in self.resolve_source_peer_candidates(frame, header) {
+            for peer_id in self.resolve_source_peer_candidates(frame, header.source) {
+                let Some(peer_key) = self.peer_registry.get(peer_id).map(|p| p.public_key) else {
+                    continue;
+                };
                 let Ok(keys) = self.ensure_peer_crypto(local_id, peer_id).await else {
                     continue;
                 };
@@ -4927,321 +4928,28 @@ impl<
                     continue;
                 };
                 opened = true;
-                self.peer_registry.mark_proven(peer_id);
-                let payload = &frame[body_range.clone()];
-                if !Self::payload_is_allowed(header.packet_type(), payload) {
-                    continue;
-                }
-                if self.refuse_delivery(original, header) {
-                    handled = true;
-                    break;
-                }
-                // Before anything is judged against the sender's window.
-                if !self.prepare_rx_window(peer_id).await {
-                    continue;
-                }
-                if header.ack_requested()
-                    && self.should_emit_destination_ack(frame, header, rx)
-                    && self.can_acknowledge_unicast_duplicate(peer_id, header, frame)
-                {
-                    // A duplicate teaches no route and retires none: the
-                    // frame authenticates its sender, but not the copy, and
-                    // anyone who heard the original can send it again with
-                    // another path or a Route Retry. It earns a re-ack only.
-                    let occasion = self.duplicate_ack_occasion(peer_id, header, frame);
-                    let ack_v = self.received_ack_v(frame, header, None, &keys);
-                    let report = Some(ReportContext {
-                        payload,
-                        group: None,
-                        accepted: false,
-                    });
-                    self.queue_received_mac_ack(
-                        local_id,
-                        peer_id,
-                        AckTrailer::Sealed {
-                            v: ack_v,
-                            keys: &keys,
-                        },
+                if self
+                    .process_open_unicast(
                         frame,
-                        header,
-                        rx,
-                        occasion,
-                        report,
-                    );
-                    // A duplicate Request drew a solicited report.
-                    #[cfg(feature = "route-reports-unsolicited")]
-                    self.consider_unsolicited_report(
-                        local_id,
-                        peer_id,
-                        &peer_key,
-                        None,
                         original,
+                        &frame[body_range],
                         header,
                         rx,
-                        crate::route_reports::is_route_report_request(payload),
-                    );
-                    handled = true;
-                    break;
-                }
-                let verified =
-                    verified.is_some_and(|v| v.local_id == local_id && v.peer_id == peer_id);
-                // A new frame with no room is declined before the window
-                // takes it, so its retransmission is judged as new. A
-                // held frame was asked when its sender vouched for it.
-                if !verified
-                    && (self.declines_peer(local_id, peer_id, header, rx, payload)
-                        || self.declines_payload(frame, header, rx, payload))
-                {
-                    handled = true;
-                    break;
-                }
-                // A held frame its sender vouched for was acknowledged
-                // already, so it is never dropped here.
-                if !verified && self.unicast_over_verify_budget(header) {
-                    handled = true;
-                    break;
-                }
-                let mut acceptance = None;
-                if verified {
-                    // A released frame skips the resync it waited on, not the
-                    // window: taking it there makes a later copy a duplicate.
-                    // Behind the baseline its Frame Verified set, it is
-                    // already spent.
-                    acceptance = self.accept_unicast_replay(peer_id, header, frame);
-                } else {
-                    // A session key takes part in no resync: to it, a
-                    // resync command is a MAC command like any other.
-                    match Self::resync_command(payload).filter(|_| !meet_only) {
-                        Some((MAC_COMMAND_VERIFY_FRAME_ID, nonce)) => {
-                            if self
-                                .answer_verify_frame(
-                                    local_id,
-                                    peer_id,
-                                    peer_key,
-                                    ReplyCarriage::Unicast,
-                                    header,
-                                    frame,
-                                    original,
-                                    nonce,
-                                )
-                                .await
-                            {
-                                handled = true;
-                                break;
-                            }
-                            continue;
-                        }
-                        Some((_, nonce)) => {
-                            if !self.accept_frame_verified(local_id, peer_id, header, frame, nonce)
-                            {
-                                continue;
-                            }
-                            self.learn_route_for_peer(peer_id, frame, header, rx);
-                            if header.ack_requested()
-                                && self.should_emit_destination_ack(frame, header, rx)
-                            {
-                                let ack_v = self.received_ack_v(frame, header, None, &keys);
-                                self.queue_received_mac_ack(
-                                    local_id,
-                                    peer_id,
-                                    AckTrailer::Sealed {
-                                        v: ack_v,
-                                        keys: &keys,
-                                    },
-                                    frame,
-                                    header,
-                                    rx,
-                                    AckOccasion::First,
-                                    None,
-                                );
-                            }
-                            handled = true;
-                            break;
-                        }
-                        None => {}
-                    }
-                    match self.unicast_replay_verdict(peer_id, header, frame) {
-                        Some(ReplayVerdict::Accept) => {
-                            acceptance = self.accept_counter_resync_response(
-                                local_id, peer_id, header, frame, payload,
-                            );
-                        }
-                        // A session key answers nothing, so a frame its
-                        // window refuses is just dropped.
-                        Some(ReplayVerdict::OutOfWindow | ReplayVerdict::Stale) if meet_only => {
-                            continue;
-                        }
-                        Some(ReplayVerdict::OutOfWindow | ReplayVerdict::Stale) => {
-                            let answer = self.adopt_counter_resync_response(
-                                local_id, peer_id, header, frame, payload,
-                            );
-                            if answer == ProbeAnswer::InStep {
-                                continue;
-                            }
-                            if answer == ProbeAnswer::NotOurs {
-                                // A frame asking for an ack is held while its
-                                // sender vouches for it. Any other is dropped
-                                // behind the probe: it falls behind the
-                                // baseline the resync sets.
-                                match self.refused_frame_action(local_id, peer_id, header, frame) {
-                                    RefusedFrame::Hold => {
-                                        let ack_v = self.received_ack_v(frame, header, None, &keys);
-                                        if self
-                                            .hold_and_verify(
-                                                local_id,
-                                                peer_id,
-                                                peer_key,
-                                                ReplyCarriage::Unicast,
-                                                original,
-                                                payload.first().copied(),
-                                                ack_v,
-                                                rx,
-                                                received_at_ms,
-                                            )
-                                            .await
-                                        {
-                                            handled = true;
-                                            break;
-                                        }
-                                    }
-                                    RefusedFrame::Probe => {
-                                        self.answer_refused_echo_request(
-                                            local_id,
-                                            peer_key,
-                                            ReplyCarriage::Unicast,
-                                            header,
-                                            original,
-                                            payload,
-                                        )
-                                        .await;
-                                        self.maybe_request_counter_resync(
-                                            local_id,
-                                            peer_id,
-                                            peer_key,
-                                            ReplyCarriage::Unicast,
-                                        )
-                                        .await;
-                                    }
-                                    RefusedFrame::Drop => {}
-                                }
-                                continue;
-                            }
-                        }
-                        // A later copy of a frame already taken teaches no
-                        // route: anyone who heard the frame can send it
-                        // again with whatever path they like, since no MIC
-                        // covers the options a repeater rewrites. It may
-                        // still be described to its sender.
-                        Some(ReplayVerdict::Replay) => {
-                            #[cfg(feature = "route-reports-unsolicited")]
-                            self.consider_unsolicited_report(
-                                local_id,
-                                peer_id,
-                                &peer_key,
-                                None,
-                                original,
-                                header,
-                                rx,
-                                header.ack_requested()
-                                    && crate::route_reports::is_route_report_request(payload),
-                            );
-                            continue;
-                        }
-                        None => continue,
-                    }
-                }
-                self.learn_route_for_peer(peer_id, frame, header, rx);
-                // Ahead of delivery, so whoever handles a response finds
-                // the request it answers already confirmed.
-                self.complete_ack_from_option(
-                    local_id,
-                    &peer_key,
-                    original,
-                    &frame[body_range.clone()],
-                    header,
-                    rx,
-                    received_at_ms,
-                    &mut on_event,
-                );
-
-                // A verified frame's acknowledgment is the one its Frame
-                // Verified already got.
-                if !verified
-                    && header.ack_requested()
-                    && self.should_emit_destination_ack(frame, header, rx)
-                {
-                    let ack_v = self.received_ack_v(frame, header, None, &keys);
-                    let report = Some(ReportContext {
-                        payload,
-                        group: None,
-                        accepted: true,
-                    });
-                    self.queue_received_mac_ack(
+                        received_at_ms,
+                        verified,
                         local_id,
                         peer_id,
-                        AckTrailer::Sealed {
-                            v: ack_v,
-                            keys: &keys,
-                        },
-                        frame,
-                        header,
-                        rx,
-                        AckOccasion::First,
-                        report,
-                    );
-                }
-                #[cfg(feature = "route-reports-unsolicited")]
-                self.note_accepted_for_reports(
-                    local_id, peer_id, &peer_key, None, original, header, rx, payload,
-                );
-
-                if meet_only && !Self::is_meet_carriage(header, payload) {
-                    MacCounters::bump(&mut self.counters.rx_session_refused);
+                        peer_key,
+                        &keys,
+                        None,
+                        meet_only,
+                        &mut on_event,
+                    )
+                    .await
+                {
                     handled = true;
                     break;
                 }
-
-                if let Some(data) = Self::echo_request_data(payload) {
-                    let response =
-                        Self::build_mac_command_payload(MAC_COMMAND_ECHO_RESPONSE_ID, data);
-                    let options = self.echo_response_options(original, header);
-                    let _ = self
-                        .send_response(
-                            local_id,
-                            &peer_key,
-                            ReplyCarriage::Unicast,
-                            response.as_slice(),
-                            &options,
-                        )
-                        .await;
-                }
-
-                // The pairwise window judged the counter; the signature,
-                // checked against the key that opened the frame, only says
-                // whether it verified.
-                let signature =
-                    self.charged_signature_status(header, frame, Some(&peer_key), None, None);
-                on_event(
-                    local_id,
-                    crate::MacEventRef::Received(
-                        crate::ReceivedPacketRef::new(
-                            original,
-                            &frame[body_range],
-                            header.clone(),
-                            ParsedOptions::extract(original, header.options_range.clone())
-                                .unwrap_or_default(),
-                            Some(peer_key),
-                            Some(peer_key.hint()),
-                            true,
-                            None,
-                            rx_metadata(rx, received_at_ms),
-                        )
-                        .with_acceptance(acceptance)
-                        .with_signature(signature),
-                    ),
-                );
-                handled = true;
-                break;
             }
             handled
         } else if let Some(retired) = self.retired_address_for(frame, header.dst, header.source) {
@@ -5260,6 +4968,304 @@ impl<
     }
 
     #[allow(clippy::too_many_arguments)]
+    async fn process_open_unicast(
+        &mut self,
+        frame: &[u8],
+        original: &[u8],
+        payload: &[u8],
+        header: &PacketHeader,
+        rx: &RxInfo,
+        received_at_ms: u64,
+        verified: Option<VerifiedFrame>,
+        local_id: LocalIdentityId,
+        peer_id: PeerId,
+        peer_key: PublicKey,
+        keys: &PairwiseKeys,
+        group: Option<(crate::GroupInfoRef<'_>, &AddressBlock, &DerivedGroupKeys)>,
+        meet_only: bool,
+        on_event: &mut impl FnMut(LocalIdentityId, crate::MacEventRef<'_>),
+    ) -> bool {
+        let group_key = group.map(|(info, _, _)| info.key);
+        let address = group.map(|(_, address, _)| address);
+        let derived = group.map(|(_, _, derived)| derived);
+        let carriage = group_key.map_or(ReplyCarriage::Unicast, ReplyCarriage::GroupUnicast);
+        self.peer_registry.mark_proven(peer_id);
+
+        if !Self::payload_is_allowed(header.packet_type(), payload) {
+            return false;
+        }
+        if self.refuse_delivery(original, header) {
+            return true;
+        }
+        // Before anything is judged against the sender's window.
+        if !self.prepare_rx_window(peer_id).await {
+            return false;
+        }
+        if header.ack_requested()
+            && self.should_emit_destination_ack(frame, header, rx)
+            && self.can_acknowledge_unicast_duplicate(peer_id, header, frame)
+        {
+            // A duplicate teaches no route and retires none: the
+            // frame authenticates its sender, but not the copy, and
+            // anyone who heard the original can send it again with
+            // another path or a Route Retry. It earns a re-ack only.
+            let occasion = self.duplicate_ack_occasion(peer_id, header, frame);
+            let ack_v = self.received_ack_v(frame, header, address, keys);
+            let report = Some(ReportContext {
+                payload,
+                group: derived,
+                accepted: false,
+            });
+            self.queue_received_mac_ack(
+                local_id,
+                peer_id,
+                AckTrailer::Sealed { v: ack_v, keys },
+                frame,
+                header,
+                rx,
+                occasion,
+                report,
+            );
+            // A duplicate Request drew a solicited report.
+            #[cfg(feature = "route-reports-unsolicited")]
+            self.consider_unsolicited_report(
+                local_id,
+                peer_id,
+                &peer_key,
+                group_key,
+                original,
+                header,
+                rx,
+                crate::route_reports::is_route_report_request(payload),
+            );
+            return true;
+        }
+        let verified = verified.is_some_and(|v| v.local_id == local_id && v.peer_id == peer_id);
+        // A new frame with no room is declined before the window
+        // takes it, so its retransmission is judged as new. A
+        // held frame was asked when its sender vouched for it.
+        if !verified
+            && (self.declines_peer(local_id, peer_id, header, rx, payload)
+                || self.declines_payload(frame, header, rx, payload))
+        {
+            return true;
+        }
+        // A held frame its sender vouched for was acknowledged
+        // already, so it is never dropped here.
+        if !verified && self.unicast_over_verify_budget(header) {
+            return true;
+        }
+        let mut acceptance = None;
+        if verified {
+            // A released frame skips the resync it waited on, not the
+            // window: taking it there makes a later copy a duplicate.
+            // Behind the baseline its Frame Verified set, it is
+            // already spent.
+            acceptance = self.accept_unicast_replay(peer_id, header, frame);
+        } else {
+            // A session key takes part in no resync: to it, a
+            // resync command is a MAC command like any other.
+            match Self::resync_command(payload).filter(|_| !meet_only) {
+                Some((MAC_COMMAND_VERIFY_FRAME_ID, nonce)) => {
+                    if self
+                        .answer_verify_frame(
+                            local_id, peer_id, peer_key, carriage, header, frame, original, nonce,
+                        )
+                        .await
+                    {
+                        return true;
+                    }
+                    return false;
+                }
+                Some((_, nonce)) => {
+                    if !self.accept_frame_verified(local_id, peer_id, header, frame, nonce) {
+                        return false;
+                    }
+                    self.learn_route_for_peer(peer_id, frame, header, rx);
+                    if header.ack_requested() && self.should_emit_destination_ack(frame, header, rx)
+                    {
+                        let ack_v = self.received_ack_v(frame, header, address, keys);
+                        self.queue_received_mac_ack(
+                            local_id,
+                            peer_id,
+                            AckTrailer::Sealed { v: ack_v, keys },
+                            frame,
+                            header,
+                            rx,
+                            AckOccasion::First,
+                            None,
+                        );
+                    }
+                    return true;
+                }
+                None => {}
+            }
+            match self.unicast_replay_verdict(peer_id, header, frame) {
+                Some(ReplayVerdict::Accept) => {
+                    acceptance = self
+                        .accept_counter_resync_response(local_id, peer_id, header, frame, payload);
+                }
+                // A session key answers nothing, so a frame its
+                // window refuses is just dropped.
+                Some(ReplayVerdict::OutOfWindow | ReplayVerdict::Stale) if meet_only => {
+                    return false;
+                }
+                Some(ReplayVerdict::OutOfWindow | ReplayVerdict::Stale) => {
+                    let answer = self
+                        .adopt_counter_resync_response(local_id, peer_id, header, frame, payload);
+                    if answer == ProbeAnswer::InStep {
+                        return false;
+                    }
+                    if answer == ProbeAnswer::NotOurs {
+                        // A frame asking for an ack is held while its
+                        // sender vouches for it. Any other is dropped
+                        // behind the probe: it falls behind the
+                        // baseline the resync sets.
+                        match self.refused_frame_action(local_id, peer_id, header, frame) {
+                            RefusedFrame::Hold => {
+                                let ack_v = self.received_ack_v(frame, header, address, keys);
+                                if self
+                                    .hold_and_verify(
+                                        local_id,
+                                        peer_id,
+                                        peer_key,
+                                        carriage,
+                                        original,
+                                        payload.first().copied(),
+                                        ack_v,
+                                        rx,
+                                        received_at_ms,
+                                    )
+                                    .await
+                                {
+                                    return true;
+                                }
+                            }
+                            RefusedFrame::Probe => {
+                                self.answer_refused_echo_request(
+                                    local_id, peer_key, carriage, header, original, payload,
+                                )
+                                .await;
+                                self.maybe_request_counter_resync(
+                                    local_id, peer_id, peer_key, carriage,
+                                )
+                                .await;
+                            }
+                            RefusedFrame::Drop => {}
+                        }
+                        return false;
+                    }
+                }
+                // A later copy of a frame already taken teaches no
+                // route: anyone who heard the frame can send it
+                // again with whatever path they like, since no MIC
+                // covers the options a repeater rewrites. It may
+                // still be described to its sender.
+                Some(ReplayVerdict::Replay) => {
+                    #[cfg(feature = "route-reports-unsolicited")]
+                    self.consider_unsolicited_report(
+                        local_id,
+                        peer_id,
+                        &peer_key,
+                        group_key,
+                        original,
+                        header,
+                        rx,
+                        header.ack_requested()
+                            && crate::route_reports::is_route_report_request(payload),
+                    );
+                    return false;
+                }
+                None => return false,
+            }
+        }
+        self.learn_route_for_peer(peer_id, frame, header, rx);
+        // Ahead of delivery, so whoever handles a response finds
+        // the request it answers already confirmed.
+        self.complete_ack_from_option(
+            local_id,
+            &peer_key,
+            original,
+            payload,
+            header,
+            rx,
+            received_at_ms,
+            on_event,
+        );
+
+        // A verified frame's acknowledgment is the one its Frame
+        // Verified already got.
+        if !verified
+            && header.ack_requested()
+            && self.should_emit_destination_ack(frame, header, rx)
+        {
+            let ack_v = self.received_ack_v(frame, header, address, keys);
+            let report = Some(ReportContext {
+                payload,
+                group: derived,
+                accepted: true,
+            });
+            self.queue_received_mac_ack(
+                local_id,
+                peer_id,
+                AckTrailer::Sealed { v: ack_v, keys },
+                frame,
+                header,
+                rx,
+                AckOccasion::First,
+                report,
+            );
+        }
+        #[cfg(feature = "route-reports-unsolicited")]
+        self.note_accepted_for_reports(
+            local_id, peer_id, &peer_key, group_key, original, header, rx, payload,
+        );
+
+        if meet_only && (group.is_some() || !Self::is_meet_carriage(header, payload)) {
+            MacCounters::bump(&mut self.counters.rx_session_refused);
+            return true;
+        }
+
+        if let Some(data) = Self::echo_request_data(payload) {
+            let response = Self::build_mac_command_payload(MAC_COMMAND_ECHO_RESPONSE_ID, data);
+            let options = self.echo_response_options(original, header);
+            let _ = self
+                .send_response(local_id, &peer_key, carriage, response.as_slice(), &options)
+                .await;
+        }
+
+        // The pairwise window judged the counter; the signature,
+        // checked against the key that opened the frame, only says
+        // whether it verified.
+        let signature = self.charged_signature_status(
+            header,
+            frame,
+            Some(&peer_key),
+            address,
+            derived.map(|k| &k.group_id),
+        );
+        on_event(
+            local_id,
+            crate::MacEventRef::Received(
+                crate::ReceivedPacketRef::new(
+                    original,
+                    payload,
+                    header.clone(),
+                    ParsedOptions::extract(original, header.options_range.clone())
+                        .unwrap_or_default(),
+                    Some(peer_key),
+                    Some(peer_key.hint()),
+                    true,
+                    group.map(|(info, _, _)| info),
+                    rx_metadata(rx, received_at_ms),
+                )
+                .with_acceptance(acceptance)
+                .with_signature(signature),
+            ),
+        );
+        true
+    }
+
     async fn process_multicast(
         &mut self,
         frame: &mut [u8],
@@ -5404,411 +5410,102 @@ impl<
         // As on the unicast path.
         let mut opened = false;
         let handled = if let Some(group_hint) = header.group {
-            let group_candidates: Vec<(GroupKey, DerivedGroupKeys), GROUPS> = self
-                .groups
-                .lookup_by_hint(&group_hint)
-                .map(|group| (group.group_key, group.derived.clone()))
-                .collect();
-            if group_candidates.is_empty() {
-                false
-            } else {
-                let mut handled = false;
-                for (resolved_group_key, group_keys) in group_candidates {
-                    frame.copy_from_slice(original);
-                    let Ok(address_block) =
-                        self.crypto
-                            .decrypt_address_block(frame, header, &group_keys)
-                    else {
-                        continue;
-                    };
-                    let (dst, source_addr) = (address_block.dst, address_block.source);
-                    let Some(local_id) = self.find_local_identity_for_dst(Some(dst)) else {
-                        if let Some(retired) =
-                            self.retired_address_for(frame, Some(dst), source_addr)
-                        {
-                            on_event(
-                                retired.parent,
-                                crate::MacEventRef::RetiredAddressHeard {
-                                    address: retired.address,
-                                },
-                            );
-                            handled = true;
-                            break;
-                        }
-                        continue;
-                    };
-                    let meet_only = self.answers_meet_only(local_id);
-                    self.admit_full_key_source(
-                        local_id,
-                        frame,
-                        header,
-                        rx,
-                        source_addr,
-                        Some((&address_block.addr, &group_keys)),
-                    )
-                    .await;
-                    for (peer_id, peer_key) in
-                        self.resolve_group_unicast_source_peer_candidates(frame, source_addr)
-                    {
-                        let Ok(pairwise_keys) = self.ensure_peer_crypto(local_id, peer_id).await
-                        else {
-                            continue;
-                        };
-                        let group_unicast_keys = self
-                            .crypto
-                            .derive_group_unicast_keys(&pairwise_keys, &group_keys);
-                        let body_range = match self.crypto.open_packet(
-                            frame,
-                            header,
-                            &group_unicast_keys,
-                            Some(&address_block.addr),
-                        ) {
-                            Ok(range) => range,
-                            Err(_) => continue,
-                        };
-                        opened = true;
-                        self.peer_registry.mark_proven(peer_id);
-                        let payload = &frame[body_range.clone()];
-                        if !Self::payload_is_allowed(header.packet_type(), payload) {
-                            continue;
-                        }
-                        if self.refuse_delivery(original, header) {
-                            handled = true;
-                            break;
-                        }
-                        // As on the unicast path.
-                        if !self.prepare_rx_window(peer_id).await {
-                            continue;
-                        }
-                        if header.ack_requested()
-                            && self.should_emit_destination_ack(frame, header, rx)
-                            && self.can_acknowledge_unicast_duplicate(peer_id, header, frame)
-                        {
-                            // As on the unicast path.
-                            let occasion = self.duplicate_ack_occasion(peer_id, header, frame);
-                            let ack_v = self.received_ack_v(
-                                frame,
-                                header,
-                                Some(&address_block.addr),
-                                &group_unicast_keys,
-                            );
-                            let report = Some(ReportContext {
-                                payload,
-                                group: Some(&group_keys),
-                                accepted: false,
-                            });
-                            self.queue_received_mac_ack(
-                                local_id,
-                                peer_id,
-                                AckTrailer::Sealed {
-                                    v: ack_v,
-                                    keys: &group_unicast_keys,
-                                },
-                                frame,
-                                header,
-                                rx,
-                                occasion,
-                                report,
-                            );
-                            #[cfg(feature = "route-reports-unsolicited")]
-                            self.consider_unsolicited_report(
-                                local_id,
-                                peer_id,
-                                &peer_key,
-                                Some(&resolved_group_key),
-                                original,
-                                header,
-                                rx,
-                                crate::route_reports::is_route_report_request(payload),
-                            );
-                            handled = true;
-                            break;
-                        }
-                        let verified = verified
-                            .is_some_and(|v| v.local_id == local_id && v.peer_id == peer_id);
-                        // As on the unicast path.
-                        if !verified
-                            && (self.declines_peer(local_id, peer_id, header, rx, payload)
-                                || self.declines_payload(frame, header, rx, payload))
-                        {
-                            handled = true;
-                            break;
-                        }
-                        // As on the unicast path.
-                        if !verified && self.unicast_over_verify_budget(header) {
-                            handled = true;
-                            break;
-                        }
-                        let mut acceptance = None;
-                        if verified {
-                            // As for unicast: a released frame is taken by the
-                            // window, so a later copy is a duplicate.
-                            acceptance = self.accept_unicast_replay(peer_id, header, frame);
-                        } else {
-                            // As on the unicast path.
-                            match Self::resync_command(payload).filter(|_| !meet_only) {
-                                Some((MAC_COMMAND_VERIFY_FRAME_ID, nonce)) => {
-                                    if self
-                                        .answer_verify_frame(
-                                            local_id,
-                                            peer_id,
-                                            peer_key,
-                                            ReplyCarriage::GroupUnicast(&resolved_group_key),
-                                            header,
-                                            frame,
-                                            original,
-                                            nonce,
-                                        )
-                                        .await
-                                    {
-                                        handled = true;
-                                        break;
-                                    }
-                                    continue;
-                                }
-                                Some((_, nonce)) => {
-                                    if !self.accept_frame_verified(
-                                        local_id, peer_id, header, frame, nonce,
-                                    ) {
-                                        continue;
-                                    }
-                                    self.learn_route_for_peer(peer_id, frame, header, rx);
-                                    if header.ack_requested()
-                                        && self.should_emit_destination_ack(frame, header, rx)
-                                    {
-                                        let ack_v = self.received_ack_v(
-                                            frame,
-                                            header,
-                                            Some(&address_block.addr),
-                                            &group_unicast_keys,
-                                        );
-                                        self.queue_received_mac_ack(
-                                            local_id,
-                                            peer_id,
-                                            AckTrailer::Sealed {
-                                                v: ack_v,
-                                                keys: &group_unicast_keys,
-                                            },
-                                            frame,
-                                            header,
-                                            rx,
-                                            AckOccasion::First,
-                                            None,
-                                        );
-                                    }
-                                    handled = true;
-                                    break;
-                                }
-                                None => {}
-                            }
-                            match self.unicast_replay_verdict(peer_id, header, frame) {
-                                Some(ReplayVerdict::Accept) => {
-                                    acceptance = self.accept_counter_resync_response(
-                                        local_id, peer_id, header, frame, payload,
-                                    );
-                                }
-                                // As on the unicast path.
-                                Some(ReplayVerdict::OutOfWindow | ReplayVerdict::Stale)
-                                    if meet_only =>
-                                {
-                                    continue;
-                                }
-                                Some(ReplayVerdict::OutOfWindow | ReplayVerdict::Stale) => {
-                                    let answer = self.adopt_counter_resync_response(
-                                        local_id, peer_id, header, frame, payload,
-                                    );
-                                    if answer == ProbeAnswer::InStep {
-                                        continue;
-                                    }
-                                    if answer == ProbeAnswer::NotOurs {
-                                        // As on the unicast path, and the
-                                        // answers ride the group the frame
-                                        // came on.
-                                        let carriage =
-                                            ReplyCarriage::GroupUnicast(&resolved_group_key);
-                                        match self
-                                            .refused_frame_action(local_id, peer_id, header, frame)
-                                        {
-                                            RefusedFrame::Hold => {
-                                                let ack_v = self.received_ack_v(
-                                                    frame,
-                                                    header,
-                                                    Some(&address_block.addr),
-                                                    &group_unicast_keys,
-                                                );
-                                                if self
-                                                    .hold_and_verify(
-                                                        local_id,
-                                                        peer_id,
-                                                        peer_key,
-                                                        carriage,
-                                                        original,
-                                                        payload.first().copied(),
-                                                        ack_v,
-                                                        rx,
-                                                        received_at_ms,
-                                                    )
-                                                    .await
-                                                {
-                                                    handled = true;
-                                                    break;
-                                                }
-                                            }
-                                            RefusedFrame::Probe => {
-                                                self.answer_refused_echo_request(
-                                                    local_id, peer_key, carriage, header, original,
-                                                    payload,
-                                                )
-                                                .await;
-                                                self.maybe_request_counter_resync(
-                                                    local_id, peer_id, peer_key, carriage,
-                                                )
-                                                .await;
-                                            }
-                                            RefusedFrame::Drop => {}
-                                        }
-                                        continue;
-                                    }
-                                }
-                                // As on the unicast path.
-                                Some(ReplayVerdict::Replay) => {
-                                    #[cfg(feature = "route-reports-unsolicited")]
-                                    self.consider_unsolicited_report(
-                                        local_id,
-                                        peer_id,
-                                        &peer_key,
-                                        Some(&resolved_group_key),
-                                        original,
-                                        header,
-                                        rx,
-                                        header.ack_requested()
-                                            && crate::route_reports::is_route_report_request(
-                                                payload,
-                                            ),
-                                    );
-                                    continue;
-                                }
-                                None => continue,
-                            }
-                        }
-                        self.learn_route_for_peer(peer_id, frame, header, rx);
-                        self.complete_ack_from_option(
-                            local_id,
-                            &peer_key,
-                            original,
-                            &frame[body_range.clone()],
-                            header,
-                            rx,
-                            received_at_ms,
-                            &mut on_event,
-                        );
-
-                        if !verified
-                            && header.ack_requested()
-                            && self.should_emit_destination_ack(frame, header, rx)
-                        {
-                            let ack_v = self.received_ack_v(
-                                frame,
-                                header,
-                                Some(&address_block.addr),
-                                &group_unicast_keys,
-                            );
-                            let report = Some(ReportContext {
-                                payload,
-                                group: Some(&group_keys),
-                                accepted: true,
-                            });
-                            self.queue_received_mac_ack(
-                                local_id,
-                                peer_id,
-                                AckTrailer::Sealed {
-                                    v: ack_v,
-                                    keys: &group_unicast_keys,
-                                },
-                                frame,
-                                header,
-                                rx,
-                                AckOccasion::First,
-                                report,
-                            );
-                        }
-                        #[cfg(feature = "route-reports-unsolicited")]
-                        self.note_accepted_for_reports(
-                            local_id,
-                            peer_id,
-                            &peer_key,
-                            Some(&resolved_group_key),
-                            original,
-                            header,
-                            rx,
-                            payload,
-                        );
-
-                        // A Meet never rides a group unicast, so a session
-                        // key takes nothing from one.
-                        if meet_only {
-                            MacCounters::bump(&mut self.counters.rx_session_refused);
-                            handled = true;
-                            break;
-                        }
-
-                        if let Some(data) = Self::echo_request_data(payload) {
-                            let response =
-                                Self::build_mac_command_payload(MAC_COMMAND_ECHO_RESPONSE_ID, data);
-                            let options = self.echo_response_options(original, header);
-                            let _ = self
-                                .send_response(
-                                    local_id,
-                                    &peer_key,
-                                    ReplyCarriage::GroupUnicast(&resolved_group_key),
-                                    response.as_slice(),
-                                    &options,
-                                )
-                                .await;
-                        }
-
-                        let group_id = self
-                            .groups
-                            .lookup_by_key(&resolved_group_key)
-                            .map(|group| group.derived.group_id);
-                        let signature = self.charged_signature_status(
-                            header,
-                            frame,
-                            Some(&peer_key),
-                            Some(&address_block.addr),
-                            group_id.as_ref(),
-                        );
+            let mut handled = false;
+            let mut index = 0;
+            while let Some(group) = self.groups.group_at(index) {
+                index += 1;
+                if group.derived.group_hint != group_hint {
+                    continue;
+                }
+                let resolved_group_key = group.group_key;
+                let group_keys = group.derived.clone();
+                frame.copy_from_slice(original);
+                let Ok(address_block) =
+                    self.crypto
+                        .decrypt_address_block(frame, header, &group_keys)
+                else {
+                    continue;
+                };
+                let (dst, source_addr) = (address_block.dst, address_block.source);
+                let Some(local_id) = self.find_local_identity_for_dst(Some(dst)) else {
+                    if let Some(retired) = self.retired_address_for(frame, Some(dst), source_addr) {
                         on_event(
-                            local_id,
-                            crate::MacEventRef::Received(
-                                crate::ReceivedPacketRef::new(
-                                    original,
-                                    &frame[body_range],
-                                    header.clone(),
-                                    ParsedOptions::extract(original, header.options_range.clone())
-                                        .unwrap_or_default(),
-                                    Some(peer_key),
-                                    Some(peer_key.hint()),
-                                    true,
-                                    Some(crate::GroupInfoRef {
-                                        hint: group_hint,
-                                        key: &resolved_group_key,
-                                    }),
-                                    rx_metadata(rx, received_at_ms),
-                                )
-                                .with_acceptance(acceptance)
-                                .with_signature(signature),
-                            ),
+                            retired.parent,
+                            crate::MacEventRef::RetiredAddressHeard {
+                                address: retired.address,
+                            },
                         );
                         handled = true;
                         break;
                     }
-                    if handled {
+                    continue;
+                };
+                let meet_only = self.answers_meet_only(local_id);
+                self.admit_full_key_source(
+                    local_id,
+                    frame,
+                    header,
+                    rx,
+                    source_addr,
+                    Some((&address_block.addr, &group_keys)),
+                )
+                .await;
+                for peer_id in self.resolve_source_peer_candidates(frame, source_addr) {
+                    let Some(peer_key) = self.peer_registry.get(peer_id).map(|p| p.public_key)
+                    else {
+                        continue;
+                    };
+                    let Ok(pairwise_keys) = self.ensure_peer_crypto(local_id, peer_id).await else {
+                        continue;
+                    };
+                    let group_unicast_keys = self
+                        .crypto
+                        .derive_group_unicast_keys(&pairwise_keys, &group_keys);
+                    let body_range = match self.crypto.open_packet(
+                        frame,
+                        header,
+                        &group_unicast_keys,
+                        Some(&address_block.addr),
+                    ) {
+                        Ok(range) => range,
+                        Err(_) => continue,
+                    };
+                    opened = true;
+                    if self
+                        .process_open_unicast(
+                            frame,
+                            original,
+                            &frame[body_range],
+                            header,
+                            rx,
+                            received_at_ms,
+                            verified,
+                            local_id,
+                            peer_id,
+                            peer_key,
+                            &group_unicast_keys,
+                            Some((
+                                crate::GroupInfoRef {
+                                    hint: group_hint,
+                                    key: &resolved_group_key,
+                                },
+                                &address_block.addr,
+                                &group_keys,
+                            )),
+                            meet_only,
+                            &mut on_event,
+                        )
+                        .await
+                    {
+                        handled = true;
                         break;
                     }
                 }
-                handled
+                if handled {
+                    break;
+                }
             }
+            handled
         } else {
             false
         };
@@ -8650,9 +8347,9 @@ impl<
     fn resolve_source_peer_candidates(
         &self,
         frame: &[u8],
-        header: &PacketHeader,
-    ) -> Vec<(PeerId, PublicKey), PEERS> {
-        match header.source {
+        source: SourceAddrRef,
+    ) -> Vec<PeerId, PEERS> {
+        match source {
             SourceAddrRef::FullKeyAt { offset } => {
                 let Some(peer_key) = Self::full_key_at(frame, offset) else {
                     return Vec::new();
@@ -8660,14 +8357,14 @@ impl<
 
                 let mut out = Vec::new();
                 if let Some((peer_id, _)) = self.peer_registry.lookup_by_key(&peer_key) {
-                    let _ = out.push((peer_id, peer_key));
+                    let _ = out.push(peer_id);
                 }
                 out
             }
             SourceAddrRef::Hint(hint) => self
                 .peer_registry
                 .lookup_by_hint(&hint)
-                .map(|(peer_id, info)| (peer_id, info.public_key))
+                .map(|(peer_id, _)| peer_id)
                 .collect(),
             SourceAddrRef::Encrypted { .. } | SourceAddrRef::None => Vec::new(),
         }
@@ -8678,61 +8375,30 @@ impl<
         frame: &[u8],
         header: &PacketHeader,
     ) -> Option<ResolvedMulticastSource> {
-        match header.source {
-            SourceAddrRef::FullKeyAt { offset } => {
-                let mut key = [0u8; 32];
-                key.copy_from_slice(frame.get(offset..offset + 32)?);
-                let public_key = PublicKey(key);
-                let peer_id = self
-                    .peer_registry
-                    .lookup_by_key(&public_key)
-                    .map(|(peer_id, _)| peer_id);
-                Some(ResolvedMulticastSource {
-                    peer_id,
-                    public_key: Some(public_key),
-                    hint: Some(public_key.hint()),
-                })
-            }
-            SourceAddrRef::Hint(hint) => {
-                let resolved = self.resolve_unique_hint(hint);
-                Some(ResolvedMulticastSource {
-                    peer_id: resolved.map(|(peer_id, _)| peer_id),
-                    public_key: resolved.map(|(_, key)| key),
-                    hint: Some(hint),
-                })
-            }
-            SourceAddrRef::Encrypted { offset, len } => match len {
-                32 => {
-                    let mut key = [0u8; 32];
-                    key.copy_from_slice(frame.get(offset..offset + 32)?);
-                    let public_key = PublicKey(key);
-                    let peer_id = self
+        let hint = match header.source {
+            SourceAddrRef::FullKeyAt { offset } | SourceAddrRef::Encrypted { offset, len: 32 } => {
+                let public_key = Self::full_key_at(frame, offset)?;
+                return Some(ResolvedMulticastSource {
+                    peer_id: self
                         .peer_registry
                         .lookup_by_key(&public_key)
-                        .map(|(peer_id, _)| peer_id);
-                    Some(ResolvedMulticastSource {
-                        peer_id,
-                        public_key: Some(public_key),
-                        hint: Some(public_key.hint()),
-                    })
-                }
-                3 => {
-                    let hint = umsh_core::NodeHint([
-                        *frame.get(offset)?,
-                        *frame.get(offset + 1)?,
-                        *frame.get(offset + 2)?,
-                    ]);
-                    let resolved = self.resolve_unique_hint(hint);
-                    Some(ResolvedMulticastSource {
-                        peer_id: resolved.map(|(peer_id, _)| peer_id),
-                        public_key: resolved.map(|(_, key)| key),
-                        hint: Some(hint),
-                    })
-                }
-                _ => None,
-            },
-            SourceAddrRef::None => None,
-        }
+                        .map(|(id, _)| id),
+                    public_key: Some(public_key),
+                    hint: Some(public_key.hint()),
+                });
+            }
+            SourceAddrRef::Hint(hint) => hint,
+            SourceAddrRef::Encrypted { offset, len: 3 } => {
+                umsh_core::NodeHint(frame.get(offset..offset + 3)?.try_into().ok()?)
+            }
+            _ => return None,
+        };
+        let resolved = self.resolve_unique_hint(hint);
+        Some(ResolvedMulticastSource {
+            peer_id: resolved.map(|(id, _)| id),
+            public_key: resolved.map(|(_, key)| key),
+            hint: Some(hint),
+        })
     }
 
     /// Judge a multicast that no verified signature attributes, by its MIC
@@ -8767,32 +8433,6 @@ impl<
         }
         self.multicast_dup_cache.insert(cache_key, now_ms);
         true
-    }
-
-    fn resolve_group_unicast_source_peer_candidates(
-        &self,
-        frame: &[u8],
-        source: SourceAddrRef,
-    ) -> Vec<(PeerId, PublicKey), PEERS> {
-        match source {
-            SourceAddrRef::FullKeyAt { offset } => {
-                let Some(peer_key) = Self::full_key_at(frame, offset) else {
-                    return Vec::new();
-                };
-
-                let mut out = Vec::new();
-                if let Some((peer_id, _)) = self.peer_registry.lookup_by_key(&peer_key) {
-                    let _ = out.push((peer_id, peer_key));
-                }
-                out
-            }
-            SourceAddrRef::Hint(hint) => self
-                .peer_registry
-                .lookup_by_hint(&hint)
-                .map(|(peer_id, info)| (peer_id, info.public_key))
-                .collect(),
-            SourceAddrRef::Encrypted { .. } | SourceAddrRef::None => Vec::new(),
-        }
     }
 
     fn resolve_unique_hint(&self, hint: umsh_core::NodeHint) -> Option<(PeerId, PublicKey)> {

@@ -281,6 +281,10 @@ impl NodeIdentityPayload {
     }
 
     pub fn encode(&self, buf: &mut [u8]) -> Result<usize, AppEncodeError> {
+        self.encode_prefix(buf, MAX_SUPPORTED_REGIONS)
+    }
+
+    fn encode_prefix(&self, buf: &mut [u8], limit: usize) -> Result<usize, AppEncodeError> {
         if buf.len() < 2 {
             return Err(AppEncodeError::BufferTooSmall);
         }
@@ -303,7 +307,7 @@ impl NodeIdentityPayload {
                 enc.put_u32(opt::TIMESTAMP, ts)?;
             }
             if let Some(regions) = self.supported_regions.as_deref() {
-                for region in regions.iter().take(MAX_SUPPORTED_REGIONS) {
+                for region in regions.iter().take(limit) {
                     if !(1..=REGION_STRING_MAX_LEN).contains(&region.len()) {
                         return Err(AppEncodeError::InvalidField);
                     }
@@ -355,10 +359,8 @@ impl NodeIdentityPayload {
         let Some(regions) = self.supported_regions.as_deref() else {
             return Err(AppEncodeError::BufferTooSmall);
         };
-        let mut shortened = self.clone();
-        for keep in (0..regions.len()).rev() {
-            shortened.supported_regions = (keep > 0).then(|| Vec::from(&regions[..keep]));
-            match shortened.encode(buf) {
+        for keep in (0..regions.len().min(MAX_SUPPORTED_REGIONS)).rev() {
+            match self.encode_prefix(buf, keep) {
                 Err(error) if out_of_room(&error) => continue,
                 result => return result,
             }

@@ -112,19 +112,19 @@ impl Drop for Subscription {
 }
 
 pub(crate) struct HandlerTable<T> {
-    slots: Vec<Option<T>>,
+    slots: Option<Rc<Vec<Option<T>>>>,
 }
 
 impl<T> Default for HandlerTable<T> {
     fn default() -> Self {
-        Self { slots: Vec::new() }
+        Self { slots: None }
     }
 }
 
-impl<T> HandlerTable<T> {
+impl<T: Clone> HandlerTable<T> {
     pub(crate) fn insert(&mut self, handler: T) -> SubscriptionHandle {
-        if let Some((index, slot)) = self
-            .slots
+        let slots = Rc::make_mut(self.slots.get_or_insert_with(|| Rc::new(Vec::new())));
+        if let Some((index, slot)) = slots
             .iter_mut()
             .enumerate()
             .find(|(_, slot)| slot.is_none())
@@ -132,39 +132,35 @@ impl<T> HandlerTable<T> {
             *slot = Some(handler);
             return SubscriptionHandle::of_slot(index);
         }
-        self.slots.push(Some(handler));
-        SubscriptionHandle::of_slot(self.slots.len() - 1)
+        slots.push(Some(handler));
+        SubscriptionHandle::of_slot(slots.len() - 1)
     }
 
     pub(crate) fn remove(&mut self, handle: SubscriptionHandle) -> bool {
         let index = handle.0.get() as usize - 1;
-        let Some(slot) = self.slots.get_mut(index) else {
+        let Some(slots) = self.slots.as_mut() else {
+            return false;
+        };
+        let Some(slot) = Rc::make_mut(slots).get_mut(index) else {
             return false;
         };
         slot.take().is_some()
     }
+
+    /// Share the current slots until dispatch finishes. A subscription
+    /// change during dispatch copies the slots before editing them.
+    fn snapshot(&self) -> Option<Rc<Vec<Option<T>>>> {
+        self.slots.clone()
+    }
 }
 
 impl<F: ?Sized> HandlerTable<Rc<RefCell<F>>> {
-    /// The handlers registered now, each with its handle, to be called once
-    /// the table is no longer borrowed.
-    fn snapshot(&self) -> Vec<(SubscriptionHandle, Rc<RefCell<F>>)> {
-        self.slots
-            .iter()
-            .enumerate()
-            .filter_map(|(index, slot)| {
-                let handler = slot.as_ref()?;
-                let handle = SubscriptionHandle::of_slot(index);
-                Some((handle, handler.clone()))
-            })
-            .collect()
-    }
-
-    /// Whether `handle` still names `handler`: neither unsubscribed nor
+    /// Whether slot `index` still holds `handler`, neither unsubscribed nor
     /// replaced by a later subscription that reused its slot.
-    fn holds(&self, handle: SubscriptionHandle, handler: &Rc<RefCell<F>>) -> bool {
+    fn holds(&self, index: usize, handler: &Rc<RefCell<F>>) -> bool {
         self.slots
-            .get(handle.0.get() as usize - 1)
+            .as_ref()
+            .and_then(|slots| slots.get(index))
             .and_then(Option::as_ref)
             .is_some_and(|held| Rc::ptr_eq(held, handler))
     }
@@ -252,20 +248,27 @@ pub struct ForwardLeg {
     pub accepted: bool,
 }
 
+fn trace_parts(trace: Option<TraceRef<'_>>) -> (Vec<RepeaterHint>, Vec<HopSignal>) {
+    let Some(trace) = trace else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut hints = Vec::with_capacity(trace.len());
+    let mut signals = Vec::with_capacity(if trace.has_signal() { trace.len() } else { 0 });
+    for entry in trace.entries() {
+        hints.push(entry.hint);
+        if let Some(signal) = entry.signal {
+            signals.push(signal);
+        }
+    }
+    (hints, signals)
+}
+
 impl ForwardLeg {
     /// What `report` says about the way out.
     pub fn from_report(report: &RouteReport<'_>) -> Self {
         let trace = report.trace();
-        let mut route_hints: Vec<RepeaterHint> = trace
-            .iter()
-            .flat_map(|trace| trace.entries().map(|entry| entry.hint))
-            .collect();
+        let (mut route_hints, mut trace_signal) = trace_parts(trace);
         route_hints.reverse();
-        let mut trace_signal: Vec<HopSignal> = trace
-            .filter(|trace| trace.has_signal())
-            .iter()
-            .flat_map(|trace| trace.entries().filter_map(|entry| entry.signal))
-            .collect();
         trace_signal.reverse();
         let signal = report.signal();
         Self {
@@ -327,18 +330,12 @@ impl PongMetadata {
     /// `answer` says.
     pub(crate) fn answered(round_trip_ms: u64, rx: &RxMetadata, answer: PingAnswer<'_>) -> Self {
         let trace = answer.trace;
+        let (route_hints, trace_signal) = trace_parts(trace);
         Self {
             round_trip_ms,
             hop_count: answer.hop_count,
-            route_hints: trace
-                .iter()
-                .flat_map(|trace| trace.entries().map(|entry| entry.hint))
-                .collect(),
-            trace_signal: trace
-                .filter(|trace| trace.has_signal())
-                .iter()
-                .flat_map(|trace| trace.entries().filter_map(|entry| entry.signal))
-                .collect(),
+            route_hints,
+            trace_signal,
             trace_truncated: trace.is_some_and(|trace| !trace.is_complete()),
             rssi_dbm: rx.rssi(),
             snr_centibels: rx.snr().map(|snr| snr.as_centibels()),
@@ -1604,7 +1601,6 @@ impl<M: MacBackend> LocalNode<M> {
 
         let mut next = start;
         for peer in peers.iter().skip(start) {
-            let regions: Vec<u8> = peer.regions.iter().flatten().copied().collect();
             let entry = crate::mac_command::PeerRepeaterEntry {
                 hint: &peer.hint,
                 name: peer.name.as_deref(),
@@ -1614,7 +1610,7 @@ impl<M: MacBackend> LocalNode<M> {
                 },
                 last_heard_min: peer.last_heard_min,
                 location: peer.location,
-                regions: &regions,
+                regions: peer.regions.as_flattened(),
             };
             // A single entry too large for a whole page would stall the
             // enumeration on it forever, so it is skipped rather than retried.
@@ -2900,11 +2896,12 @@ impl<M: MacBackend> LocalNode<M> {
         table: impl Fn(&LocalNodeState) -> Option<&Handlers<F>>,
         mut call: impl FnMut(&mut F) -> bool,
     ) -> bool {
-        let Some(handlers) = table(&self.state.borrow()).map(HandlerTable::snapshot) else {
+        let Some(handlers) = table(&self.state.borrow()).and_then(HandlerTable::snapshot) else {
             return false;
         };
-        for (handle, handler) in handlers {
-            if !table(&self.state.borrow()).is_some_and(|table| table.holds(handle, &handler)) {
+        for (index, slot) in handlers.iter().enumerate() {
+            let Some(handler) = slot else { continue };
+            if !table(&self.state.borrow()).is_some_and(|table| table.holds(index, handler)) {
                 continue;
             }
             let Ok(mut handler) = handler.try_borrow_mut() else {

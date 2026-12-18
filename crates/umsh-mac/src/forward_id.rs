@@ -179,22 +179,36 @@ fn static_bytes<'a>(
     if umsh_core::iter_options(frame, options.clone()).any(|entry| entry.is_err()) {
         return None;
     }
-    let static_options = umsh_core::iter_options(frame, options)
-        .filter_map(Result::ok)
-        .filter(|(number, _)| !OptionNumber::from(*number).is_dynamic())
-        .flat_map(|(number, value)| {
-            number
-                .to_be_bytes()
-                .into_iter()
-                .chain((value.len() as u16).to_be_bytes())
-                .chain(value.iter().copied())
-        });
-    Some(
-        core::iter::once(header.fcf.aad_byte())
-            .chain(fixed.iter().copied())
-            .chain(static_options)
-            .chain(trailing.iter().copied()),
-    )
+    let mut options = umsh_core::iter_options(frame, options);
+    let mut prefix = Some(header.fcf.aad_byte());
+    let mut data = fixed.iter();
+    let mut option_header = [0; 4];
+    let mut cursor = 4;
+    let mut rest = trailing.iter();
+    Some(core::iter::from_fn(move || {
+        if let Some(byte) = prefix.take() {
+            return Some(byte);
+        }
+        loop {
+            if let Some(&byte) = option_header.get(cursor) {
+                cursor += 1;
+                return Some(byte);
+            }
+            if let Some(&byte) = data.next() {
+                return Some(byte);
+            }
+            let Some(Ok((number, value))) = options.next() else {
+                return rest.next().copied();
+            };
+            if OptionNumber::from(number).is_dynamic() {
+                continue;
+            }
+            option_header[..2].copy_from_slice(&number.to_be_bytes());
+            option_header[2..].copy_from_slice(&(value.len() as u16).to_be_bytes());
+            cursor = 0;
+            data = value.iter();
+        }
+    }))
 }
 
 /// FNV-1a over the fields a repeater may not rewrite, for packets that

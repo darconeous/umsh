@@ -136,25 +136,17 @@ impl ShapedFrame<'_> {
 /// broadcast's Frame Signature (0) goes ahead of them all, added by
 /// [`build_shaped`].
 macro_rules! apply_shape {
-    ($builder:expr, $shape:expr) => {{
+    ($builder:expr, $shape:expr, $options:expr) => {{
         let shape: &SendShape = $shape;
         let mut builder = $builder;
         if let Some(hops) = shape.flood_hops {
             builder = builder.flood_hops(hops);
         }
-        if let Some(route) = shape.source_route.as_ref() {
-            builder = builder.source_route(route.as_slice());
+        for &(number, value) in &$options {
+            if let Some(value) = value {
+                builder = builder.option(number, value);
+            }
         }
-        if let Some(callsign) = shape.operator_callsign.as_ref() {
-            builder = builder.option(OptionNumber::OperatorCallsign, callsign.as_trimmed_slice());
-        }
-        if shape.trace {
-            builder = builder.trace();
-        }
-        if let Some(ack_mic) = shape.ack_mic.as_ref() {
-            builder = builder.option(OptionNumber::AckMic, ack_mic);
-        }
-        builder = builder.regions(&shape.regions);
         builder
     }};
 }
@@ -169,6 +161,34 @@ pub(super) fn build_shaped<'b>(
     payload: &[u8],
     buf: &'b mut [u8],
 ) -> Result<ShapedFrame<'b>, BuildError> {
+    let mut route_bytes = [[0; 2]; MAX_SOURCE_ROUTE_HINTS];
+    let route = if let Some(route) = &shape.source_route {
+        for (out, hint) in route_bytes.iter_mut().zip(route) {
+            *out = hint.0;
+        }
+        Some(route_bytes[..route.len()].as_flattened())
+    } else {
+        None
+    };
+    let options = [
+        (OptionNumber::SourceRoute, route),
+        (
+            OptionNumber::OperatorCallsign,
+            shape
+                .operator_callsign
+                .as_ref()
+                .map(|call| call.as_trimmed_slice()),
+        ),
+        (OptionNumber::Trace, shape.trace.then_some(&[][..])),
+        (
+            OptionNumber::AckMic,
+            shape.ack_mic.as_ref().map(|mic| mic.as_slice()),
+        ),
+        (
+            OptionNumber::Region,
+            (!shape.regions.is_empty()).then(|| shape.regions.as_bytes()),
+        ),
+    ];
     macro_rules! with_source {
         ($builder:expr) => {
             if shape.full_source {
@@ -187,7 +207,9 @@ pub(super) fn build_shaped<'b>(
             if shape.signed {
                 builder = builder.signed();
             }
-            apply_shape!(builder, shape).payload(payload).build()
+            apply_shape!(builder, shape, options)
+                .payload(payload)
+                .build()
         }};
     }
     let builder = PacketBuilder::new(buf);
@@ -197,7 +219,11 @@ pub(super) fn build_shaped<'b>(
             if shape.signed {
                 builder = builder.signed(frame_counter);
             }
-            ShapedFrame::Plain(apply_shape!(builder, shape).payload(payload).build()?)
+            ShapedFrame::Plain(
+                apply_shape!(builder, shape, options)
+                    .payload(payload)
+                    .build()?,
+            )
         }
         SendTarget::Multicast(group) => {
             let mut builder = with_source!(builder.multicast(group)).frame_counter(frame_counter);
@@ -406,10 +432,8 @@ impl<
         };
         let mut chain = ShapeChain::new();
         let mut push = |shape: SendShape| {
-            if chain.last() != Some(&shape) {
-                // At most four shapes are ever pushed.
-                let _ = chain.push(shape);
-            }
+            // At most four distinct shapes are ever pushed.
+            let _ = chain.push(shape);
         };
 
         let Some(peer) = destination.peer() else {
@@ -418,7 +442,9 @@ impl<
                     && Self::frame_is_repeatable(base.flood_hops, base.source_route.as_deref()),
                 ..base
             };
-            push(primary.clone());
+            if primary.trace {
+                push(primary.clone());
+            }
             push(SendShape {
                 trace: false,
                 ..primary
@@ -475,13 +501,17 @@ impl<
             provisional: provisional.is_some(),
             ..base
         };
-        push(primary.clone());
+        if primary.ack_mic.is_some() {
+            push(primary.clone());
+        }
         let without_ack_mic = SendShape {
             ack_mic: None,
             ..primary
         };
-        push(without_ack_mic.clone());
-        if primary.provisional {
+        if without_ack_mic.trace || without_ack_mic.provisional {
+            push(without_ack_mic.clone());
+        }
+        if without_ack_mic.provisional {
             // A provisional route is followed only with a trace; a frame too
             // large to carry one goes as if there were no such route.
             let route = self.effective_source_route(peer_id, options);
@@ -494,7 +524,9 @@ impl<
                 provisional: false,
                 ..without_ack_mic
             };
-            push(unrouted.clone());
+            if unrouted.trace {
+                push(unrouted.clone());
+            }
             push(SendShape {
                 trace: false,
                 ..unrouted

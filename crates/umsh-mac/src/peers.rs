@@ -1735,6 +1735,10 @@ impl<const N: usize> GroupTable<N> {
         self.groups.iter_mut().find(|group| group.group_key == *key)
     }
 
+    pub(crate) fn group_at(&self, index: usize) -> Option<&GroupState> {
+        self.groups.get(index)
+    }
+
     /// Iterate over all group states.
     pub fn iter(&self) -> impl Iterator<Item = &GroupState> {
         self.groups.iter()
