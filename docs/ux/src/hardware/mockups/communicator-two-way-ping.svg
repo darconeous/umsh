@@ -1,0 +1,1419 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3240" height="3696" viewBox="0 0 3240 3696" role="img" aria-labelledby="t" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><title id="t">Two-way Ping on the communicator, mockups</title><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity="0.22"/></filter></defs><rect width="3240" height="3696" fill="#ECECEF"/>
+<text x="80.0" y="130.0" font-size="56" fill="#1C1C1E" font-weight="700">Two-way Ping · communicator</text>
+<text x="80.0" y="178.0" font-size="22" fill="#3A3A3C">Drawn at 2×. The way out down the left rail, the way back up the right.</text>
+<text x="80.0" y="270.0" font-size="34" fill="#1C1C1E" font-weight="700">Pager</text>
+<text x="80.0" y="308.0" font-size="19" fill="#3A3A3C">T-LoRa Pager, 480×222. The phones' two-way Ping, on the communicator's Ping screen. Turn moves, press selects, Backspace goes back.</text>
+<text x="80.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">1 · Same path both ways</text>
+<rect x="80.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr1"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,392) scale(2)"><g clip-path="url(#scr1)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl12"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl12)">
+<circle cx="24.0" cy="74.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 74.0 L22.2 77.6 L29.4 69.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="83.6" font-size="28" fill="#EEF1F5" font-weight="700">1.4 s</text>
+<path d="M401.968 60.9 H411.88800000000003 L406.928 69.8Z" fill="#4DA3FF"/>
+<text x="466.0" y="70.6" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<path d="M401.968 87.8 H411.88800000000003 L406.928 78.9Z" fill="#2EC4B6"/>
+<text x="466.0" y="88.6" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<rect x="4.0" y="97.0" width="472.0" height="32.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="120.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping again</text>
+<path d="M16 147.0 V216.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 216.0 V285.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 285.0 V354.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="147.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="216.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="285.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="354.0" r="3.6" fill="#4DA3FF"/>
+<path d="M464 147.0 V216.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 216.0 V285.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 285.0 V354.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="147.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="216.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="285.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="354.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 147.0 L199.6 147.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M280.4 147.0 L458.0 147.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 216.0 L143.0 216.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M337.0 216.0 L458.0 216.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 285.0 L189.7 285.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M290.3 285.0 L458.0 285.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 354.0 L169.6 354.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 354.0 L458.0 354.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M4.0 170.9 H28.0 L16.0 192.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="181.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<rect x="36.0" y="174.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="171.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="168.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="165.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="178.8" font-size="16" fill="#EEF1F5" font-weight="600">−104 dBm</text>
+<text x="58.0" y="194.8" font-size="13" fill="#7F8995" font-weight="500">SNR 3.5 dB</text>
+<path d="M4.0 239.9 H28.0 L16.0 261.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="250.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<rect x="36.0" y="243.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="40.6" y="240.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="45.2" y="237.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="49.8" y="234.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="247.8" font-size="16" fill="#EEF1F5" font-weight="600">−110 dBm</text>
+<text x="58.0" y="263.8" font-size="13" fill="#7F8995" font-weight="500">SNR −4.0 dB</text>
+<path d="M4.0 308.9 H28.0 L16.0 330.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="319.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<rect x="36.0" y="312.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="309.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="306.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="303.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="58.0" y="316.8" font-size="16" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="58.0" y="332.8" font-size="13" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M452.0 330.1 H476.0 L464.0 308.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="328.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="422.0" y="316.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="426.0" y="312.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="309.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="306.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="303.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="332.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M452.0 261.1 H476.0 L464.0 239.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="259.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="422.0" y="247.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−108 dBm</text>
+<rect x="426.0" y="243.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="240.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="237.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="234.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="263.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR −2.5 dB</text>
+<path d="M452.0 192.1 H476.0 L464.0 170.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="190.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="178.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="174.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="171.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="168.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="165.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="194.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="147.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 142.4 H223.6 Q225.2 142.4 225.2 144.1 V149.9 Q225.2 151.6 223.6 151.6 H213.8 Q212.2 151.6 212.2 149.9 V144.1 Q212.2 142.4 213.8 142.4 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="144.4" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="154.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M159.05 206.68A3.55 3.55 0 0 1 165.21 206.68L173.92 221.77A3.55 3.55 0 0 1 170.85 227.10L153.41 227.10A3.55 3.55 0 0 1 150.34 221.77Z" fill="#452D45"/>
+<text x="162.1" y="217.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="162.1" y="224.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="180.2" y="223.0" font-size="20" fill="#EEF1F5">Spencer Butte</text>
+<path d="M319.96999999999997 210.0 L325.96999999999997 216.0 L319.96999999999997 222.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M197.29 287.22A4.44 4.44 0 0 1 197.29 282.78L201.14 276.12A4.44 4.44 0 0 1 204.98 273.90L212.68 273.90A4.44 4.44 0 0 1 216.52 276.12L220.37 282.78A4.44 4.44 0 0 1 220.37 287.22L216.52 293.88A4.44 4.44 0 0 1 212.68 296.10L204.98 296.10A4.44 4.44 0 0 1 201.14 293.88Z" fill="#808080"/>
+<text x="208.8" y="283.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="208.8" y="292.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="226.9" y="292.0" font-size="20" fill="#EEF1F5">7N*</text>
+<circle cx="271.3" cy="283.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M275.27 287.0 L279.27 291.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="354.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="352.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="361.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="361.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="878.0" font-size="17" fill="#3A3A3C">As the answer lands: the round trip, and each leg's hops, the way out over the way back. Ping again is where the wheel starts.</text>
+<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">The way out runs down the left rail and the way back up the right.</text>
+<text x="1128.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">2 · Turned to a repeater</text>
+<rect x="1128.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr2"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,392) scale(2)"><g clip-path="url(#scr2)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl13"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl13)">
+<circle cx="24.0" cy="-30.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 -30.0 L22.2 -26.4 L29.4 -34.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="-20.4" font-size="28" fill="#EEF1F5" font-weight="700">1.4 s</text>
+<path d="M401.968 -43.1 H411.88800000000003 L406.928 -34.2Z" fill="#4DA3FF"/>
+<text x="466.0" y="-33.4" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<path d="M401.968 -16.2 H411.88800000000003 L406.928 -25.1Z" fill="#2EC4B6"/>
+<text x="466.0" y="-15.4" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<text x="12.0" y="16.0" font-size="20" fill="#EEF1F5">Ping again</text>
+<path d="M12.0 25.5 L480.0 25.5" stroke="#20252C" stroke-width="1"/>
+<path d="M16 43.0 V112.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 112.0 V181.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 181.0 V250.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="43.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="112.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="181.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="250.0" r="3.6" fill="#4DA3FF"/>
+<path d="M464 43.0 V112.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 112.0 V181.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 181.0 V250.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="43.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="112.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="181.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="250.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 43.0 L199.6 43.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M280.4 43.0 L458.0 43.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 112.0 L143.0 112.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M337.0 112.0 L458.0 112.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 181.0 L188.7 181.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M291.3 181.0 L458.0 181.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 250.0 L169.6 250.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 250.0 L458.0 250.0" stroke="#20252C" stroke-width="1.4"/>
+<rect x="189.7" y="167.0" width="100.5" height="28.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<path d="M4.0 66.9 H28.0 L16.0 88.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="77.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<rect x="36.0" y="70.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="67.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="64.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="61.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="74.8" font-size="16" fill="#EEF1F5" font-weight="600">−104 dBm</text>
+<text x="58.0" y="90.8" font-size="13" fill="#7F8995" font-weight="500">SNR 3.5 dB</text>
+<path d="M4.0 135.9 H28.0 L16.0 157.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="146.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<rect x="36.0" y="139.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="40.6" y="136.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="45.2" y="133.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="49.8" y="130.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="143.8" font-size="16" fill="#EEF1F5" font-weight="600">−110 dBm</text>
+<text x="58.0" y="159.8" font-size="13" fill="#7F8995" font-weight="500">SNR −4.0 dB</text>
+<path d="M4.0 204.9 H28.0 L16.0 226.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="215.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<rect x="36.0" y="208.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="205.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="202.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="199.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="58.0" y="212.8" font-size="16" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="58.0" y="228.8" font-size="13" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M452.0 226.1 H476.0 L464.0 204.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="224.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="422.0" y="212.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="426.0" y="208.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="205.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="202.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="199.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="228.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M452.0 157.1 H476.0 L464.0 135.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="155.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="422.0" y="143.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−108 dBm</text>
+<rect x="426.0" y="139.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="136.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="133.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="130.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="159.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR −2.5 dB</text>
+<path d="M452.0 88.1 H476.0 L464.0 66.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="86.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="74.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="70.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="67.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="64.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="61.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="90.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="43.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 38.4 H223.6 Q225.2 38.4 225.2 40.1 V45.9 Q225.2 47.6 223.6 47.6 H213.8 Q212.2 47.6 212.2 45.9 V40.1 Q212.2 38.4 213.8 38.4 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="40.4" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="45.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="45.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="45.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="45.3" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="50.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M159.05 102.68A3.55 3.55 0 0 1 165.21 102.68L173.92 117.77A3.55 3.55 0 0 1 170.85 123.10L153.41 123.10A3.55 3.55 0 0 1 150.34 117.77Z" fill="#452D45"/>
+<text x="162.1" y="113.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="162.1" y="120.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="180.2" y="119.0" font-size="20" fill="#EEF1F5">Spencer Butte</text>
+<path d="M319.96999999999997 106.0 L325.96999999999997 112.0 L319.96999999999997 118.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M196.29 183.22A4.44 4.44 0 0 1 196.29 178.78L200.14 172.12A4.44 4.44 0 0 1 203.98 169.90L211.67 169.90A4.44 4.44 0 0 1 215.52 172.12L219.37 178.78A4.44 4.44 0 0 1 219.37 183.22L215.52 189.88A4.44 4.44 0 0 1 211.67 192.10L203.98 192.10A4.44 4.44 0 0 1 200.14 189.88Z" fill="#808080"/>
+<text x="207.8" y="179.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="207.8" y="188.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="225.9" y="188.0" font-size="20" fill="#EEF1F5" font-weight="700">7N*</text>
+<circle cx="272.3" cy="179.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M276.2702 183.0 L280.2702 187.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="250.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="248.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="257.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="257.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+<text x="12.0" y="295.0" font-size="16" fill="#9AA3AE" font-weight="700">Earlier</text>
+<text x="12.0" y="325.0" font-size="20" fill="#EEF1F5">1.3 s</text>
+<path d="M65.36 313.9 H77.25999999999999 L71.31 324.6Z" fill="#4DA3FF"/>
+<text x="79.3" y="325.0" font-size="17" fill="#EEF1F5">3</text>
+<path d="M96.71199999999999 324.6 H108.612 L102.66199999999999 313.9Z" fill="#2EC4B6"/>
+<text x="110.6" y="325.0" font-size="17" fill="#EEF1F5">3</text>
+<text x="466.0" y="324.0" font-size="17" fill="#7F8995" text-anchor="end">1m</text>
+<path d="M12.0 334.5 L480.0 334.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="359.0" font-size="20" fill="#F5B544">No reply</text>
+<text x="466.0" y="358.0" font-size="17" fill="#7F8995" text-anchor="end">3m</text>
+<path d="M12.0 368.5 L480.0 368.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="393.0" font-size="20" fill="#EEF1F5">1.6 s</text>
+<path d="M65.36 381.9 H77.25999999999999 L71.31 392.6Z" fill="#4DA3FF"/>
+<text x="79.3" y="393.0" font-size="17" fill="#EEF1F5">4</text>
+<path d="M96.71199999999999 392.6 H108.612 L102.66199999999999 381.9Z" fill="#2EC4B6"/>
+<text x="110.6" y="393.0" font-size="17" fill="#EEF1F5">3</text>
+<text x="466.0" y="392.0" font-size="17" fill="#7F8995" text-anchor="end">6m</text>
+<path d="M12.0 402.5 L480.0 402.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="878.0" font-size="17" fill="#3A3A3C">Turning walks the repeaters top to bottom. You and the peer are not stops. The rails run through every row, so focus rings the</text>
+<text x="1130.0" y="902.0" font-size="17" fill="#3A3A3C">stop's name, not the row. An unmatched hint asks who it is, as on Route.</text>
+<text x="2176.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">3 · Different paths</text>
+<rect x="2176.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr3"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,392) scale(2)"><g clip-path="url(#scr3)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl14"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl14)">
+<circle cx="24.0" cy="-76.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 -76.0 L22.2 -72.4 L29.4 -80.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="-66.4" font-size="28" fill="#EEF1F5" font-weight="700">1.9 s</text>
+<path d="M401.968 -89.1 H411.88800000000003 L406.928 -80.2Z" fill="#4DA3FF"/>
+<text x="466.0" y="-79.4" font-size="16" fill="#9AA3AE" text-anchor="end">4 hops</text>
+<path d="M401.968 -62.2 H411.88800000000003 L406.928 -71.1Z" fill="#2EC4B6"/>
+<text x="466.0" y="-61.4" font-size="16" fill="#9AA3AE" text-anchor="end">5 hops</text>
+<text x="12.0" y="-30.0" font-size="20" fill="#EEF1F5">Ping again</text>
+<path d="M12.0 -20.5 L480.0 -20.5" stroke="#20252C" stroke-width="1"/>
+<path d="M16 -3.0 V66.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 66.0 V135.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 135.0 V311.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 311.0 V380.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="-3.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="66.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="135.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="311.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="380.0" r="3.6" fill="#4DA3FF"/>
+<path d="M464 -3.0 V66.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 66.0 V173.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 173.0 V242.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 242.0 V311.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 311.0 V380.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="-3.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="66.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="173.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="242.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="311.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="380.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 -3.0 L199.6 -3.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M280.4 -3.0 L458.0 -3.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 66.0 L143.0 66.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M337.0 66.0 L458.0 66.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 135.0 L28.0 135.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M452.0 173.0 L458.0 173.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M452.0 242.0 L458.0 242.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 311.0 L189.7 311.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M290.3 311.0 L458.0 311.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 380.0 L169.6 380.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 380.0 L458.0 380.0" stroke="#20252C" stroke-width="1.4"/>
+<rect x="285.7" y="159.0" width="165.3" height="28.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<path d="M4.0 20.9 H28.0 L16.0 42.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="31.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<rect x="36.0" y="24.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="21.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="18.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="15.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="28.8" font-size="16" fill="#EEF1F5" font-weight="600">−104 dBm</text>
+<text x="58.0" y="44.8" font-size="13" fill="#7F8995" font-weight="500">SNR 3.5 dB</text>
+<path d="M4.0 89.9 H28.0 L16.0 111.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="100.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<rect x="36.0" y="93.8" width="3.2" height="4.0" fill="#FF6B5E" rx="0.6"/>
+<rect x="40.6" y="90.8" width="3.2" height="7.0" fill="#7F8995" rx="0.6"/>
+<rect x="45.2" y="87.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="49.8" y="84.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="97.8" font-size="16" fill="#EEF1F5" font-weight="600">−112 dBm</text>
+<text x="58.0" y="113.8" font-size="13" fill="#7F8995" font-weight="500">SNR −6.0 dB</text>
+<path d="M4.0 265.9 H28.0 L16.0 287.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="276.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<rect x="36.0" y="269.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="40.6" y="266.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="45.2" y="263.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="49.8" y="260.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="273.8" font-size="16" fill="#EEF1F5" font-weight="600">−106 dBm</text>
+<text x="58.0" y="289.8" font-size="13" fill="#7F8995" font-weight="500">SNR 1.5 dB</text>
+<path d="M4.0 334.9 H28.0 L16.0 356.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="345.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">4</text>
+<rect x="36.0" y="338.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="335.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="332.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="329.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="58.0" y="342.8" font-size="16" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="58.0" y="358.8" font-size="13" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M452.0 356.1 H476.0 L464.0 334.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="354.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="422.0" y="342.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="426.0" y="338.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="335.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="332.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="329.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="358.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M452.0 287.1 H476.0 L464.0 265.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="285.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="422.0" y="273.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−109 dBm</text>
+<rect x="426.0" y="269.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="266.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="263.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="260.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="289.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR −3.0 dB</text>
+<path d="M452.0 218.1 H476.0 L464.0 196.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="216.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="204.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−95 dBm</text>
+<rect x="426.0" y="200.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="197.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="194.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="191.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="220.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 9.5 dB</text>
+<path d="M452.0 111.1 H476.0 L464.0 89.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="109.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">4</text>
+<text x="422.0" y="97.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−103 dBm</text>
+<rect x="426.0" y="93.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="90.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="87.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="84.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="113.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 2.0 dB</text>
+<path d="M452.0 42.1 H476.0 L464.0 20.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="40.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">5</text>
+<text x="422.0" y="28.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="24.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="21.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="18.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="15.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="44.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="-3.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 -7.6 H223.6 Q225.2 -7.6 225.2 -5.9 V-0.1 Q225.2 1.6 223.6 1.6 H213.8 Q212.2 1.6 212.2 -0.1 V-5.9 Q212.2 -7.6 213.8 -7.6 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="-5.6" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="-0.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="-0.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="-0.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="-0.7" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="4.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M159.05 56.68A3.55 3.55 0 0 1 165.21 56.68L173.92 71.77A3.55 3.55 0 0 1 170.85 77.10L153.41 77.10A3.55 3.55 0 0 1 150.34 71.77Z" fill="#452D45"/>
+<text x="162.1" y="67.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="162.1" y="74.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="180.2" y="73.0" font-size="20" fill="#EEF1F5">Spencer Butte</text>
+<path d="M319.96999999999997 60.0 L325.96999999999997 66.0 L319.96999999999997 72.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44.02 125.68A3.55 3.55 0 0 1 50.18 125.68L58.89 140.77A3.55 3.55 0 0 1 55.82 146.10L38.38 146.10A3.55 3.55 0 0 1 35.31 140.77Z" fill="#4917FE"/>
+<text x="47.1" y="136.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Gb</text>
+<text x="47.1" y="143.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">4R</text>
+<text x="65.2" y="142.0" font-size="20" fill="#EEF1F5">Gillespie Butte</text>
+<path d="M207.14 129.0 L213.14 135.0 L207.14 141.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M300.68 163.68A3.55 3.55 0 0 1 306.83 163.68L315.54 178.77A3.55 3.55 0 0 1 312.47 184.10L295.04 184.10A3.55 3.55 0 0 1 291.96 178.77Z" fill="#163F27"/>
+<text x="303.8" y="174.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Pg</text>
+<text x="303.8" y="181.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">3e</text>
+<text x="321.9" y="180.0" font-size="20" fill="#EEF1F5" font-weight="700">Mt. Pisgah</text>
+<path d="M435.0 167.0 L441.0 173.0 L435.0 179.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M327.48 232.68A3.55 3.55 0 0 1 333.64 232.68L342.35 247.77A3.55 3.55 0 0 1 339.28 253.10L321.84 253.10A3.55 3.55 0 0 1 318.77 247.77Z" fill="#21D9F7"/>
+<text x="330.6" y="243.3" font-size="6.92" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bh</text>
+<text x="330.6" y="250.7" font-size="6.92" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">8s</text>
+<text x="348.7" y="249.0" font-size="20" fill="#EEF1F5">Bald Hill</text>
+<path d="M435.0 236.0 L441.0 242.0 L435.0 248.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M197.29 313.22A4.44 4.44 0 0 1 197.29 308.78L201.14 302.12A4.44 4.44 0 0 1 204.98 299.90L212.68 299.90A4.44 4.44 0 0 1 216.52 302.12L220.37 308.78A4.44 4.44 0 0 1 220.37 313.22L216.52 319.88A4.44 4.44 0 0 1 212.68 322.10L204.98 322.10A4.44 4.44 0 0 1 201.14 319.88Z" fill="#808080"/>
+<text x="208.8" y="309.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="208.8" y="318.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="226.9" y="318.0" font-size="20" fill="#EEF1F5">7N*</text>
+<circle cx="271.3" cy="309.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M275.27 313.0 L279.27 317.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="380.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="378.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="387.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="387.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="878.0" font-size="17" fill="#3A3A3C">A repeater only one leg crossed sits beside that leg's rail, tied to it alone; the other rail runs past. Each hop is numbered from its</text>
+<text x="2178.0" y="902.0" font-size="17" fill="#3A3A3C">sender, in the gap just before the stop that heard it, with that reading beside it.</text>
+<text x="80.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">4 · Turned to the end</text>
+<rect x="80.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr4"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1018) scale(2)"><g clip-path="url(#scr4)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl15"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl15)">
+<circle cx="24.0" cy="-162.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 -162.0 L22.2 -158.4 L29.4 -166.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="-152.4" font-size="28" fill="#EEF1F5" font-weight="700">1.4 s</text>
+<path d="M401.968 -175.1 H411.88800000000003 L406.928 -166.2Z" fill="#4DA3FF"/>
+<text x="466.0" y="-165.4" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<path d="M401.968 -148.2 H411.88800000000003 L406.928 -157.1Z" fill="#2EC4B6"/>
+<text x="466.0" y="-147.4" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<text x="12.0" y="-116.0" font-size="20" fill="#EEF1F5">Ping again</text>
+<path d="M12.0 -106.5 L480.0 -106.5" stroke="#20252C" stroke-width="1"/>
+<path d="M16 -89.0 V-20.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 -20.0 V49.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 49.0 V118.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="-89.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="-20.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="49.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="118.0" r="3.6" fill="#4DA3FF"/>
+<path d="M464 -89.0 V-20.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 -20.0 V49.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 49.0 V118.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="-89.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="-20.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="49.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="118.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 -89.0 L199.6 -89.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M280.4 -89.0 L458.0 -89.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 -20.0 L143.0 -20.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M337.0 -20.0 L458.0 -20.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 49.0 L188.7 49.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M291.3 49.0 L458.0 49.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 118.0 L169.6 118.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 118.0 L458.0 118.0" stroke="#20252C" stroke-width="1.4"/>
+<rect x="189.7" y="35.0" width="100.5" height="28.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<path d="M4.0 -65.1 H28.0 L16.0 -43.9Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="-54.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<rect x="36.0" y="-61.2" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="-64.2" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="-67.2" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="-70.2" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="-57.2" font-size="16" fill="#EEF1F5" font-weight="600">−104 dBm</text>
+<text x="58.0" y="-41.2" font-size="13" fill="#7F8995" font-weight="500">SNR 3.5 dB</text>
+<path d="M4.0 3.9 H28.0 L16.0 25.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="14.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<rect x="36.0" y="7.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="40.6" y="4.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="45.2" y="1.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="49.8" y="-1.2" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="11.8" font-size="16" fill="#EEF1F5" font-weight="600">−110 dBm</text>
+<text x="58.0" y="27.8" font-size="13" fill="#7F8995" font-weight="500">SNR −4.0 dB</text>
+<path d="M4.0 72.9 H28.0 L16.0 94.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="83.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<rect x="36.0" y="76.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="73.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="70.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="67.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="58.0" y="80.8" font-size="16" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="58.0" y="96.8" font-size="13" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M452.0 94.1 H476.0 L464.0 72.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="92.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="422.0" y="80.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="426.0" y="76.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="73.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="70.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="67.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="96.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M452.0 25.1 H476.0 L464.0 3.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="23.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="422.0" y="11.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−108 dBm</text>
+<rect x="426.0" y="7.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="4.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="1.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="-1.2" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="27.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR −2.5 dB</text>
+<path d="M452.0 -43.9 H476.0 L464.0 -65.1Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="-45.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="-57.2" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="-61.2" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="-64.2" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="-67.2" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="-70.2" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="-41.2" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="-89.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 -93.6 H223.6 Q225.2 -93.6 225.2 -91.9 V-86.1 Q225.2 -84.4 223.6 -84.4 H213.8 Q212.2 -84.4 212.2 -86.1 V-91.9 Q212.2 -93.6 213.8 -93.6 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="-91.6" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="-86.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="-86.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="-86.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="-86.7" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="-82.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M159.05 -29.32A3.55 3.55 0 0 1 165.21 -29.32L173.92 -14.23A3.55 3.55 0 0 1 170.85 -8.90L153.41 -8.90A3.55 3.55 0 0 1 150.34 -14.23Z" fill="#452D45"/>
+<text x="162.1" y="-18.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="162.1" y="-11.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="180.2" y="-13.0" font-size="20" fill="#EEF1F5">Spencer Butte</text>
+<path d="M319.96999999999997 -26.0 L325.96999999999997 -20.0 L319.96999999999997 -14.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M196.29 51.22A4.44 4.44 0 0 1 196.29 46.78L200.14 40.12A4.44 4.44 0 0 1 203.98 37.90L211.67 37.90A4.44 4.44 0 0 1 215.52 40.12L219.37 46.78A4.44 4.44 0 0 1 219.37 51.22L215.52 57.88A4.44 4.44 0 0 1 211.67 60.10L203.98 60.10A4.44 4.44 0 0 1 200.14 57.88Z" fill="#808080"/>
+<text x="207.8" y="47.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="207.8" y="56.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="225.9" y="56.0" font-size="20" fill="#EEF1F5" font-weight="700">7N*</text>
+<circle cx="272.3" cy="47.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M276.2702 51.0 L280.2702 55.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="118.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="116.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="125.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="125.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+<text x="12.0" y="163.0" font-size="16" fill="#9AA3AE" font-weight="700">Earlier</text>
+<text x="12.0" y="193.0" font-size="20" fill="#EEF1F5">1.3 s</text>
+<path d="M65.36 181.9 H77.25999999999999 L71.31 192.6Z" fill="#4DA3FF"/>
+<text x="79.3" y="193.0" font-size="17" fill="#EEF1F5">3</text>
+<path d="M96.71199999999999 192.6 H108.612 L102.66199999999999 181.9Z" fill="#2EC4B6"/>
+<text x="110.6" y="193.0" font-size="17" fill="#EEF1F5">3</text>
+<text x="466.0" y="192.0" font-size="17" fill="#7F8995" text-anchor="end">1m</text>
+<path d="M12.0 202.5 L480.0 202.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="227.0" font-size="20" fill="#F5B544">No reply</text>
+<text x="466.0" y="226.0" font-size="17" fill="#7F8995" text-anchor="end">3m</text>
+<path d="M12.0 236.5 L480.0 236.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="261.0" font-size="20" fill="#EEF1F5">1.6 s</text>
+<path d="M65.36 249.9 H77.25999999999999 L71.31 260.6Z" fill="#4DA3FF"/>
+<text x="79.3" y="261.0" font-size="17" fill="#EEF1F5">4</text>
+<path d="M96.71199999999999 260.6 H108.612 L102.66199999999999 249.9Z" fill="#2EC4B6"/>
+<text x="110.6" y="261.0" font-size="17" fill="#EEF1F5">3</text>
+<text x="466.0" y="260.0" font-size="17" fill="#7F8995" text-anchor="end">6m</text>
+<path d="M12.0 270.5 L480.0 270.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">Below the path, Earlier lists this visit's pings and counts each leg's hops with the same triangles.</text>
+<text x="1128.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">5 · Waiting</text>
+<rect x="1128.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr5"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,1018) scale(2)"><g clip-path="url(#scr5)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl16"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl16)">
+<circle cx="24.0" cy="66.0" r="1.9" fill="#2A3038"/>
+<circle cx="29.7" cy="68.3" r="1.9" fill="#25496E"/>
+<circle cx="32.0" cy="74.0" r="1.9" fill="#2F6FB0"/>
+<circle cx="29.7" cy="79.7" r="1.9" fill="#4DA3FF"/>
+<circle cx="24.0" cy="82.0" r="1.9" fill="#2A3038"/>
+<circle cx="18.3" cy="79.7" r="1.9" fill="#2A3038"/>
+<circle cx="16.0" cy="74.0" r="1.9" fill="#2A3038"/>
+<circle cx="18.3" cy="68.3" r="1.9" fill="#2A3038"/>
+<text x="44.0" y="83.6" font-size="28" fill="#9AA3AE" font-weight="700">1.2 s</text>
+<path d="M16 111.0 V177.0" fill="none" stroke="#59626D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<circle cx="16.0" cy="111.0" r="3.6" fill="#59626D"/>
+<circle cx="16.0" cy="177.0" r="3.6" fill="#59626D"/>
+<path d="M464 111.0 V177.0" fill="none" stroke="#59626D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<circle cx="464.0" cy="111.0" r="3.6" fill="#59626D"/>
+<circle cx="464.0" cy="177.0" r="3.6" fill="#59626D"/>
+<path d="M22.0 111.0 L199.6 111.0" stroke="#171B20" stroke-width="1.4"/>
+<path d="M280.4 111.0 L458.0 111.0" stroke="#171B20" stroke-width="1.4"/>
+<path d="M22.0 177.0 L169.6 177.0" stroke="#171B20" stroke-width="1.4"/>
+<path d="M310.4 177.0 L458.0 177.0" stroke="#171B20" stroke-width="1.4"/>
+<circle cx="218.7" cy="111.0" r="11.1" fill="#7F8995"/>
+<path d="M213.8 106.4 H223.6 Q225.2 106.4 225.2 108.1 V113.9 Q225.2 115.6 223.6 115.6 H213.8 Q212.2 115.6 212.2 113.9 V108.1 Q212.2 106.4 213.8 106.4 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="108.4" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="113.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="113.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="113.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="113.3" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="118.0" font-size="20" fill="#7F8995">You</text>
+<g opacity="0.4">
+<circle cx="188.7" cy="177.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="175.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="184.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+</g>
+<text x="206.8" y="184.0" font-size="20" fill="#7F8995">Pat Okafor</text>
+<text x="12.0" y="222.0" font-size="16" fill="#9AA3AE" font-weight="700">Earlier</text>
+<text x="12.0" y="252.0" font-size="20" fill="#EEF1F5">1.3 s</text>
+<path d="M65.36 240.9 H77.25999999999999 L71.31 251.6Z" fill="#4DA3FF"/>
+<text x="79.3" y="252.0" font-size="17" fill="#EEF1F5">3</text>
+<path d="M96.71199999999999 251.6 H108.612 L102.66199999999999 240.9Z" fill="#2EC4B6"/>
+<text x="110.6" y="252.0" font-size="17" fill="#EEF1F5">3</text>
+<text x="466.0" y="251.0" font-size="17" fill="#7F8995" text-anchor="end">1m</text>
+<path d="M12.0 261.5 L480.0 261.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="286.0" font-size="20" fill="#F5B544">No reply</text>
+<text x="466.0" y="285.0" font-size="17" fill="#7F8995" text-anchor="end">3m</text>
+<path d="M12.0 295.5 L480.0 295.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="320.0" font-size="20" fill="#EEF1F5">1.6 s</text>
+<path d="M65.36 308.9 H77.25999999999999 L71.31 319.6Z" fill="#4DA3FF"/>
+<text x="79.3" y="320.0" font-size="17" fill="#EEF1F5">4</text>
+<path d="M96.71199999999999 319.6 H108.612 L102.66199999999999 308.9Z" fill="#2EC4B6"/>
+<text x="110.6" y="320.0" font-size="17" fill="#EEF1F5">3</text>
+<text x="466.0" y="319.0" font-size="17" fill="#7F8995" text-anchor="end">6m</text>
+<path d="M12.0 329.5 L480.0 329.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="1504.0" font-size="17" fill="#3A3A3C">Sends as it opens, as Ping does today. Both rails are dotted until the answer comes back.</text>
+<text x="2176.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">6 · Way out not reported</text>
+<rect x="2176.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr6"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,1018) scale(2)"><g clip-path="url(#scr6)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl17"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl17)">
+<circle cx="24.0" cy="74.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 74.0 L22.2 77.6 L29.4 69.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="83.6" font-size="28" fill="#EEF1F5" font-weight="700">1.3 s</text>
+<path d="M401.968 78.8 H411.88800000000003 L406.928 69.9Z" fill="#2EC4B6"/>
+<text x="466.0" y="79.6" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<rect x="4.0" y="97.0" width="472.0" height="32.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="120.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping again</text>
+<path d="M16 147.0 V354.0" fill="none" stroke="#7F8995" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<circle cx="16.0" cy="147.0" r="3.6" fill="#7F8995"/>
+<circle cx="16.0" cy="354.0" r="3.6" fill="#7F8995"/>
+<circle cx="16.0" cy="181.5" r="8" fill="#0B0D10" stroke="#7F8995" stroke-width="1.6"/>
+<text x="16.0" y="186.0" font-size="13" fill="#7F8995" font-weight="700" text-anchor="middle">?</text>
+<path d="M464 147.0 V216.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 216.0 V285.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 285.0 V354.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="147.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="216.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="285.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="354.0" r="3.6" fill="#2EC4B6"/>
+<path d="M280.4 147.0 L458.0 147.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M452.0 216.0 L458.0 216.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M452.0 285.0 L458.0 285.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 354.0 L458.0 354.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M452.0 330.1 H476.0 L464.0 308.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="328.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="422.0" y="316.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="426.0" y="312.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="309.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="306.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="303.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="332.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M452.0 261.1 H476.0 L464.0 239.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="259.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="422.0" y="247.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−108 dBm</text>
+<rect x="426.0" y="243.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="240.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="237.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="234.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="263.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR −2.5 dB</text>
+<path d="M452.0 192.1 H476.0 L464.0 170.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="190.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="178.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="174.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="171.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="168.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="165.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="194.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="147.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 142.4 H223.6 Q225.2 142.4 225.2 144.1 V149.9 Q225.2 151.6 223.6 151.6 H213.8 Q212.2 151.6 212.2 149.9 V144.1 Q212.2 142.4 213.8 142.4 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="144.4" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="154.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M274.08 206.68A3.55 3.55 0 0 1 280.24 206.68L288.95 221.77A3.55 3.55 0 0 1 285.88 227.10L268.44 227.10A3.55 3.55 0 0 1 265.37 221.77Z" fill="#452D45"/>
+<text x="277.2" y="217.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="277.2" y="224.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="295.3" y="223.0" font-size="20" fill="#EEF1F5">Spencer Butte</text>
+<path d="M435.0 210.0 L441.0 216.0 L435.0 222.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M359.02 287.22A4.44 4.44 0 0 1 359.02 282.78L362.87 276.12A4.44 4.44 0 0 1 366.71 273.90L374.41 273.90A4.44 4.44 0 0 1 378.25 276.12L382.10 282.78A4.44 4.44 0 0 1 382.10 287.22L378.25 293.88A4.44 4.44 0 0 1 374.41 296.10L366.71 296.10A4.44 4.44 0 0 1 362.87 293.88Z" fill="#808080"/>
+<text x="370.6" y="283.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="370.6" y="292.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="388.7" y="292.0" font-size="20" fill="#EEF1F5">7N*</text>
+<circle cx="433.0" cy="283.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M437.0 287.0 L441.0 291.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="354.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="352.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="361.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="361.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="1504.0" font-size="17" fill="#3A3A3C">A node that answers with a plain ack says nothing of the way out: a dotted rail with a question mark, and only the way back's hop</text>
+<text x="2178.0" y="1528.0" font-size="17" fill="#3A3A3C">count. Every repeater sits by the right rail.</text>
+<text x="80.0" y="1618.0" font-size="22" fill="#1C1C1E" font-weight="700">7 · Answered on retry</text>
+<rect x="80.0" y="1632.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr7"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1644) scale(2)"><g clip-path="url(#scr7)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl18"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl18)">
+<circle cx="24.0" cy="74.0" r="11" fill="#F5B544"/>
+<path d="M29.7 72.9 A5.7 5.7 0 1 0 26.0 79.4" fill="none" stroke="#0B0D10" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M32.9 69.9 L29.7 74.1 L25.9 70.7" fill="none" stroke="#0B0D10" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="83.6" font-size="28" fill="#EEF1F5" font-weight="700">6.8 s</text>
+<path d="M401.968 60.9 H411.88800000000003 L406.928 69.8Z" fill="#4DA3FF"/>
+<text x="466.0" y="70.6" font-size="16" fill="#9AA3AE" text-anchor="end">4 hops</text>
+<path d="M401.968 87.8 H411.88800000000003 L406.928 78.9Z" fill="#2EC4B6"/>
+<text x="466.0" y="88.6" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<rect x="4.0" y="97.0" width="472.0" height="32.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="120.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping again</text>
+<path d="M16 147.0 V216.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 216.0 V285.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 285.0 V354.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 354.0 V423.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="147.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="216.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="285.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="354.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="423.0" r="3.6" fill="#4DA3FF"/>
+<path d="M464 147.0 V216.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 216.0 V354.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 354.0 V423.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="147.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="216.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="354.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="423.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 147.0 L199.6 147.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M280.4 147.0 L458.0 147.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 216.0 L143.0 216.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M337.0 216.0 L458.0 216.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 285.0 L28.0 285.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 354.0 L189.7 354.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M290.3 354.0 L458.0 354.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 423.0 L169.6 423.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 423.0 L458.0 423.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M4.0 170.9 H28.0 L16.0 192.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="181.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<rect x="36.0" y="174.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="171.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="168.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="165.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="178.8" font-size="16" fill="#EEF1F5" font-weight="600">−104 dBm</text>
+<text x="58.0" y="194.8" font-size="13" fill="#7F8995" font-weight="500">SNR 3.5 dB</text>
+<path d="M4.0 239.9 H28.0 L16.0 261.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="250.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<rect x="36.0" y="243.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="40.6" y="240.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="45.2" y="237.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="49.8" y="234.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="247.8" font-size="16" fill="#EEF1F5" font-weight="600">−111 dBm</text>
+<text x="58.0" y="263.8" font-size="13" fill="#7F8995" font-weight="500">SNR −5.0 dB</text>
+<path d="M4.0 308.9 H28.0 L16.0 330.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="319.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<rect x="36.0" y="312.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="309.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="306.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="303.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="58.0" y="316.8" font-size="16" fill="#EEF1F5" font-weight="600">−100 dBm</text>
+<text x="58.0" y="332.8" font-size="13" fill="#7F8995" font-weight="500">SNR 4.0 dB</text>
+<path d="M4.0 377.9 H28.0 L16.0 399.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="388.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">4</text>
+<rect x="36.0" y="381.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="378.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="375.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="372.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="58.0" y="385.8" font-size="16" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="58.0" y="401.8" font-size="13" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M452.0 399.1 H476.0 L464.0 377.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="397.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="422.0" y="385.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="426.0" y="381.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="378.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="375.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="372.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="401.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M452.0 261.1 H476.0 L464.0 239.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="259.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="422.0" y="247.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−108 dBm</text>
+<rect x="426.0" y="243.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="240.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="237.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="234.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="263.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR −2.5 dB</text>
+<path d="M452.0 192.1 H476.0 L464.0 170.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="190.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="178.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="174.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="171.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="168.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="165.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="194.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="147.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 142.4 H223.6 Q225.2 142.4 225.2 144.1 V149.9 Q225.2 151.6 223.6 151.6 H213.8 Q212.2 151.6 212.2 149.9 V144.1 Q212.2 142.4 213.8 142.4 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="144.4" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="154.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M159.05 206.68A3.55 3.55 0 0 1 165.21 206.68L173.92 221.77A3.55 3.55 0 0 1 170.85 227.10L153.41 227.10A3.55 3.55 0 0 1 150.34 221.77Z" fill="#452D45"/>
+<text x="162.1" y="217.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="162.1" y="224.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="180.2" y="223.0" font-size="20" fill="#EEF1F5">Spencer Butte</text>
+<path d="M319.96999999999997 210.0 L325.96999999999997 216.0 L319.96999999999997 222.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44.02 275.68A3.55 3.55 0 0 1 50.18 275.68L58.89 290.77A3.55 3.55 0 0 1 55.82 296.10L38.38 296.10A3.55 3.55 0 0 1 35.31 290.77Z" fill="#21D9F7"/>
+<text x="47.1" y="286.3" font-size="6.92" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bh</text>
+<text x="47.1" y="293.7" font-size="6.92" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">8s</text>
+<text x="65.2" y="292.0" font-size="20" fill="#EEF1F5">Bald Hill</text>
+<path d="M151.54000000000002 279.0 L157.54000000000002 285.0 L151.54000000000002 291.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M197.29 356.22A4.44 4.44 0 0 1 197.29 351.78L201.14 345.12A4.44 4.44 0 0 1 204.98 342.90L212.68 342.90A4.44 4.44 0 0 1 216.52 345.12L220.37 351.78A4.44 4.44 0 0 1 220.37 356.22L216.52 362.88A4.44 4.44 0 0 1 212.68 365.10L204.98 365.10A4.44 4.44 0 0 1 201.14 362.88Z" fill="#808080"/>
+<text x="208.8" y="352.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="208.8" y="361.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="226.9" y="361.0" font-size="20" fill="#EEF1F5">7N*</text>
+<circle cx="271.3" cy="352.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M275.27 356.0 L279.27 360.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="423.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="421.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="430.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="430.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="2130.0" font-size="17" fill="#3A3A3C">Only the Route Retry was answered: the retry arrows replace the check, as in Ping today, and the way out drawn is the retry's.</text>
+<text x="1128.0" y="1618.0" font-size="22" fill="#1C1C1E" font-weight="700">8 · Hints only, bridged hop</text>
+<rect x="1128.0" y="1632.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr8"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,1644) scale(2)"><g clip-path="url(#scr8)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl19"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl19)">
+<circle cx="24.0" cy="-10.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 -10.0 L22.2 -6.4 L29.4 -14.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="-0.4" font-size="28" fill="#EEF1F5" font-weight="700">1.6 s</text>
+<path d="M401.968 -23.1 H411.88800000000003 L406.928 -14.2Z" fill="#4DA3FF"/>
+<text x="466.0" y="-13.4" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<path d="M401.968 3.8 H411.88800000000003 L406.928 -5.1Z" fill="#2EC4B6"/>
+<text x="466.0" y="4.6" font-size="16" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<text x="12.0" y="36.0" font-size="20" fill="#EEF1F5">Ping again</text>
+<path d="M12.0 45.5 L480.0 45.5" stroke="#20252C" stroke-width="1"/>
+<path d="M16 63.0 V132.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 132.0 V201.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 201.0 V270.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="63.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="132.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="201.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="270.0" r="3.6" fill="#4DA3FF"/>
+<path d="M464 63.0 V132.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 132.0 V201.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 201.0 V270.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="63.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="132.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="201.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="270.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 63.0 L199.6 63.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M280.4 63.0 L458.0 63.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 132.0 L139.2 132.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M340.8 132.0 L458.0 132.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 201.0 L189.7 201.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M290.3 201.0 L458.0 201.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 270.0 L169.6 270.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 270.0 L458.0 270.0" stroke="#20252C" stroke-width="1.4"/>
+<rect x="140.2" y="118.0" width="199.5" height="28.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<path d="M4.0 86.9 H28.0 L16.0 108.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="97.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<path d="M4.0 155.9 H28.0 L16.0 177.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="166.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<path d="M4.0 224.9 H28.0 L16.0 246.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="235.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<rect x="36.0" y="228.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="225.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="222.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="219.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="58.0" y="232.8" font-size="16" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="58.0" y="248.8" font-size="13" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M452.0 246.1 H476.0 L464.0 224.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="244.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<path d="M452.0 177.1 H476.0 L464.0 155.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="175.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<rect x="363.6" y="162.5" width="10.0" height="8.0" fill="none" rx="4" stroke="#7F8995" stroke-width="1.7"/>
+<rect x="369.6" y="162.5" width="10.0" height="8.0" fill="none" rx="4" stroke="#7F8995" stroke-width="1.7"/>
+<text x="385.6" y="172.3" font-size="16" fill="#7F8995" font-weight="500">Bridged</text>
+<path d="M452.0 108.1 H476.0 L464.0 86.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="106.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="94.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="90.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="87.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="84.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="81.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="110.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="63.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 58.4 H223.6 Q225.2 58.4 225.2 60.1 V65.9 Q225.2 67.6 223.6 67.6 H213.8 Q212.2 67.6 212.2 65.9 V60.1 Q212.2 58.4 213.8 58.4 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="60.4" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="65.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="65.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="65.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="65.3" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="70.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M155.25 122.68A3.55 3.55 0 0 1 161.40 122.68L170.12 137.77A3.55 3.55 0 0 1 167.04 143.10L149.61 143.10A3.55 3.55 0 0 1 146.54 137.77Z" fill="#452D45"/>
+<text x="158.3" y="133.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="158.3" y="140.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="176.4" y="139.0" font-size="20" fill="#EEF1F5" font-weight="700">Spencer Butte</text>
+<path d="M323.7722 126.0 L329.7722 132.0 L323.7722 138.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M197.29 203.22A4.44 4.44 0 0 1 197.29 198.78L201.14 192.12A4.44 4.44 0 0 1 204.98 189.90L212.68 189.90A4.44 4.44 0 0 1 216.52 192.12L220.37 198.78A4.44 4.44 0 0 1 220.37 203.22L216.52 209.88A4.44 4.44 0 0 1 212.68 212.10L204.98 212.10A4.44 4.44 0 0 1 201.14 209.88Z" fill="#808080"/>
+<text x="208.8" y="199.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="208.8" y="208.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="226.9" y="208.0" font-size="20" fill="#EEF1F5">7N*</text>
+<circle cx="271.3" cy="199.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M275.27 203.0 L279.27 207.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="270.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="268.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="277.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="277.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="2130.0" font-size="17" fill="#3A3A3C">A trace without signal names each hop but not how it was heard: bare triangles. Each leg's last hop is still the receiver's own</text>
+<text x="1130.0" y="2154.0" font-size="17" fill="#3A3A3C">reading. A hop over a link that is not radio reads Bridged.</text>
+<text x="2176.0" y="1618.0" font-size="22" fill="#1C1C1E" font-weight="700">9 · Way out truncated</text>
+<rect x="2176.0" y="1632.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr9"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,1644) scale(2)"><g clip-path="url(#scr9)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl20"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl20)">
+<circle cx="24.0" cy="-122.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 -122.0 L22.2 -118.4 L29.4 -126.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="-112.4" font-size="28" fill="#EEF1F5" font-weight="700">2.2 s</text>
+<path d="M401.968 -135.1 H411.88800000000003 L406.928 -126.2Z" fill="#4DA3FF"/>
+<text x="466.0" y="-125.4" font-size="16" fill="#9AA3AE" text-anchor="end">4 hops</text>
+<path d="M401.968 -108.2 H411.88800000000003 L406.928 -117.1Z" fill="#2EC4B6"/>
+<text x="466.0" y="-107.4" font-size="16" fill="#9AA3AE" text-anchor="end">4 hops</text>
+<text x="12.0" y="-76.0" font-size="20" fill="#EEF1F5">Ping again</text>
+<path d="M12.0 -66.5 L480.0 -66.5" stroke="#20252C" stroke-width="1"/>
+<path d="M16 -49.0 V158.0" fill="none" stroke="#7F8995" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<path d="M16 158.0 V227.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="-49.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="158.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="227.0" r="3.6" fill="#4DA3FF"/>
+<path d="M464 -49.0 V20.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 20.0 V89.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 89.0 V158.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M464 158.0 V227.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="464.0" cy="-49.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="20.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="89.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="158.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="464.0" cy="227.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 -49.0 L199.6 -49.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M280.4 -49.0 L458.0 -49.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M452.0 20.0 L458.0 20.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M452.0 89.0 L458.0 89.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 158.0 L188.7 158.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M291.3 158.0 L458.0 158.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 227.0 L169.6 227.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M310.4 227.0 L458.0 227.0" stroke="#20252C" stroke-width="1.4"/>
+<rect x="189.7" y="144.0" width="100.5" height="28.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="30.0" y="129.3" font-size="16" fill="#7F8995" font-weight="500">2 unnamed</text>
+<path d="M4.0 181.9 H28.0 L16.0 203.1Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="192.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">4</text>
+<rect x="36.0" y="185.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="40.6" y="182.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="45.2" y="179.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="49.8" y="176.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="58.0" y="189.8" font-size="16" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="58.0" y="205.8" font-size="13" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M452.0 203.1 H476.0 L464.0 181.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="201.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="422.0" y="189.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="426.0" y="185.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="182.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="179.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="176.8" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="422.0" y="205.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M452.0 134.1 H476.0 L464.0 112.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="132.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="422.0" y="120.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−98 dBm</text>
+<rect x="426.0" y="116.8" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="113.8" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="110.8" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="107.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="136.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 5.5 dB</text>
+<path d="M452.0 65.1 H476.0 L464.0 43.9Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="63.1" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="422.0" y="51.8" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−103 dBm</text>
+<rect x="426.0" y="47.8" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="430.6" y="44.8" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="435.2" y="41.8" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="439.8" y="38.8" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="67.8" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 2.0 dB</text>
+<path d="M452.0 -3.9 H476.0 L464.0 -25.1Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="464.0" y="-5.9" font-size="13" fill="#0B0D10" font-weight="800" text-anchor="middle">4</text>
+<text x="422.0" y="-17.2" font-size="16" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="426.0" y="-21.2" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="430.6" y="-24.2" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="435.2" y="-27.2" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="439.8" y="-30.2" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="422.0" y="-1.2" font-size="13" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="218.7" cy="-49.0" r="11.1" fill="#9AA3AE"/>
+<path d="M213.8 -53.6 H223.6 Q225.2 -53.6 225.2 -51.9 V-46.1 Q225.2 -44.4 223.6 -44.4 H213.8 Q212.2 -44.4 212.2 -46.1 V-51.9 Q212.2 -53.6 213.8 -53.6 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="-51.6" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="-46.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="-46.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="-46.7" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="-46.7" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="-42.0" font-size="20" fill="#9AA3AE">You</text>
+<path d="M274.08 10.68A3.55 3.55 0 0 1 280.24 10.68L288.95 25.77A3.55 3.55 0 0 1 285.88 31.10L268.44 31.10A3.55 3.55 0 0 1 265.37 25.77Z" fill="#452D45"/>
+<text x="277.2" y="21.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="277.2" y="28.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="295.3" y="27.0" font-size="20" fill="#EEF1F5">Spencer Butte</text>
+<path d="M435.0 14.0 L441.0 20.0 L435.0 26.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M306.34 79.68A3.55 3.55 0 0 1 312.50 79.68L321.21 94.77A3.55 3.55 0 0 1 318.14 100.10L300.70 100.10A3.55 3.55 0 0 1 297.63 94.77Z" fill="#163F27"/>
+<text x="309.4" y="90.3" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Pg</text>
+<text x="309.4" y="97.7" font-size="6.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">3e</text>
+<text x="327.5" y="96.0" font-size="20" fill="#EEF1F5">Mt. Pisgah</text>
+<path d="M435.0 83.0 L441.0 89.0 L435.0 95.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M196.29 160.22A4.44 4.44 0 0 1 196.29 155.78L200.14 149.12A4.44 4.44 0 0 1 203.98 146.90L211.67 146.90A4.44 4.44 0 0 1 215.52 149.12L219.37 155.78A4.44 4.44 0 0 1 219.37 160.22L215.52 166.88A4.44 4.44 0 0 1 211.67 169.10L203.98 169.10A4.44 4.44 0 0 1 200.14 166.88Z" fill="#808080"/>
+<text x="207.8" y="156.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="207.8" y="165.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="225.9" y="165.0" font-size="20" fill="#EEF1F5" font-weight="700">7N*</text>
+<circle cx="272.3" cy="156.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M276.2702 160.0 L280.2702 164.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188.7" cy="227.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="225.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="234.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="206.8" y="234.0" font-size="20" fill="#EEF1F5">Pat Okafor</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="2130.0" font-size="17" fill="#3A3A3C">The trace lost the way out's oldest hops; only 7N* is known. The hop count still gives the length, so the lost stretch is dotted and</text>
+<text x="2178.0" y="2154.0" font-size="17" fill="#3A3A3C">counts its unnamed repeaters.</text>
+<text x="80.0" y="2244.0" font-size="22" fill="#1C1C1E" font-weight="700">10 · No reply</text>
+<rect x="80.0" y="2258.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr10"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,2270) scale(2)"><g clip-path="url(#scr10)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl21"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl21)">
+<circle cx="24.0" cy="74.0" r="11" fill="#F5B544"/>
+<path d="M24 68.0 V75.0" fill="none" stroke="#0B0D10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="24.0" cy="79.5" r="1.6" fill="#0B0D10"/>
+<text x="44.0" y="83.6" font-size="28" fill="#F5B544" font-weight="700">No reply</text>
+<rect x="4.0" y="97.0" width="472.0" height="32.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="120.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping again</text>
+<path d="M16 147.0 V213.0" fill="none" stroke="#59626D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<circle cx="16.0" cy="147.0" r="3.6" fill="#59626D"/>
+<circle cx="16.0" cy="213.0" r="3.6" fill="#59626D"/>
+<path d="M464 147.0 V213.0" fill="none" stroke="#59626D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<circle cx="464.0" cy="147.0" r="3.6" fill="#59626D"/>
+<circle cx="464.0" cy="213.0" r="3.6" fill="#59626D"/>
+<path d="M22.0 147.0 L199.6 147.0" stroke="#171B20" stroke-width="1.4"/>
+<path d="M280.4 147.0 L458.0 147.0" stroke="#171B20" stroke-width="1.4"/>
+<path d="M22.0 213.0 L169.6 213.0" stroke="#171B20" stroke-width="1.4"/>
+<path d="M310.4 213.0 L458.0 213.0" stroke="#171B20" stroke-width="1.4"/>
+<circle cx="218.7" cy="147.0" r="11.1" fill="#7F8995"/>
+<path d="M213.8 142.4 H223.6 Q225.2 142.4 225.2 144.1 V149.9 Q225.2 151.6 223.6 151.6 H213.8 Q212.2 151.6 212.2 149.9 V144.1 Q212.2 142.4 213.8 142.4 Z" fill="none" stroke="#0B0D10" stroke-width="1.1752941176470588" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214.5" y="144.4" width="8.5" height="2.9" fill="#0B0D10" rx="1"/>
+<circle cx="215.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="217.5" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="219.9" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<circle cx="222.2" cy="149.3" r="0.5876470588235294" fill="#0B0D10"/>
+<text x="236.8" y="154.0" font-size="20" fill="#7F8995">You</text>
+<g opacity="0.4">
+<circle cx="188.7" cy="213.0" r="11.1" fill="#B3F69E"/>
+<text x="188.7" y="211.5" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="188.7" y="220.6" font-size="8.44" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+</g>
+<text x="206.8" y="220.0" font-size="20" fill="#7F8995">Pat Okafor</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="74.4" y="42.3" font-size="16" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="2756.0" font-size="17" fill="#3A3A3C">Nothing came back. Both rails stay dotted, and Ping again is focused, so a press retries.</text>
+<text x="80.0" y="2880.0" font-size="34" fill="#1C1C1E" font-weight="700">T-Deck</text>
+<text x="80.0" y="2918.0" font-size="19" fill="#3A3A3C">T-Deck, 320×240, in its own type scale.</text>
+<text x="80.0" y="2976.0" font-size="22" fill="#1C1C1E" font-weight="700">11 · Same path, on the T-Deck</text>
+<rect x="80.0" y="2990.0" width="664.0" height="504.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr11"><rect width="320" height="240"/></clipPath>
+<g transform="translate(92,3002) scale(2)"><g clip-path="url(#scr11)">
+<rect x="0.0" y="0.0" width="320.0" height="240.0" fill="#0B0D10"/>
+<clipPath id="cl22"><rect x="0" y="56" width="320" height="184"/></clipPath><g clip-path="url(#cl22)">
+<circle cx="24.0" cy="4.0" r="11" fill="#3DD68C"/>
+<path d="M18.6 4.0 L22.2 7.6 L29.4 -0.5" fill="none" stroke="#0B0D10" stroke-width="2.16" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="11.4" font-size="22" fill="#EEF1F5" font-weight="700">1.4 s</text>
+<path d="M253.976 -6.1 H261.416 L257.696 0.6Z" fill="#4DA3FF"/>
+<text x="306.0" y="1.2" font-size="12" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<path d="M253.976 14.6 H261.416 L257.696 7.9Z" fill="#2EC4B6"/>
+<text x="306.0" y="15.2" font-size="12" fill="#9AA3AE" text-anchor="end">3 hops</text>
+<text x="12.0" y="47.6" font-size="16" fill="#EEF1F5">Ping again</text>
+<path d="M12.0 57.5 L320.0 57.5" stroke="#20252C" stroke-width="1"/>
+<path d="M16 74.0 V136.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 136.0 V198.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 198.0 V260.0" fill="none" stroke="#4DA3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16.0" cy="74.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="136.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="198.0" r="3.6" fill="#4DA3FF"/>
+<circle cx="16.0" cy="260.0" r="3.6" fill="#4DA3FF"/>
+<path d="M304 74.0 V136.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M304 136.0 V198.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M304 198.0 V260.0" fill="none" stroke="#2EC4B6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="304.0" cy="74.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="304.0" cy="136.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="304.0" cy="198.0" r="3.6" fill="#2EC4B6"/>
+<circle cx="304.0" cy="260.0" r="3.6" fill="#2EC4B6"/>
+<path d="M22.0 74.0 L123.9 74.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M196.1 74.0 L298.0 74.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 136.0 L73.4 136.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M246.6 136.0 L298.0 136.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 198.0 L113.8 198.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M206.2 198.0 L298.0 198.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M22.0 260.0 L99.9 260.0" stroke="#20252C" stroke-width="1.4"/>
+<path d="M220.1 260.0 L298.0 260.0" stroke="#20252C" stroke-width="1.4"/>
+<rect x="74.4" y="123.0" width="171.2" height="26.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<path d="M6.0 96.2 H26.0 L16.0 113.8Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="106.3" font-size="12" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<rect x="34.0" y="97.6" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="38.6" y="94.6" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="43.2" y="91.6" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="47.8" y="88.6" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="56.0" y="101.6" font-size="12" fill="#EEF1F5" font-weight="600">−104 dBm</text>
+<text x="56.0" y="116.6" font-size="12" fill="#7F8995" font-weight="500">SNR 3.5 dB</text>
+<path d="M6.0 158.2 H26.0 L16.0 175.8Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="168.3" font-size="12" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<rect x="34.0" y="159.6" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="38.6" y="156.6" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="43.2" y="153.6" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="47.8" y="150.6" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="56.0" y="163.6" font-size="12" fill="#EEF1F5" font-weight="600">−110 dBm</text>
+<text x="56.0" y="178.6" font-size="12" fill="#7F8995" font-weight="500">SNR −4.0 dB</text>
+<path d="M6.0 220.2 H26.0 L16.0 237.8Z" fill="#4DA3FF" stroke-linejoin="round"/>
+<text x="16.0" y="230.3" font-size="12" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<rect x="34.0" y="221.6" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="38.6" y="218.6" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="43.2" y="215.6" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="47.8" y="212.6" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="56.0" y="225.6" font-size="12" fill="#EEF1F5" font-weight="600">−99 dBm</text>
+<text x="56.0" y="240.6" font-size="12" fill="#7F8995" font-weight="500">SNR 7.0 dB</text>
+<path d="M294.0 237.8 H314.0 L304.0 220.2Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="304.0" y="235.8" font-size="12" fill="#0B0D10" font-weight="800" text-anchor="middle">1</text>
+<text x="264.0" y="225.6" font-size="12" fill="#EEF1F5" font-weight="600" text-anchor="end">−101 dBm</text>
+<rect x="268.0" y="221.6" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="272.6" y="218.6" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="277.2" y="215.6" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="281.8" y="212.6" width="3.2" height="13.0" fill="#3DD68C" rx="0.6"/>
+<text x="264.0" y="240.6" font-size="12" fill="#7F8995" font-weight="500" text-anchor="end">SNR 8.0 dB</text>
+<path d="M294.0 175.8 H314.0 L304.0 158.2Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="304.0" y="173.8" font-size="12" fill="#0B0D10" font-weight="800" text-anchor="middle">2</text>
+<text x="264.0" y="163.6" font-size="12" fill="#EEF1F5" font-weight="600" text-anchor="end">−108 dBm</text>
+<rect x="268.0" y="159.6" width="3.2" height="4.0" fill="#F5B544" rx="0.6"/>
+<rect x="272.6" y="156.6" width="3.2" height="7.0" fill="#F5B544" rx="0.6"/>
+<rect x="277.2" y="153.6" width="3.2" height="10.0" fill="#7F8995" rx="0.6"/>
+<rect x="281.8" y="150.6" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="264.0" y="178.6" font-size="12" fill="#7F8995" font-weight="500" text-anchor="end">SNR −2.5 dB</text>
+<path d="M294.0 113.8 H314.0 L304.0 96.2Z" fill="#2EC4B6" stroke-linejoin="round"/>
+<text x="304.0" y="111.8" font-size="12" fill="#0B0D10" font-weight="800" text-anchor="middle">3</text>
+<text x="264.0" y="101.6" font-size="12" fill="#EEF1F5" font-weight="600" text-anchor="end">−97 dBm</text>
+<rect x="268.0" y="97.6" width="3.2" height="4.0" fill="#3DD68C" rx="0.6"/>
+<rect x="272.6" y="94.6" width="3.2" height="7.0" fill="#3DD68C" rx="0.6"/>
+<rect x="277.2" y="91.6" width="3.2" height="10.0" fill="#3DD68C" rx="0.6"/>
+<rect x="281.8" y="88.6" width="3.2" height="13.0" fill="#7F8995" rx="0.6"/>
+<text x="264.0" y="116.6" font-size="12" fill="#7F8995" font-weight="500" text-anchor="end">SNR 6.5 dB</text>
+<circle cx="142.3" cy="74.0" r="10.36" fill="#9AA3AE"/>
+<path d="M137.7 69.7 H146.8 Q148.4 69.7 148.4 71.3 V76.7 Q148.4 78.3 146.8 78.3 H137.7 Q136.2 78.3 136.2 76.7 V71.3 Q136.2 69.7 137.7 69.7 Z" fill="none" stroke="#0B0D10" stroke-width="1.0969411764705883" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="138.3" y="71.6" width="7.9" height="2.7" fill="#0B0D10" rx="1"/>
+<circle cx="139.0" cy="76.1" r="0.5484705882352942" fill="#0B0D10"/>
+<circle cx="141.2" cy="76.1" r="0.5484705882352942" fill="#0B0D10"/>
+<circle cx="143.4" cy="76.1" r="0.5484705882352942" fill="#0B0D10"/>
+<circle cx="145.6" cy="76.1" r="0.5484705882352942" fill="#0B0D10"/>
+<text x="159.6" y="79.6" font-size="16" fill="#9AA3AE">You</text>
+<path d="M88.89 127.30A3.32 3.32 0 0 1 94.63 127.30L102.77 141.39A3.32 3.32 0 0 1 99.90 146.36L83.63 146.36A3.32 3.32 0 0 1 80.76 141.39Z" fill="#452D45"/>
+<text x="91.8" y="137.2" font-size="6.46" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Bt</text>
+<text x="91.8" y="144.2" font-size="6.46" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">C5</text>
+<text x="109.1" y="141.6" font-size="16" fill="#EEF1F5" font-weight="700">Spencer Butte</text>
+<path d="M229.59776 130.0 L235.59776 136.0 L229.59776 142.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M121.40 200.07A4.14 4.14 0 0 1 121.40 195.93L124.99 189.71A4.14 4.14 0 0 1 128.58 187.64L135.75 187.64A4.14 4.14 0 0 1 139.34 189.71L142.93 195.93A4.14 4.14 0 0 1 142.93 200.07L139.34 206.29A4.14 4.14 0 0 1 135.75 208.36L128.58 208.36A4.14 4.14 0 0 1 124.99 206.29Z" fill="#808080"/>
+<text x="132.2" y="196.6" font-size="7.87" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">7N</text>
+<text x="132.2" y="205.1" font-size="7.87" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">*</text>
+<text x="149.5" y="203.6" font-size="16" fill="#EEF1F5">7N*</text>
+<circle cx="187.2" cy="196.0" r="5" fill="none" stroke="#4DA3FF" stroke-width="2"/>
+<path d="M191.196 200.0 L195.196 204.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="118.3" cy="260.0" r="10.36" fill="#B3F69E"/>
+<text x="118.3" y="258.6" font-size="7.87" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">Ym</text>
+<text x="118.3" y="267.1" font-size="7.87" fill="#000" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">RG</text>
+<text x="135.6" y="265.6" font-size="16" fill="#EEF1F5">Pat Okafor</text>
+</g>
+<rect x="0.0" y="20.0" width="320.0" height="36.0" fill="#0B0D10"/>
+<path d="M0.0 55.5 L320.0 55.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 32.0 L7 38.0 L13 44.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="43.6" font-size="16" fill="#EEF1F5" font-weight="700">Ping</text>
+<text x="65.9" y="42.0" font-size="12" fill="#7F8995" font-weight="500">Pat Okafor</text>
+<rect x="0.0" y="0.0" width="320.0" height="20.0" fill="#0E1115"/>
+<text x="8.0" y="15.0" font-size="13" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="160.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(299.0,10.0) scale(1.2) translate(-299.0,-10.0)">
+<rect x="289.0" y="5.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="308.5" y="8.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="291.0" y="7.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="294.9" y="7.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="298.8" y="7.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(266.0,10.0) scale(1.2) translate(-266.0,-10.0)">
+<circle cx="266.0" cy="10.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="266.0" cy="10.0" r="1.1" fill="#9AA3AE"/>
+<path d="M266 4 V6 M266 14 V16 M260 10 H262 M270 10 H272" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(246.0,10.0) scale(1.2) translate(-246.0,-10.0)">
+<path d="M243 7 L249 13 L246 16 V4 L249 7 L243 13" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="3524.0" font-size="17" fill="#3A3A3C">The Pager's layout in the T-Deck's smaller type. On both, each reading is dBm over</text>
+<text x="82.0" y="3548.0" font-size="17" fill="#3A3A3C">SNR, as on the phones; set on one line, the two beside a gap collide even at 480</text>
+<text x="82.0" y="3572.0" font-size="17" fill="#3A3A3C">pixels.</text>
+</svg>

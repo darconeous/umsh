@@ -222,6 +222,19 @@ and the next message floods.
 trip and the path it took, with how each hop was heard. **Ping again** keeps
 the earlier results below.
 
+### Two-way ping
+
+The Ping screen shows the way out as well as the way back, as the phones do
+and the
+[two-way ping mockups](../hardware/mockups/communicator-two-way-ping.svg)
+draw it. The way out runs down the left rail and the way back up the right. A
+repeater both ways crossed is one row tied to both rails; any other sits
+beside its own rail. Each hop is a numbered triangle pointing the way it was
+sent, just before the stop that heard it, with that reading beside it. The
+wheel walks the repeaters, and focus rings the name, since the rails run
+through every row. A node that answers with a plain ack leaves the way out a
+dotted rail with a question mark.
+
 ### Manual route
 
 **Edit route** turns the Route screen into an editor in place, as the
