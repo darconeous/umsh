@@ -20,8 +20,8 @@ pub use inbound::{Inbound, InboundText, RxSummary, inbound_text};
 pub use transmit::bound_group;
 pub use transmit::{
     BudgetQuery, Departed, Departure, Sent, Stall, TRANSMISSION_STALL_MS, TransmitPolicy,
-    TransmitQueue, Undeliverable, WELL_KNOWN_GROUP_MAX_FLOOD_HOPS, group_reach, group_send_options,
-    payload_budget, transmit, with_flood_reach,
+    TransmitQueue, UNAIRED_RETRIES, Undeliverable, WELL_KNOWN_GROUP_MAX_FLOOD_HOPS, group_reach,
+    group_send_options, payload_budget, transmit, with_flood_reach,
 };
 
 use umsh_core::{PacketType, PayloadType};

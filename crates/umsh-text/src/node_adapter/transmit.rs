@@ -5,7 +5,7 @@ use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::vec::Vec;
 
 use umsh_core::{GroupKey, PacketType, PayloadType, PublicKey, ShortGroupId};
-use umsh_mac::{ECHO_WATCH_MS, SendDestination, SendOptions, SendReceipt};
+use umsh_mac::{ECHO_WATCH_MS, SendDestination, SendOptions, SendReceipt, TxAbandonReason};
 #[cfg(feature = "software-crypto")]
 use umsh_node::{BoundGroup, Transport};
 use umsh_node::{LocalNode, MacBackend, NodeError, SendProgressTicket};
@@ -24,6 +24,13 @@ pub const WELL_KNOWN_GROUP_MAX_FLOOD_HOPS: u8 = 10;
 /// out. Longer than any ordinary acknowledgment wait, so this fires on
 /// trouble rather than on a slow link.
 pub const TRANSMISSION_STALL_MS: u64 = 60_000;
+
+/// How many times a frame goes again after the MAC gave up on it, unaired,
+/// for a busy channel. The repeats of a message's own earlier fragments
+/// can hold the channel longer than one frame's channel-access attempts
+/// last. A frame refused by a duty-cycle limit does not go again: that
+/// budget recovers over the hour, not the seconds a retry would wait.
+pub const UNAIRED_RETRIES: u8 = 3;
 
 /// What a send needs to know beyond the frame itself.
 #[derive(Clone, Copy)]
@@ -171,6 +178,11 @@ pub struct Stall {
 /// request has gone, and the repeaters heard carrying the request are its
 /// (see [`TransmitQueue::secrecy_asked`]).
 ///
+/// A frame the MAC gave up on before it aired, for a busy channel, goes
+/// again, up to [`UNAIRED_RETRIES`] times: nothing else sends again a
+/// frame that never aired, and a multicast has no acknowledgment to
+/// wait on.
+///
 /// A frame that fails having never gone out where its peer could read it
 /// is reported [`TransmitUpdate::Undelivered`]; one that went and was not
 /// acknowledged, [`TransmitUpdate::Failed`].
@@ -197,6 +209,9 @@ struct Queued {
     transmission: Transmission,
     /// It already went again because its session ended under it.
     resent: bool,
+    /// Times it went again because the MAC gave up on it before it ever
+    /// aired (see [`UNAIRED_RETRIES`]).
+    unaired_retries: u8,
 }
 
 impl Queued {
@@ -321,6 +336,7 @@ impl TransmitQueue {
                     session_id,
                     transmission,
                     resent: false,
+                    unaired_retries: 0,
                 }),
         );
     }
@@ -685,6 +701,16 @@ impl TransmitQueue {
                 } else {
                     resent.push(queued);
                 }
+            } else if entry.ticket.has_failed()
+                && unaired_for_busy_channel(&entry.ticket)
+                && entry.queued.unaired_retries < UNAIRED_RETRIES
+            {
+                // It never went out, for a channel that will clear: it goes
+                // again, bound again as it departs. Nothing went out that
+                // could have told the peer anything.
+                let mut queued = self.in_flight.swap_remove(index).queued;
+                queued.unaired_retries += 1;
+                resent.push(queued);
             } else if entry.ticket.has_failed() {
                 // Perhaps it no longer knows us: the next frame introduces
                 // us again.
@@ -755,6 +781,12 @@ impl TransmitQueue {
         }
         receipts
     }
+}
+
+/// Whether the MAC gave up on the frame before it aired, the channel busy
+/// on every attempt.
+fn unaired_for_busy_channel(ticket: &SendProgressTicket) -> bool {
+    !ticket.was_transmitted() && ticket.abandon_reason() == Some(TxAbandonReason::ChannelBusy)
 }
 
 /// How a frame whose send came to nothing failed: undelivered when it never

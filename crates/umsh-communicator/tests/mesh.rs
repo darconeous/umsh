@@ -1553,6 +1553,89 @@ async fn a_group_message_ends_at_sent_via_its_repeater() {
         .await;
 }
 
+/// The Public group's chat on `board`.
+fn public_chat(board: &Board) -> u32 {
+    let mut chats = Chats::new();
+    board.node.chats(&mut chats);
+    chats
+        .iter()
+        .find(|chat| &*chat.name == "Public")
+        .expect("the Public group")
+        .id
+}
+
+/// A group's frame the radio gave up on, the channel busy on every
+/// attempt, goes again once the channel clears: the message arrives, and
+/// the sender's row ends at Sent.
+#[tokio::test(flavor = "current_thread")]
+async fn a_group_frame_given_up_on_a_busy_channel_goes_again() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let near = network.add_radio_with_config(255, 20);
+            let far = network.add_radio_with_config(255, 20);
+            network.connect_bidirectional(near.id(), far.id());
+            let near_id = near.id();
+            let alice = board(near, [0x11; 32]).await;
+            let bob = board(far, [0x22; 32]).await;
+            let public = public_chat(&alice);
+            let bob_public = public_chat(&bob);
+            while bob.node.next_event().is_some() {}
+
+            let abandoned = alice.mac.counters().await.tx_abandoned;
+            network.hold_channel_busy(near_id, u32::from(umsh_mac::MAX_CAD_ATTEMPTS));
+            let sent = alice.node.send(public, "Radio check", None, false).unwrap();
+            let mut arrived = false;
+            until("the message never arrived", || {
+                while let Some(event) = bob.node.next_event() {
+                    arrived |= matches!(
+                        event,
+                        NodeEvent::Arrived { chat, .. } if chat == bob_public
+                    );
+                }
+                arrived
+            })
+            .await;
+            assert!(
+                alice.mac.counters().await.tx_abandoned > abandoned,
+                "the radio never gave up on a frame"
+            );
+            until("the message did not end at Sent", || {
+                how_sent(&alice, public, sent.id).0 == Delivery::Sent
+            })
+            .await;
+        })
+        .await;
+}
+
+/// A group's frame the channel never clears for goes again only so many
+/// times, and then is not delivered.
+#[tokio::test(flavor = "current_thread")]
+async fn a_group_frame_on_a_channel_that_never_clears_is_not_delivered() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let near = network.add_radio_with_config(255, 20);
+            let near_id = near.id();
+            let alice = board(near, [0x11; 32]).await;
+            let public = public_chat(&alice);
+
+            let abandoned = alice.mac.counters().await.tx_abandoned;
+            network.hold_channel_busy(near_id, u32::MAX);
+            let sent = alice.node.send(public, "Radio check", None, false).unwrap();
+            until("the message was never given up", || {
+                how_sent(&alice, public, sent.id).0 == Delivery::Undelivered
+            })
+            .await;
+            let given_up = alice.mac.counters().await.tx_abandoned - abandoned;
+            assert!(
+                given_up > u32::from(umsh_text::node_adapter::UNAIRED_RETRIES),
+                "it went again before it failed: {given_up}"
+            );
+        })
+        .await;
+}
+
 /// A ping to a peer beyond a repeater is answered by way of it: the answer
 /// names the repeater and says how each hop was heard, and the route to
 /// the peer is read once it has come.

@@ -21,7 +21,7 @@ use umsh_crypto::{
     AesCipher, AesProvider, CryptoEngine, NodeIdentity, Sha256Provider, SharedSecret,
 };
 use umsh_hal::{
-    Clock, CounterStore, KeyValueStore, Radio, RxInfo, RxOrigin, Snr, TxError, TxOptions,
+    CadPolicy, Clock, CounterStore, KeyValueStore, Radio, RxInfo, RxOrigin, Snr, TxError, TxOptions,
 };
 
 use crate::{
@@ -142,6 +142,8 @@ struct NetworkState {
     inboxes: Vec<VecDeque<QueuedFrame>>,
     links: Vec<Vec<LinkProfile>>,
     receivers: Receivers,
+    /// Transmit attempts left that each radio finds the channel busy for.
+    busy: Vec<u32>,
 }
 
 /// The waker each radio left when it found its inbox empty.
@@ -218,6 +220,7 @@ impl SimulatedNetwork {
                 inboxes: Vec::new(),
                 links: Vec::new(),
                 receivers: Receivers::default(),
+                busy: Vec::new(),
             })),
         }
     }
@@ -236,6 +239,7 @@ impl SimulatedNetwork {
         }
         state.inboxes.push(VecDeque::new());
         state.receivers.add();
+        state.busy.push(0);
         state.links.push(vec![LinkProfile::default(); id + 1]);
         SimulatedRadio {
             network: self.clone(),
@@ -243,6 +247,29 @@ impl SimulatedNetwork {
             max_frame_size,
             t_frame_ms,
         }
+    }
+
+    /// Makes radio `id` find the channel busy on its next `attempts`
+    /// sensed transmit attempts, each refused as channel-activity detection
+    /// refuses one. A transmit that may go unsensed goes, and spends none.
+    /// Zero clears the channel again.
+    pub fn hold_channel_busy(&self, id: usize, attempts: u32) {
+        let mut state = self.inner.borrow_mut();
+        let Some(busy) = state.busy.get_mut(id) else {
+            panic!("unknown simulated radio id {id}");
+        };
+        *busy = attempts;
+    }
+
+    /// Spends one of radio `id`'s busy attempts; whether there was one.
+    fn channel_busy(&self, id: usize) -> bool {
+        let mut state = self.inner.borrow_mut();
+        let Some(busy) = state.busy.get_mut(id) else {
+            panic!("unknown simulated radio id {id}");
+        };
+        let held = *busy > 0;
+        *busy = busy.saturating_sub(1);
+        held
     }
 
     /// Connect `from` to `to` with default signal values.
@@ -381,8 +408,14 @@ impl Radio for SimulatedRadio {
     async fn transmit(
         &mut self,
         data: &[u8],
-        _options: TxOptions,
+        options: TxOptions,
     ) -> Result<(), TxError<Self::Error>> {
+        // The network keeps no clock, so a deadline to skip sensing by is
+        // taken as met.
+        let sensed = !matches!(options.cad, CadPolicy::Skip | CadPolicy::SkipUntil { .. });
+        if sensed && self.network.channel_busy(self.id) {
+            return Err(TxError::CadTimeout);
+        }
         self.network.transmit(self.id, data);
         Ok(())
     }
