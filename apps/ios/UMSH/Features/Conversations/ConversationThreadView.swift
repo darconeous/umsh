@@ -588,6 +588,7 @@ struct ConversationThreadView: View {
         // button, the radio and the inspector's button.
         .toolbar(placement == .pushed ? .hidden : .automatic, for: .navigationBar)
         .safeAreaInset(edge: .top) { header }
+        .windowTitle(conversation.title)
         .background {
             if placement == .pushed { InteractivePopGestureRestorer() }
         }
@@ -2110,7 +2111,7 @@ private struct ConversationInfoPresentation<Sheet: View, Inspector: View>: ViewM
                 // The header already names the conversation; the title stays
                 // for the window and the app switcher.
                 .toolbar(removing: .title)
-                .inspector(isPresented: $isPresented, content: inspector)
+                .modifier(InspectorOrSheet(isPresented: $isPresented, sheet: sheet, inspector: inspector))
                 // Outside the inspector: toolbar items declared inside it do
                 // not reach the bar.
                 .radioToolbar()
@@ -2127,6 +2128,25 @@ private struct ConversationInfoPresentation<Sheet: View, Inspector: View>: ViewM
                         }
                     }
                 }
+        }
+    }
+}
+
+/// `inspector` beside the content where it fits, and `sheet` over it where
+/// it does not; see `EnvironmentValues.inspectorFits`.
+struct InspectorOrSheet<Sheet: View, Inspector: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    @ViewBuilder let sheet: () -> Sheet
+    @ViewBuilder let inspector: () -> Inspector
+    @Environment(\.inspectorFits) private var fits
+
+    func body(content: Content) -> some View {
+        if fits {
+            content.inspector(isPresented: $isPresented, content: inspector)
+        } else {
+            content.sheet(isPresented: $isPresented) {
+                sheet().presentationSizing(.form)
+            }
         }
     }
 }

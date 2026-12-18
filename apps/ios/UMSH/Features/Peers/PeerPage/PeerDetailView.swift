@@ -106,8 +106,10 @@ struct PeerDetailView: View {
     var body: some View {
         laidOut
         // No navigation title: the name is the first thing on the page, and
-        // printing it twice reads as two different facts.
+        // printing it twice reads as two different facts. The window's title
+        // is another matter: that is what names the window.
         .navigationBarTitleDisplayMode(.inline)
+        .windowTitle(peer.listName)
         .contentMargins(.top, 0, for: .scrollContent)
         // Beside a conversation the bar belongs to the transcript, so Share
         // is a tile there and the favorite waits for the whole page.

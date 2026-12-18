@@ -73,6 +73,7 @@
 		100000000000000000000015 /* UMSH/DesignSystem/IdentityQRCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000015 /* UMSH/DesignSystem/IdentityQRCodeView.swift */; };
 		100000000000000000000016 /* UMSH/Services/Notifications/ChatNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000016 /* UMSH/Services/Notifications/ChatNotificationService.swift */; };
 		100000000000000000000017 /* UMSH/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000017 /* UMSH/Assets.xcassets */; };
+		1A7E5C0D2B9F4E61A8D3C501 /* UMSH/LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 2A7E5C0D2B9F4E61A8D3C501 /* UMSH/LaunchScreen.storyboard */; };
 		100000000000000000000018 /* UMSH/Models/DiscoveredRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018 /* UMSH/Models/DiscoveredRadio.swift */; };
 		100000000000000000000019 /* UMSH/Features/Settings/RadioPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* UMSH/Features/Settings/RadioPickerView.swift */; };
 		10000000000000000000001A /* UMSH/Services/Radio/RadioGatt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001A /* UMSH/Services/Radio/RadioGatt.swift */; };
@@ -286,6 +287,7 @@
 		200000000000000000000015 /* UMSH/DesignSystem/IdentityQRCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/IdentityQRCodeView.swift; sourceTree = "<group>"; };
 		200000000000000000000016 /* UMSH/Services/Notifications/ChatNotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Services/Notifications/ChatNotificationService.swift; sourceTree = "<group>"; };
 		200000000000000000000017 /* UMSH/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = UMSH/Assets.xcassets; sourceTree = "<group>"; };
+		2A7E5C0D2B9F4E61A8D3C501 /* UMSH/LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = UMSH/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		200000000000000000000018 /* UMSH/Models/DiscoveredRadio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Models/DiscoveredRadio.swift; sourceTree = "<group>"; };
 		200000000000000000000019 /* UMSH/Features/Settings/RadioPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Settings/RadioPickerView.swift; sourceTree = "<group>"; };
 		20000000000000000000001A /* UMSH/Services/Radio/RadioGatt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Services/Radio/RadioGatt.swift; sourceTree = "<group>"; };
@@ -650,6 +652,7 @@
 				5F0C2A7E91D34B8A6E1F0A02 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift */,
 				0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */,
 				200000000000000000000017 /* UMSH/Assets.xcassets */,
+				2A7E5C0D2B9F4E61A8D3C501 /* UMSH/LaunchScreen.storyboard */,
 				200000000000000000000050 /* UMSH/PrivacyInfo.xcprivacy */,
 				A55000000000000000000008 /* boards.json */,
 				A5500000000000000000000A /* platforms.json */,
@@ -791,6 +794,7 @@
 				2FEFE6A5D2C710D1F5F8562F /* UMSH/InfoPlist.xcstrings in Resources */,
 				51D078690570621D5F426979 /* UMSH/Localizable.xcstrings in Resources */,
 				100000000000000000000017 /* UMSH/Assets.xcassets in Resources */,
+				1A7E5C0D2B9F4E61A8D3C501 /* UMSH/LaunchScreen.storyboard in Resources */,
 				100000000000000000000050 /* UMSH/PrivacyInfo.xcprivacy in Resources */,
 				A55000000000000000000007 /* boards.json in Resources */,
 				A55000000000000000000009 /* platforms.json in Resources */,

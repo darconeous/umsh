@@ -747,13 +747,21 @@ Identity settings, not from onboarding.
 
 [![iPad mockups: Chats with the sidebar shown, Chats with the peer inspector, portrait transcript and list, the radio popover, Peers with a repeater, the Map with a callout, Settings with Companion Radio, Add Peer as a form sheet, a conversation's context menu, the menu bar, and two windows in Stage Manager](mockups/ipad.svg)](mockups/ipad.svg)
 
-The same screens, nouns, and order as iPhone, laid out for iPadOS 26. The tabs
-are a sidebar-adaptable tab view: the floating tab bar is the default, and the
-sidebar, when opened, holds the same four tabs and nothing else. Group
-conversations stay in the Chats list. Chats, Peers, and Settings are split
-views, so picking a row replaces the detail instead of pushing it. The peer
-page opens beside a conversation as an inspector. The radio item opens a
-popover. Modal flows are form sheets. Conversations open in their own windows,
+The same screens, nouns, and order as iPhone, laid out for iPadOS 26. There is
+no tab bar at regular width: it took a band across the top of the window. Every
+section is a split view, the Map included, with its list as the sidebar, and a
+segmented control of the four sections' glyphs leads that sidebar's bar where
+the title would be, folding to a menu when the sidebar is too narrow for it.
+Because it holds that control, the sidebar is never hidden. The mockups predate
+this and still show the tab bar. Group
+conversations stay in the Chats list. Picking a row replaces the detail instead
+of pushing it. The peer
+page opens beside a conversation as an inspector, and beside the map from a
+node's callout, where it follows the selection; where there is no room beside
+them, it opens as a form sheet instead. The radio item opens a
+popover. Modal flows are form sheets, first-run setup included. The window
+title names the open conversation or node, or else the section. Conversations
+open in their own windows,
 and every command is in the menu bar with a shortcut. At compact widths every
 screen falls back to the iPhone layout.
 

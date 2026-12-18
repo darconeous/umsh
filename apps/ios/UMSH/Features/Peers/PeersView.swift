@@ -45,7 +45,9 @@ struct PeersView: View {
     /// last regular, so that coming back to it is told apart from arriving.
     @State private var listHasAppeared = false
     @AppStorage("peers.sort") private var sortOrder: PeersSortOrder = .alphabetic
-    @State private var roleFilter: PeersRoleFilter = .all
+    /// Kept by the scene: at regular width this view is rebuilt whenever
+    /// Peers comes back from another section.
+    @SceneStorage("peers.roleFilter") private var roleFilter: PeersRoleFilter = .all
     @State private var searchText = ""
     @State private var peerPendingRemoval: PeerSummary?
     @State private var failure: FailureNotice?
@@ -91,9 +93,8 @@ struct PeersView: View {
     /// Where the width is regular: the list beside the selected node's page,
     /// which replaces rather than pushes.
     private var splitView: some View {
-        NavigationSplitView {
+        TabSplitView(barButtons: 2) { // Filter and Add
             peerList
-                .navigationSplitViewColumnWidth(min: 320, ideal: 380)
         } detail: {
             NavigationStack {
                 selectedPeerPage

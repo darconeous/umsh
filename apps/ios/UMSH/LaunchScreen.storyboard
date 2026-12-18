@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <!--Launch-->
+        <scene sceneID="EHf-IW-A2E">
+            <objects>
+                <viewController id="01J-lp-oVM" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <!-- Compact width: the Chats list's search field, its compose button, and the floating tab bar. -->
+                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="cmp-Ct-001" userLabel="Compact">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                <subviews>
+                                    <button opaque="NO" userInteractionEnabled="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="cmp-Cp-002" userLabel="Compose">
+                                        <rect key="frame" x="333" y="67" width="44" height="44"/>
+                                        <constraints>
+                                            <constraint firstAttribute="width" constant="44" id="cmp-Cw-003"/>
+                                            <constraint firstAttribute="height" constant="44" id="cmp-Ch-004"/>
+                                        </constraints>
+                                        <buttonConfiguration key="configuration" style="filled" cornerStyle="capsule">
+                                            <backgroundConfiguration key="background">
+                                                <color key="backgroundColor" systemColor="secondarySystemGroupedBackgroundColor"/>
+                                            </backgroundConfiguration>
+                                        </buttonConfiguration>
+                                    </button>
+                                    <button opaque="NO" userInteractionEnabled="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="cmp-Sr-005" userLabel="Search">
+                                        <rect key="frame" x="16" y="163" width="361" height="44"/>
+                                        <constraints>
+                                            <constraint firstAttribute="height" constant="44" id="cmp-Sh-006"/>
+                                        </constraints>
+                                        <buttonConfiguration key="configuration" style="filled" cornerStyle="capsule">
+                                            <backgroundConfiguration key="background">
+                                                <color key="backgroundColor" systemColor="tertiarySystemFillColor"/>
+                                            </backgroundConfiguration>
+                                        </buttonConfiguration>
+                                    </button>
+                                    <button opaque="NO" userInteractionEnabled="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="cmp-Tb-007" userLabel="Tab Bar">
+                                        <rect key="frame" x="20" y="769" width="353" height="62"/>
+                                        <constraints>
+                                            <constraint firstAttribute="height" constant="62" id="cmp-Th-008"/>
+                                        </constraints>
+                                        <buttonConfiguration key="configuration" style="filled" cornerStyle="capsule">
+                                            <backgroundConfiguration key="background">
+                                                <color key="backgroundColor" systemColor="secondarySystemGroupedBackgroundColor"/>
+                                            </backgroundConfiguration>
+                                        </buttonConfiguration>
+                                    </button>
+                                </subviews>
+                                <color key="backgroundColor" systemColor="systemGroupedBackgroundColor"/>
+                                <constraints>
+                                    <constraint firstItem="cmp-Cp-002" firstAttribute="top" secondItem="cmp-sa-009" secondAttribute="top" constant="8" id="cmp-c01"/>
+                                    <constraint firstItem="cmp-sa-009" firstAttribute="trailing" secondItem="cmp-Cp-002" secondAttribute="trailing" constant="16" id="cmp-c02"/>
+                                    <constraint firstItem="cmp-Sr-005" firstAttribute="top" secondItem="cmp-sa-009" secondAttribute="top" constant="104" id="cmp-c03"/>
+                                    <constraint firstItem="cmp-Sr-005" firstAttribute="leading" secondItem="cmp-sa-009" secondAttribute="leading" constant="16" id="cmp-c04"/>
+                                    <constraint firstItem="cmp-sa-009" firstAttribute="trailing" secondItem="cmp-Sr-005" secondAttribute="trailing" constant="16" id="cmp-c05"/>
+                                    <constraint firstItem="cmp-Tb-007" firstAttribute="leading" secondItem="cmp-sa-009" secondAttribute="leading" constant="20" id="cmp-c06"/>
+                                    <constraint firstItem="cmp-sa-009" firstAttribute="trailing" secondItem="cmp-Tb-007" secondAttribute="trailing" constant="20" id="cmp-c07"/>
+                                    <constraint firstAttribute="bottom" secondItem="cmp-Tb-007" secondAttribute="bottom" constant="21" id="cmp-c08"/>
+                                </constraints>
+                                <viewLayoutGuide key="safeArea" id="cmp-sa-009"/>
+                            </view>
+                            <!-- Regular width: the floating sidebar with the section control at its top, beside an empty detail. -->
+                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="reg-Ct-001" userLabel="Regular">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                <subviews>
+                                    <button opaque="NO" userInteractionEnabled="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="reg-Sb-002" userLabel="Sidebar">
+                                        <rect key="frame" x="9" y="63" width="320" height="780"/>
+                                        <constraints>
+                                            <constraint firstAttribute="width" constant="320" id="reg-Bw-006"/>
+                                        </constraints>
+                                        <buttonConfiguration key="configuration" style="filled" cornerStyle="fixed">
+                                            <backgroundConfiguration key="background" cornerRadius="26">
+                                                <color key="backgroundColor" systemColor="secondarySystemBackgroundColor"/>
+                                            </backgroundConfiguration>
+                                        </buttonConfiguration>
+                                    </button>
+                                    <button opaque="NO" userInteractionEnabled="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="reg-Sc-003" userLabel="Sections">
+                                        <rect key="frame" x="15" y="69" width="176" height="44"/>
+                                        <constraints>
+                                            <constraint firstAttribute="width" constant="176" id="reg-Sw-004"/>
+                                            <constraint firstAttribute="height" constant="44" id="reg-Sh-005"/>
+                                        </constraints>
+                                        <buttonConfiguration key="configuration" style="filled" cornerStyle="capsule">
+                                            <backgroundConfiguration key="background">
+                                                <color key="backgroundColor" systemColor="tertiarySystemFillColor"/>
+                                            </backgroundConfiguration>
+                                        </buttonConfiguration>
+                                    </button>
+                                </subviews>
+                                <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                                <constraints>
+                                    <constraint firstItem="reg-Sc-003" firstAttribute="top" secondItem="reg-Sb-002" secondAttribute="top" constant="6" id="reg-c01"/>
+                                    <constraint firstItem="reg-Sc-003" firstAttribute="leading" secondItem="reg-Sb-002" secondAttribute="leading" constant="6" id="reg-c02"/>
+                                    <constraint firstItem="reg-Sb-002" firstAttribute="top" secondItem="reg-sa-007" secondAttribute="top" constant="4" id="reg-c03"/>
+                                    <constraint firstItem="reg-Sb-002" firstAttribute="leading" secondItem="reg-sa-007" secondAttribute="leading" constant="9" id="reg-c04"/>
+                                    <constraint firstAttribute="bottom" secondItem="reg-Sb-002" secondAttribute="bottom" constant="9" id="reg-c05"/>
+                                </constraints>
+                                <viewLayoutGuide key="safeArea" id="reg-sa-007"/>
+                            </view>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                        <constraints>
+                            <constraint firstItem="cmp-Ct-001" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="root-c01"/>
+                            <constraint firstItem="cmp-Ct-001" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="root-c02"/>
+                            <constraint firstAttribute="trailing" secondItem="cmp-Ct-001" secondAttribute="trailing" id="root-c03"/>
+                            <constraint firstAttribute="bottom" secondItem="cmp-Ct-001" secondAttribute="bottom" id="root-c04"/>
+                            <constraint firstItem="reg-Ct-001" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="root-c05"/>
+                            <constraint firstItem="reg-Ct-001" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="root-c06"/>
+                            <constraint firstAttribute="trailing" secondItem="reg-Ct-001" secondAttribute="trailing" id="root-c07"/>
+                            <constraint firstAttribute="bottom" secondItem="reg-Ct-001" secondAttribute="bottom" id="root-c08"/>
+                        </constraints>
+                        <variation key="default">
+                            <mask key="subviews">
+                                <exclude reference="reg-Ct-001"/>
+                            </mask>
+                            <mask key="constraints">
+                                <exclude reference="root-c05"/>
+                                <exclude reference="root-c06"/>
+                                <exclude reference="root-c07"/>
+                                <exclude reference="root-c08"/>
+                            </mask>
+                        </variation>
+                        <variation key="widthClass=regular">
+                            <mask key="subviews">
+                                <exclude reference="cmp-Ct-001"/>
+                                <include reference="reg-Ct-001"/>
+                            </mask>
+                            <mask key="constraints">
+                                <exclude reference="root-c01"/>
+                                <exclude reference="root-c02"/>
+                                <exclude reference="root-c03"/>
+                                <exclude reference="root-c04"/>
+                                <include reference="root-c05"/>
+                                <include reference="root-c06"/>
+                                <include reference="root-c07"/>
+                                <include reference="root-c08"/>
+                            </mask>
+                        </variation>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+        <systemColor name="secondarySystemBackgroundColor">
+            <color red="0.94901960784313721" green="0.94901960784313721" blue="0.96862745098039216" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </systemColor>
+        <systemColor name="secondarySystemGroupedBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+        <systemColor name="systemBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+        <systemColor name="systemGroupedBackgroundColor">
+            <color red="0.94901960784313721" green="0.94901960784313721" blue="0.96862745098039216" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </systemColor>
+        <systemColor name="tertiarySystemFillColor">
+            <color red="0.46274509803921571" green="0.46274509803921571" blue="0.50196078431372548" alpha="0.12" colorSpace="custom" customColorSpace="sRGB"/>
+        </systemColor>
+    </resources>
+</document>

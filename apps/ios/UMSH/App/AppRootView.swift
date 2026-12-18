@@ -17,6 +17,11 @@ struct AppRootView: View {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selectedTab: AppTab = .conversations
+    /// Where the map is and what it has open. Held here because the map view
+    /// is built afresh each time it comes back into view at regular width.
+    @State private var mapPlace = MapPlace()
+    /// What the window's title names, claimed by what is on screen.
+    @State private var windowTitle = WindowTitle()
     /// The conversation beside the list where the width is regular, by
     /// list item id. Compact width pushes instead and leaves this alone.
     @State private var chatSelection: String?
@@ -147,13 +152,13 @@ struct AppRootView: View {
         )
     }
 
-    /// A tab's content: in a navigation stack carrying the radio's toolbar
-    /// item, except where the width is regular and the tab lays itself out
-    /// as a split view, which brings its own stacks and puts the item on its
-    /// detail column.
+    /// A section's content: in a navigation stack carrying the radio's
+    /// toolbar item, except where the width is regular and the section lays
+    /// itself out as a split view, which brings its own stacks and puts the
+    /// item on its detail column.
     @ViewBuilder
-    private func tabRoot<Content: View>(splits: Bool, @ViewBuilder _ content: () -> Content) -> some View {
-        if splits, sizeClass == .regular {
+    private func tabRoot<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if sizeClass == .regular {
             content()
         } else {
             NavigationStack {
@@ -218,161 +223,205 @@ struct AppRootView: View {
         return scene?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
     }
 
-    private var mainInterface: some View {
-        TabView(selection: $selectedTab) {
-            Tab(value: AppTab.conversations) {
-                tabRoot(splits: true) {
-                    ConversationsView(
-                        items: runtime.conversationItems,
-                        conversations: $runtime.conversations,
-                        groups: runtime.groups,
-                        peers: runtime.peers,
-                        radioSnapshot: runtime.radioSnapshot,
-                        isLoading: isBootstrapping,
-                        inspectPeerIdentity: runtime.inspectPeerIdentity,
-                        savePeer: runtime.savePeer,
-                        messageActions: runtime.messageActions,
-                        deleteConversation: runtime.deleteConversation,
-                        peerActions: runtime.peerActions,
-                        groupActions: GroupConversationActions(
-                            start: runtime.startGroupConversation,
-                            conversation: runtime.groupConversation(at:),
-                            delete: runtime.deleteGroupConversation,
-                            requestMemberIdentity: runtime.requestMemberIdentity,
-                            setNotifications: runtime.setGroupNotifications,
-                            certifyEmergency: { try runtime.certifyEmergency() }
-                        ),
-                        groupManagementActions: groupManagementActions,
-                        requests: runtime.messageRequests,
-                        requestActions: runtime.messageRequestActions,
-                        showsRequests: $showsRequests,
-                        openedConversation: $openedConversation,
-                        openedGroupConversation: $openedGroupConversation,
-                        selection: $chatSelection,
-                        newConversationSheet: $newConversationSheet,
-                        searchPresented: $searchesChats
-                    )
+    /// The four sections: tabs where the width is compact. Where it is
+    /// regular, the section alone, switched from the control at the top
+    /// of its sidebar: a tab bar there takes a band across the top of the
+    /// window, and a tab view keeps that band even with its bar hidden.
+    ///
+    /// At regular width only the section shown exists, so one is built
+    /// afresh each time it comes back. What it should come back to is kept
+    /// out here or by the scene: its selection, the map's place. Keeping the
+    /// others alive behind it instead would leave a hidden transcript
+    /// marking messages read.
+    @ViewBuilder
+    private var sections: some View {
+        if sizeClass == .regular {
+            Group {
+                switch selectedTab {
+                case .conversations: chatsSection
+                case .peers: peersSection
+                case .map: mapSection
+                case .settings: settingsSection
                 }
-            } label: {
-                Label("Chats", systemImage: "bubble.left.and.bubble.right")
             }
-
-            Tab(value: AppTab.peers) {
-                tabRoot(splits: true) {
-                    PeersView(
-                        radioSnapshot: $runtime.radioSnapshot,
-                        conversations: $runtime.conversations,
-                        peers: runtime.peers,
-                        openedPeer: $openedPeer,
-                        isLoading: isBootstrapping,
-                        inspectPeerIdentity: runtime.inspectPeerIdentity,
-                        savePeer: { preview, details, startConversation in
-                            try await runtime.savePeer(preview, details: details, startConversation: startConversation)
-                        },
-                        openConversation: { conversation in
-                            selectedTab = .conversations
-                            openedConversation = conversation
-                        },
-                        peerActions: runtime.peerActions,
-                        messageActions: runtime.messageActions,
-                        discoverPeers: { openDiscovery(nil) },
-                        contactExchange: runtime.contactExchange,
-                        addPeerOtherWays: addPeerOtherWays,
-                        selection: $peerSelection,
-                        pageRequest: peerPageRequest
-                    )
-                }
-            } label: {
-                Label("Peers", systemImage: "point.3.connected.trianglepath.dotted")
+            // The new-conversation sheet is held here but presented by
+            // Chats, which leaving takes with it.
+            .onChange(of: selectedTab) { _, section in
+                if section != .conversations { newConversationSheet = nil }
             }
-
-            Tab(value: AppTab.map) {
-                tabRoot(splits: false) {
-                    NodeMapView(
-                        radioSnapshot: $runtime.radioSnapshot,
-                        conversations: $runtime.conversations,
-                        nodes: runtime.mapNodes,
-                        isLoading: isBootstrapping,
-                        peerActions: runtime.peerActions,
-                        messageActions: runtime.messageActions,
-                        openPeersList: { selectedTab = .peers },
-                        openConversation: { conversation in
-                            selectedTab = .conversations
-                            openedConversation = conversation
-                        },
-                        discoverPeers: { openDiscovery(nil) },
-                        refreshPosition: runtime.refreshRadioPosition,
-                        focusRequest: $mapFocus
-                    )
+        } else {
+            TabView(selection: $selectedTab) {
+                Tab(value: AppTab.conversations) {
+                    chatsSection
+                } label: {
+                    Label { Text(AppTab.conversations.title) } icon: { Image(systemName: AppTab.conversations.systemImage) }
                 }
-            } label: {
-                Label("Map", systemImage: "map")
-            }
 
-            Tab(value: AppTab.settings) {
-                tabRoot(splits: true) {
-                    SettingsView(
-                        identity: runtime.localIdentity,
-                        identityError: runtime.identityError,
-                        isLoadingIdentity: runtime.isLoadingIdentity,
-                        createIdentity: runtime.createIdentity,
-                        advertisedName: runtime.advertisedName,
-                        saveAdvertisedName: runtime.saveAdvertisedName,
-                        advertiseIdentity: runtime.advertiseIdentity,
-                        identityShareURI: runtime.identityShareURI,
-                        phoneDiscoverable: phoneDiscoverable,
-                        setPhoneDiscoverable: { enabled in
-                            phoneDiscoverable = enabled
-                            await runtime.pushPolicy()
-                        },
-                        eraseIdentity: runtime.eraseIdentity,
-                        startOver: runtime.startOver,
-                        radioSnapshot: $runtime.radioSnapshot,
-                        connectRadio: runtime.connectRadio,
-                        reconnectRadio: runtime.reconnectRadio,
-                        refreshRadio: runtime.refreshRadio,
-                        disconnectRadio: runtime.disconnectRadio,
-                        forgetRadio: runtime.forgetRadio,
-                        factoryResetRadio: runtime.factoryResetRadio,
-                        rebootRadio: runtime.rebootRadio,
-                        discoverRadios: runtime.discoverRadios,
-                        selectRadio: runtime.selectRadio,
-                        stopDiscovery: runtime.stopRadioDiscovery,
-                        saveDevicePeer: runtime.saveAdministeredDevice,
-                        deviceSetupServices: runtime.deviceSetupServices,
-                        isPeerSaved: { address in
-                            runtime.peers.contains { $0.identity.canonicalAddress == address && $0.isSaved }
-                        },
-                        peerActions: runtime.peerActions,
-                        conversations: $runtime.conversations,
-                        messageActions: runtime.messageActions,
-                        groups: runtime.groups,
-                        groupConversations: runtime.groupConversations,
-                        groupActions: groupManagementActions,
-                        strandedRadios: runtime.strandedRadios,
-                        isRevokingStrandedRadios: runtime.isRevokingClaimedRadios,
-                        retryRevocation: runtime.retryClaimedRadioRevocation,
-                        seedMessages: runtime.seedGeneratedMessages,
-                        stagedPeerSendsMessage: runtime.stagedPeerSendsMessage,
-                        stagedPeerLosesGroupMessage: runtime.stagedPeerLosesGroupMessage,
-                        stagedPeerReacts: runtime.stagedPeerReacts,
-                        stagedPeerReplies: runtime.stagedPeerReplies,
-                        stagedPeerMeets: runtime.stagedPeerMeets,
-                        stagedPeersBothAsk: runtime.stagedPeersBothAsk,
-                        stagedDropTransmissions: runtime.stagedDropTransmissions,
-                        stagedRemoteDevicesReachable: runtime.stagedRemoteDevicesReachable,
-                        selection: $settingsSelection,
-                        pageRequest: settingsPageRequest
-                    )
+                Tab(value: AppTab.peers) {
+                    peersSection
+                } label: {
+                    Label { Text(AppTab.peers.title) } icon: { Image(systemName: AppTab.peers.systemImage) }
                 }
-            } label: {
-                Label("Settings", systemImage: "gearshape")
+
+                Tab(value: AppTab.map) {
+                    mapSection
+                } label: {
+                    Label { Text(AppTab.map.title) } icon: { Image(systemName: AppTab.map.systemImage) }
+                }
+
+                Tab(value: AppTab.settings) {
+                    settingsSection
+                } label: {
+                    Label { Text(AppTab.settings.title) } icon: { Image(systemName: AppTab.settings.systemImage) }
+                }
             }
         }
-        .tabViewStyle(.sidebarAdaptable)
-        // The floating tab bar first, as in the design: the sidebar holds the
-        // same four tabs, for those who open it.
-        .defaultAdaptableTabBarPlacement(.tabBar)
+    }
+
+    private var chatsSection: some View {
+        tabRoot {
+            ConversationsView(
+                items: runtime.conversationItems,
+                conversations: $runtime.conversations,
+                groups: runtime.groups,
+                peers: runtime.peers,
+                radioSnapshot: runtime.radioSnapshot,
+                isLoading: isBootstrapping,
+                inspectPeerIdentity: runtime.inspectPeerIdentity,
+                savePeer: runtime.savePeer,
+                messageActions: runtime.messageActions,
+                deleteConversation: runtime.deleteConversation,
+                peerActions: runtime.peerActions,
+                groupActions: GroupConversationActions(
+                    start: runtime.startGroupConversation,
+                    conversation: runtime.groupConversation(at:),
+                    delete: runtime.deleteGroupConversation,
+                    requestMemberIdentity: runtime.requestMemberIdentity,
+                    setNotifications: runtime.setGroupNotifications,
+                    certifyEmergency: { try runtime.certifyEmergency() }
+                ),
+                groupManagementActions: groupManagementActions,
+                requests: runtime.messageRequests,
+                requestActions: runtime.messageRequestActions,
+                showsRequests: $showsRequests,
+                openedConversation: $openedConversation,
+                openedGroupConversation: $openedGroupConversation,
+                selection: $chatSelection,
+                newConversationSheet: $newConversationSheet,
+                searchPresented: $searchesChats
+            )
+        }
+    }
+
+    private var peersSection: some View {
+        tabRoot {
+            PeersView(
+                radioSnapshot: $runtime.radioSnapshot,
+                conversations: $runtime.conversations,
+                peers: runtime.peers,
+                openedPeer: $openedPeer,
+                isLoading: isBootstrapping,
+                inspectPeerIdentity: runtime.inspectPeerIdentity,
+                savePeer: { preview, details, startConversation in
+                    try await runtime.savePeer(preview, details: details, startConversation: startConversation)
+                },
+                openConversation: { conversation in
+                    selectedTab = .conversations
+                    openedConversation = conversation
+                },
+                peerActions: runtime.peerActions,
+                messageActions: runtime.messageActions,
+                discoverPeers: { openDiscovery(nil) },
+                contactExchange: runtime.contactExchange,
+                addPeerOtherWays: addPeerOtherWays,
+                selection: $peerSelection,
+                pageRequest: peerPageRequest
+            )
+        }
+    }
+
+    private var mapSection: some View {
+        tabRoot {
+            NodeMapView(
+                radioSnapshot: $runtime.radioSnapshot,
+                conversations: $runtime.conversations,
+                nodes: runtime.mapNodes,
+                isLoading: isBootstrapping,
+                peerActions: runtime.peerActions,
+                messageActions: runtime.messageActions,
+                openPeersList: { selectedTab = .peers },
+                openConversation: { conversation in
+                    selectedTab = .conversations
+                    openedConversation = conversation
+                },
+                discoverPeers: { openDiscovery(nil) },
+                refreshPosition: runtime.refreshRadioPosition,
+                focusRequest: $mapFocus,
+                place: mapPlace
+            )
+        }
+    }
+
+    private var settingsSection: some View {
+        tabRoot {
+            SettingsView(
+                identity: runtime.localIdentity,
+                identityError: runtime.identityError,
+                isLoadingIdentity: runtime.isLoadingIdentity,
+                createIdentity: runtime.createIdentity,
+                advertisedName: runtime.advertisedName,
+                saveAdvertisedName: runtime.saveAdvertisedName,
+                advertiseIdentity: runtime.advertiseIdentity,
+                identityShareURI: runtime.identityShareURI,
+                phoneDiscoverable: phoneDiscoverable,
+                setPhoneDiscoverable: { enabled in
+                    phoneDiscoverable = enabled
+                    await runtime.pushPolicy()
+                },
+                eraseIdentity: runtime.eraseIdentity,
+                startOver: runtime.startOver,
+                radioSnapshot: $runtime.radioSnapshot,
+                connectRadio: runtime.connectRadio,
+                reconnectRadio: runtime.reconnectRadio,
+                refreshRadio: runtime.refreshRadio,
+                disconnectRadio: runtime.disconnectRadio,
+                forgetRadio: runtime.forgetRadio,
+                factoryResetRadio: runtime.factoryResetRadio,
+                rebootRadio: runtime.rebootRadio,
+                discoverRadios: runtime.discoverRadios,
+                selectRadio: runtime.selectRadio,
+                stopDiscovery: runtime.stopRadioDiscovery,
+                saveDevicePeer: runtime.saveAdministeredDevice,
+                deviceSetupServices: runtime.deviceSetupServices,
+                isPeerSaved: { address in
+                    runtime.peers.contains { $0.identity.canonicalAddress == address && $0.isSaved }
+                },
+                peerActions: runtime.peerActions,
+                conversations: $runtime.conversations,
+                messageActions: runtime.messageActions,
+                groups: runtime.groups,
+                groupConversations: runtime.groupConversations,
+                groupActions: groupManagementActions,
+                strandedRadios: runtime.strandedRadios,
+                isRevokingStrandedRadios: runtime.isRevokingClaimedRadios,
+                retryRevocation: runtime.retryClaimedRadioRevocation,
+                seedMessages: runtime.seedGeneratedMessages,
+                stagedPeerSendsMessage: runtime.stagedPeerSendsMessage,
+                stagedPeerLosesGroupMessage: runtime.stagedPeerLosesGroupMessage,
+                stagedPeerReacts: runtime.stagedPeerReacts,
+                stagedPeerReplies: runtime.stagedPeerReplies,
+                stagedPeerMeets: runtime.stagedPeerMeets,
+                stagedPeersBothAsk: runtime.stagedPeersBothAsk,
+                stagedDropTransmissions: runtime.stagedDropTransmissions,
+                stagedRemoteDevicesReachable: runtime.stagedRemoteDevicesReachable,
+                selection: $settingsSelection,
+                pageRequest: settingsPageRequest
+            )
+        }
+    }
+
+    private var mainInterface: some View {
+        sections
         .background {
             if !rootPresents {
                 Color.clear.focusedSceneValue(\.appCommands, appCommands)
@@ -490,12 +539,12 @@ struct AppRootView: View {
             )
             .presentationSizing(.form)
         }
-        // One cover for both first-run screens rather than two stacked on
-        // the same view, which SwiftUI resolves by presenting whichever it
-        // likes. They are mutually exclusive anyway: the runtime mints
-        // nothing while an orphan is outstanding, so there is no identity
-        // for onboarding to introduce until that is answered.
-        .fullScreenCover(item: firstRunBinding) { screen in
+        // One presentation for both first-run screens rather than two
+        // stacked on the same view, which SwiftUI resolves by presenting
+        // whichever it likes. They are mutually exclusive anyway: the runtime
+        // mints nothing while an orphan is outstanding, so there is no
+        // identity for onboarding to introduce until that is answered.
+        .firstRunPresentation(item: firstRunBinding) { screen in
             switch screen {
             case let .recoveredIdentity(identity):
                 RecoveredIdentityView(
@@ -538,6 +587,13 @@ struct AppRootView: View {
             await openIncomingNotificationTap()
         }
         .appEnvironment(runtime)
+        // The section control at the top of each section's sidebar.
+        .environment(\.appSection, $selectedTab)
+        .environment(\.windowTitle, windowTitle)
+        // What the window shows, or failing that, which section it is in.
+        .background {
+            WindowSceneTitle(title: windowTitle.current ?? String(localized: selectedTab.title))
+        }
         // Any peer page below this can open the Map tab on its node.
         .environment(\.showOnMap, showOnMap)
         // A composer with no radio behind it offers the way to attach one, and
@@ -891,7 +947,39 @@ private struct AppRootPreview: View {
     }
 }
 
-/// Which of the two full-screen first-run flows is up.
+extension View {
+    /// The first-run screens: the whole screen on iPhone, and a form sheet
+    /// over the app on iPad and the Mac, where a short form filling the
+    /// window reads as a page with nothing on it. By device rather than by
+    /// width, so rotating a large iPhone does not re-present it mid-flow.
+    func firstRunPresentation<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        modifier(FirstRunPresentation(item: item, screen: content))
+    }
+}
+
+private struct FirstRunPresentation<Item: Identifiable, Screen: View>: ViewModifier {
+    @Binding var item: Item?
+    @ViewBuilder let screen: (Item) -> Screen
+
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            content.sheet(item: $item) { item in
+                screen(item)
+                    .presentationSizing(.form)
+                    // Answered, not dismissed: neither screen has a way out
+                    // that leaves nothing decided.
+                    .interactiveDismissDisabled()
+            }
+        } else {
+            content.fullScreenCover(item: $item, content: screen)
+        }
+    }
+}
+
+/// Which of the two first-run flows is up.
 private enum FirstRunScreen: Identifiable {
     /// A key from an install that is gone, waiting to be kept or destroyed.
     case recoveredIdentity(LocalIdentitySnapshot)

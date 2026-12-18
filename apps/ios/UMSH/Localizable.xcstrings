@@ -1313,7 +1313,7 @@
       "comment" : "Node capability: hosts a shared conversation.\nNode role: hosts a shared conversation."
     },
     "Chats" : {
-      "comment" : "Menu bar command: show the Chats tab."
+      "comment" : "Menu bar command: show the Chats tab.\nSection name: the list of conversations. Tab, section control and window title."
     },
     "Checking protected identity" : {
 
@@ -1736,7 +1736,7 @@
       "comment" : "Managing a node: the node whose companion radio this device is does not have it connected."
     },
     "Details" : {
-      "comment" : "Radio popover button: open the Companion Radio page."
+      "comment" : "Map toolbar button: show or hide the selected node's page beside the map.\nRadio popover button: open the Companion Radio page.\nTile on a map node's callout: open the node's page beside the map."
     },
     "Details unreadable" : {
       "comment" : "Enter Address: the link carries details that cannot be read."
@@ -2387,9 +2387,6 @@
     "Hidden Network" : {
       "comment" : "Switch: this Wi-Fi network does not broadcast its name."
     },
-    "Hide List" : {
-      "comment" : "Map toolbar button: fold the list of nodes away."
-    },
     "Hint" : {
 
     },
@@ -2927,7 +2924,7 @@
       "comment" : "Route kind: a hand-chosen route that floods from the start. The placeholder is a hop count."
     },
     "Map" : {
-      "comment" : "Menu bar command: show the Map tab."
+      "comment" : "Menu bar command: show the Map tab.\nSection name: the map of nodes. Tab, section control and window title."
     },
     "Mark as Read" : {
       "comment" : "Context menu command on a conversation."
@@ -3692,7 +3689,7 @@
       "comment" : "Alert title.\nAlert title: a message request's sender was not saved."
     },
     "Peers" : {
-      "comment" : "Menu bar command: show the Peers tab."
+      "comment" : "Menu bar command: show the Peers tab.\nSection name: the list of known nodes. Tab, section control and window title."
     },
     "People" : {
       "comment" : "Node picker filter: nodes that exchange text messages."
@@ -4213,7 +4210,7 @@
       "comment" : "A node role this app has no name for, by its number."
     },
     "Route" : {
-      "comment" : "Section header on a peer page: the path this phone reaches the node by. A noun.\nStrip label: how this phone reaches the node. A noun. Keep short.\nTile on a map node's callout: how this phone reaches the node. A noun.\nTitle of the screen showing how this phone reaches a node. A noun."
+      "comment" : "Section header on a peer page: the path this phone reaches the node by. A noun.\nStrip label: how this phone reaches the node. A noun. Keep short.\nTitle of the screen showing how this phone reaches a node. A noun."
     },
     "Route reset" : {
       "comment" : "Brief notice after the learned route was forgotten."
@@ -4298,6 +4295,9 @@
     },
     "Searching for devices" : {
 
+    },
+    "Section" : {
+      "comment" : "Accessibility label of the control that switches between Chats, Peers, Map and Settings."
     },
     "Send" : {
       "comment" : "Button that sends a reply typed into a notification. A verb."
@@ -4587,7 +4587,7 @@
 
     },
     "Settings" : {
-      "comment" : "Managing a device: Limits level, its settings need the PIN.\nMenu bar command: show the Settings tab."
+      "comment" : "Managing a device: Limits level, its settings need the PIN.\nMenu bar command: show the Settings tab.\nSection name: the app's settings. Tab, section control and window title."
     },
     "Settings Reported Differently" : {
       "comment" : "Device setup: headline of the result shown when the device reported a setting back other than what it was asked for."
@@ -4636,9 +4636,6 @@
     },
     "Show list" : {
 
-    },
-    "Show List" : {
-      "comment" : "Map toolbar button: bring the list of nodes back."
     },
     "Show older" : {
 

@@ -25,6 +25,6 @@ struct GroupIdentityRow<Subtitle: View>: View {
         } trailing: {
             EmptyView()
         }
-        .foregroundStyle(.primary)
+        .modifier(IdentityRowStyle())
     }
 }

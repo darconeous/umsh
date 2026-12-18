@@ -75,7 +75,23 @@ struct PeerRow<TitleAccessory: View, Trailing: View>: View {
         } trailing: {
             trailing
         }
-        .foregroundStyle(isStale ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+        .modifier(IdentityRowStyle(isStale: isStale))
+    }
+}
+
+/// A node not heard for a while, grayed. Any other row sets no style of its
+/// own, so a list can draw a selected row's text in white over the
+/// selection, as a Mac sidebar does; an explicit color would keep it dark.
+/// A row used as a button's label wants a plain button, which leaves the
+/// label untinted.
+struct IdentityRowStyle: ViewModifier {
+    var isStale = false
+    func body(content: Content) -> some View {
+        if isStale {
+            content.foregroundStyle(.secondary)
+        } else {
+            content
+        }
     }
 }
 

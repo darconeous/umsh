@@ -32,7 +32,9 @@ struct IdentityRowLayout<Avatar: View, Title: View, Subtitle: View, Trailing: Vi
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 subtitle()
                     .font(.caption)
-                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    // Hierarchical, so a list can draw it in white over a
+                    // selected row as it does the title.
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if dynamicTypeSize.isAccessibilitySize { trailingContent }
             }
@@ -45,7 +47,7 @@ struct IdentityRowLayout<Avatar: View, Title: View, Subtitle: View, Trailing: Vi
     private var trailingContent: some View {
         trailing()
             .font(.caption)
-            .foregroundStyle(Color(uiColor: .secondaryLabel))
+            .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

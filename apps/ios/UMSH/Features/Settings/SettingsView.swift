@@ -122,7 +122,7 @@ struct SettingsView: View {
             // Laid out as the iPad Settings app is: the overview leads, and
             // the page it selects fills the rest, with a stack of its own so
             // what that page pushes stays beside the list.
-            NavigationSplitView {
+            TabSplitView {
                 overview(List(selection: $selection) { overviewSections })
                     .listStyle(.insetGrouped)
             } detail: {
@@ -135,7 +135,6 @@ struct SettingsView: View {
                 // their state from their arguments are built again.
                 .id([AnyHashable(shownPage), AnyHashable(pageRequest)])
             }
-            .navigationSplitViewStyle(.balanced)
             .onChange(of: selection, initial: true) { settleSelection() }
             .onChange(of: identity == nil) { settleSelection() }
             .onChange(of: isLoadingIdentity) { settleSelection() }

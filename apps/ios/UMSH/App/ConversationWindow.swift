@@ -124,11 +124,19 @@ struct ConversationWindow: View {
 struct ConversationWindowHost: View {
     @ObservedObject var delegate: AppDelegate
     let itemID: String?
+    /// The window is named after its conversation, which claims the title.
+    @State private var windowTitle = WindowTitle()
 
     var body: some View {
         if let itemID {
             ConversationWindow(runtime: delegate.runtime, itemID: itemID)
                 .id(ObjectIdentifier(delegate.runtime))
+                .environment(\.windowTitle, windowTitle)
+                // Always written, so a window whose conversation is gone
+                // stops carrying its name.
+                .background {
+                    WindowSceneTitle(title: windowTitle.current ?? "")
+                }
         }
     }
 }

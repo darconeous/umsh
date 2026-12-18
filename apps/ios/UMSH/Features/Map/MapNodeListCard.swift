@@ -26,7 +26,7 @@ struct MapNodeListCard: View {
     var peerActions: PeerActions = .unavailable
     var messageActions: ChatMessageActions = .unavailable
     /// Open a node's page from above the list. The map passes this so the
-    /// page outlives a resize that swaps the card for the panel; without
+    /// page outlives a resize that swaps the card for the sidebar; without
     /// it, the list pushes the page itself.
     var openDetails: ((PeerSummary) -> Void)? = nil
 

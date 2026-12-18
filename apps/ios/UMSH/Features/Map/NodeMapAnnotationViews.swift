@@ -129,7 +129,8 @@ struct MapNodeCallout: View {
     var message: (() -> Void)? = nil
     var isOpeningConversation = false
     var ping: (() -> Void)? = nil
-    var route: (() -> Void)? = nil
+    /// Open the node's page beside the map.
+    var details: (() -> Void)? = nil
 
     /// Room for the bubble's point under the card.
     private static let tail = CGSize(width: 24, height: 12)
@@ -157,7 +158,7 @@ struct MapNodeCallout: View {
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
-            if message != nil || ping != nil || route != nil {
+            if message != nil || ping != nil || details != nil {
                 ActionTileRow {
                     if let message {
                         ActionTile(
@@ -174,14 +175,14 @@ struct MapNodeCallout: View {
                             action: ping
                         )
                     }
-                    if let route {
+                    if let details {
                         ActionTile(
                             title: LocalizedStringResource(
-                                "Route",
-                                comment: "Tile on a map node's callout: how this phone reaches the node. A noun."
+                                "Details",
+                                comment: "Tile on a map node's callout: open the node's page beside the map."
                             ),
-                            systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-                            action: route
+                            systemImage: "info.circle",
+                            action: details
                         )
                     }
                 }

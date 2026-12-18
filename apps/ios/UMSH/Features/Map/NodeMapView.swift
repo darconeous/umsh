@@ -32,6 +32,9 @@ struct NodeMapView: View {
     /// A node to select and fly to, by its row: set from elsewhere in the
     /// app—a peer page's map—and cleared here once taken.
     @Binding var focusRequest: Int64?
+    /// Where the map is and what it has open, kept by the window; see
+    /// ``MapPlace``.
+    @Bindable var place: MapPlace
 
     @AppStorage("map.tier") private var tierFilter: MapTierFilter = .all
     /// The capability filter, as raw bits. `AppStorage` stores what it can
@@ -39,11 +42,6 @@ struct NodeMapView: View {
     /// this number.
     @AppStorage("map.capabilities") private var capabilityFilterBits = 0
     @AppStorage("map.recency") private var recencyFilter: MapRecencyFilter = .standard
-    @State private var camera: MapCameraPosition = .automatic
-    /// The map frames itself once. After that the camera belongs to the
-    /// reader: an advertisement landing mid-pan must not yank the view.
-    @State private var hasFramedNodes = false
-    @State private var selectedNodeID: MapNodeID?
     @State private var cardDetent: MapCardDetent = .peek
     @State private var viewport = MapViewport()
     /// The map's clock; see `body`.
@@ -51,9 +49,6 @@ struct NodeMapView: View {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.layoutDirection) private var layoutDirection
-    /// Whether the list panel is out where the width is regular. Kept per
-    /// window, so one can be all map while another browses the list.
-    @SceneStorage("map.listPanelShown") private var isListPanelShown = true
     @State private var cameraTicker = MapCameraTicker()
     /// The route to the selected node, for its callout and the line drawn
     /// to it.
@@ -61,21 +56,14 @@ struct NodeMapView: View {
     /// Bumped when a screen opened from the callout may have moved the
     /// route, so it is read again.
     @State private var routeRevision = 0
+    /// The node's page has just opened or closed beside the map, so the
+    /// next change of the map's width re-centers the selected node in what
+    /// is left. Only then: a rotation must not undo a pan.
+    @State private var refocusesOnResize = false
     @State private var isOpeningConversation = false
     @State private var pingPeer: PeerSummary?
-    /// Each node's pings this visit, so closing and reopening Ping keeps
-    /// them, as the peer page does.
-    @State private var pingHistories: [Int64: [PingRecord]] = [:]
-    @State private var routePeer: PeerSummary?
-    /// The node whose page the list's Details opened. Held here rather than
-    /// in the list, which is a different view in the card and in the panel.
-    @State private var detailPeer: PeerSummary?
     @State private var failure: FailureNotice?
 
-    /// The list panel's width where the width is regular, and its inset
-    /// from the screen's edges.
-    private static let panelWidth: CGFloat = 360
-    private static let panelMargin: CGFloat = 10
     /// What a focused node keeps clear above it for its callout.
     private static let calloutClearance: CGFloat = 160
 
@@ -150,44 +138,14 @@ struct NodeMapView: View {
             isNeeded: radioSnapshot.provisioning?.supportsGnss == true,
             sample: refreshPosition
         )
-        // What the map opens lives out here, above the choice of layout: a
-        // window resized across the size-class boundary swaps the card for
-        // the panel, and whatever either one presented would go with it.
-        .navigationDestination(item: $detailPeer) { peer in
-            PeerDetailView(
-                peer: peer,
-                radioSnapshot: $radioSnapshot,
-                conversations: $conversations,
-                actions: peerActions,
-                messageActions: messageActions,
-                // Where the width is regular the page is pushed over the
-                // whole map, as wide as a Peers tab detail column or wider.
-                layout: sizeClass == .regular ? .wide : .list
-            )
-            // Already on the map: going back to it is enough, with the node
-            // selected.
-            .environment(\.showOnMap) { peer in
-                detailPeer = nil
-                selectedNodeID = .peer(peer.id)
-            }
-        }
-        .navigationDestination(item: $routePeer) { peer in
-            RouteScreen(
-                peer: peer,
-                actions: peerActions,
-                radioName: radioSnapshot.name,
-                browsing: peerBrowsing,
-                onRouteChanged: { routeRevision &+= 1 }
-            )
-        }
         .sheet(item: $pingPeer) { peer in
             PingSheet(
                 peer: peer,
                 actions: peerActions,
                 radioName: radioSnapshot.name,
                 history: Binding(
-                    get: { pingHistories[peer.id] ?? [] },
-                    set: { pingHistories[peer.id] = $0 }
+                    get: { place.pingHistories[peer.id] ?? [] },
+                    set: { place.pingHistories[peer.id] = $0 }
                 ),
                 browsing: peerBrowsing,
                 onRouteChanged: { routeRevision &+= 1 }
@@ -195,17 +153,119 @@ struct NodeMapView: View {
             .presentationSizing(.form)
         }
         .failureAlert($failure)
-        .navigationTitle("Map")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if sizeClass == .regular {
-                // Leading, where a sidebar's button sits, but with a glyph of
-                // its own: the tab sidebar's button is beside it and does
-                // something else.
-                ToolbarItem(placement: .topBarLeading) { panelToggle }
+    }
+
+    /// A node's page, pushed over the map where the width is compact.
+    private func compactDestinations(_ content: some View) -> some View {
+        content
+            .navigationDestination(item: $place.detailPeer) { peer in
+                PeerDetailView(
+                    peer: peer,
+                    radioSnapshot: $radioSnapshot,
+                    conversations: $conversations,
+                    actions: peerActions,
+                    messageActions: messageActions
+                )
+                // Already on the map: going back to it is enough, with the
+                // node selected.
+                .environment(\.showOnMap) { peer in
+                    place.detailPeer = nil
+                    place.selectedNodeID = .peer(peer.id)
+                }
             }
-            ToolbarItem(placement: .topBarTrailing) { filterMenu }
+    }
+
+    /// A node's page beside the map where the width is regular, so the map
+    /// stays in view. It follows the selection while it is open.
+    private var detailInspector: some View {
+        NavigationStack {
+            if let peer = place.detailPeer {
+                detailPage(peer, layout: .inspector)
+            }
         }
+        .inspectorColumnWidth(min: InspectorRoom.inspectorWidth, ideal: 360, max: 480)
+        // The map narrows as this opens and widens as it closes.
+        .onAppear { refocusesOnResize = true }
+        .onDisappear { refocusesOnResize = true }
+    }
+
+    /// The node's page over the map, where beside it would leave the map no
+    /// room.
+    private var detailSheet: some View {
+        NavigationStack {
+            if let peer = place.detailPeer {
+                detailPage(peer, layout: .list)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { place.detailPeer = nil }
+                        }
+                    }
+            }
+        }
+    }
+
+    private func detailPage(_ peer: PeerSummary, layout: PeerPageLayout) -> some View {
+        PeerDetailView(
+            peer: peer,
+            radioSnapshot: $radioSnapshot,
+            conversations: $conversations,
+            actions: peerActions,
+            messageActions: messageActions,
+            layout: layout
+        )
+        // The map is already behind it: selecting the node is enough.
+        .environment(\.showOnMap) { peer in
+            place.selectedNodeID = .peer(peer.id)
+        }
+        .id(peer.id)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Whether the selected node's page is open beside the map.
+    private func detailShown(for selected: MapNode?) -> Binding<Bool> {
+        Binding(
+            get: { place.detailPeer != nil },
+            set: { shown in place.detailPeer = shown ? selected?.peer : nil }
+        )
+    }
+
+    /// Keeps `viewport` to `content`'s geometry, where the camera can reach
+    /// it: framing and focusing happen in `onChange`, long after the layout
+    /// pass that knew the size. `content` keeps the safe area and the map
+    /// behind it does not.
+    private func tracksViewport(_ content: some View, nodes: [MapNode]) -> some View {
+        content
+            .onGeometryChange(for: MapViewport.self) { proxy in
+                MapViewport(
+                    mapSize: CGSize(
+                        width: proxy.size.width,
+                        height: proxy.size.height
+                            + proxy.safeAreaInsets.top
+                            + proxy.safeAreaInsets.bottom
+                    ),
+                    cardRegionHeight: proxy.size.height,
+                    bottomInset: proxy.safeAreaInsets.bottom,
+                    topInset: proxy.safeAreaInsets.top,
+                    leadingInset: proxy.safeAreaInsets.leading,
+                    trailingInset: proxy.safeAreaInsets.trailing
+                )
+            } action: { newViewport in
+                // The first framing may have run before the map had a size,
+                // in which case it was uncorrected. Nothing later re-frames,
+                // so the arrival of a size is the only chance to put that
+                // right—and only that first arrival, or a rotation would
+                // yank a pan.
+                let wasUnknown = viewport.mapSize == .zero
+                let wasWidth = viewport.mapSize.width
+                viewport = newViewport
+                if wasUnknown { frameNodesIfNeeded(nodes) }
+                if refocusesOnResize, newViewport.mapSize.width != wasWidth {
+                    refocusesOnResize = false
+                    if let node = nodes.first(where: { $0.id == place.selectedNodeID }) {
+                        focus(on: node)
+                    }
+                }
+            }
     }
 
     /// Keeps `now` current to the minute, as `TimelineView(.everyMinute)`
@@ -233,78 +293,25 @@ struct NodeMapView: View {
             )
         }
 
-        // Where the width is regular the list floats beside the map instead
-        // of under it. Both layouts share the map, the selection and the
-        // camera, so a window resized across the boundary keeps its place.
+        // Where the width is regular the list is a sidebar beside the map
+        // rather than a card over it. Both layouts share the selection,
+        // the filters and the camera.
         return Group {
             if sizeClass == .regular {
                 regularLayout(nodes: nodes, hasAnyLocations: !drawable.isEmpty, now: now)
             } else {
-                // The card is the content and the map is its background,
-                // rather than the two being stacked. A `Map` gives up the
-                // safe area so it can draw edge to edge, and anything stacked
-                // with it inherits that and lands under the tab bar—but a
-                // background does not affect what it sits behind. So the map
-                // still fills the screen while the card keeps the safe area,
-                // resting on the tab bar's top edge with every tab reachable
-                // at any detent.
-                //
-                // The reader supplies the card's ceiling: the card is what
-                // would create an inset, so measuring the region from inside
-                // it would be circular.
-                GeometryReader { proxy in
-                    // The reader's child region stops at the floating tab
-                    // bar; the card opts past that boundary so its glass and
-                    // its list run to the screen's bottom edge, the way Find
-                    // My's sheet does—rows show frosted through the bar, and
-                    // a matching scroll margin (applied inside the card) lets
-                    // every row scroll clear of it.
-                    let tabBar = proxy.safeAreaInsets.bottom
-                    card(
-                        nodes: nodes,
-                        hasAnyLocations: !drawable.isEmpty,
-                        now: now,
-                        availableHeight: proxy.size.height,
-                        bottomInset: tabBar
+                compactDestinations(
+                    tracksViewport(
+                        compactLayout(nodes: nodes, hasAnyLocations: !drawable.isEmpty, now: now),
+                        nodes: nodes
                     )
-                        .frame(
-                            maxWidth: .infinity,
-                            maxHeight: .infinity,
-                            alignment: .bottom
-                        )
-                        .ignoresSafeArea(.container, edges: .bottom)
-                }
-                .background {
-                    map(nodes: nodes)
-                        .ignoresSafeArea()
-                }
+                )
+                    .navigationTitle("Map")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) { filterMenu }
+                    }
             }
-        }
-        // The same geometry the reader above hands the card, kept where the
-        // camera can reach it: framing and focusing happen in `onChange`,
-        // long after the layout pass that knew the size.
-        .onGeometryChange(for: MapViewport.self) { proxy in
-            MapViewport(
-                mapSize: CGSize(
-                    width: proxy.size.width,
-                    height: proxy.size.height
-                        + proxy.safeAreaInsets.top
-                        + proxy.safeAreaInsets.bottom
-                ),
-                cardRegionHeight: proxy.size.height,
-                bottomInset: proxy.safeAreaInsets.bottom,
-                topInset: proxy.safeAreaInsets.top,
-                leadingInset: proxy.safeAreaInsets.leading,
-                trailingInset: proxy.safeAreaInsets.trailing
-            )
-        } action: { newViewport in
-            // The first framing may have run before the map had a size, in
-            // which case it was uncorrected. Nothing later re-frames, so the
-            // arrival of a size is the only chance to put that right—and
-            // only that first arrival, or a rotation would yank a pan.
-            let wasUnknown = viewport.mapSize == .zero
-            viewport = newViewport
-            if wasUnknown { frameNodesIfNeeded(nodes) }
         }
         .onAppear {
             frameNodesIfNeeded(nodes)
@@ -317,17 +324,22 @@ struct NodeMapView: View {
                 frameNodesIfNeeded(nodes)
             }
         }
-        .onChange(of: selectedNodeID) { _, selected in
+        .onChange(of: place.selectedNodeID) { _, selected in
             guard let node = nodes.first(where: { $0.id == selected }) else { return }
             focus(on: node)
+            // The page beside the map follows the selection. A node with no
+            // page closes it.
+            if sizeClass == .regular, place.detailPeer != nil {
+                place.detailPeer = node.peer
+            }
         }
         .onChange(of: focusRequest, initial: true) { _, request in
             guard let request else { return }
             focusRequest = nil
             // Taken as the reader's own choice: the automatic framing must
             // not come along afterwards and pull the camera off it.
-            hasFramedNodes = true
-            selectedNodeID = .peer(request)
+            place.hasFramedNodes = true
+            place.selectedNodeID = .peer(request)
             if let node = drawable.first(where: { $0.id == .peer(request) }) {
                 reveal(node, now: now)
                 focus(on: node)
@@ -335,11 +347,54 @@ struct NodeMapView: View {
         }
     }
 
+    /// The map full-screen with the list as a card over it, where the width
+    /// is compact.
+    private func compactLayout(nodes: [MapNode], hasAnyLocations: Bool, now: Date) -> some View {
+        // The card is the content and the map is its background,
+        // rather than the two being stacked. A `Map` gives up the
+        // safe area so it can draw edge to edge, and anything stacked
+        // with it inherits that and lands under the tab bar—but a
+        // background does not affect what it sits behind. So the map
+        // still fills the screen while the card keeps the safe area,
+        // resting on the tab bar's top edge with every tab reachable
+        // at any detent.
+        //
+        // The reader supplies the card's ceiling: the card is what
+        // would create an inset, so measuring the region from inside
+        // it would be circular.
+        GeometryReader { proxy in
+            // The reader's child region stops at the floating tab
+            // bar; the card opts past that boundary so its glass and
+            // its list run to the screen's bottom edge, the way Find
+            // My's sheet does—rows show frosted through the bar, and
+            // a matching scroll margin (applied inside the card) lets
+            // every row scroll clear of it.
+            let tabBar = proxy.safeAreaInsets.bottom
+            card(
+                nodes: nodes,
+                hasAnyLocations: hasAnyLocations,
+                now: now,
+                availableHeight: proxy.size.height,
+                bottomInset: tabBar
+            )
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity,
+                    alignment: .bottom
+                )
+                .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .background {
+            map(nodes: nodes)
+                .ignoresSafeArea()
+        }
+    }
+
     private func map(
         nodes: [MapNode],
         routeLine: [CLLocationCoordinate2D] = []
     ) -> some View {
-        Map(position: $camera, selection: $selectedNodeID) {
+        Map(position: $place.camera, selection: $place.selectedNodeID) {
             if !routeLine.isEmpty {
                 // Dotted: the line joins the hops the map could place, and
                 // says no more than that about the ground in between.
@@ -352,7 +407,7 @@ struct NodeMapView: View {
             ForEach(nodes) { node in
                 MapNodeContent(
                     node: node,
-                    isSelected: node.id == selectedNodeID,
+                    isSelected: node.id == place.selectedNodeID,
                     drawsCell: shouldDrawCell(node)
                 )
             }
@@ -402,12 +457,12 @@ struct NodeMapView: View {
         }
     }
 
-    /// The list the card and the panel both hold.
+    /// The list the card and the sidebar both hold.
     private func nodeList(nodes: [MapNode], hasAnyLocations: Bool, now: Date) -> some View {
         MapNodeListCard(
             nodes: nodes,
             now: now,
-            selectedNodeID: $selectedNodeID,
+            selectedNodeID: $place.selectedNodeID,
             selfPosition: selfPosition,
             hasAnyLocations: hasAnyLocations,
             isFiltered: isFiltered,
@@ -420,76 +475,85 @@ struct NodeMapView: View {
             conversations: $conversations,
             peerActions: peerActions,
             messageActions: messageActions,
-            openDetails: { detailPeer = $0 }
+            openDetails: { place.detailPeer = $0 }
         )
     }
 
     // MARK: - Regular width
 
-    /// The map full-bleed, the list floating on its leading edge, and a
-    /// callout over the selected node.
-    ///
-    /// The map is the background here for the card's reason: the panel keeps
-    /// the safe area, so it sits clear of the bars while the map runs under
-    /// them.
+    /// The list as a sidebar, with the section control in its bar, beside
+    /// the map and a callout over the selected node.
     private func regularLayout(nodes: [MapNode], hasAnyLocations: Bool, now: Date) -> some View {
-        let selected = nodes.first { $0.id == selectedNodeID }
+        let selected = nodes.first { $0.id == place.selectedNodeID }
         let route = selected.flatMap(loadedRoute(to:))
-        return ZStack(alignment: .topLeading) {
-            // Holds the layer open while the panel is folded away. It draws
-            // nothing and takes no touches, so the map gets them.
-            Color.clear
-                .allowsHitTesting(false)
-            if isListPanelShown {
-                MapSidePanel(width: Self.panelWidth) {
-                    cardHeader(nodes: nodes)
-                } content: {
-                    nodeList(nodes: nodes, hasAnyLocations: hasAnyLocations, now: now)
+        return TabSplitView(barButtons: 1) { // Filter
+            nodeList(nodes: nodes, hasAnyLocations: hasAnyLocations, now: now)
+                .modifier(SidebarHeaderBar { cardHeader(nodes: nodes).padding(.vertical, 8) })
+                .navigationTitle("Map")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) { filterMenu }
                 }
-                .padding(Self.panelMargin)
-                .transition(.move(edge: .leading).combined(with: .opacity))
-            }
-        }
-        .background {
-            MapReader { proxy in
-                map(nodes: nodes, routeLine: routeLine(to: selected, route: route))
-                    .onMapCameraChange(frequency: .continuous) { _ in
-                        cameraTicker.revision &+= 1
-                    }
-                    .overlay {
-                        if let selected {
-                            MapCalloutAnchor(
-                                proxy: proxy,
-                                coordinate: selected.coordinate,
-                                ticker: cameraTicker
-                            ) {
-                                callout(for: selected, route: route, now: now)
+        } detail: {
+            NavigationStack {
+                // The map is the background for the card's reason: the
+                // holder keeps the safe area, so its geometry says what the
+                // bars cover, while the map runs under them.
+                tracksViewport(
+                    Color.clear
+                        .allowsHitTesting(false)
+                        .background {
+                            MapReader { proxy in
+                                map(nodes: nodes, routeLine: routeLine(to: selected, route: route))
+                                    .onMapCameraChange(frequency: .continuous) { _ in
+                                        cameraTicker.revision &+= 1
+                                    }
+                                    .overlay {
+                                        if let selected {
+                                            MapCalloutAnchor(
+                                                proxy: proxy,
+                                                coordinate: selected.coordinate,
+                                                ticker: cameraTicker
+                                            ) {
+                                                callout(for: selected, route: route, now: now)
+                                            }
+                                        }
+                                    }
+                            }
+                            .ignoresSafeArea()
+                        },
+                    nodes: nodes
+                )
+                // The node the callout is over, until its page is open beside
+                // the map, which names it itself.
+                .windowTitle(selected?.displayName)
+                .modifier(InspectorOrSheet(
+                    isPresented: detailShown(for: selected),
+                    sheet: { detailSheet },
+                    inspector: { detailInspector }
+                ))
+                // Outside the inspector: toolbar items declared inside it do
+                // not reach the bar.
+                .radioToolbar()
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            detailShown(for: selected).wrappedValue.toggle()
+                        } label: {
+                            Label {
+                                Text("Details", comment: "Map toolbar button: show or hide the selected node's page beside the map.")
+                            } icon: {
+                                Image(systemName: "sidebar.trailing")
                             }
                         }
+                        .disabled(place.detailPeer == nil && selected?.peer == nil)
                     }
+                }
             }
-            .ignoresSafeArea()
         }
         // Keyed like the peer page's read: anything heard from the node is
         // what teaches a route, so the cached one is stale exactly then.
         .task(id: RouteKey(peer: selected?.peer, revision: routeRevision)) {
             await loadRoute(to: selected?.peer)
-        }
-    }
-
-    private var panelToggle: some View {
-        Button {
-            withAnimation(.snappy) { isListPanelShown.toggle() }
-        } label: {
-            Label {
-                if isListPanelShown {
-                    Text("Hide List", comment: "Map toolbar button: fold the list of nodes away.")
-                } else {
-                    Text("Show List", comment: "Map toolbar button: bring the list of nodes back.")
-                }
-            } icon: {
-                Image(systemName: "list.bullet.rectangle")
-            }
         }
     }
 
@@ -505,7 +569,7 @@ struct NodeMapView: View {
             message: verbs.contains(.message) ? { Task { await message(peer) } } : nil,
             isOpeningConversation: isOpeningConversation,
             ping: verbs.contains(.ping) ? { pingPeer = peer } : nil,
-            route: peerActions.loadRoute != nil && !peer.isUlcpDevice ? { routePeer = peer } : nil
+            details: { place.detailPeer = peer }
         )
     }
 
@@ -727,12 +791,12 @@ struct NodeMapView: View {
     /// repeater reported always draws its cell: the uncertainty is the point
     /// of showing a second-hand pin at all.
     private func shouldDrawCell(_ node: MapNode) -> Bool {
-        node.isCoarse || node.isReported || node.id == selectedNodeID
+        node.isCoarse || node.isReported || node.id == place.selectedNodeID
     }
 
     /// A card at its lowest with nothing in it shows a count and no reason
     /// for it. Lift it far enough that the explanation and its way out are
-    /// on screen. The panel beside a wide map has no lowest, so it is left
+    /// on screen. The sidebar beside a wide map has no lowest, so it is left
     /// alone—a detent moved there would greet the reader back at the card.
     private func revealEmptyStateIfNeeded(_ nodes: [MapNode]) {
         guard sizeClass != .regular, nodes.isEmpty, cardDetent == .peek else { return }
@@ -740,7 +804,7 @@ struct NodeMapView: View {
     }
 
     private func frameNodesIfNeeded(_ nodes: [MapNode]) {
-        guard !hasFramedNodes else { return }
+        guard !place.hasFramedNodes else { return }
         var coordinates = nodes.map(\.coordinate)
         if let selfPosition { coordinates.append(selfPosition.coordinate) }
         guard let region = Self.region(fitting: coordinates) else { return }
@@ -748,8 +812,8 @@ struct NodeMapView: View {
         // arrived yet, and latching now would strand the camera on one
         // antenna when it does. Only a frame that holds nodes is the one
         // the camera keeps.
-        hasFramedNodes = !nodes.isEmpty
-        camera = .region(regionClearing(region, obscuring(at: cardDetent, clearingCallout: false)))
+        place.hasFramedNodes = !nodes.isEmpty
+        place.camera = .region(regionClearing(region, obscuring(at: cardDetent, clearingCallout: false)))
     }
 
     private func focus(on node: MapNode) {
@@ -770,14 +834,14 @@ struct NodeMapView: View {
             obscuring(at: detent, clearingCallout: true)
         )
         withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) {
-            camera = .region(region)
+            place.camera = .region(region)
         }
         if !isRegular { cardDetent = detent }
     }
 
     /// What covers the map: the card at `detent` across its bottom, or,
-    /// where the width is regular, the bars across its top and the panel
-    /// down its leading edge—plus room over a focused node for its callout.
+    /// where the width is regular, the bars across its top—plus room over a
+    /// focused node for its callout.
     ///
     /// The card's resting height and not the live one: this aims a camera,
     /// and a drag in progress is not where the card is going to end up.
@@ -791,11 +855,7 @@ struct NodeMapView: View {
                 ) + viewport.bottomInset
             )
         }
-        // The panel sits inside the safe area, so it covers that inset as
-        // well as its own width and margins.
-        let leading = isListPanelShown
-            ? viewport.leadingInset + Self.panelWidth + 2 * Self.panelMargin
-            : viewport.leadingInset
+        let leading = viewport.leadingInset
         let trailing = viewport.trailingInset
         let isLeftToRight = layoutDirection == .leftToRight
         return MapObscuring(
@@ -814,9 +874,9 @@ struct NodeMapView: View {
     /// sitting on.
     ///
     /// A camera region is measured against the whole map view, and the card
-    /// covers its bottom—nearly half of it at the middle detent—as the panel
-    /// covers a wide map's leading edge. So a region centered honestly puts
-    /// its subject behind them, which is the one place a reader who just
+    /// covers its bottom—nearly half of it at the middle detent—as the bars
+    /// cover a wide map's top. So a region centered honestly puts its
+    /// subject behind them, which is the one place a reader who just
     /// tapped its row will not look. Growing the span by the fraction they
     /// hide and pushing the center away by half of that leaves the subject in
     /// the middle of what is left.
@@ -932,5 +992,44 @@ private struct RouteKey: Hashable {
         peerID = peer?.id
         lastHeard = peer?.lastHeard
         self.revision = revision
+    }
+}
+
+/// Where the map is and what it has open: its camera, its selection, the
+/// page opened from it, and its pings.
+///
+/// Kept by the window rather than the map, which is built afresh whenever it
+/// comes back into view at regular width, where the sections are not tabs,
+/// and whenever the window crosses the size-class boundary.
+@MainActor
+@Observable
+final class MapPlace {
+    var camera: MapCameraPosition = .automatic
+    /// The map frames itself once. After that the camera belongs to the
+    /// reader: an advertisement landing mid-pan must not yank the view.
+    var hasFramedNodes = false
+    var selectedNodeID: MapNodeID?
+    /// Each node's pings this visit, so closing and reopening Ping keeps
+    /// them, as the peer page does.
+    var pingHistories: [Int64: [PingRecord]] = [:]
+    /// The node whose page is open: pushed where the width is compact, beside
+    /// the map where it is regular. Held here rather than in the list, which
+    /// is a different view in the card and the sidebar.
+    var detailPeer: PeerSummary?
+}
+
+/// A header pinned over the top of a scrolling sidebar. On iOS 26 a bar, so
+/// the list's scroll edge effect fades rows out under it as it does under
+/// the toolbar; before that, an inset on the bar material.
+private struct SidebarHeaderBar<Header: View>: ViewModifier {
+    @ViewBuilder var header: Header
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.safeAreaBar(edge: .top, spacing: 0) { header }
+        } else {
+            content.safeAreaInset(edge: .top, spacing: 0) {
+                header.background(.bar)
+            }
+        }
     }
 }

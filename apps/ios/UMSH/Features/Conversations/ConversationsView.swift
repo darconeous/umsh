@@ -56,12 +56,13 @@ struct ConversationsView: View {
     @State private var failure: FailureNotice?
     /// Whether the peer or group is open beside the transcript. Held here
     /// rather than by the transcript, which is rebuilt for each conversation,
-    /// so the inspector stays open while the user moves between them.
-    @State private var showsInspector = false
+    /// so the inspector stays open while the user moves between them. Kept by
+    /// the scene: at regular width this view is rebuilt whenever Chats comes
+    /// back from another section.
+    @SceneStorage("chats.showsInspector") private var showsInspector = false
     /// Whether the list has been on screen in the stack since the width was
     /// last regular, so that coming back to it is told apart from arriving.
     @State private var listHasAppeared = false
-    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openWindow) private var openWindow
@@ -125,7 +126,7 @@ struct ConversationsView: View {
     /// picking a row swaps the transcript rather than pushing it.
     private var splitView: some View {
         presentations(
-            NavigationSplitView(columnVisibility: $columnVisibility) {
+            TabSplitView(barButtons: 1) { // Compose
                 List(selection: listSelection) {
                     listRows
                 }
@@ -158,11 +159,6 @@ struct ConversationsView: View {
             .onChange(of: items.map(\.id)) { previous, current in
                 guard let selection, previous.contains(selection), !current.contains(selection) else { return }
                 self.selection = nil
-            }
-            // A search started from the menu bar needs the list on screen,
-            // which in portrait is hidden behind the transcript.
-            .onChange(of: searchPresented) { _, presented in
-                if presented { columnVisibility = .doubleColumn }
             }
         )
     }
