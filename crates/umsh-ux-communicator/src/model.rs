@@ -2134,6 +2134,136 @@ pub struct PingReply {
     /// It got through only by flooding, once the route it was sent along
     /// had failed.
     pub flooded: bool,
+    /// Only the Route Retry was answered, so the way out shown is the
+    /// retry's.
+    pub retried: bool,
+    /// Both ways the ping crossed, laid out in rows.
+    pub ways: PingWays,
+}
+
+/// The most rows a ping's two ways lay out in: this device, the peer, and
+/// each repeater either way named.
+pub const MAX_PING_ROWS: usize = 2 + 2 * MAX_PATH;
+
+/// The most hops a ping's two ways show: one more on each than the
+/// repeaters it names.
+pub const MAX_PING_HOPS: usize = 2 * (MAX_PATH + 1);
+
+/// Which way a hop of a ping went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// From this device toward the peer.
+    Out,
+    /// The answer, from the peer back to this device.
+    Back,
+}
+
+/// What a row of a ping's path stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// This device, the first row.
+    You,
+    /// A repeater one way or both named, by its hint.
+    Repeater([u8; 2]),
+    /// The pinged peer, the last row.
+    Peer,
+}
+
+/// One row of a ping's path: a stop, and which ways crossed it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PingRow {
+    pub stop: Stop,
+    /// Whether the way out crossed it.
+    pub out: bool,
+    /// Whether the way back crossed it.
+    pub back: bool,
+}
+
+/// One hop of a ping, either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PingHop {
+    pub way: Way,
+    /// Its place in its way, counted from that way's sender: the first hop
+    /// is 1. `None` when the way's length is not known.
+    pub number: Option<u8>,
+    /// The row of the stop that heard it.
+    pub heard_by: u8,
+    /// How that stop heard it.
+    pub leg: Leg,
+}
+
+impl PingHop {
+    /// The gap the hop is drawn in: the one just before the stop that heard
+    /// it, so a hop never sits beside a row it skipped. Gap `n` lies between
+    /// rows `n - 1` and `n`.
+    pub fn gap(&self) -> u8 {
+        match self.way {
+            Way::Out => self.heard_by,
+            Way::Back => self.heard_by.saturating_add(1),
+        }
+    }
+}
+
+/// The stretch of one way its trace lost, at that way's sender's end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LostStretch {
+    /// The row it starts at, top to bottom.
+    pub from_row: u8,
+    /// The row it ends at.
+    pub to_row: u8,
+    /// How many repeaters it crossed that no trace names, when known.
+    pub unnamed: Option<u8>,
+}
+
+/// Both ways a ping crossed: the way out the peer reported, and the way
+/// back its answer took, as rows top to bottom (this device, the
+/// repeaters, then the peer) and the hops between them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PingWays {
+    pub rows: Vec<PingRow, MAX_PING_ROWS>,
+    /// The way out's hops in the order they were sent, then the way
+    /// back's. A hop whose sender lies in a lost stretch is left out.
+    pub hops: Vec<PingHop, MAX_PING_HOPS>,
+    pub out_lost: Option<LostStretch>,
+    pub back_lost: Option<LostStretch>,
+    /// Whether the peer reported the way out. Without a report the way out
+    /// names no repeaters and has no hops.
+    pub out_reported: bool,
+    /// Hops the way out took, when known.
+    pub out_hops: Option<u8>,
+    /// Hops the way back took, when known: one when direct.
+    pub back_hops: Option<u8>,
+}
+
+impl PingWays {
+    /// The hints of the repeaters before the one at `row`, nearest this
+    /// device first: the way to steer a question to it. The way back's,
+    /// where it crossed that repeater; otherwise the way out's, unless that
+    /// way lost the stretch before it. `None` for a row no way names
+    /// whole, and for this device and the peer.
+    pub fn before(&self, row: usize) -> Option<Vec<[u8; 2], MAX_PATH>> {
+        let this = self.rows.get(row)?;
+        if !matches!(this.stop, Stop::Repeater(_)) {
+            return None;
+        }
+        let way = |of: fn(&PingRow) -> bool| -> Vec<[u8; 2], MAX_PATH> {
+            self.rows[..row]
+                .iter()
+                .filter(|r| of(r))
+                .filter_map(|r| match r.stop {
+                    Stop::Repeater(hint) => Some(hint),
+                    _ => None,
+                })
+                .collect()
+        };
+        if this.back {
+            Some(way(|r| r.back))
+        } else if this.out && self.out_lost.is_none() {
+            Some(way(|r| r.out))
+        } else {
+            None
+        }
+    }
 }
 
 /// Where the latest ping to a saved peer stands.

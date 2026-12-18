@@ -2723,6 +2723,8 @@ impl Store {
             unnamed: Some(unnamed),
             legs: legs.iter().copied().collect(),
             flooded: false,
+            retried: false,
+            ways: crate::model::PingWays::default(),
         })
     }
 

@@ -531,6 +531,8 @@ impl<S: ChatStore> Chats<S> {
                 },
                 legs: legs.clone(),
                 flooded: *flooded,
+                retried: false,
+                ways: model::PingWays::default(),
             }),
         })
     }
