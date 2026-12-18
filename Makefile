@@ -797,7 +797,21 @@ android-release:
 # the key's PIV slot (9a, 9c, 9d, 9e, or 82–95), which becomes ykcs11's name
 # for it; UPLOAD_KEY_ALIAS gives that name directly instead.
 # `android-upload-keys` lists the names. See docs/android-releases.md.
+#
+# The upload key is also the app signing key, so the same target makes the
+# GitHub APK: bundletool's universal APK of the same bundle, signed by
+# apksigner with that key (it asks for the PIN again) into UMSH-<code>.apk.
+# It and Play's builds install over each other. apksigner builds its PKCS#11
+# provider by reflection, which Java 17 refuses unless the provider's package
+# is exported to it.
 ANDROID_BUNDLE_DIR := apps/android/app/build/outputs/bundle/release
+ANDROID_VERSION_CODE = $(or $(ANDROID_BUILD_NUMBER),$(shell git rev-list --count HEAD))
+ANDROID_APK = $(ANDROID_BUNDLE_DIR)/UMSH-$(ANDROID_VERSION_CODE).apk
+ANDROID_BUILD_TOOLS ?= $(lastword $(sort $(wildcard $(ANDROID_HOME)/build-tools/*)))
+APKSIGNER = $(if $(JAVA_HOME),PATH="$(JAVA_HOME)/bin:$$PATH") $(ANDROID_BUILD_TOOLS)/apksigner \
+	-J-add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED
+APKSIGNER_PKCS11 = --provider-class sun.security.pkcs11.SunPKCS11 --provider-arg $(YKCS11_CFG) \
+	--ks NONE --ks-type PKCS11 --v4-signing-enabled false
 YKCS11_LIBRARY ?= $(firstword $(wildcard /opt/homebrew/lib/libykcs11.dylib /usr/local/lib/libykcs11.dylib))
 PIV_SLOT_NAME_9a := PIV Authentication
 PIV_SLOT_NAME_9c := Digital Signature
@@ -825,6 +839,8 @@ android-upload-keys: android-ykcs11-cfg
 	$(JAVA_BIN)keytool -list $(PKCS11_KEYSTORE)
 
 android-sign-bundle: android-ykcs11-cfg
+	@command -v bundletool >/dev/null || { echo "bundletool not found: brew install bundletool"; exit 1; }
+	@test -x "$(ANDROID_BUILD_TOOLS)/apksigner" || { echo "No Android build-tools under $(ANDROID_HOME)/build-tools: sdkmanager \"build-tools;36.0.0\""; exit 1; }
 	@test -n "$(UPLOAD_KEY_ALIAS)" || { echo "Set UPLOAD_KEY_SLOT to the upload key's PIV slot (9a, 9c, 9d, 9e, 82–95)"; exit 1; }
 	$(MAKE) android-bundle
 	rm -f $(ANDROID_BUNDLE_DIR)/app-release-signed.aab
@@ -833,8 +849,19 @@ android-sign-bundle: android-ykcs11-cfg
 		$(ANDROID_BUNDLE_DIR)/app-release.aab "$(UPLOAD_KEY_ALIAS)"
 	$(JAVA_BIN)jarsigner -verify $(ANDROID_BUNDLE_DIR)/app-release-signed.aab
 	$(JAVA_BIN)keytool -printcert -jarfile $(ANDROID_BUNDLE_DIR)/app-release-signed.aab | grep -E 'Owner|SHA256'
-	@echo "Version code $(or $(ANDROID_BUILD_NUMBER),$(shell git rev-list --count HEAD))"
+	rm -f $(ANDROID_BUNDLE_DIR)/universal.apks $(ANDROID_BUNDLE_DIR)/universal*.apk $(ANDROID_BUNDLE_DIR)/UMSH-*.apk
+	bundletool build-apks --mode=universal --bundle=$(ANDROID_BUNDLE_DIR)/app-release.aab \
+		--output=$(ANDROID_BUNDLE_DIR)/universal.apks
+	unzip -p $(ANDROID_BUNDLE_DIR)/universal.apks universal.apk > $(ANDROID_BUNDLE_DIR)/universal.apk
+	$(ANDROID_BUILD_TOOLS)/zipalign -f -P 16 4 $(ANDROID_BUNDLE_DIR)/universal.apk $(ANDROID_BUNDLE_DIR)/universal-aligned.apk
+	$(APKSIGNER) sign $(APKSIGNER_PKCS11) --ks-key-alias "$(UPLOAD_KEY_ALIAS)" \
+		--out $(ANDROID_APK) $(ANDROID_BUNDLE_DIR)/universal-aligned.apk
+	rm -f $(ANDROID_BUNDLE_DIR)/universal.apks $(ANDROID_BUNDLE_DIR)/universal*.apk
+	$(APKSIGNER) verify --print-certs $(ANDROID_APK) | grep -E 'DN|SHA-256'
+	@echo "Version code $(ANDROID_VERSION_CODE)"
 	@echo "Upload $(ANDROID_BUNDLE_DIR)/app-release-signed.aab with apps/android/app/build/outputs/mapping/release/mapping.txt"
+	@echo "Attach $(ANDROID_APK) to the GitHub release, with its SHA-256:"
+	@shasum -a 256 $(ANDROID_APK)
 
 # The JVM unit tests, against a host build of the core, and the custom lint
 # checks' own tests.
