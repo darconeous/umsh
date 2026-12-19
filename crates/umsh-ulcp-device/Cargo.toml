@@ -11,8 +11,11 @@ default = ["software-crypto"]
 # Checks the frame signatures that decide an `EMERGENCY` message's receipt
 # cue. Without it no signature verifies, so such a message never cues.
 software-crypto = ["umsh-crypto/software-crypto"]
-bridge-client = ["dep:ed25519-dalek"]
-wifi = []
+meshcore-forwarder = []
+# Bare-metal targets with a scanner, IP stack or LAN bearer.
+network = []
+bridge-client = ["dep:ed25519-dalek", "network"]
+wifi = ["network"]
 # Node messaging (`CAP_NODE_MSG`): a link sends and receives UMSH payloads
 # through the device's own node.
 node-msg = []

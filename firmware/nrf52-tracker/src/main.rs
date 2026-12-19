@@ -626,13 +626,16 @@ mod firmware {
             messaging: false,
             // A real MAC runs behind every session here.
             mac_node: true,
-            meshcore_forwarder: cfg!(feature = "meshcore-forwarder"),
-            lan_bearer: umsh_ulcp_device::LanBearerRole::None,
+            #[cfg(feature = "meshcore-forwarder")]
+            meshcore_forwarder: true,
+            #[cfg(not(feature = "meshcore-forwarder"))]
+            meshcore_forwarder: Default::default(),
+            lan_bearer: Default::default(),
             // No nRF52840 board has a Wi-Fi radio or a stack of its own,
             // so neither capability is advertised and none of those
             // properties exists.
-            wifi: None,
-            ip: None,
+            wifi: Default::default(),
+            ip: Default::default(),
             bridge_client: false,
             stats: Some(&STATS),
             #[cfg(feature = "ulcp-i2c")]

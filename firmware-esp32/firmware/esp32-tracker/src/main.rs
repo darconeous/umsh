@@ -556,13 +556,15 @@ fn session_config(boot: BootRecord) -> SessionConfig {
         messaging: cfg!(feature = "communicator"),
         // A real MAC runs behind this session.
         mac_node: true,
-        meshcore_forwarder: cfg!(feature = "meshcore-forwarder"),
+        #[cfg(feature = "meshcore-forwarder")]
+        meshcore_forwarder: true,
+        #[cfg(not(feature = "meshcore-forwarder"))]
+        meshcore_forwarder: Default::default(),
         // The device node above is what the bearer forwards through.
-        lan_bearer: if cfg!(feature = "lan-bearer") {
-            umsh_ulcp_device::LanBearerRole::Forwarding
-        } else {
-            umsh_ulcp_device::LanBearerRole::None
-        },
+        #[cfg(feature = "lan-bearer")]
+        lan_bearer: umsh_ulcp_device::LanBearerRole::Forwarding,
+        #[cfg(not(feature = "lan-bearer"))]
+        lan_bearer: Default::default(),
         // These chips have the radio, but nothing here drives it yet:
         // the capability is a promise about the property surface, and
         // claiming it before there is a station to serve it would be a
@@ -575,9 +577,9 @@ fn session_config(boot: BootRecord) -> SessionConfig {
             ..umsh_ulcp_device::net::IpConfig::V4_ONLY
         }),
         #[cfg(not(feature = "wifi"))]
-        wifi: None,
+        wifi: Default::default(),
         #[cfg(not(feature = "wifi"))]
-        ip: None,
+        ip: Default::default(),
         bridge_client: cfg!(feature = "bridge-client"),
         stats: Some(&STATS),
         #[cfg(feature = "ulcp-i2c")]

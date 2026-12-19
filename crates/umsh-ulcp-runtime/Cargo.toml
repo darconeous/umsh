@@ -120,10 +120,10 @@ route-report-candidates = [
 route-reports-unsolicited = ["umsh-mac?/route-reports-unsolicited", "umsh-node?/route-reports-unsolicited"]
 # The LAN bearer's datagram handling and its port into the multiplexer;
 # with `device-node`, a MAC that queues frames for the bearer to carry.
-lan-bearer = ["radio", "dep:umsh-lan-bearer"]
+lan-bearer = ["radio", "dep:umsh-lan-bearer", "umsh-ulcp-device?/network"]
 # The MeshCore forwarder: a third mux client that forwards MeshCore v1
 # traffic beside the device node, under the same duty ledger and CAD gate.
-meshcore-forwarder = ["device-node", "dep:umsh-meshcore-forwarder"]
+meshcore-forwarder = ["device-node", "dep:umsh-meshcore-forwarder", "umsh-ulcp-device/meshcore-forwarder"]
 # A ChaCha12 generator that folds in seeds offered after it was built, so
 # entropy a board harvests during a long uptime reaches what is running.
 reseed = ["dep:rand_core", "dep:rand_chacha", "dep:umsh-crypto", "dep:zeroize"]

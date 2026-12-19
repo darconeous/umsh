@@ -263,6 +263,30 @@ pub enum HostLink {
     Wireless,
 }
 
+/// Host sessions can model any board. On bare metal a board without
+/// network support can only supply the default (absent) setting. This
+/// applies to live capabilities, never to the saved snapshot format.
+#[cfg(any(not(target_os = "none"), feature = "network"))]
+pub type NetworkSetting<T> = T;
+#[cfg(all(target_os = "none", not(feature = "network")))]
+pub type NetworkSetting<T> = core::marker::PhantomData<T>;
+
+#[cfg(any(not(target_os = "none"), feature = "network"))]
+fn network_setting<T>(value: NetworkSetting<T>) -> T {
+    value
+}
+
+#[cfg(all(target_os = "none", not(feature = "network")))]
+fn network_setting<T: Default>(_: NetworkSetting<T>) -> T {
+    T::default()
+}
+
+/// A board can enable the forwarder only when it is compiled in.
+#[cfg(any(not(target_os = "none"), feature = "meshcore-forwarder"))]
+pub type MeshCoreSetting = bool;
+#[cfg(all(target_os = "none", not(feature = "meshcore-forwarder")))]
+pub type MeshCoreSetting = ();
+
 /// Fixed properties of the device this session runs on.
 #[derive(Clone, Copy, Debug)]
 pub struct SessionConfig {
@@ -379,7 +403,7 @@ pub struct SessionConfig {
     /// absent and every Wi-Fi property is unknown. `Some`: the scan
     /// capability is advertised, and the station capability with it
     /// where [`WifiConfig::station`] says there is one.
-    pub wifi: Option<net::WifiConfig>,
+    pub wifi: NetworkSetting<Option<net::WifiConfig>>,
     /// `None`: no IP stack; `CAP_IPV4` and `CAP_IPV6` are absent and
     /// every IP property is unknown. `Some`: whichever families the
     /// config names are advertised.
@@ -387,7 +411,7 @@ pub struct SessionConfig {
     /// Deliberately unrelated to [`wifi`](Self::wifi). A stack is not a
     /// link, and a device that gets its addresses over Ethernet or a
     /// modem has these properties and no Wi-Fi at all.
-    pub ip: Option<net::IpConfig>,
+    pub ip: NetworkSetting<Option<net::IpConfig>>,
     /// Whether the platform runs an autonomous bridge client.
     pub bridge_client: bool,
     /// Whether the platform can restart the hardware on command. When
@@ -441,13 +465,13 @@ pub struct SessionConfig {
     /// When set, `CAP_MESHCORE_FORWARDER` is advertised and the MeshCore
     /// properties exist; otherwise they are unknown. Meaningful only
     /// alongside [`mac_node`](Self::mac_node), whose repeater it shares.
-    pub meshcore_forwarder: bool,
+    pub meshcore_forwarder: MeshCoreSetting,
     /// Whether and how the platform runs a LAN bearer: beside its node,
     /// sharing its forwarding, or as the device's PHY. Anything but
     /// [`LanBearerRole::None`](crate::LanBearerRole::None) advertises
     /// `CAP_LAN_BEARER`; which properties and counters exist follows the
     /// role.
-    pub lan_bearer: crate::LanBearerRole,
+    pub lan_bearer: NetworkSetting<crate::LanBearerRole>,
     /// The I2C buses a host may drive directly, as `PROP_I2C_BUSES`
     /// reports them. Empty: `CAP_I2C` is absent, the two I2C properties
     /// are unknown, and `CMD_I2C_TRANSFER` and `CMD_I2C_SCAN` answer
@@ -464,6 +488,20 @@ pub struct SessionConfig {
     /// a build without the feature: the capability is absent and its
     /// stream and properties are unknown.
     pub node_msg: Option<NodeMsgConfig>,
+}
+
+impl SessionConfig {
+    fn wifi(&self) -> Option<net::WifiConfig> {
+        network_setting(self.wifi)
+    }
+
+    fn ip(&self) -> Option<net::IpConfig> {
+        network_setting(self.ip)
+    }
+
+    fn lan_bearer(&self) -> crate::LanBearerRole {
+        network_setting(self.lan_bearer)
+    }
 }
 
 /// How a device serves node messaging (see [`SessionConfig::node_msg`]).
@@ -1572,7 +1610,7 @@ impl DeviceDomain {
             gnss_ident_precision: DEFAULT_IDENT_PRECISION,
             gnss_time_trust: true,
             ble_enabled: true,
-            wifi_enabled: config.wifi.is_some_and(|wifi| wifi.default_enabled),
+            wifi_enabled: config.wifi().is_some_and(|wifi| wifi.default_enabled),
             #[cfg(feature = "wifi")]
             wifi_networks: Default::default(),
             ipv4_config: ip::V4Config::default(),
@@ -3448,7 +3486,7 @@ impl SavedState {
             ble_enabled: true,
             // Tracks `DeviceDomain::post_reset` for the same reason
             // `gnss_enabled` does.
-            wifi_enabled: config.wifi.is_some_and(|wifi| wifi.default_enabled),
+            wifi_enabled: config.wifi().is_some_and(|wifi| wifi.default_enabled),
             #[cfg(feature = "wifi")]
             wifi_networks: Default::default(),
             ipv4_config: ip::V4Config::default(),
@@ -3905,7 +3943,7 @@ impl SavedState {
                 // Preserve valid saved credentials across changes in driver
                 // capabilities. New writes still check hardware support;
                 // the platform must refuse unsupported profiles at use time.
-                config.wifi.ok_or(Unheld)?;
+                config.wifi().ok_or(Unheld)?;
                 entry.validate().map_err(|_| Unheld)?;
                 self.wifi_networks.insert(value).map_err(invalid)?;
             }
@@ -4763,7 +4801,14 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
 
     /// Whether this device serves the MeshCore properties.
     fn has_meshcore(&self) -> bool {
-        self.config.mac_node && self.config.meshcore_forwarder
+        #[cfg(any(not(target_os = "none"), feature = "meshcore-forwarder"))]
+        {
+            self.config.mac_node && self.config.meshcore_forwarder
+        }
+        #[cfg(all(target_os = "none", not(feature = "meshcore-forwarder")))]
+        {
+            false
+        }
     }
 
     /// The LAN bearer's configuration as stored. Whether the bearer
@@ -4803,7 +4848,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
 
     /// Whether this device has a LAN bearer at all.
     fn has_lan_bearer(&self) -> bool {
-        match self.config.lan_bearer {
+        match self.config.lan_bearer() {
             crate::LanBearerRole::None => false,
             crate::LanBearerRole::Forwarding => self.config.mac_node,
             crate::LanBearerRole::Phy => true,
@@ -4813,7 +4858,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// Whether this device forwards between its LAN bearer and its radio,
     /// and so has the bearer's switch, ingress limit, and counters.
     fn forwards_lan_bearer(&self) -> bool {
-        self.config.mac_node && self.config.lan_bearer == crate::LanBearerRole::Forwarding
+        self.config.mac_node && self.config.lan_bearer() == crate::LanBearerRole::Forwarding
     }
 
     /// Whether this device serves the LAN bearer property `key`.
@@ -9690,11 +9735,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     net::ResolverError::TooMany => Status::NOMEM,
                     _ => Status::INVALID_ARGUMENT,
                 })?;
-                if !resolvers.is_empty() && !self.config.ip.is_some_and(|ip| ip.manual_dns) {
+                if !resolvers.is_empty() && !self.config.ip().is_some_and(|ip| ip.manual_dns) {
                     return Err(Status::UNIMPLEMENTED);
                 }
                 if resolvers.iter().any(|address| address.len() == 16)
-                    && !self.config.ip.is_some_and(|ip| ip.v6)
+                    && !self.config.ip().is_some_and(|ip| ip.v6)
                 {
                     return Err(Status::UNIMPLEMENTED);
                 }
@@ -9786,7 +9831,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             #[cfg(feature = "wifi")]
             prop::WIFI_NETWORKS if self.has_station() => {
                 self.require_secure_link()?;
-                let config = self.config.wifi.ok_or(Status::PROP_NOT_FOUND)?;
+                let config = self.config.wifi().ok_or(Status::PROP_NOT_FOUND)?;
                 let next = crate::known_networks::KnownNetworks::replacement(value, |entry| {
                     config.validate_network(entry)
                 })?;
@@ -9824,7 +9869,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             let result = self.require_secure_link().and_then(|()| {
                 let config = self
                     .config
-                    .wifi
+                    .wifi()
                     .filter(|c| c.station && self.has_station())
                     .ok_or(Status::PROP_NOT_FOUND)?;
                 let stored = self.device.wifi_networks.resolve(item)?;
@@ -10578,14 +10623,14 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
 
     /// Whether this device can hear access points at all.
     fn has_wifi(&self) -> bool {
-        self.config.wifi.is_some()
+        self.config.wifi().is_some()
     }
 
     /// Whether it can also join one.
     /// Whether the device has a station: the hardware, and the session
     /// built to hold its networks.
     fn has_station(&self) -> bool {
-        cfg!(feature = "wifi") && self.config.wifi.is_some_and(|wifi| wifi.station)
+        cfg!(feature = "wifi") && self.config.wifi().is_some_and(|wifi| wifi.station)
     }
 
     /// Whether the device serves node messaging: the build, the board's
@@ -10601,7 +10646,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         cfg!(feature = "bridge-client")
             && self.config.bridge_client
             && self.config.mac_node
-            && self.config.ip.is_some_and(|ip| ip.v4 || ip.v6)
+            && self.config.ip().is_some_and(|ip| ip.v4 || ip.v6)
     }
 
     /// Whether a property belongs to a family this device runs.
@@ -10611,7 +10656,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// device: a resolver list is about names, not about address
     /// families, and a device with either stack resolves through it.
     fn has_ip_property(&self, key: u32) -> bool {
-        let Some(ip) = self.config.ip else {
+        let Some(ip) = self.config.ip() else {
             return false;
         };
         match key {
@@ -10926,10 +10971,13 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     (cap::MESHCORE_FORWARDER, self.has_meshcore()),
                     (cap::LAN_BEARER, self.has_lan_bearer()),
                     // Every Wi-Fi device can scan. Only some can join a network.
-                    (cap::WIFI_SCAN, self.config.wifi.is_some()),
-                    (cap::WIFI, self.config.wifi.is_some_and(|wifi| wifi.station)),
-                    (cap::IPV4, self.config.ip.is_some_and(|ip| ip.v4)),
-                    (cap::IPV6, self.config.ip.is_some_and(|ip| ip.v6)),
+                    (cap::WIFI_SCAN, self.has_wifi()),
+                    (
+                        cap::WIFI,
+                        self.config.wifi().is_some_and(|wifi| wifi.station)
+                    ),
+                    (cap::IPV4, self.config.ip().is_some_and(|ip| ip.v4)),
+                    (cap::IPV6, self.config.ip().is_some_and(|ip| ip.v6)),
                     (cap::BRIDGE_CLIENT, self.has_bridge()),
                     (cap::I2C, self.has_i2c()),
                     (cap::NODE_MSG, self.has_node_msg()),
@@ -19256,6 +19304,43 @@ mod tests {
         let (emitted, effect) = dispatch(&mut session, &buf[..len], 0);
         assert!(effect.is_none());
         expect_status(&emitted[0], 5, Status::INVALID_STATE);
+    }
+
+    #[test]
+    fn inactive_network_and_forwarder_settings_survive_a_snapshot() {
+        let mut saved = test_session().capture();
+        saved.meshcore_forwarding_enabled = true;
+        saved.wifi_enabled = true;
+        saved.lan_bearer.enabled = true;
+        saved.ip_dns.push(&[9, 9, 9, 9]).unwrap();
+        let mut bytes = [0u8; SNAPSHOT_MAX];
+        let len = saved.encode(&mut bytes).unwrap();
+
+        let config = SessionConfig {
+            meshcore_forwarder: false,
+            lan_bearer: crate::LanBearerRole::None,
+            wifi: None,
+            ip: None,
+            ..test_config()
+        };
+        let mut session: TestSession = Session::new(config, Status::RESET_POWER_ON, test_engine());
+        session.restore_at_boot(&bytes[..len]).unwrap();
+        assert_eq!(session.snapshot_skipped(), 0);
+        session.attach(true);
+        let caps = capabilities(&mut session);
+        for capability in [
+            cap::WIFI_SCAN,
+            cap::WIFI,
+            cap::IPV4,
+            cap::IPV6,
+            cap::LAN_BEARER,
+            cap::MESHCORE_FORWARDER,
+        ] {
+            assert!(!caps.contains(&capability));
+        }
+        let mut out = [0u8; SNAPSHOT_MAX];
+        let n = session.encode_snapshot(&mut out).unwrap();
+        assert_eq!(&bytes[..len], &out[..n]);
     }
 
     #[test]
