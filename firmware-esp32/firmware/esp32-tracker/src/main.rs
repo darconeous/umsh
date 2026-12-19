@@ -2193,43 +2193,30 @@ async fn gnss_task(
     };
 
     // The receiver's backup domain is the only clock that survived being
-    // switched off: read it back before the pump takes over. A clock
-    // operation, so gated on trust rather than `PROP_GNSS_ENABLED`, and
-    // after the device domain so that trust is the saved setting.
+    // switched off: the pump reads it back at boot, and seeks the time
+    // again on request while the clock is unset. A clock operation, so
+    // gated on trust rather than `PROP_GNSS_ENABLED`, and after the device
+    // domain so that trust is the saved setting.
     #[cfg(feature = "gnss-holds-the-clock")]
     {
         umsh_ulcp_runtime::gnss::wait_configured().await;
-        if !umsh_hal::wall_clock::is_set() && umsh_ulcp_runtime::gnss::policy().trust_time {
-            // Light sleep stops the UART, and the read is bounded.
-            let _awake = esp_hal::rtc_cntl::WakeLock::new();
+        umsh_gnss::pump::run_seeking_time(
+            GnssPort { slot: &slot },
             // A u-blox is asked for the time on the port it answers on.
-            let reading = umsh_gnss::pump::rtc_read_once(
-                GnssPort { slot: &slot },
-                GnssPort { slot: &slot },
-                &mut power,
-                Delay,
-            )
-            .await;
-            if let Some(answer) = reading.answer {
-                debug_log(format_args!(
-                    "gnss: NAV-TIMEUTC valid {:#04x}, tAcc {} ns",
-                    answer.valid, answer.accuracy_ns
-                ));
-            }
-            match reading.time.and_then(|at| at.to_unix()) {
-                Some(epoch) => {
-                    umsh_hal::wall_clock::apply(
-                        epoch,
-                        umsh_hal::wall_clock::TimeSource::GnssRtc,
-                        true,
-                    );
-                    debug_log(format_args!("gnss: clock restored from receiver RTC"));
-                }
-                None => debug_log(format_args!("gnss: receiver RTC had no time")),
-            }
-        }
+            GnssPort { slot: &slot },
+            power,
+            enable,
+            umsh_ulcp_runtime::gnss::FixSink,
+            Delay,
+            GnssAwake(core::cell::RefCell::new(None)),
+            GnssClock {
+                schedule: umsh_gnss::pump::SeekSchedule::new(),
+            },
+        )
+        .await
     }
 
+    #[cfg(not(feature = "gnss-holds-the-clock"))]
     umsh_gnss::pump::run(
         GnssPort { slot: &slot },
         power,
@@ -2239,6 +2226,67 @@ async fn gnss_task(
         GnssAwake(core::cell::RefCell::new(None)),
     )
     .await
+}
+
+/// Asks for the time to be sought again: the interface was unlocked,
+/// so whoever holds the device may have taken it under open sky.
+#[cfg(feature = "gnss-holds-the-clock")]
+static SEEK_TIME: embassy_sync::signal::Signal<CriticalSectionRawMutex, ()> =
+    embassy_sync::signal::Signal::new();
+
+/// Ask the GNSS task to seek the time, if the clock is unset and
+/// positioning, whose fixes would set it, is off. [`GnssClock`] decides
+/// whether the ask is worth a seek.
+#[cfg(feature = "gnss-holds-the-clock")]
+#[cfg_attr(not(feature = "communicator"), allow(dead_code))]
+fn seek_time() {
+    if !umsh_hal::wall_clock::is_set() && !umsh_ulcp_runtime::gnss::enabled() {
+        SEEK_TIME.signal(());
+    }
+}
+
+/// When the GNSS task seeks the time: while the clock is unset and the
+/// receiver's time is trusted, at boot and on [`seek_time`], no sooner
+/// than the backoff after a seek that found nothing allows.
+#[cfg(feature = "gnss-holds-the-clock")]
+struct GnssClock {
+    schedule: umsh_gnss::pump::SeekSchedule,
+}
+
+#[cfg(feature = "gnss-holds-the-clock")]
+impl umsh_gnss::pump::Clock for GnssClock {
+    fn wanted(&mut self) -> bool {
+        !umsh_hal::wall_clock::is_set()
+            && umsh_ulcp_runtime::gnss::policy().trust_time
+            && self.schedule.allows(Instant::now().as_millis())
+    }
+
+    async fn requested(&mut self) {
+        SEEK_TIME.wait().await;
+    }
+
+    fn forget_requests(&mut self) {
+        SEEK_TIME.reset();
+    }
+
+    fn found(&mut self, reading: &umsh_gnss::pump::RtcReading) {
+        if let Some(answer) = reading.answer {
+            debug_log(format_args!(
+                "gnss: NAV-TIMEUTC valid {:#04x}, tAcc {} ns",
+                answer.valid, answer.accuracy_ns
+            ));
+        }
+        let epoch = reading.time.and_then(|at| at.to_unix());
+        match epoch {
+            Some(epoch) => {
+                umsh_hal::wall_clock::apply(epoch, umsh_hal::wall_clock::TimeSource::GnssRtc, true);
+                debug_log(format_args!("gnss: clock set from receiver"));
+            }
+            None => debug_log(format_args!("gnss: receiver had no time")),
+        }
+        self.schedule
+            .record(epoch.is_some(), Instant::now().as_millis());
+    }
 }
 
 /// The wake lock the pump holds when it has gone too long without a fix

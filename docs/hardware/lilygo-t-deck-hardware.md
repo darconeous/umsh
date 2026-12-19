@@ -697,14 +697,20 @@ validity flags and no accuracy estimate. Nothing else on the board keeps
 time.
 
 At boot, with the clock unset, the firmware asks the module for the time,
-waking it if it is parked. It polls UBX-NAV-TIMEUTC
-(`B5 62 01 21 00 00 22 67`) once the module is up and again after each cycle
-that passes without the time, and takes the time from whichever comes first
-within 90 s: an answer with `validTOW` and `validWKN` set, or a dated `RMC`.
-With no RTC crystal, any time it finds is one the module took from the sky
-in that window. The M10 leaves NMEA time and date fields empty while it
-holds them invalid (`CFG-NMEA-OUT_INVTIME` and `OUT_INVDATE` default off),
-so the two agree; the L76K ignores the poll and is read from `RMC` alone.
+waking it if it is parked, whether or not positioning is on. It polls
+UBX-NAV-TIMEUTC (`B5 62 01 21 00 00 22 67`) once the module is up and again
+after each cycle that passes without the time, and takes the time from
+whichever comes first within 120 s: an answer with `validTOW` and `validWKN`
+set, or a dated `RMC`. With no RTC crystal, any time it finds is one the
+module took from the sky in that window. The M10 leaves NMEA time and date
+fields empty while it holds them invalid (`CFG-NMEA-OUT_INVTIME` and
+`OUT_INVDATE` default off), so the two agree; the L76K ignores the poll and
+is read from `RMC` alone.
+
+While the clock stays unset and positioning is off, each unlock of the
+interface seeks the time the same way, but no sooner than 10 minutes after a
+seek that found nothing, a wait that doubles with each failure in a row up
+to an hour.
 
 | Module | UART standby | Wake |
 |---|---|---|

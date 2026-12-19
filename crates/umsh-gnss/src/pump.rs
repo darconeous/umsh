@@ -25,7 +25,9 @@
 //! sees on the way, and [`run`], which follows it, returns the receiver to
 //! its off state if positioning does not want it. It is a clock operation,
 //! and is gated on whether the receiver's time is trusted rather than on
-//! whether positioning is enabled.
+//! whether positioning is enabled. [`run_seeking_time`] repeats it on
+//! request, for a board that can say when trying again is worth the
+//! power.
 
 use core::cell::Cell;
 
@@ -57,10 +59,21 @@ pub use embedded_hal_async;
 /// reading its own clock, not searching for satellites. One whose RTC did
 /// not—the T-Deck's MIA-M10Q has no RTC crystal—can still take the time
 /// from the sky while it is up, and with positioning off this is its only
-/// chance to; GPS sends the week number once every 30 s. Ninety seconds
-/// leaves room for that. What waits on it is only the receiver's task, and
-/// positioning, which starts after.
-pub const RTC_READ_TIMEOUT_MS: u32 = 90_000;
+/// chance to; GPS sends the week number once every 30 s. Two minutes
+/// leaves room for that and for a slow acquisition. What waits on it is
+/// only the receiver's task, and positioning, which starts after.
+pub const RTC_READ_TIMEOUT_MS: u32 = 120_000;
+
+/// How long after a seek for the time that found nothing before
+/// [`run_seeking_time`] will start another, in milliseconds.
+///
+/// A seek that failed most likely failed for want of sky, and one started
+/// a minute later from the same place would fail the same way. The wait
+/// doubles with each failure in a row, up to [`SEEK_BACKOFF_MAX_MS`].
+pub const SEEK_BACKOFF_MS: u64 = 10 * 60 * 1000;
+
+/// The longest wait [`SEEK_BACKOFF_MS`] doubles to, in milliseconds.
+pub const SEEK_BACKOFF_MAX_MS: u64 = 60 * 60 * 1000;
 
 /// How long the pump lets the board sleep through the receiver's output
 /// before staying awake to hear a cycle, in milliseconds.
@@ -167,6 +180,81 @@ impl Ask for () {
     async fn ask(&mut self, _query: &[u8]) {}
 }
 
+impl<A: Ask + ?Sized> Ask for &mut A {
+    async fn ask(&mut self, query: &[u8]) {
+        (**self).ask(query).await
+    }
+}
+
+/// Whether the time is worth seeking, for [`run_seeking_time`]: on a board
+/// whose receiver is its only clock, the time is sought at boot and then
+/// again whenever something asks, while positioning is off.
+#[allow(async_fn_in_trait)]
+pub trait Clock {
+    /// Whether to seek the time now: asked at boot, and again after each
+    /// [`requested`](Self::requested). Answers no once the clock is set,
+    /// while the receiver's time is not trusted, and while a
+    /// [`SeekSchedule`] says to wait.
+    fn wanted(&mut self) -> bool;
+
+    /// Complete when something asks for the time to be sought.
+    ///
+    /// **Must be cancellation-safe**, as [`Enable::changed`] must: it is
+    /// dropped whenever the enable switch moves.
+    async fn requested(&mut self);
+
+    /// Drop any request still waiting. Called when positioning stops:
+    /// a request from before it ran asked for a seek it has since made
+    /// moot, and honoring it then would start one the moment the user
+    /// switched the receiver off.
+    fn forget_requests(&mut self);
+
+    /// What a seek found, for the clock to take and to schedule the next
+    /// seek by. Not called for a seek cut short by positioning, which
+    /// then reports the time with its fixes.
+    fn found(&mut self, reading: &RtcReading);
+}
+
+/// When a [`Clock`] may seek again: at once after a success, and after a
+/// wait that doubles with each failure in a row otherwise.
+///
+/// Pure, and clock-free: the caller passes the board's monotonic time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SeekSchedule {
+    /// Failures in a row.
+    failures: u8,
+    /// No seek before this, in milliseconds on the caller's clock.
+    not_before_ms: u64,
+}
+
+impl SeekSchedule {
+    pub const fn new() -> Self {
+        Self {
+            failures: 0,
+            not_before_ms: 0,
+        }
+    }
+
+    /// Whether a seek may start at `now_ms`.
+    pub const fn allows(&self, now_ms: u64) -> bool {
+        now_ms >= self.not_before_ms
+    }
+
+    /// A seek ended at `now_ms`, having `found` the time or not.
+    pub fn record(&mut self, found: bool, now_ms: u64) {
+        if found {
+            *self = Self::new();
+            return;
+        }
+        self.failures = self.failures.saturating_add(1);
+        let doublings = u32::from(self.failures - 1).min(16);
+        let wait = SEEK_BACKOFF_MS
+            .saturating_mul(1 << doublings)
+            .min(SEEK_BACKOFF_MAX_MS);
+        self.not_before_ms = now_ms.saturating_add(wait);
+    }
+}
+
 /// Whether the receiver should be running, and a way to wait for that to
 /// change.
 ///
@@ -216,8 +304,6 @@ where
     A: Awake,
 {
     let mut driver = Driver::new();
-    let mut buf = [0u8; 64];
-    let mut idle = delay.clone();
 
     // Park an unwanted receiver before anything else. The pump owns its
     // power state from here on, and whatever state it was left in belongs
@@ -233,61 +319,228 @@ where
         while !enable.enabled() {
             enable.changed().await;
         }
+        track(
+            &mut uart,
+            &mut power,
+            &mut enable,
+            &mut sink,
+            &delay,
+            &awake,
+            &mut driver,
+        )
+        .await;
+    }
+}
 
-        power.power_on().await;
-        // Bytes from before the power cycle describe where the device
-        // was, not where it is.
-        driver.reset();
+/// [`run`], for a board whose receiver is its only clock: the time is
+/// also sought while positioning is off—once at boot, and again whenever
+/// `clock` is [requested](Clock::requested) and [wants](Clock::wanted)
+/// it.
+///
+/// Each seek is an [`rtc_read_once`], with `awake` held throughout,
+/// since the board must hear the receiver to learn anything. The boot
+/// seek runs whether or not positioning is on; positioning switched on
+/// cuts any later seek short and takes the receiver over, its fixes
+/// carrying the time to `sink`. A seek with positioning off is followed
+/// by a park. Requests made before positioning last ran are forgotten
+/// once it stops: the time it did not find is no reason to seek at once.
+///
+/// The caller waits for the device's settings before calling, so that
+/// `clock` and `enable` answer the boot-time questions with them.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_seeking_time<R, Q, P, E, S, D, A, C>(
+    mut uart: R,
+    mut ask: Q,
+    mut power: P,
+    mut enable: E,
+    mut sink: S,
+    delay: D,
+    awake: A,
+    mut clock: C,
+) -> !
+where
+    R: Read,
+    Q: Ask,
+    P: Power,
+    E: Enable,
+    S: Sink,
+    D: DelayNs + Clone,
+    A: Awake,
+    C: Clock,
+{
+    let mut driver = Driver::new();
 
-        // Whether a cycle completed since the watchdog last looked.
-        let heard = Cell::new(false);
-        let mut watchdog_delay = delay.clone();
-        let watchdog = async {
-            loop {
-                watchdog_delay.delay_ms(QUIET_MS).await;
-                if heard.replace(false) {
-                    continue;
-                }
-                awake.hold();
-                watchdog_delay.delay_ms(LISTEN_MS).await;
-                awake.release();
-            }
-        };
-        let reading = async {
-            loop {
-                match select(uart.read(&mut buf), enable.changed()).await {
-                    Either::First(Ok(0)) => {
-                        // A closed stream is not something to spin on.
-                        idle.delay_ms(IDLE_BACKOFF_MS).await;
-                    }
-                    Either::First(Ok(len)) => {
-                        for &byte in &buf[..len] {
-                            if let Some(fix) = driver.push(byte) {
-                                heard.set(true);
-                                awake.release();
-                                sink.fix(&fix).await;
-                            }
-                        }
-                    }
-                    // Drop the cycle the error fell in and pick up at the
-                    // next one.
-                    Either::First(Err(_)) => {
-                        driver.resync();
-                        idle.delay_ms(ERROR_BACKOFF_MS).await;
-                    }
-                    Either::Second(()) => {
-                        if !enable.enabled() {
-                            return;
-                        }
-                    }
-                }
-            }
-        };
-        select(reading, watchdog).await;
-
-        awake.release();
+    // The boot seek runs even with positioning on, and is not cut short
+    // by it. Tracking would get the time eventually, but not promptly:
+    // it never asks the receiver for the time, and lets the board sleep
+    // through the receiver's output for up to `QUIET_MS` at a stretch,
+    // so a clock the receiver could give in a second or two would stay
+    // unset for minutes. The seek holds the board awake and asks, which
+    // is what sets the clock early in a boot, when it is wanted most.
+    //
+    // The seek also wakes the receiver from whatever state it was left
+    // in, and the park after it, when positioning is off, is the pump's
+    // first word on its power.
+    if clock.wanted() {
+        seek::<_, _, _, E, _, _, _>(
+            &mut uart, &mut ask, &mut power, None, &delay, &awake, &mut clock,
+        )
+        .await;
+    }
+    if !enable.enabled() {
         power.power_off().await;
     }
+
+    loop {
+        while !enable.enabled() {
+            if let Either::Second(()) = select(enable.changed(), clock.requested()).await
+                && clock.wanted()
+            {
+                seek(
+                    &mut uart,
+                    &mut ask,
+                    &mut power,
+                    Some(&mut enable),
+                    &delay,
+                    &awake,
+                    &mut clock,
+                )
+                .await;
+                if !enable.enabled() {
+                    power.power_off().await;
+                }
+            }
+        }
+        track(
+            &mut uart,
+            &mut power,
+            &mut enable,
+            &mut sink,
+            &delay,
+            &awake,
+            &mut driver,
+        )
+        .await;
+        clock.forget_requests();
+    }
+}
+
+/// One seek for [`run_seeking_time`]: read the time, unless `yield_to`
+/// says positioning was switched on first. Leaves the receiver running.
+async fn seek<R, Q, P, E, D, A, C>(
+    uart: &mut R,
+    ask: &mut Q,
+    power: &mut P,
+    yield_to: Option<&mut E>,
+    delay: &D,
+    awake: &A,
+    clock: &mut C,
+) where
+    R: Read,
+    Q: Ask,
+    P: Power,
+    E: Enable,
+    D: DelayNs + Clone,
+    A: Awake,
+    C: Clock,
+{
+    awake.hold();
+    let positioning = async {
+        let Some(enable) = yield_to else {
+            return core::future::pending().await;
+        };
+        loop {
+            enable.changed().await;
+            if enable.enabled() {
+                return;
+            }
+        }
+    };
+    if let Either::First(reading) = select(
+        rtc_read_once(&mut *uart, &mut *ask, power, delay.clone()),
+        positioning,
+    )
+    .await
+    {
+        clock.found(&reading);
+    }
+    awake.release();
+}
+
+/// Power the receiver and hand its cycles to `sink` until `enable` says
+/// it is no longer wanted, then power it down.
+async fn track<R, P, E, S, D, A>(
+    uart: &mut R,
+    power: &mut P,
+    enable: &mut E,
+    sink: &mut S,
+    delay: &D,
+    awake: &A,
+    driver: &mut Driver,
+) where
+    R: Read,
+    P: Power,
+    E: Enable,
+    S: Sink,
+    D: DelayNs + Clone,
+    A: Awake,
+{
+    let mut buf = [0u8; 64];
+    let mut idle = delay.clone();
+
+    power.power_on().await;
+    // Bytes from before the power cycle describe where the device was,
+    // not where it is.
+    driver.reset();
+
+    // Whether a cycle completed since the watchdog last looked.
+    let heard = Cell::new(false);
+    let mut watchdog_delay = delay.clone();
+    let watchdog = async {
+        loop {
+            watchdog_delay.delay_ms(QUIET_MS).await;
+            if heard.replace(false) {
+                continue;
+            }
+            awake.hold();
+            watchdog_delay.delay_ms(LISTEN_MS).await;
+            awake.release();
+        }
+    };
+    let reading = async {
+        loop {
+            match select(uart.read(&mut buf), enable.changed()).await {
+                Either::First(Ok(0)) => {
+                    // A closed stream is not something to spin on.
+                    idle.delay_ms(IDLE_BACKOFF_MS).await;
+                }
+                Either::First(Ok(len)) => {
+                    for &byte in &buf[..len] {
+                        if let Some(fix) = driver.push(byte) {
+                            heard.set(true);
+                            awake.release();
+                            sink.fix(&fix).await;
+                        }
+                    }
+                }
+                // Drop the cycle the error fell in and pick up at the next
+                // one.
+                Either::First(Err(_)) => {
+                    driver.resync();
+                    idle.delay_ms(ERROR_BACKOFF_MS).await;
+                }
+                Either::Second(()) => {
+                    if !enable.enabled() {
+                        return;
+                    }
+                }
+            }
+        }
+    };
+    select(reading, watchdog).await;
+
+    awake.release();
+    power.power_off().await;
 }
 
 /// Power the receiver just long enough to read the time out of it.
@@ -614,6 +867,9 @@ mod tests {
     struct MockEnable {
         states: Vec<bool>,
         index: usize,
+        /// Whether each change lets the executor run once first, so that
+        /// a future it is selected against can win.
+        lagging: bool,
     }
 
     impl MockEnable {
@@ -621,6 +877,14 @@ mod tests {
             Self {
                 states: states.to_vec(),
                 index: 0,
+                lagging: false,
+            }
+        }
+
+        fn lagging(states: &[bool]) -> Self {
+            Self {
+                lagging: true,
+                ..Self::new(states)
             }
         }
     }
@@ -632,6 +896,9 @@ mod tests {
 
         async fn changed(&mut self) {
             if self.index + 1 < self.states.len() {
+                if self.lagging {
+                    embassy_futures::yield_now().await;
+                }
                 self.index += 1;
             } else {
                 core::future::pending::<()>().await;
@@ -1058,6 +1325,228 @@ mod tests {
             .await;
         });
         assert_eq!(log.events(), [Event::On, Event::Off]);
+    }
+
+    /// A clock that wants the time for a scripted number of asks, is
+    /// requested a scripted number of times, and records what it found.
+    struct MockClock {
+        /// `wanted` answers, in order; `false` once they run out.
+        wanted: Vec<bool>,
+        /// Requests still to come.
+        requests: usize,
+        found: Rc<RefCell<Vec<Option<crate::DateTime>>>>,
+    }
+
+    impl MockClock {
+        fn new(wanted: &[bool], requests: usize) -> Self {
+            Self {
+                wanted: wanted.to_vec(),
+                requests,
+                found: Rc::default(),
+            }
+        }
+    }
+
+    impl Clock for MockClock {
+        fn wanted(&mut self) -> bool {
+            if self.wanted.is_empty() {
+                false
+            } else {
+                self.wanted.remove(0)
+            }
+        }
+
+        async fn requested(&mut self) {
+            if self.requests == 0 {
+                core::future::pending::<()>().await;
+            }
+            self.requests -= 1;
+        }
+
+        fn forget_requests(&mut self) {
+            self.requests = 0;
+        }
+
+        fn found(&mut self, reading: &RtcReading) {
+            self.found.borrow_mut().push(reading.time);
+        }
+    }
+
+    fn dated_rmc() -> std::string::String {
+        line("GPRMC,081836.00,V,,,,,,,130926,,")
+    }
+
+    /// At boot with positioning off: the time is sought with the board
+    /// held awake, and the receiver parked after.
+    #[test]
+    fn a_boot_seek_is_held_awake_and_then_parked() {
+        let log = Log::default();
+        let clock = MockClock::new(&[true], 0);
+        let found = clock.found.clone();
+        poll_until_stalled(async {
+            let _ = run_seeking_time(
+                MockUart::new(&dated_rmc()),
+                (),
+                MockPower(log.clone()),
+                MockEnable::new(&[false]),
+                MockSink(log.clone()),
+                StalledDelay,
+                MockAwake::new(log.clone()),
+                clock,
+            )
+            .await;
+        });
+        assert_eq!(
+            log.events(),
+            [Event::Hold, Event::On, Event::Release, Event::Off]
+        );
+        assert_eq!(found.borrow().len(), 1);
+        assert!(found.borrow()[0].is_some());
+        assert!(log.fixes().is_empty(), "a seek reported a position");
+    }
+
+    /// A request is honored only when the clock still wants the time, and
+    /// each honored one is a seek of its own.
+    #[test]
+    fn a_request_seeks_only_when_the_clock_wants_it() {
+        let log = Log::default();
+        // Boot: not wanted. First request: refused (a backoff). Second:
+        // wanted, and finds nothing, since the line is silent.
+        let clock = MockClock::new(&[false, false, true], 2);
+        let found = clock.found.clone();
+        poll_until_stalled(async {
+            let _ = run_seeking_time(
+                MockUart::new(""),
+                (),
+                MockPower(log.clone()),
+                MockEnable::new(&[false]),
+                MockSink(log.clone()),
+                InstantDelay,
+                MockAwake::new(log.clone()),
+                clock,
+            )
+            .await;
+        });
+        assert_eq!(
+            log.events(),
+            [
+                Event::Off,
+                Event::Hold,
+                Event::On,
+                Event::Release,
+                Event::Off
+            ]
+        );
+        assert_eq!(*found.borrow(), [None]);
+    }
+
+    /// Positioning switched on takes the receiver over from a requested
+    /// seek: the seek is not reported, and the receiver is not parked
+    /// between.
+    #[test]
+    fn positioning_cuts_a_requested_seek_short() {
+        let log = Log::default();
+        let clock = MockClock::new(&[false, true], 1);
+        let found = clock.found.clone();
+        poll_until_stalled(async {
+            let _ = run_seeking_time(
+                MockUart::new(""),
+                (),
+                MockPower(log.clone()),
+                MockEnable::lagging(&[false, true]),
+                MockSink(log.clone()),
+                StalledDelay,
+                MockAwake::new(log.clone()),
+                clock,
+            )
+            .await;
+        });
+        assert_eq!(
+            log.events(),
+            [
+                Event::Off,
+                Event::Hold,
+                Event::On,
+                Event::Release,
+                Event::On
+            ]
+        );
+        assert!(found.borrow().is_empty(), "a cut-short seek was reported");
+    }
+
+    /// The boot seek runs with positioning on too, held awake and asking,
+    /// and the receiver goes on to positioning without a park between.
+    #[test]
+    fn the_boot_seek_runs_with_positioning_on() {
+        let log = Log::default();
+        let clock = MockClock::new(&[true], 0);
+        let found = clock.found.clone();
+        poll_until_stalled(async {
+            let _ = run_seeking_time(
+                MockUart::new(&dated_rmc()),
+                (),
+                MockPower(log.clone()),
+                MockEnable::new(&[true]),
+                MockSink(log.clone()),
+                StalledDelay,
+                MockAwake::new(log.clone()),
+                clock,
+            )
+            .await;
+        });
+        assert_eq!(
+            log.events(),
+            [Event::Hold, Event::On, Event::Release, Event::On]
+        );
+        assert_eq!(found.borrow().len(), 1);
+        assert!(found.borrow()[0].is_some());
+    }
+
+    /// A request left waiting while positioning ran does not start a seek
+    /// the moment positioning stops.
+    #[test]
+    fn a_request_from_before_positioning_is_forgotten() {
+        let log = Log::default();
+        let clock = MockClock::new(&[false, true], 1);
+        let found = clock.found.clone();
+        poll_until_stalled(async {
+            let _ = run_seeking_time(
+                MockUart::new(""),
+                (),
+                MockPower(log.clone()),
+                MockEnable::new(&[false, true, false]),
+                MockSink(log.clone()),
+                StalledDelay,
+                MockAwake::new(log.clone()),
+                clock,
+            )
+            .await;
+        });
+        assert_eq!(log.events(), [Event::Off, Event::On, Event::Off]);
+        assert!(found.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_seek_backoff_doubles_to_its_cap_and_a_success_clears_it() {
+        let mut schedule = SeekSchedule::new();
+        assert!(schedule.allows(0));
+        let mut now = 1_000;
+        let mut waits = Vec::new();
+        for _ in 0..5 {
+            schedule.record(false, now);
+            let mut wait = 0;
+            while !schedule.allows(now + wait) {
+                wait += 60_000;
+            }
+            waits.push(wait / 60_000);
+            now += wait;
+        }
+        assert_eq!(waits, [10, 20, 40, 60, 60]);
+        schedule.record(true, now);
+        assert!(schedule.allows(now));
+        schedule.record(false, now);
+        assert!(!schedule.allows(now + SEEK_BACKOFF_MS - 1));
+        assert!(schedule.allows(now + SEEK_BACKOFF_MS));
     }
 
     /// A receiver whose backup domain lost power emits sentences with no

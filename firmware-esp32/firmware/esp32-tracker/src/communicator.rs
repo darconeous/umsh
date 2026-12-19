@@ -212,8 +212,20 @@ async fn interface(
     // When the clock next turns to a new minute, for the strip's time and
     // the ages counted to it. Setting the clock is waited on apart.
     let mut minute = next_minute();
+    // Whether the interface was locked when last looked at, for the GNSS
+    // task to seek the time on each unlock.
+    #[cfg(feature = "gnss-holds-the-clock")]
+    let mut was_locked = app.state().lock.locked;
 
     loop {
+        #[cfg(feature = "gnss-holds-the-clock")]
+        {
+            let locked = app.state().lock.locked;
+            if was_locked && !locked {
+                crate::seek_time();
+            }
+            was_locked = locked;
+        }
         let config = attention_config(app.state().lock.locked, node.auto_lock());
         if attention.config() != config {
             attention.set_config(config);
