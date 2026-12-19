@@ -101,6 +101,8 @@ pub enum Guarded {
     Contact,
     /// Forgetting the peer shown.
     Forget,
+    /// Setting the battery's gauge up.
+    GaugeSetup,
 }
 
 impl Guarded {
@@ -138,6 +140,7 @@ impl Guarded {
             Self::Join | Self::Invitation => "Join",
             Self::Contact => "Contact",
             Self::Forget => "Forget",
+            Self::GaugeSetup => "Battery",
         }
     }
 }
@@ -507,6 +510,7 @@ impl State {
             Guarded::Invitation => self.join_from_actions(),
             Guarded::Contact => self.view_contact_from_actions(),
             Guarded::Forget => self.ask_forget(),
+            Guarded::GaugeSetup => self.ask_gauge_setup(),
         }
         self.limits_pass = false;
     }
@@ -843,6 +847,13 @@ impl State {
                     *confirm = None;
                     focus.request(keys::GROUP_LEAVE);
                 }
+                Screen::Device {
+                    page: DevicePage::Battery { confirm },
+                    focus,
+                } if *confirm => {
+                    *confirm = false;
+                    focus.request(keys::GAUGE_SETUP);
+                }
                 Screen::Peer { confirm, focus, .. }
                     if supervised && *confirm == Some(Ask::Remove) =>
                 {
@@ -898,7 +909,7 @@ fn covered(page: &DevicePage) -> Option<LimitsLevel> {
         | DevicePage::RepeatDelay
         | DevicePage::RepeatRate
         | DevicePage::Trackball
-        | DevicePage::Battery
+        | DevicePage::Battery { .. }
         | DevicePage::Sounds { .. }
         | DevicePage::Display { .. }
         | DevicePage::AutoLock

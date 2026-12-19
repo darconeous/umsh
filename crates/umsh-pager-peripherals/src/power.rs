@@ -554,6 +554,15 @@ impl<I: I2c> Battery<I> {
         crate::gauge::enable_full_access(&mut self.i2c, delay).await
     }
 
+    /// Installs the stock battery's profile; see [`crate::gauge::install_profile`].
+    pub async fn install_gauge_profile(
+        &mut self,
+        delay: &mut impl DelayNs,
+        reseed: bool,
+    ) -> Result<umsh_ulcp::battery_gauge_config::Config, crate::gauge::ConfigError<I::Error>> {
+        crate::gauge::install_profile(&mut self.i2c, delay, reseed).await
+    }
+
     pub async fn exit_configuration_update(
         &mut self,
         delay: &mut impl DelayNs,

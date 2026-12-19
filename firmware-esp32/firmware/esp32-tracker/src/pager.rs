@@ -5,6 +5,7 @@ use esp_hal::gpio::Io;
 use esp_hal::peripherals;
 use esp_hal::ram;
 use umsh_pager_peripherals::{
+    gauge::{Setup, classify},
     input::{KeyEvent, Keyboard, Modifier, Quadrature},
     power::{
         Battery, BatteryWatch, Expander, GaugeReadout, LowBattery, battery_poll_fields,
@@ -126,6 +127,68 @@ fn battery_lit(lit: bool) {
     }
 }
 
+/// How the gauge is set up, as [`Setup`] numbers it plus one; zero until
+/// the startup inspection reads it, or when it could not.
+static GAUGE_SETUP: AtomicU8 = AtomicU8::new(0);
+/// A setup asked for and not yet finished.
+static GAUGE_SETUP_WORKING: AtomicBool = AtomicBool::new(false);
+/// The last setup asked for failed.
+static GAUGE_SETUP_FAILED: AtomicBool = AtomicBool::new(false);
+/// The board is turning off, or its battery is empty: no gauge setup
+/// starts.
+static POWERING_OFF: AtomicBool = AtomicBool::new(false);
+/// Setup asked for: whether to start what the gauge has learned over.
+static GAUGE_SETUP_REQUEST: Signal<CriticalSectionRawMutex, bool> = Signal::new();
+
+fn store_gauge_setup(setup: Option<Setup>) {
+    let code = match setup {
+        None => 0,
+        Some(Setup::Defaults) => 1,
+        Some(Setup::Stock) => 2,
+        Some(Setup::Profile) => 3,
+        Some(Setup::Custom) => 4,
+    };
+    GAUGE_SETUP.store(code, Ordering::Release);
+}
+
+/// Gauge setup as the Battery screen offers it: `None` while there is
+/// nothing to offer.
+pub struct GaugeOffer {
+    /// Setup can keep what the gauge has learned.
+    pub keeps_learning: bool,
+    pub working: bool,
+    pub failed: bool,
+}
+
+pub fn gauge_offer() -> Option<GaugeOffer> {
+    let working = GAUGE_SETUP_WORKING.load(Ordering::Acquire);
+    let keeps_learning = match GAUGE_SETUP.load(Ordering::Acquire) {
+        1 => false,
+        2 => true,
+        _ if working => true,
+        _ => return None,
+    };
+    Some(GaugeOffer {
+        keeps_learning,
+        working,
+        failed: GAUGE_SETUP_FAILED.load(Ordering::Acquire),
+    })
+}
+
+/// Sets the gauge up for the stock battery, as the Battery screen asked:
+/// with `anew`, starting what it has learned over. Under way at once.
+pub fn set_up_gauge(anew: bool) {
+    if GAUGE_SETUP_WORKING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    GAUGE_SETUP_REQUEST.signal(anew);
+}
+
+/// Whether a gauge setup is still writing, which power must not cut.
+pub fn gauge_setup_working() -> bool {
+    GAUGE_SETUP_WORKING.load(Ordering::Acquire)
+}
+
 fn battery_watch() -> BatteryWatch {
     if BATTERY_DETAILS_ACTIVE.load(Ordering::Acquire) {
         BatteryWatch::Details
@@ -227,6 +290,11 @@ async fn check_termination(battery: &mut Battery<board::I2cHandle>) {
             Err(error) => Err(error),
         }
     };
+    if let Ok(config) = &config {
+        let setup = classify(config);
+        println!("pager gauge: set up as {setup:?}");
+        store_gauge_setup(Some(setup));
+    }
     match config {
         Ok(config) => {
             SEPARATE_GAUGE_TEMPERATURE.store(
@@ -313,42 +381,78 @@ pub fn display(
 #[path = "pager_input.rs"]
 pub mod input;
 
-#[embassy_executor::task]
-pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::Reading) {
-    let mut battery = Battery::new(I2cDevice::new(bus));
-    {
-        // The sole battery owner performs the slow startup inspection while
-        // display, input, and transports start independently. Keep polling this
-        // same future: canceling/restarting it can interrupt the key sequence.
-        let mut startup = core::pin::pin!(check_termination(&mut battery));
-        loop {
-            match select3(
-                startup.as_mut(),
-                BATTERY_REQUEST.wait(),
-                select(GROUP_REQUEST.wait(), TEMPERATURE_REQUEST.wait()),
-            )
-            .await
-            {
-                Either3::First(()) => break,
-                Either3::Second(()) => BATTERY_REPLY.signal(initial),
-                Either3::Third(Either::Second(generation)) => {
-                    TEMPERATURE_REPLY.signal((generation, [None; 2]));
+/// Runs `procedure`, which holds the gauge, to its end, answering what
+/// asks for the battery meanwhile from `cached` or as busy. Keeps polling
+/// the same future: canceling or restarting it could interrupt a key
+/// sequence or a configuration session.
+async fn exclusive<T>(procedure: impl Future<Output = T>, cached: &board_battery::Reading) -> T {
+    let mut procedure = core::pin::pin!(procedure);
+    loop {
+        match select3(
+            procedure.as_mut(),
+            BATTERY_REQUEST.wait(),
+            select(GROUP_REQUEST.wait(), TEMPERATURE_REQUEST.wait()),
+        )
+        .await
+        {
+            Either3::First(done) => return done,
+            Either3::Second(()) => BATTERY_REPLY.signal(*cached),
+            Either3::Third(Either::Second(generation)) => {
+                TEMPERATURE_REPLY.signal((generation, [None; 2]));
+            }
+            Either3::Third(Either::First((generation, _))) => {
+                // Respond promptly without violating the gauge's quiet
+                // periods. Scalar diagnostics must be retried afterward.
+                let mut sample = BatterySample::default();
+                sample.snapshot = Ok(battery_snapshot(cached));
+                sample.gauge_config = Err(umsh_ulcp::Status::BUSY);
+                sample.gauge_telemetry = Err(umsh_ulcp::Status::BUSY);
+                for key in umsh_ulcp::battery_diagnostics::KEYS {
+                    sample.set(key, Err(umsh_ulcp::Status::BUSY));
                 }
-                Either3::Third(Either::First((generation, _))) => {
-                    // Respond promptly without violating the gauge's quiet
-                    // periods. Scalar diagnostics must be retried after startup.
-                    let mut sample = BatterySample::default();
-                    sample.snapshot = Ok(battery_snapshot(&initial));
-                    sample.gauge_config = Err(umsh_ulcp::Status::BUSY);
-                    sample.gauge_telemetry = Err(umsh_ulcp::Status::BUSY);
-                    for key in umsh_ulcp::battery_diagnostics::KEYS {
-                        sample.set(key, Err(umsh_ulcp::Status::BUSY));
-                    }
-                    GROUP_REPLY.signal((generation, sample));
-                }
+                GROUP_REPLY.signal((generation, sample));
             }
         }
     }
+}
+
+/// Installs the stock battery's profile, as the Battery screen asked, and
+/// says how the gauge is set up after.
+async fn set_up_gauge_profile(battery: &mut Battery<board::I2cHandle>, anew: bool) {
+    #[cfg(feature = "ulcp-i2c")]
+    let _held = board::i2c::GAUGE_PROCEDURE.hold(0x55);
+    let setup = match battery.install_gauge_profile(&mut SampleDelay, anew).await {
+        Ok(config) => {
+            println!("pager gauge: profile installed");
+            GAUGE_SETUP_FAILED.store(false, Ordering::Release);
+            Some(classify(&config))
+        }
+        Err(error) => {
+            println!("pager gauge: FAILED to install profile {error:?}");
+            GAUGE_SETUP_FAILED.store(true, Ordering::Release);
+            // What was committed stays: read where it stopped. Unread, the
+            // offer stands as it was, to be tried again.
+            let access = battery.enable_full_access(&mut SampleDelay).await;
+            match access {
+                Ok(()) => battery.inspect_configuration(&mut SampleDelay).await.ok(),
+                Err(_) => None,
+            }
+            .map(|config| classify(&config))
+        }
+    };
+    if setup.is_some() {
+        store_gauge_setup(setup);
+    }
+    GAUGE_SETUP_WORKING.store(false, Ordering::Release);
+    BATTERY_UI_CHANGED.signal(());
+}
+
+#[embassy_executor::task]
+pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::Reading) {
+    let mut battery = Battery::new(I2cDevice::new(bus));
+    // The sole battery owner performs the slow startup inspection while
+    // display, input, and transports start independently.
+    exclusive(check_termination(&mut battery), &initial).await;
     BATTERY_STARTUP_DONE.signal(());
     let announce = BATTERY_ANNOUNCE.sender();
     let mut previous = None;
@@ -374,10 +478,23 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
             Timer::at(next_tick),
             BATTERY_REQUEST.wait(),
             select(GROUP_REQUEST.wait(), TEMPERATURE_REQUEST.wait()),
-            BATTERY_WATCH_CHANGED.wait(),
+            select(BATTERY_WATCH_CHANGED.wait(), GAUGE_SETUP_REQUEST.wait()),
         )
         .await;
-        if matches!(event, Either4::Fourth(())) {
+        if let Either4::Fourth(Either::Second(anew)) = event {
+            // Not once the board is turning off, on an empty battery or
+            // otherwise: the setup would hold the power on.
+            if POWERING_OFF.load(Ordering::Acquire) {
+                GAUGE_SETUP_WORKING.store(false, Ordering::Release);
+                continue;
+            }
+            let cached = last_reading.unwrap_or(initial);
+            exclusive(set_up_gauge_profile(&mut battery, anew), &cached).await;
+            // What it reads now may have changed: read it afresh.
+            last_periodic = None;
+            continue;
+        }
+        if matches!(event, Either4::Fourth(Either::First(()))) {
             // Recompute the deadline when the panel lights or goes dark, or a
             // detail page opens or closes; do not wait out the old minute or
             // perform a stale fast read.
@@ -536,6 +653,7 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
                     BATTERY_UI_CHANGED.signal(());
                 }
                 if low.sample(sampled_at.as_millis(), Some(&reading)) {
+                    POWERING_OFF.store(true, Ordering::Release);
                     SHUTDOWN_REQUEST.signal(ShutdownCause::BatteryEmpty);
                 }
             }
@@ -582,6 +700,7 @@ pub async fn heartbeat_task(
             break cause;
         }
     };
+    POWERING_OFF.store(true, Ordering::Release);
     debug_log(format_args!("shutdown: {cause:?}"));
     ui::begin_farewell(cause);
     alert::shutdown().await;
@@ -623,6 +742,12 @@ pub async fn heartbeat_task(
         .is_err()
     {
         rtc.rwdt.feed();
+    }
+    // Nor halfway through setting the gauge up, which the Battery screen
+    // asked for: its configuration session would be left open.
+    while gauge_setup_working() {
+        rtc.rwdt.feed();
+        Timer::after_millis(500).await;
     }
     let _ = expander.lock().await.shutdown().await;
     let mut battery = Battery::new(I2cDevice::new(bus));

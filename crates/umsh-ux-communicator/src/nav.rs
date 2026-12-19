@@ -18,12 +18,12 @@ pub use crate::limits::{Guarded, PinNote, PinText};
 use crate::model::Directions;
 use crate::model::{
     AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChatId, ChatKind, ChatSummary, Details,
-    DiscoverFilter, Draft, Found, FoundKind, GroupAccess, GroupEntry, HintRead, Invite, KeyRepeat,
-    KeyboardSettings, Listing, LoraChoice, MAX_ARRIVING, MAX_FOUND, MAX_HINT_READS, MAX_LISTED,
-    MAX_PATH, MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry,
-    PeerId, PingRow, PingView, PlaceId, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES,
-    RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State,
-    Stop, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
+    DiscoverFilter, Draft, Found, FoundKind, GaugeSetup, GroupAccess, GroupEntry, HintRead, Invite,
+    KeyRepeat, KeyboardSettings, Listing, LoraChoice, MAX_ARRIVING, MAX_FOUND, MAX_HINT_READS,
+    MAX_LISTED, MAX_PATH, MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail,
+    PeerEntry, PeerId, PingRow, PingView, PlaceId, Profile, REPEAT_DELAY_CHOICES,
+    REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS,
+    Section, Shareable, State, Stop, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -390,6 +390,11 @@ pub mod keys {
     /// A Device screen with nothing in it to focus, as a whole: turning
     /// scrolls it.
     pub const READING: FocusKey = FocusKey(0x2800_0000);
+    /// The Battery screen's Set up gauge, and its confirmation.
+    pub const GAUGE_SETUP: FocusKey = FocusKey(0x3B00_0000);
+    pub const GAUGE_SETUP_CONFIRM: FocusKey = FocusKey(0x3B00_0001);
+    pub const GAUGE_SETUP_RESET: FocusKey = FocusKey(0x3B00_0002);
+    pub const GAUGE_SETUP_CANCEL: FocusKey = FocusKey(0x3B00_0003);
     /// About's Credits.
     pub const CREDITS: FocusKey = FocusKey(0x2600_0000);
     /// The Display screen's rows, in order.
@@ -940,8 +945,9 @@ pub enum DevicePage {
     Bluetooth { confirm: bool },
     /// The GNSS receiver's switch and its solution.
     Gnss,
-    /// The battery's readings.
-    Battery,
+    /// The battery's readings; while `confirm`, setting its gauge up
+    /// asks to be confirmed.
+    Battery { confirm: bool },
     /// Whether the device plays sounds, and how loud; while `adjusting`,
     /// turning changes the volume.
     Sounds { adjusting: bool },
@@ -3418,10 +3424,67 @@ impl State {
 
     /// Shows the battery's readings.
     pub fn open_battery(&mut self) {
+        let key = if self.gauge_setup == GaugeSetup::None {
+            keys::READING
+        } else {
+            keys::GAUGE_SETUP
+        };
         _ = self.screens.push(Screen::Device {
-            page: DevicePage::Battery,
-            focus: FocusState::requesting(keys::READING),
+            page: DevicePage::Battery { confirm: false },
+            focus: FocusState::requesting(key),
         });
+    }
+
+    /// Asks to confirm setting the battery's gauge up, Cancel focused.
+    pub fn ask_gauge_setup(&mut self) {
+        if !matches!(self.gauge_setup, GaugeSetup::Offered { .. })
+            || self.guard(crate::limits::Guarded::GaugeSetup)
+        {
+            return;
+        }
+        if let Some(Screen::Device {
+            page: DevicePage::Battery { confirm },
+            focus,
+        }) = self.screens.last_mut()
+        {
+            *confirm = true;
+            *focus = FocusState::requesting(keys::GAUGE_SETUP_CANCEL);
+        }
+    }
+
+    /// Sets the gauge up, keeping what it has learned where it can.
+    pub fn set_up_gauge(&mut self) {
+        self.start_gauge_setup(false);
+    }
+
+    /// Sets the gauge up, starting what it has learned over.
+    pub fn set_up_gauge_anew(&mut self) {
+        self.start_gauge_setup(true);
+    }
+
+    fn start_gauge_setup(&mut self, anew: bool) {
+        if matches!(self.gauge_setup, GaugeSetup::Offered { .. }) {
+            self.gauge_setup_asked = Some(anew);
+            self.gauge_setup = GaugeSetup::Working;
+        }
+        self.cancel_gauge_setup();
+    }
+
+    pub fn cancel_gauge_setup(&mut self) {
+        if let Some(Screen::Device {
+            page: DevicePage::Battery { confirm },
+            focus,
+        }) = self.screens.last_mut()
+        {
+            *confirm = false;
+            *focus = FocusState::requesting(keys::GAUGE_SETUP);
+        }
+    }
+
+    /// Gauge setup asked for since last taken, for the board to do:
+    /// whether to start what the gauge has learned over.
+    pub fn take_gauge_setup(&mut self) -> Option<bool> {
+        self.gauge_setup_asked.take()
     }
 
     /// Shows the screen's settings, Brightness focused.

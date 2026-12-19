@@ -9,7 +9,7 @@ use umsh_ux_communicator::input::{self, Arrow, Input};
 use umsh_ux_communicator::keyboard::{Latch, Modifier};
 use umsh_ux_communicator::picker::Pick;
 use umsh_ux_communicator::model::{
-    BatteryReading, GroupAccess, Charge, GaugeReading, GroupEntry, ChatKind, ClockSource, Delivery, Details, Direction, Ending, Exchange,
+    BatteryReading, GroupAccess, Charge, GaugeReading, GaugeSetup, GroupEntry, ChatKind, ClockSource, Delivery, Details, Direction, Ending, Exchange,
     ExchangeEnd, FoundKind,
     Glance, ListingAsk, Node as _, NodeEvent, Notice, Presence, Profile, Reaction, Rule, Section, Shareable, State,
     brightness_level,
@@ -5328,6 +5328,69 @@ fn brightness_turns_while_pressed_and_auto_lock_picks_from_its_choices() {
     assert_eq!(focus(app.state()), Some(keys::AUTO_LOCK));
 }
 
+/// The Battery screen, open, with the board offering gauge setup.
+fn battery_offering(app: &mut App, keeps_learning: bool) {
+    app.state_mut().battery(
+        BatteryReading {
+            percent: Some(80),
+            ..BatteryReading::default()
+        },
+        0,
+    );
+    app.state_mut().gauge_setup = GaugeSetup::Offered {
+        keeps_learning,
+        failed: false,
+    };
+    open_device(app);
+    turn_to(app, keys::BATTERY);
+    run(app, &[Input::Press]);
+}
+
+#[test]
+fn gauge_setup_is_confirmed_then_handed_to_the_board_once() {
+    let mut app = app!();
+    battery_offering(&mut app, true);
+    assert_eq!(focus(app.state()), Some(keys::GAUGE_SETUP));
+    // Cancel is focused, and Backspace cancels too.
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::GAUGE_SETUP_CANCEL));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::GAUGE_SETUP));
+    assert_eq!(app.state_mut().take_gauge_setup(), None);
+
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::GAUGE_SETUP_RESET);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().gauge_setup, GaugeSetup::Working);
+    assert_eq!(focus(app.state()), Some(keys::GAUGE_SETUP));
+    assert_eq!(app.state_mut().take_gauge_setup(), Some(true));
+    assert_eq!(app.state_mut().take_gauge_setup(), None);
+    // Under way, it asks nothing more.
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { confirm: false })));
+}
+
+#[test]
+fn gauge_setup_that_starts_over_anyway_offers_one_choice() {
+    let mut app = app!();
+    battery_offering(&mut app, false);
+    run(&mut app, &[Input::Press]);
+    assert!(!reachable(&mut app).contains(&keys::GAUGE_SETUP_RESET));
+    turn_to(&mut app, keys::GAUGE_SETUP_CONFIRM);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state_mut().take_gauge_setup(), Some(false));
+}
+
+#[test]
+fn without_an_offer_the_battery_screen_has_nothing_to_focus() {
+    let mut app = app!();
+    battery_offering(&mut app, true);
+    run(&mut app, &[Input::Backspace]);
+    app.state_mut().gauge_setup = GaugeSetup::None;
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::READING));
+}
+
 #[test]
 fn battery_is_listed_once_the_board_reads_it() {
     let mut app = app!();
@@ -8435,6 +8498,32 @@ fn factory_reset_asks_for_the_pin_then_asks_as_ever() {
     enter_pin(&mut app, PIN);
     assert_eq!(focus(app.state()), Some(keys::FACTORY_RESET_CANCEL));
     assert_eq!(store.factory_resets(), 0);
+}
+
+#[test]
+fn gauge_setup_asks_for_the_pin_while_limited() {
+    let (_, mut app) = limited(LimitsLevel::Settings);
+    app.state_mut().battery(
+        BatteryReading {
+            percent: Some(80),
+            ..BatteryReading::default()
+        },
+        0,
+    );
+    app.state_mut().gauge_setup = GaugeSetup::Offered {
+        keeps_learning: true,
+        failed: false,
+    };
+    open_device(&mut app);
+    turn_to(&mut app, keys::BATTERY);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &[Input::Press]);
+    enter_pin(&mut app, PIN);
+    assert_eq!(focus(app.state()), Some(keys::GAUGE_SETUP_CANCEL));
+    // Locked again before confirming, it is withdrawn, the readings kept.
+    app.state_mut().lock();
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { confirm: false })));
+    assert_eq!(app.state_mut().take_gauge_setup(), None);
 }
 
 #[test]

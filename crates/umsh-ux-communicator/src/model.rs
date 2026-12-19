@@ -345,6 +345,21 @@ pub struct GaugeReading {
     pub temperature_dk: Option<u16>,
 }
 
+/// Setting the fuel gauge up for the board's own battery: offered while
+/// the gauge is set up for none, and how that is going.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GaugeSetup {
+    /// Nothing to offer.
+    #[default]
+    None,
+    /// Offered. With `keeps_learning`, setting up can keep what the gauge
+    /// has learned; otherwise it starts that over. With `failed`, the last
+    /// try did not finish.
+    Offered { keeps_learning: bool, failed: bool },
+    /// Under way.
+    Working,
+}
+
 impl BatteryReading {
     /// External power is charging the battery, or has charged it.
     #[must_use]
@@ -3319,6 +3334,11 @@ pub struct State {
     pub links: Links,
     /// The keyboard's firmware, once its controller has said.
     pub keyboard_firmware: Option<KeyboardFirmware>,
+    /// Setting the battery's gauge up, as the board says.
+    pub gauge_setup: GaugeSetup,
+    /// Gauge setup asked for and not yet taken by the board: whether to
+    /// start what the gauge has learned over.
+    pub(crate) gauge_setup_asked: Option<bool>,
     pub section: Section,
     /// The chats held in full, drafts being written included: the newest,
     /// and any opened since, most recently touched first.
@@ -3521,6 +3541,8 @@ impl State {
             battery: BatteryReading::default(),
             links: Links::default(),
             keyboard_firmware: None,
+            gauge_setup: GaugeSetup::None,
+            gauge_setup_asked: None,
             section: Section::default(),
             chats: Vec::new(),
             wall_time: None,
@@ -4331,7 +4353,7 @@ impl State {
         matches!(
             self.screen(),
             Screen::Device {
-                page: DevicePage::Battery,
+                page: DevicePage::Battery { .. },
                 ..
             }
         )

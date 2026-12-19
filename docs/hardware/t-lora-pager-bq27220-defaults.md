@@ -119,8 +119,11 @@ Qmax settings, calibration, or temperature selection.
 
 ## Implementation and validation boundary
 
-Current firmware inspects the gauge and preserves its battery-backed state;
-it does not install these proposed defaults. The existing hardware reference
+Firmware inspects the gauge at startup and preserves its battery-backed
+state. It installs the target configuration rows only when the user confirms
+**Set up gauge** on the Pager's Battery screen, which is offered only from
+TI's power-on defaults or LilyGo's factory setup, and does what the script
+below does. The existing hardware reference
 remains the description of current behavior. Review of this document precedes
 any implementation, provisioning, flashing, or OTP work.
 

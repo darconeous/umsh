@@ -6,8 +6,8 @@ use umsh_embedded_gui::prelude::Align;
 
 use crate::board::KeyboardKind;
 use crate::model::{
-    Fix, KeyboardFirmware, KeyboardSettings, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, State,
-    volume_level,
+    Fix, GaugeSetup, KeyboardFirmware, KeyboardSettings, REPEAT_DELAY_CHOICES,
+    REPEAT_INTERVAL_CHOICES, State, volume_level,
 };
 use crate::nav::keys;
 use crate::settings_text::keyboard::{
@@ -19,7 +19,7 @@ use crate::theme;
 use crate::view::Ui;
 use crate::view::setting::{End, Level, Row, Value, card, choice, choices, page, readout};
 
-/// Clear pairings' confirmation.
+/// Clear pairings' and Set up gauge's confirmations.
 const CONFIRM_WIDTH: u32 = 220;
 
 /// Bluetooth's switch; while it is on, whether a phone is connected, how
@@ -138,19 +138,71 @@ pub(super) fn gnss(state: &State, ui: &mut Ui) {
 }
 
 /// The battery's charge, what external power is doing, the cell's voltage,
-/// and what a fuel gauge adds: each row the board reads a value for.
+/// and what a fuel gauge adds: each row the board reads a value for. Over
+/// them, Set up gauge while the board offers it; and, while `confirm`, its
+/// choices over the page.
 #[inline(never)]
-pub(super) fn battery(state: &State, ui: &mut Ui) {
+pub(super) fn battery(state: &State, ui: &mut Ui, confirm: bool) {
     let m = state.metrics();
     let reading = state.battery;
+    let setup = state.gauge_setup;
     let (places, count) = battery::shown(&reading);
     page(ui, m, "Battery", State::back, |ui| {
+        if setup != GaugeSetup::None {
+            // Under way, it cannot be pressed.
+            let end = match battery::gauge_setup_text(setup) {
+                Some(text) if setup == GaugeSetup::Working => End::Value(Value::Text(text)),
+                Some(text) => End::ValueChevron(Value::Text(text)),
+                None => End::Chevron,
+            };
+            Row::new("Set up gauge", keys::GAUGE_SETUP)
+                .end(end)
+                .show(ui, m)
+                .on_press(State::ask_gauge_setup);
+        }
         for &place in &places[..count] {
             let place = usize::from(place);
             let text = battery::text(&reading, place);
             readout(ui, m, battery::NAMES[place], Value::of(&text));
         }
     });
+    let GaugeSetup::Offered { keeps_learning, .. } = setup else {
+        return;
+    };
+    if confirm {
+        // Cancel is focused, as nav asks.
+        card(
+            ui,
+            m,
+            CONFIRM_WIDTH,
+            Align::Center,
+            State::cancel_gauge_setup,
+            |ui| {
+                choice(
+                    ui,
+                    m,
+                    "Set up for 1500 mAh",
+                    keys::GAUGE_SETUP_CONFIRM,
+                    theme::TEXT,
+                    None,
+                )
+                .on_press(State::set_up_gauge);
+                if keeps_learning {
+                    choice(
+                        ui,
+                        m,
+                        "Also reset capacity",
+                        keys::GAUGE_SETUP_RESET,
+                        theme::RED,
+                        None,
+                    )
+                    .on_press(State::set_up_gauge_anew);
+                }
+                choice(ui, m, "Cancel", keys::GAUGE_SETUP_CANCEL, theme::TEXT, None)
+                    .on_press(State::cancel_gauge_setup);
+            },
+        );
+    }
 }
 
 /// How long the device has run, the airtime it has spent, and the traffic

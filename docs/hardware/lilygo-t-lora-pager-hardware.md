@@ -640,6 +640,30 @@ On-device startup verification received USB replies at two to three seconds of u
 while battery diagnostics returned `BUSY`; normal diagnostics resumed at ten
 to eleven seconds without delaying transport availability.
 
+The startup inspection also classifies the gauge's setup for the Battery
+screen, ignoring learned values (full capacity, cycle count, DOD at EDV2) and
+calibration. Each profile parameter from
+[the stock-battery profile](t-lora-pager-bq27220-defaults.md) must hold either
+its installed value or TI's default, and every other field but learned
+capacity and calibration (CC gain, CC delta, and the deadbands) must hold
+the factory value, a stricter check than `scripts/pager_gauge_profile.py`
+makes, since the offer is the firmware's own. A 3000 mAh
+design is TI's power-on state; 1500 mAh is LilyGo's factory setup or a partly
+installed profile; anything else is custom and never offered. While the gauge
+is in one of the first two states, the Battery screen offers **Set up gauge**.
+Confirmed, the battery task installs the profile as the script does: each
+parameter in its own CFGUPDATE session, verified by readback, then the three
+RAM windows compared whole, and the live design and seeded full capacities
+read back. Design capacity is written last, so that a setup cut short from
+TI's defaults still classifies as such and is reseeded when tried again. It exits each session with `0x0092`, keeping
+learned capacity and the cycle count. Only from TI's defaults, or when the user
+chooses **Also reset capacity**, does it write the 1610 mAh seed and
+reinitialize (`0x0091`), which starts the cycle count over. DOD at EDV2,
+calibration, taper current, and every other field are left alone. Meanwhile,
+battery queries are answered as during the startup inspection, and shutdown
+waits for the install to finish. No install starts once the board is turning
+off or its battery is empty.
+
 The BQ25896 keeps every setting in volatile registers. A power-on reset,
 `REG_RST`, or expiry of its I2C watchdog restores the **2048 mA** fast-charge
 default, well above 1C for the 1500 mAh cell. Startup therefore disables the

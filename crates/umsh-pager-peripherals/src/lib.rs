@@ -12,6 +12,8 @@ pub mod rtc;
 #[cfg(test)]
 extern crate std;
 #[cfg(test)]
+mod gauge_tests;
+#[cfg(test)]
 mod tests;
 
 async fn read<I: embedded_hal_async::i2c::I2c>(

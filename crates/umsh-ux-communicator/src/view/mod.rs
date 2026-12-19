@@ -584,6 +584,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn battery_gauge_setup_paints_by_damage() {
+        fn offered(s: &mut State) {
+            s.gauge_setup = crate::model::GaugeSetup::Offered {
+                keeps_learning: true,
+                failed: false,
+            };
+            s.open_battery();
+        }
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full_reaching(board, "battery-gauge", offered, 1);
+            // The card keeps focus among its three choices.
+            damage_matches_full_reaching(
+                board,
+                "battery-gauge-confirm",
+                |s| {
+                    offered(s);
+                    s.ask_gauge_setup();
+                },
+                3,
+            );
+            damage_matches_full_reaching(
+                board,
+                "battery-gauge-working",
+                |s| {
+                    offered(s);
+                    s.set_up_gauge();
+                },
+                1,
+            );
+        }
+    }
+
     /// The frame `gui` paints at `ms`, by damage into `frame`, after it
     /// was checked against painting it whole.
     fn paint_at(gui: &mut Gui<State>, state: &mut State, frame: &mut [u8], ms: u64) -> Vec<u8> {

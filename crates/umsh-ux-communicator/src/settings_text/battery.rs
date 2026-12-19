@@ -3,7 +3,7 @@
 use heapless::String;
 
 use super::statistics::{Value, grouped};
-use crate::model::{BatteryReading, Charge};
+use crate::model::{BatteryReading, Charge, GaugeSetup};
 
 /// Every readout the screen can show, in order; its place here names its
 /// row.
@@ -126,6 +126,15 @@ pub(crate) fn text(reading: &BatteryReading, place: usize) -> Value {
         _ => {}
     }
     text
+}
+
+/// What Set up gauge's row says of `setup` at its end, if anything.
+pub(crate) fn gauge_setup_text(setup: GaugeSetup) -> Option<&'static str> {
+    match setup {
+        GaugeSetup::Working => Some("Setting up"),
+        GaugeSetup::Offered { failed: true, .. } => Some("Failed"),
+        GaugeSetup::Offered { failed: false, .. } | GaugeSetup::None => None,
+    }
 }
 
 /// `minutes`, in its two largest units.

@@ -409,6 +409,18 @@ async fn interface(
         if app.state().battery_changes(&battery) {
             app.state_mut().battery(battery, now());
         }
+        // Gauge setup the Battery screen asked for goes to the board first,
+        // so that what it says next is the setup under way.
+        #[cfg(feature = "board-tlora-pager")]
+        {
+            if let Some(anew) = app.state_mut().untracked().take_gauge_setup() {
+                pager::set_up_gauge(anew);
+            }
+            let setup = gauge_setup();
+            if app.state().gauge_setup != setup {
+                app.state_mut().gauge_setup = setup;
+            }
+        }
         // Taken in while the panel is still dark, so that a message
         // arriving then is listed for the screen it wakes to.
         if input::events(app, now()) {
@@ -652,6 +664,20 @@ fn battery_reading() -> BatteryReading {
         }),
         #[cfg(not(feature = "board-tlora-pager"))]
         gauge: None,
+    }
+}
+
+/// Gauge setup, as the board offers it.
+#[cfg(feature = "board-tlora-pager")]
+fn gauge_setup() -> umsh_ux_communicator::model::GaugeSetup {
+    use umsh_ux_communicator::model::GaugeSetup;
+    match pager::gauge_offer() {
+        None => GaugeSetup::None,
+        Some(offer) if offer.working => GaugeSetup::Working,
+        Some(offer) => GaugeSetup::Offered {
+            keeps_learning: offer.keeps_learning,
+            failed: offer.failed,
+        },
     }
 }
 
