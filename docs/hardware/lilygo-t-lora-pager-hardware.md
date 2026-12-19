@@ -640,6 +640,16 @@ On-device startup verification received USB replies at two to three seconds of u
 while battery diagnostics returned `BUSY`; normal diagnostics resumed at ten
 to eleven seconds without delaying transport availability.
 
+The BQ25896 keeps every setting in volatile registers. A power-on reset,
+`REG_RST`, or expiry of its I2C watchdog restores the **2048 mA** fast-charge
+default, well above 1C for the 1500 mAh cell. Startup therefore disables the
+charger watchdog, which the firmware does not service, and sets the fast-charge
+current to **704 mA** (LilyGo's setting, about 0.47C), reading both back. Each
+periodic battery poll checks them again and logs any reset it repairs, so a
+raw I2C change to either register is overridden within one poll interval.
+Before the firmware runs (power-up, ROM download mode, an image that fails to
+boot), a reset charger fast-charges at the default.
+
 The background startup check compares the BQ25896 cutoff against the gauge's
 actual taper current. Existing charger settings remain in effect until it completes.
 It permits at most **75% of the gauge threshold**, rounded down to the
@@ -647,9 +657,9 @@ charger's 64 mA steps, and only lowers an excessive cutoff. An already-lower
 setting is preserved. A 220 mA threshold permits at most **128 mA** cutoff;
 a 100 mA threshold permits 64 mA. This nominal margin is intended to leave
 room for taper qualification and component tolerances, not to guarantee timing
-for every cell. The charger register watchdog is disabled so it cannot restore
-the 256 mA default cutoff; both registers are read back and verified. The check
-does not change charge enable, termination enable, OTG, fast/precharge current,
+for every cell. The cutoff is read back and verified; the watchdog disabled
+above keeps its expiry from restoring the 256 mA default. The check
+does not change charge enable, termination enable, OTG, precharge current,
 voltage, safety timer, or JEITA policy. It also reconnects the battery power
 path after shipping mode and enables the ADC for telemetry.
 

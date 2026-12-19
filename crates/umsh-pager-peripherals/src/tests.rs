@@ -808,61 +808,95 @@ fn termination_margin_rounds_down_without_overflow_or_unrepresentable_minimum() 
 }
 
 #[test]
-fn termination_check_only_lowers_cutoff_and_disables_watchdog_with_verified_readback() {
+fn termination_check_only_lowers_cutoff_with_verified_readback() {
     for (old, after, taper) in [(0x12, 0x11, 220), (0xa0, 0xa0, 220), (0x13, 0x10, 100)] {
-        for watchdog in [0x8d, 0xbd] {
-            let mut ops = vec![
-                Op::Read(0x6b, vec![5], vec![old]),
-                Op::Read(0x6b, vec![7], vec![watchdog]),
-            ];
-            if watchdog != 0x8d {
-                ops.push(Op::Write(0x6b, vec![7, 0x8d]));
-            }
-            ops.push(Op::Read(0x6b, vec![7], vec![0x8d]));
-            if old != after {
-                ops.push(Op::Write(0x6b, vec![5, after]));
-            }
-            ops.push(Op::Read(0x6b, vec![5], vec![after]));
-            let result =
-                embassy_futures::block_on(Battery::new(Bus(ops.into())).limit_termination(taper))
-                    .unwrap();
-            assert_eq!(result.before_ma, 64 * (u16::from(old & 15) + 1));
-            assert_eq!(result.after_ma, 64 * (u16::from(after & 15) + 1));
-            assert_eq!(result.watchdog_disabled, watchdog != 0x8d);
+        let mut ops = vec![Op::Read(0x6b, vec![5], vec![old])];
+        if old != after {
+            ops.push(Op::Write(0x6b, vec![5, after]));
         }
+        ops.push(Op::Read(0x6b, vec![5], vec![after]));
+        let result =
+            embassy_futures::block_on(Battery::new(Bus(ops.into())).limit_termination(taper))
+                .unwrap();
+        assert_eq!(result.before_ma, 64 * (u16::from(old & 15) + 1));
+        assert_eq!(result.after_ma, 64 * (u16::from(after & 15) + 1));
     }
 }
 
 #[test]
 fn termination_check_reports_unusable_taper_and_failed_readback() {
-    use crate::power::TerminationError;
+    use crate::power::ChargerError;
     for taper in [0, 64, 85] {
         assert_eq!(
             embassy_futures::block_on(
                 Battery::new(Bus(Vec::new().into())).limit_termination(taper)
             ),
-            Err(TerminationError::TaperTooLow(taper))
+            Err(ChargerError::TaperTooLow(taper))
         );
     }
-    for failed_register in [7, 5] {
-        let mut ops = vec![
-            Op::Read(0x6b, vec![5], vec![0x12]),
-            Op::Read(0x6b, vec![7], vec![0xbd]),
-            Op::Write(0x6b, vec![7, 0x8d]),
-        ];
-        if failed_register == 7 {
-            ops.push(Op::Read(0x6b, vec![7], vec![0xbd]));
-        } else {
-            ops.push(Op::Read(0x6b, vec![7], vec![0x8d]));
-            ops.push(Op::Write(0x6b, vec![5, 0x11]));
-            ops.push(Op::Read(0x6b, vec![5], vec![0x12]));
+    let ops = vec![
+        Op::Read(0x6b, vec![5], vec![0x12]),
+        Op::Write(0x6b, vec![5, 0x11]),
+        Op::Read(0x6b, vec![5], vec![0x12]),
+    ];
+    let result = embassy_futures::block_on(Battery::new(Bus(ops.into())).limit_termination(220));
+    assert_eq!(
+        result,
+        Err(ChargerError::Verify {
+            register: 5,
+            expected: 0x11,
+            actual: 0x12
+        })
+    );
+}
+
+#[test]
+fn charge_current_is_held_with_the_watchdog_disabled_first() {
+    // REG04 0x0b is 704 mA; 0x20 is the chip's 2048 mA reset default.
+    // EN_PUMPX (bit 7) is kept, and a settled charger costs no writes.
+    for (watchdog, current, restored) in [
+        (0x9d, 0x20, true),
+        (0x8d, 0x20, true),
+        (0x9d, 0x0b, true),
+        (0x8d, 0xa0, true),
+        (0x8d, 0x0b, false),
+    ] {
+        let expected = charge_current_register(current);
+        let mut ops = vec![Op::Read(0x6b, vec![7], vec![watchdog])];
+        if watchdog != 0x8d {
+            ops.push(Op::Write(0x6b, vec![7, 0x8d]));
         }
-        let result =
-            embassy_futures::block_on(Battery::new(Bus(ops.into())).limit_termination(220));
-        assert!(
-            matches!(result, Err(TerminationError::Verify { register, .. }) if register == failed_register)
-        );
+        ops.push(Op::Read(0x6b, vec![7], vec![0x8d]));
+        ops.push(Op::Read(0x6b, vec![4], vec![current]));
+        if current != expected {
+            ops.push(Op::Write(0x6b, vec![4, expected]));
+        }
+        ops.push(Op::Read(0x6b, vec![4], vec![expected]));
+        let result = embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_current());
+        assert_eq!(result, Ok(restored));
+        assert_eq!(expected & 0x7f, 0x0b);
+        assert_eq!(expected & 0x80, current & 0x80);
     }
+}
+
+#[test]
+fn charge_current_is_not_claimed_when_readback_disagrees() {
+    use crate::power::ChargerError;
+    let ops = vec![
+        Op::Read(0x6b, vec![7], vec![0x8d]),
+        Op::Read(0x6b, vec![7], vec![0x8d]),
+        Op::Read(0x6b, vec![4], vec![0x20]),
+        Op::Write(0x6b, vec![4, 0x0b]),
+        Op::Read(0x6b, vec![4], vec![0x20]),
+    ];
+    assert_eq!(
+        embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_current()),
+        Err(ChargerError::Verify {
+            register: 4,
+            expected: 0x0b,
+            actual: 0x20
+        })
+    );
 }
 
 #[test]

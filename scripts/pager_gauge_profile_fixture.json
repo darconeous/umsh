@@ -1,0 +1,292 @@
+{
+ "note": "T-LoRa Pager B450 gauge, read 2026-12-18 with the reviewed profile installed",
+ "snapshot": {
+  "properties": {
+   "battery": {
+    "charge_state": "charging",
+    "level": {
+     "unit": "%",
+     "value": 100
+    },
+    "state": "available",
+    "voltage": {
+     "unit": "mV",
+     "value": 4204
+    }
+   },
+   "battery-charge-voltage-request": {
+    "state": "available",
+    "unit": "mV",
+    "value": 4200
+   },
+   "battery-current": {
+    "state": "available",
+    "unit": "mA",
+    "value": 81
+   },
+   "battery-design-capacity": {
+    "state": "available",
+    "unit": "mAh",
+    "value": 1500
+   },
+   "battery-ext-power-present": {
+    "state": "available",
+    "unit": null,
+    "value": true
+   },
+   "battery-full-capacity": {
+    "state": "available",
+    "unit": "mAh",
+    "value": 1610
+   },
+   "battery-gauge-config": {
+    "edv_compensation": false,
+    "fcc_limit": false,
+    "fields": {
+     "age_factor": {
+      "unit": "raw",
+      "value": 0
+     },
+     "battery_id": {
+      "unit": "bits",
+      "value": 0
+     },
+     "battery_low": {
+      "unit": "0.01%",
+      "value": 1000
+     },
+     "c0": {
+      "unit": "raw",
+      "value": 149
+     },
+     "c1": {
+      "unit": "raw",
+      "value": 0
+     },
+     "cc_deadband": {
+      "unit": "294 nV",
+      "value": 17
+     },
+     "cc_delta": {
+      "unit": "F4 bits",
+      "value": 2466948386
+     },
+     "cc_gain": {
+      "unit": "F4 bits",
+      "value": 2121512517
+     },
+     "cedv_config": {
+      "unit": "bits",
+      "value": 4130
+     },
+     "charge_detection": {
+      "unit": "mA",
+      "value": 75
+     },
+     "charge_efficiency": {
+      "unit": "%",
+      "value": 100
+     },
+     "charging_voltage": {
+      "unit": "mV",
+      "value": 4200
+     },
+     "current_deadband": {
+      "unit": "mA",
+      "value": 5
+     },
+     "design_capacity": {
+      "unit": "mAh",
+      "value": 1500
+     },
+     "design_voltage": {
+      "unit": "mV",
+      "value": 3700
+     },
+     "discharge_detection": {
+      "unit": "mA",
+      "value": 60
+     },
+     "discharge_efficiency": {
+      "unit": "%",
+      "value": 100
+     },
+     "edv0_hold": {
+      "unit": "s",
+      "value": 1
+     },
+     "edv1_hold": {
+      "unit": "s",
+      "value": 1
+     },
+     "edv2_hold": {
+      "unit": "s",
+      "value": 10
+     },
+     "emf": {
+      "unit": "raw",
+      "value": 3743
+     },
+     "fixed_edv0": {
+      "unit": "mV",
+      "value": 3120
+     },
+     "fixed_edv1": {
+      "unit": "mV",
+      "value": 3340
+     },
+     "fixed_edv2": {
+      "unit": "mV",
+      "value": 3420
+     },
+     "flag_config_a": {
+      "unit": "bits",
+      "value": 3212
+     },
+     "flag_config_b": {
+      "unit": "bits",
+      "value": 140
+     },
+     "full_capacity": {
+      "unit": "mAh",
+      "value": 1610
+     },
+     "full_clear_soc": {
+      "unit": "%",
+      "value": 95
+     },
+     "full_clear_voltage": {
+      "unit": "mV",
+      "value": 4100
+     },
+     "full_set_soc": {
+      "unit": "%",
+      "value": 100
+     },
+     "full_set_voltage": {
+      "unit": "mV",
+      "value": 4200
+     },
+     "learning_low_temp": {
+      "unit": "raw",
+      "value": 119
+     },
+     "near_full": {
+      "unit": "mAh",
+      "value": 200
+     },
+     "operation_config_a": {
+      "unit": "bits",
+      "value": 1156
+     },
+     "operation_config_b": {
+      "unit": "bits",
+      "value": 4096
+     },
+     "overload_current": {
+      "unit": "mA",
+      "value": 1500
+     },
+     "quit_current": {
+      "unit": "mA",
+      "value": 40
+     },
+     "r0": {
+      "unit": "raw",
+      "value": 867
+     },
+     "r1": {
+      "unit": "raw",
+      "value": 316
+     },
+     "reserve_capacity": {
+      "unit": "mAh",
+      "value": 0
+     },
+     "smoothing_config": {
+      "unit": "bits",
+      "value": 8
+     },
+     "t0": {
+      "unit": "raw",
+      "value": 4030
+     },
+     "taper_current": {
+      "unit": "mA",
+      "value": 100
+     },
+     "tc": {
+      "unit": "raw",
+      "value": 9
+     },
+     "termination_voltage_margin": {
+      "unit": "mV",
+      "value": 100
+     },
+     "voltage_0_dod": {
+      "unit": "mV",
+      "value": 4173
+     },
+     "voltage_100_dod": {
+      "unit": "mV",
+      "value": 2713
+     },
+     "voltage_50_dod": {
+      "unit": "mV",
+      "value": 3656
+     }
+    },
+    "format": 1,
+    "independent_charger": false,
+    "state": "available",
+    "version": 1
+   },
+   "battery-gauge-format": {
+    "state": "available",
+    "unit": null,
+    "value": 1
+   },
+   "battery-gauge-full": {
+    "state": "available",
+    "unit": null,
+    "value": true
+   },
+   "battery-gauge-initialized": {
+    "state": "available",
+    "unit": null,
+    "value": true
+   },
+   "battery-gauge-operation-status": {
+    "state": "available",
+    "unit": null,
+    "value": 162
+   },
+   "battery-gauge-smoothing": {
+    "state": "available",
+    "unit": null,
+    "value": false
+   },
+   "battery-gauge-status": {
+    "state": "available",
+    "unit": null,
+    "value": 17000
+   },
+   "battery-present": {
+    "state": "available",
+    "unit": null,
+    "value": true
+   },
+   "battery-remaining-capacity": {
+    "state": "available",
+    "unit": "mAh",
+    "value": 1610
+   }
+  },
+  "shared_sample": true
+ },
+ "blocks": {
+  "9251": "519203e89bc7010000800802770a0180010008181405dc641414000000c8000064641024",
+  "929a": "9a92001022064a05dc03840e7400640e9f009503630fbe013c0900000c30010d0c01f124",
+  "92b4": "b4920c30010d0c010d5c0a104d0fcb0f550eed0e8d0e480e230dfe0dbb0d6f0a99004524"
+ }
+}

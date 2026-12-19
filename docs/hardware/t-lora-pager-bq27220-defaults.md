@@ -124,6 +124,12 @@ it does not install these proposed defaults. The existing hardware reference
 remains the description of current behavior. Review of this document precedes
 any implementation, provisioning, flashing, or OTP work.
 
+`scripts/pager_gauge_profile.py` installs the target configuration rows over
+`umshctl` (USB, BLE, or a mesh hop), previewing unless `--apply` is given. It
+leaves the supporting settings, calibration, and DOD at EDV2 untouched, and
+keeps learned capacity and the cycle count unless `--reseed-capacity` asks for
+the 1610 mAh seed and the reinitialization that adopts it.
+
 For a later implementation:
 
 1. Read the device's actual starting configuration and preserve its calibration.

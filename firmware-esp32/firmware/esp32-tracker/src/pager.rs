@@ -174,6 +174,11 @@ pub async fn power_up(
         .start_telemetry()
         .await
         .expect("Pager battery telemetry initialization");
+    // Until this runs, a reset charger fast-charges at its 2048 mA default.
+    // A failure is reported, not fatal: the battery task retries it.
+    if let Err(error) = battery.hold_charge_current().await {
+        println!("pager charger: FAILED to set charge current {error:?}");
+    }
     let reading = battery.read().await.unwrap_or(board_battery::Reading {
         voltage_mv: None,
         percent: None,
@@ -231,8 +236,8 @@ async fn check_termination(battery: &mut Battery<board::I2cHandle>) {
             let taper = config.taper_current_ma();
             match battery.limit_termination(taper).await {
                 Ok(limit) => println!(
-                    "pager termination: taper={taper} mA cutoff={}->{} mA watchdog_disabled={}",
-                    limit.before_ma, limit.after_ma, limit.watchdog_disabled
+                    "pager termination: taper={taper} mA cutoff={}->{} mA",
+                    limit.before_ma, limit.after_ma
                 ),
                 Err(error) => println!("pager termination: FAILED taper={taper} mA {error:?}"),
             }
@@ -461,6 +466,13 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
             sample.gauge_config = inspected.map_err(|_| umsh_ulcp::Status::FAILURE);
         }
         if periodic {
+            // Catch a charger reset while running, which would otherwise
+            // fast-charge at 2048 mA until the next boot.
+            match battery.hold_charge_current().await {
+                Ok(true) => println!("pager charger: reset detected; charge current restored"),
+                Ok(false) => {}
+                Err(error) => println!("pager charger: FAILED to set charge current {error:?}"),
+            }
             crate::input_gate::power_sample(
                 match sample.get(umsh_ulcp::ids::prop::BATTERY_CURRENT) {
                     Ok(Some(BatteryValue::Current(v))) => Some(v),

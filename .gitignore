@@ -27,3 +27,5 @@ __pycache__/
 # The fixture's build report is a build output whose timings change on every
 # run; the database's content hash is what the tests actually assert.
 /regions/tests/fixture/build-report.json
+# Backups and journals that scripts/pager_gauge_profile.py writes per run.
+/bq27220-backups

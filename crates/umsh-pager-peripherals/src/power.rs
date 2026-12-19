@@ -178,15 +178,26 @@ pub struct Battery<I> {
     i2c: I,
 }
 
+/// Fast-charge current for the Pager's 1500 mAh cell: LilyGo's own setting,
+/// about 0.47 C. The BQ25896 stores no settings across a reset, and its
+/// default is 2048 mA, so the firmware sets this at every boot.
+pub const CHARGE_CURRENT_MA: u16 = 704;
+const ICHG: u8 = 0x7f;
+const WATCHDOG: u8 = 0x30;
+
+/// REG04 holding [`CHARGE_CURRENT_MA`], keeping its EN_PUMPX bit.
+pub(crate) fn charge_current_register(old: u8) -> u8 {
+    (old & !ICHG) | (CHARGE_CURRENT_MA / 64) as u8
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct TerminationLimit {
     pub before_ma: u16,
     pub after_ma: u16,
-    pub watchdog_disabled: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum TerminationError<E> {
+pub enum ChargerError<E> {
     Bus(E),
     TaperTooLow(u16),
     Verify {
@@ -215,45 +226,69 @@ impl<I: I2c> Battery<I> {
         crate::update(&mut self.i2c, CHARGER, 2, 0xc0, 0xc0).await
     }
 
+    /// Write a charger register unless it already holds `expected`, then read
+    /// it back.
+    async fn settle(
+        &mut self,
+        register: u8,
+        old: u8,
+        expected: u8,
+    ) -> Result<(), ChargerError<I::Error>> {
+        if old != expected {
+            self.i2c
+                .write(CHARGER, &[register, expected])
+                .await
+                .map_err(ChargerError::Bus)?;
+        }
+        let actual = crate::read(&mut self.i2c, CHARGER, register)
+            .await
+            .map_err(ChargerError::Bus)?;
+        if actual != expected {
+            return Err(ChargerError::Verify {
+                register,
+                expected,
+                actual,
+            });
+        }
+        Ok(())
+    }
+
+    /// Hold the charger to the board's fast-charge current. Every charger
+    /// setting is volatile: a power-on reset, REG_RST, or watchdog expiry
+    /// restores the 2048 mA default (BQ25896 datasheet section 9.4.5). The
+    /// firmware does not service the watchdog, so disable it before setting
+    /// the current its expiry would undo. Returns whether either register had
+    /// lost its setting.
+    pub async fn hold_charge_current(&mut self) -> Result<bool, ChargerError<I::Error>> {
+        let watchdog = crate::read(&mut self.i2c, CHARGER, 7)
+            .await
+            .map_err(ChargerError::Bus)?;
+        self.settle(7, watchdog, watchdog & !WATCHDOG).await?;
+        let current = crate::read(&mut self.i2c, CHARGER, 4)
+            .await
+            .map_err(ChargerError::Bus)?;
+        let expected = charge_current_register(current);
+        self.settle(4, current, expected).await?;
+        Ok(watchdog & WATCHDOG != 0 || current != expected)
+    }
+
     /// Only lower an excessive cutoff; preserve a more conservative setting.
-    /// Do not change charge enable, voltage, fast/precharge current, or the gauge.
+    /// Do not change charge enable, voltage, fast/precharge current, or the
+    /// gauge. Relies on [`Self::hold_charge_current`] having disabled the
+    /// watchdog, whose expiry would restore the 256 mA default cutoff.
     pub async fn limit_termination(
         &mut self,
         taper_ma: u16,
-    ) -> Result<TerminationLimit, TerminationError<I::Error>> {
-        let limit =
-            termination_limit_code(taper_ma).ok_or(TerminationError::TaperTooLow(taper_ma))?;
+    ) -> Result<TerminationLimit, ChargerError<I::Error>> {
+        let limit = termination_limit_code(taper_ma).ok_or(ChargerError::TaperTooLow(taper_ma))?;
         let before = crate::read(&mut self.i2c, CHARGER, 5)
             .await
-            .map_err(TerminationError::Bus)?;
-        let watchdog = crate::read(&mut self.i2c, CHARGER, 7)
-            .await
-            .map_err(TerminationError::Bus)?;
-        // The firmware does not service this watchdog. Disable it so it cannot
-        // silently replace the checked cutoff with the chip's 256 mA default.
+            .map_err(ChargerError::Bus)?;
         let after = (before & 0xf0) | (before & 15).min(limit);
-        for (register, old, expected) in [(7, watchdog, watchdog & !0x30), (5, before, after)] {
-            if old != expected {
-                self.i2c
-                    .write(CHARGER, &[register, expected])
-                    .await
-                    .map_err(TerminationError::Bus)?;
-            }
-            let actual = crate::read(&mut self.i2c, CHARGER, register)
-                .await
-                .map_err(TerminationError::Bus)?;
-            if actual != expected {
-                return Err(TerminationError::Verify {
-                    register,
-                    expected,
-                    actual,
-                });
-            }
-        }
+        self.settle(5, before, after).await?;
         Ok(TerminationLimit {
             before_ma: 64 * (u16::from(before & 15) + 1),
             after_ma: 64 * (u16::from(after & 15) + 1),
-            watchdog_disabled: watchdog & 0x30 != 0,
         })
     }
 
