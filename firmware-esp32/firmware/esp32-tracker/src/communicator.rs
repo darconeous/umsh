@@ -214,11 +214,11 @@ async fn interface(
     let mut minute = next_minute();
     // Whether the interface was locked when last looked at, for the GNSS
     // task to seek the time on each unlock.
-    #[cfg(feature = "gnss-holds-the-clock")]
+    #[cfg(feature = "gnss-seeks-time")]
     let mut was_locked = app.state().lock.locked;
 
     loop {
-        #[cfg(feature = "gnss-holds-the-clock")]
+        #[cfg(feature = "gnss-seeks-time")]
         {
             let locked = app.state().lock.locked;
             if was_locked && !locked {

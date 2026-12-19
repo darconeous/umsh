@@ -589,6 +589,22 @@ PCF85063 retained time uses its
 own register layout, with oscillator-stop, invalid dates, and implausible
 epochs reported as unknown. The unused RTC clock output is disabled.
 
+The V1.0 schematic (sheet 3) powers the PCF85063 from VRTC, a rechargeable
+MS621FE cell charged from VDD3V3 through a 1N4148 and 1 kΩ, so it floats
+near 2.8 V. VDD3V3 comes from the SY8089 (U15), whose EN is tied to VSYS:
+the rail is up whenever SYS is, and shipping mode drops both. Nothing
+powers the RTC alone, so after shutdown the cell is all that keeps the
+time, and a flat or missing cell loses it.
+
+When the boot read finds no time, or the RTC does not answer, the GNSS
+receiver is asked for the time the way the
+[T-Deck's](lilygo-t-deck-hardware.md) is, while the clock stays unset and
+GNSS time is trusted: at boot whether or not positioning is on, then on
+each unlock while positioning is off, with the same 120 s window and
+backoff. A time it finds is written back to an RTC that answered at boot.
+An RTC that holds the time, or one written by a host or a fix since boot,
+is never replaced this way.
+
 Routine battery sampling reads only voltage, SOC, gauge status, charger
 status, and external-power presence: once as the panel lights, every 5
 seconds while it stays lit, and every 60 seconds while it is dark. Visible

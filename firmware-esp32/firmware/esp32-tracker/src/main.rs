@@ -1019,8 +1019,44 @@ async fn rtc_writeback(rtc: &'static RtcMutex, epoch: u32) {
     RTC_BEHIND.store(refused, Ordering::Relaxed);
     if refused {
         debug_log(format_args!("rtc: writeback FAILED"));
+    } else {
+        RTC_LOST.store(false, Ordering::Relaxed);
     }
 }
+
+/// Asks [`rtc_writer_task`] to write the running clock to the RTC.
+#[cfg(feature = "external-rtc")]
+static RTC_WRITE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+/// Writes the running clock to the RTC each time [`RTC_WRITE`] asks,
+/// for a clock a receiver stepped.
+///
+/// A task of its own, so that nothing drops a write halfway. The session
+/// learns of a step in [`BoardDeviceEnv::sensor_event`], which the
+/// driver's select drops whenever another arm wins: a write awaited there
+/// would be lost, and with it the only time a seek found, since the steps
+/// after it are too small to write. Held there across selects instead, a
+/// paused write would keep the RTC and its I2C bus locked while the
+/// driver ran arms that wait on them. The time written is the clock's
+/// when the write begins, not the step's, so a write that waited is not
+/// stale. A clock gone back to unknown in the meantime is not written:
+/// the RTC keeps its time, as on a host's clear.
+#[cfg(feature = "external-rtc")]
+#[embassy_executor::task]
+async fn rtc_writer_task(rtc: &'static RtcMutex) -> ! {
+    loop {
+        RTC_WRITE.wait().await;
+        if let Some(now) = umsh_hal::wall_clock::now() {
+            rtc_writeback(rtc, now).await;
+        }
+    }
+}
+
+/// The RTC holds no time: the boot read found none (its backup cell ran
+/// down while the board was off) or the chip did not answer, and nothing
+/// has been written to it since. The GNSS task seeks the time only then.
+#[cfg(feature = "external-rtc")]
+static RTC_LOST: AtomicBool = AtomicBool::new(true);
 
 /// The last writeback failed, so the running clock knows something the
 /// RTC does not, and the RTC must not correct it.
@@ -1614,10 +1650,11 @@ impl BoardDeviceEnv {
                 // carry the step into the RTC so it survives power-off.
                 // Sub-notable re-syncs never reach this arm, which is
                 // what keeps the writeback off the every-second fix
-                // cadence.
+                // cadence. Handed off rather than awaited, so that this
+                // arm has nothing for the driver's select to cancel.
                 #[cfg(feature = "external-rtc")]
-                if let (Some(seconds), Some(rtc)) = (epoch, self.rtc) {
-                    rtc_writeback(rtc, seconds).await;
+                if epoch.is_some() && self.rtc.is_some() {
+                    RTC_WRITE.signal(());
                 }
                 driver::PublishEvent::Time(epoch)
             }
@@ -2192,12 +2229,14 @@ async fn gnss_task(
         slot: &slot,
     };
 
-    // The receiver's backup domain is the only clock that survived being
-    // switched off: the pump reads it back at boot, and seeks the time
-    // again on request while the clock is unset. A clock operation, so
-    // gated on trust rather than `PROP_GNSS_ENABLED`, and after the device
-    // domain so that trust is the saved setting.
-    #[cfg(feature = "gnss-holds-the-clock")]
+    // With no clock that survived being switched off, the pump asks the
+    // receiver for the time at boot, and again on request while the clock
+    // is unset. On a T-Deck the receiver's backup domain is that clock; on
+    // a board with an RTC, the receiver stands in for one that lost the
+    // time. A clock operation, so gated on trust rather than
+    // `PROP_GNSS_ENABLED`, and after the device domain so that trust is
+    // the saved setting.
+    #[cfg(feature = "gnss-seeks-time")]
     {
         umsh_ulcp_runtime::gnss::wait_configured().await;
         umsh_gnss::pump::run_seeking_time(
@@ -2216,7 +2255,7 @@ async fn gnss_task(
         .await
     }
 
-    #[cfg(not(feature = "gnss-holds-the-clock"))]
+    #[cfg(not(feature = "gnss-seeks-time"))]
     umsh_gnss::pump::run(
         GnssPort { slot: &slot },
         power,
@@ -2230,14 +2269,14 @@ async fn gnss_task(
 
 /// Asks for the time to be sought again: the interface was unlocked,
 /// so whoever holds the device may have taken it under open sky.
-#[cfg(feature = "gnss-holds-the-clock")]
+#[cfg(feature = "gnss-seeks-time")]
 static SEEK_TIME: embassy_sync::signal::Signal<CriticalSectionRawMutex, ()> =
     embassy_sync::signal::Signal::new();
 
 /// Ask the GNSS task to seek the time, if the clock is unset and
 /// positioning, whose fixes would set it, is off. [`GnssClock`] decides
 /// whether the ask is worth a seek.
-#[cfg(feature = "gnss-holds-the-clock")]
+#[cfg(feature = "gnss-seeks-time")]
 #[cfg_attr(not(feature = "communicator"), allow(dead_code))]
 fn seek_time() {
     if !umsh_hal::wall_clock::is_set() && !umsh_ulcp_runtime::gnss::enabled() {
@@ -2245,18 +2284,26 @@ fn seek_time() {
     }
 }
 
-/// When the GNSS task seeks the time: while the clock is unset and the
-/// receiver's time is trusted, at boot and on [`seek_time`], no sooner
-/// than the backoff after a seek that found nothing allows.
-#[cfg(feature = "gnss-holds-the-clock")]
+/// When the GNSS task seeks the time: while the clock is unset, the
+/// receiver's time is trusted, and any RTC has lost the time, at boot and
+/// on [`seek_time`], no sooner than the backoff after a seek that found
+/// nothing allows.
+#[cfg(feature = "gnss-seeks-time")]
 struct GnssClock {
     schedule: umsh_gnss::pump::SeekSchedule,
 }
 
-#[cfg(feature = "gnss-holds-the-clock")]
+#[cfg(feature = "gnss-seeks-time")]
 impl umsh_gnss::pump::Clock for GnssClock {
     fn wanted(&mut self) -> bool {
-        !umsh_hal::wall_clock::is_set()
+        // An RTC that holds the time restores the clock at boot, and one
+        // that holds it while the clock is unset was cleared by a host,
+        // which is not a time worth powering a receiver up to replace.
+        #[cfg(feature = "external-rtc")]
+        let lost = RTC_LOST.load(Ordering::Relaxed);
+        #[cfg(not(feature = "external-rtc"))]
+        let lost = true;
+        lost && !umsh_hal::wall_clock::is_set()
             && umsh_ulcp_runtime::gnss::policy().trust_time
             && self.schedule.allows(Instant::now().as_millis())
     }
@@ -2278,9 +2325,15 @@ impl umsh_gnss::pump::Clock for GnssClock {
         }
         let epoch = reading.time.and_then(|at| at.to_unix());
         match epoch {
+            // Announced like a fix's time, which carries it to a host
+            // and writes it back to any RTC.
             Some(epoch) => {
-                umsh_hal::wall_clock::apply(epoch, umsh_hal::wall_clock::TimeSource::GnssRtc, true);
-                debug_log(format_args!("gnss: clock set from receiver"));
+                let update = umsh_ulcp_runtime::gnss::offer_time(
+                    epoch,
+                    umsh_hal::wall_clock::TimeSource::GnssRtc,
+                    umsh_ulcp_runtime::gnss::policy().trust_time,
+                );
+                debug_log(format_args!("gnss: receiver time {:?}", update));
             }
             None => debug_log(format_args!("gnss: receiver had no time")),
         }
@@ -2423,7 +2476,7 @@ impl embedded_io_async::Read for GnssPort<'_> {
 }
 
 /// The boot read's questions, asked between its reads.
-#[cfg(feature = "gnss-holds-the-clock")]
+#[cfg(feature = "gnss-seeks-time")]
 impl umsh_gnss::pump::Ask for GnssPort<'_> {
     async fn ask(&mut self, query: &[u8]) {
         gnss_send(self.slot, query).await;
@@ -2493,7 +2546,7 @@ impl GnssPower<'_> {
 ///
 /// The `RefMut` is held across the writes, sound for the reason
 /// [`GnssPort`] gives.
-#[cfg(any(feature = "gnss-uart-standby", feature = "gnss-holds-the-clock"))]
+#[cfg(any(feature = "gnss-uart-standby", feature = "gnss-seeks-time"))]
 #[allow(clippy::await_holding_refcell_ref)]
 async fn gnss_send(slot: &core::cell::RefCell<GnssUartSlot>, bytes: &[u8]) {
     // Light sleep stops the UART mid-frame.
@@ -4122,6 +4175,7 @@ async fn main(spawner: Spawner) {
                     umsh_hal::wall_clock::TimeSource::ExternalRtc,
                     false,
                 );
+                RTC_LOST.store(false, Ordering::Relaxed);
                 println!("rtc: clock restored");
                 Some(RTC_CELL.init(Mutex::new(rtc_chip)))
             }
@@ -4137,6 +4191,10 @@ async fn main(spawner: Spawner) {
             }
         }
     };
+    #[cfg(feature = "external-rtc")]
+    if let Some(rtc) = wall_clock_rtc {
+        spawner.spawn(rtc_writer_task(rtc).unwrap());
+    }
 
     #[cfg(feature = "pmic-axp2101")]
     {

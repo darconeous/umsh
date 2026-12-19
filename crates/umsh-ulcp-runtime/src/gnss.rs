@@ -388,11 +388,8 @@ pub fn absorb(fix: &Fix, policy: Policy) -> Outcome {
             // own clock, which is a restore rather than a correction.
             TimeSource::GnssRtc
         };
-        let update = wall_clock::apply(epoch, source, policy.trust_time);
-        if update.is_notable() {
-            outcome.clock_changed = true;
-            publish(Announce::Time(Some(epoch)));
-        }
+        let update = offer_time(epoch, source, policy.trust_time);
+        outcome.clock_changed = update.is_notable();
         debug_assert!(
             !matches!(update, Update::Refused) || !policy.trust_time || !fix.time_from_fix,
             "a trusted fix time was refused"
@@ -416,6 +413,19 @@ pub fn absorb(fix: &Fix, policy: Policy) -> Outcome {
     }
 
     outcome
+}
+
+/// Offer the wall clock a time the receiver gave, and announce it when it
+/// moved the clock: the announcement is what carries it to a host and to
+/// a hardware RTC.
+///
+/// For a fix, and for a time sought without one.
+pub fn offer_time(epoch: u32, source: TimeSource, trust_time: bool) -> Update {
+    let update = wall_clock::apply(epoch, source, trust_time);
+    if update.is_notable() {
+        publish(Announce::Time(Some(epoch)));
+    }
+    update
 }
 
 /// Apply the device domain's positioning settings.

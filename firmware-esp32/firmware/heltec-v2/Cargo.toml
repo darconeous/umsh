@@ -101,6 +101,7 @@ board-tlora-pager = [
     "input-gate",
     "wired-usb-serial-jtag",
     "gnss",
+    "gnss-seeks-time",
     "external-rtc",
     "battery-cutoff",
     "umsh-ulcp-runtime/sound",
@@ -227,10 +228,13 @@ gnss = ["wall-clock"]
 # is unknown is listened for before it is sent anything, since a byte
 # into one already asleep would wake it.
 gnss-uart-standby = ["gnss"]
-# The receiver's backup domain is the only clock that survives power-off:
-# with the wall clock unset and GNSS time trusted, it is read back at boot
-# whether or not positioning is enabled.
-gnss-holds-the-clock = ["gnss"]
+# The receiver is asked for the time while the wall clock is unset and GNSS
+# time is trusted, at boot and on each unlock, whether or not positioning
+# is enabled. With `external-rtc`, only while the RTC has lost the time.
+gnss-seeks-time = ["gnss"]
+# The receiver's backup domain is the only clock that survives power-off,
+# so the time sought at boot is usually its own.
+gnss-holds-the-clock = ["gnss-seeks-time"]
 # PCF8563 wall-clock RTC: time is restored at boot (TimeSource::
 # ExternalRtc) and written back on manual set and trusted GNSS time.
 rtc-pcf8563 = ["external-rtc"]
