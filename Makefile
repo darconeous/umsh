@@ -62,22 +62,8 @@
 
 TARGET_DIR := target/thumbv7em-none-eabihf/release
 
-# A panic's location names a dependency's file by its absolute path
-# (`/Users/<builder>/.cargo/registry/src/index.crates.io-<hash>/…`): flash
-# spent on strings, the builder's home directory in every image, and most of
-# the persisted panic record gone before the message. The ESP32 workspace
-# trims them with Cargo's `trim-paths`, which stable Cargo does not have, so
-# the nRF52 builds remap the prefixes instead. They are absolute and differ
-# per machine, so they are computed here and passed with `--config`, whose
-# arrays add to each firmware's own `rustflags`. Debug info is remapped too;
-# addr2line still names every function.
-NRF_CARGO_HOME := $(or $(CARGO_HOME),$(HOME)/.cargo)
-NRF_REMAP_PREFIXES := $(wildcard $(NRF_CARGO_HOME)/registry/src/*/) \
-	$(NRF_CARGO_HOME)/git/checkouts/ \
-	$(shell rustc --print sysroot 2>/dev/null)/lib/rustlib/src/rust/
-comma := ,
-NRF_REMAP_FLAGS := $(subst " ","$(comma)",$(strip $(foreach prefix,$(NRF_REMAP_PREFIXES),"--remap-path-prefix=$(prefix)=")))
-NRF_CARGO_FLAGS := --config 'target.thumbv7em-none-eabihf.rustflags=[$(NRF_REMAP_FLAGS)]'
+# Cargo appends the generated path remaps to each board's linker flags.
+NRF_CARGO_FLAGS := --config ../../target/nrf52-paths.toml
 
 # Release staging. `VERSION` is the release *tag*—`fw-2026.08.01`, never the
 # bare number—and it defaults to the tag on HEAD, so cutting a release takes
@@ -134,6 +120,11 @@ export UMSH_FW_VERSION
 
 # The five boards that ship a UF2 and a DFU package.
 RELEASE_BOARDS_NRF52 = techo t1000e sensecap-solar wio-tracker-l1 xiao-nrf52
+
+.PHONY: nrf52-paths
+$(addprefix build-,$(RELEASE_BOARDS_NRF52)): nrf52-paths
+nrf52-paths:
+	python3 scripts/nrf52_paths.py $(RELEASE_BOARDS_NRF52)
 
 # The Espressif images, which ship a merged `.bin` instead: no UF2
 # bootloader, so no family id or app base, and a different artifact
