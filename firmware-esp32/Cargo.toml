@@ -38,7 +38,7 @@ repository = "https://github.com/darconeous/umsh"
 [patch.crates-io]
 lora-phy        = { git = "https://github.com/darconeous/lora-rs.git", rev = "0a97a66d2c634f43db07cc6b045d51497204e772" }
 lora-modulation = { git = "https://github.com/darconeous/lora-rs.git", rev = "0a97a66d2c634f43db07cc6b045d51497204e772" }
-trouble-host    = { git = "https://github.com/darconeous/trouble.git", rev = "47551cd5a2bff6c89fcd4da9184ec274544a82fe" }
+trouble-host    = { git = "https://github.com/darconeous/trouble.git", rev = "977ae8cc46fefa392a7ec174b7b9561301147d0d" }
 
 # The whole esp-hal family is pinned to a single repo rev instead of the
 # crates.io releases. This revision includes BLE modem sleep (#6376),
