@@ -851,15 +851,19 @@ fn termination_check_reports_unusable_taper_and_failed_readback() {
 }
 
 #[test]
-fn charge_current_is_held_with_the_watchdog_disabled_first() {
+fn charge_limits_are_held_with_the_watchdog_disabled_first() {
     // REG04 0x0b is 704 mA; 0x20 is the chip's 2048 mA reset default.
-    // EN_PUMPX (bit 7) is kept, and a settled charger costs no writes.
-    for (watchdog, current, restored) in [
-        (0x9d, 0x20, true),
-        (0x8d, 0x20, true),
-        (0x9d, 0x0b, true),
-        (0x8d, 0xa0, true),
-        (0x8d, 0x0b, false),
+    // REG06 0x5a is 4192 mV; 0x5e is the 4208 mV reset default.
+    // EN_PUMPX (REG04 bit 7) and BATLOWV/VRECHG (REG06 bits 1:0) are kept,
+    // and a settled charger costs no writes.
+    for (watchdog, current, voltage, restored) in [
+        (0x9d, 0x20, 0x5e, true),
+        (0x8d, 0x20, 0x5a, true),
+        (0x9d, 0x0b, 0x5a, true),
+        (0x8d, 0xa0, 0x5a, true),
+        (0x8d, 0x0b, 0x5e, true),
+        (0x8d, 0x0b, 0x5b, false),
+        (0x8d, 0x0b, 0x5a, false),
     ] {
         let expected = charge_current_register(current);
         let mut ops = vec![Op::Read(0x6b, vec![7], vec![watchdog])];
@@ -872,15 +876,23 @@ fn charge_current_is_held_with_the_watchdog_disabled_first() {
             ops.push(Op::Write(0x6b, vec![4, expected]));
         }
         ops.push(Op::Read(0x6b, vec![4], vec![expected]));
-        let result = embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_current());
+        let held = charge_voltage_register(voltage);
+        ops.push(Op::Read(0x6b, vec![6], vec![voltage]));
+        if voltage != held {
+            ops.push(Op::Write(0x6b, vec![6, held]));
+        }
+        ops.push(Op::Read(0x6b, vec![6], vec![held]));
+        let result = embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_limits());
         assert_eq!(result, Ok(restored));
         assert_eq!(expected & 0x7f, 0x0b);
         assert_eq!(expected & 0x80, current & 0x80);
+        assert_eq!(held & 0xfc, 0x58);
+        assert_eq!(held & 0x03, voltage & 0x03);
     }
 }
 
 #[test]
-fn charge_current_is_not_claimed_when_readback_disagrees() {
+fn charge_limits_are_not_claimed_when_readback_disagrees() {
     use crate::power::ChargerError;
     let ops = vec![
         Op::Read(0x6b, vec![7], vec![0x8d]),
@@ -890,7 +902,7 @@ fn charge_current_is_not_claimed_when_readback_disagrees() {
         Op::Read(0x6b, vec![4], vec![0x20]),
     ];
     assert_eq!(
-        embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_current()),
+        embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_limits()),
         Err(ChargerError::Verify {
             register: 4,
             expected: 0x0b,

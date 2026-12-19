@@ -183,11 +183,20 @@ pub struct Battery<I> {
 /// default is 2048 mA, so the firmware sets this at every boot.
 pub const CHARGE_CURRENT_MA: u16 = 704;
 const ICHG: u8 = 0x7f;
+/// Charge voltage limit: LilyGo's setting, read from these boards. The
+/// BQ25896 resets to 4208 mV.
+pub const CHARGE_VOLTAGE_MV: u16 = 4192;
+const VREG: u8 = 0xfc;
 const WATCHDOG: u8 = 0x30;
 
 /// REG04 holding [`CHARGE_CURRENT_MA`], keeping its EN_PUMPX bit.
 pub(crate) fn charge_current_register(old: u8) -> u8 {
     (old & !ICHG) | (CHARGE_CURRENT_MA / 64) as u8
+}
+
+/// REG06 holding [`CHARGE_VOLTAGE_MV`], keeping BATLOWV and VRECHG.
+pub(crate) fn charge_voltage_register(old: u8) -> u8 {
+    (old & !VREG) | (((CHARGE_VOLTAGE_MV - 3840) / 16) as u8) << 2
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -253,13 +262,13 @@ impl<I: I2c> Battery<I> {
         Ok(())
     }
 
-    /// Hold the charger to the board's fast-charge current. Every charger
-    /// setting is volatile: a power-on reset, REG_RST, or watchdog expiry
-    /// restores the 2048 mA default (BQ25896 datasheet section 9.4.5). The
-    /// firmware does not service the watchdog, so disable it before setting
-    /// the current its expiry would undo. Returns whether either register had
-    /// lost its setting.
-    pub async fn hold_charge_current(&mut self) -> Result<bool, ChargerError<I::Error>> {
+    /// Hold the charger to the board's fast-charge current and voltage
+    /// limit. Every charger setting is volatile: a power-on reset, REG_RST,
+    /// or watchdog expiry restores the 2048 mA and 4208 mV defaults (BQ25896
+    /// datasheet section 9.4.5). The firmware does not service the watchdog,
+    /// so disable it before setting what its expiry would undo. Returns
+    /// whether any register had lost its setting.
+    pub async fn hold_charge_limits(&mut self) -> Result<bool, ChargerError<I::Error>> {
         let watchdog = crate::read(&mut self.i2c, CHARGER, 7)
             .await
             .map_err(ChargerError::Bus)?;
@@ -269,12 +278,17 @@ impl<I: I2c> Battery<I> {
             .map_err(ChargerError::Bus)?;
         let expected = charge_current_register(current);
         self.settle(4, current, expected).await?;
-        Ok(watchdog & WATCHDOG != 0 || current != expected)
+        let voltage = crate::read(&mut self.i2c, CHARGER, 6)
+            .await
+            .map_err(ChargerError::Bus)?;
+        let held = charge_voltage_register(voltage);
+        self.settle(6, voltage, held).await?;
+        Ok(watchdog & WATCHDOG != 0 || current != expected || voltage != held)
     }
 
     /// Only lower an excessive cutoff; preserve a more conservative setting.
     /// Do not change charge enable, voltage, fast/precharge current, or the
-    /// gauge. Relies on [`Self::hold_charge_current`] having disabled the
+    /// gauge. Relies on [`Self::hold_charge_limits`] having disabled the
     /// watchdog, whose expiry would restore the 256 mA default cutoff.
     pub async fn limit_termination(
         &mut self,

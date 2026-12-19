@@ -666,11 +666,13 @@ off or its battery is empty.
 
 The BQ25896 keeps every setting in volatile registers. A power-on reset,
 `REG_RST`, or expiry of its I2C watchdog restores the **2048 mA** fast-charge
-default, well above 1C for the 1500 mAh cell. Startup therefore disables the
-charger watchdog, which the firmware does not service, and sets the fast-charge
-current to **704 mA** (LilyGo's setting, about 0.47C), reading both back. Each
-periodic battery poll checks them again and logs any reset it repairs, so a
-raw I2C change to either register is overridden within one poll interval.
+default, well above 1C for the 1500 mAh cell, and the **4208 mV** charge
+voltage default. Startup therefore disables the charger watchdog, which the
+firmware does not service, sets the fast-charge current to **704 mA** (LilyGo's
+setting, about 0.47C) and the charge voltage limit to **4192 mV** (the value
+read from these boards), and reads each back. Each periodic battery poll checks
+them again and logs any reset it repairs, so a raw I2C change to any of them is
+overridden within one poll interval.
 Before the firmware runs (power-up, ROM download mode, an image that fails to
 boot), a reset charger fast-charges at the default.
 
@@ -684,7 +686,7 @@ room for taper qualification and component tolerances, not to guarantee timing
 for every cell. The cutoff is read back and verified; the watchdog disabled
 above keeps its expiry from restoring the 256 mA default. The check
 does not change charge enable, termination enable, OTG, precharge current,
-voltage, safety timer, or JEITA policy. It also reconnects the battery power
+safety timer, or JEITA policy. It also reconnects the battery power
 path after shipping mode and enables the ADC for telemetry.
 
 A gauge read failure or a threshold below 86 mA (no supported cutoff provides

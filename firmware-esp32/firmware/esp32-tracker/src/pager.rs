@@ -237,10 +237,11 @@ pub async fn power_up(
         .start_telemetry()
         .await
         .expect("Pager battery telemetry initialization");
-    // Until this runs, a reset charger fast-charges at its 2048 mA default.
+    // Until this runs, a reset charger fast-charges at its 2048 mA and
+    // 4208 mV defaults.
     // A failure is reported, not fatal: the battery task retries it.
-    if let Err(error) = battery.hold_charge_current().await {
-        println!("pager charger: FAILED to set charge current {error:?}");
+    if let Err(error) = battery.hold_charge_limits().await {
+        println!("pager charger: FAILED to set charge limits {error:?}");
     }
     let reading = battery.read().await.unwrap_or(board_battery::Reading {
         voltage_mv: None,
@@ -585,10 +586,10 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
         if periodic {
             // Catch a charger reset while running, which would otherwise
             // fast-charge at 2048 mA until the next boot.
-            match battery.hold_charge_current().await {
-                Ok(true) => println!("pager charger: reset detected; charge current restored"),
+            match battery.hold_charge_limits().await {
+                Ok(true) => println!("pager charger: reset detected; charge limits restored"),
                 Ok(false) => {}
-                Err(error) => println!("pager charger: FAILED to set charge current {error:?}"),
+                Err(error) => println!("pager charger: FAILED to set charge limits {error:?}"),
             }
             crate::input_gate::power_sample(
                 match sample.get(umsh_ulcp::ids::prop::BATTERY_CURRENT) {
