@@ -2194,13 +2194,15 @@ impl<
             if !slot.counter_persistence_enabled() {
                 continue;
             }
-            pending
-                .push((
-                    LocalIdentityId(index as u8),
-                    slot.identity().public_key().0,
-                    target,
-                ))
-                .expect("identity enumeration must fit configured identity capacity");
+            let entry = (
+                LocalIdentityId(index as u8),
+                slot.identity().public_key().0,
+                target,
+            );
+            assert!(
+                pending.push(entry).is_ok(),
+                "identity enumeration must fit configured identity capacity"
+            );
         }
 
         let mut wrote = 0usize;

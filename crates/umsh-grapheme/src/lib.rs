@@ -12,7 +12,7 @@
 #![no_std]
 
 // Run the embedded implementation in this crate's tests alongside the
-// upstream reference. Keep the upstream cursor source byte-for-byte intact.
+// upstream reference. The only cursor edits are in tools/checked-slices.patch.
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 #[allow(dead_code, clippy::collapsible_if, clippy::manual_is_multiple_of)]
 #[rustfmt::skip]
@@ -85,7 +85,7 @@ pub fn cut(text: &str, max: usize) -> &str {
         }
         end = next;
     }
-    &text[..end]
+    text.get(..end).expect("UTF-8 boundary")
 }
 
 /// The length of the longest prefix of `bytes` that is at most `max` bytes

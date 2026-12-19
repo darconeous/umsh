@@ -32,9 +32,7 @@ impl<R: Reader> Sensors<R> {
             inventory: TemperatureInventory::new(),
             reader,
         };
-        sensors
-            .register(Source::McuDie, "MCU die")
-            .expect("initial die sensor fits");
+        sensors.register_fixed(Source::McuDie, "MCU die");
         sensors
     }
 
@@ -44,20 +42,20 @@ impl<R: Reader> Sensors<R> {
         let mut sensors = Self::new(reader);
         #[cfg(all(target_os = "none", feature = "board-techo"))]
         if super::bme280::SENSOR.address().is_some() {
-            sensors
-                .register(Source::Bme280, "BME280")
-                .expect("BME280 fits");
+            sensors.register_fixed(Source::Bme280, "BME280");
         }
         #[cfg(feature = "t1000e")]
         {
-            sensors
-                .register(Source::BoardNtc, "Board NTC")
-                .expect("NTC fits");
-            sensors
-                .register(Source::RadioDie, "LoRa die")
-                .expect("radio fits");
+            sensors.register_fixed(Source::BoardNtc, "Board NTC");
+            sensors.register_fixed(Source::RadioDie, "LoRa die");
         }
         sensors
+    }
+
+    fn register_fixed(&mut self, source: Source, name: &str) {
+        if let Err(status) = self.register(source, name) {
+            panic!("fixed temperature sensor {name}: ULCP status {}", status.0);
+        }
     }
 
     /// Future discovery registers through this owner, retaining existing slots

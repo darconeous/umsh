@@ -1,12 +1,17 @@
 # Grapheme boundaries
 
-Bare-metal ARM firmware carries the unmodified grapheme cursor from
+Bare-metal ARM firmware carries the grapheme cursor from
 [unicode-segmentation 1.13.3](https://crates.io/crates/unicode-segmentation/1.13.3)
 in `src/upstream/` with its copyright and licenses. The cursor reads the
 same Unicode 17 properties through `src/tables.rs`. Its table packs short
 ranges into four bytes each and computes Hangul syllable classes directly.
 Other targets use the published crate. Unit tests run the embedded cursor
 alongside the published implementation.
+
+The maintenance tool applies `tools/checked-slices.patch` to the upstream
+cursor. Using `str::get` with a fixed panic message preserves UTF-8 and
+bounds checks without linking the full string index error formatter.
+Review this patch when updating the cursor.
 
 ## Updating Unicode
 

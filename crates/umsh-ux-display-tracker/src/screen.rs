@@ -1081,14 +1081,14 @@ fn version_lines<'a>(font: &FontRenderer, version: &'a str, width: i32) -> ([&'a
             end = at + cluster.len();
         }
         if index == 2 {
-            *line = &remaining[..end];
+            *line = remaining.get(..end).expect("UTF-8 boundary");
             return (lines, true);
         }
-        if let Some(hyphen) = remaining[..end].rfind('-') {
+        if let Some(hyphen) = remaining.get(..end).expect("UTF-8 boundary").rfind('-') {
             end = hyphen + 1;
         }
-        *line = &remaining[..end];
-        remaining = &remaining[end..];
+        *line = remaining.get(..end).expect("UTF-8 boundary");
+        remaining = remaining.get(end..).expect("UTF-8 boundary");
     }
     (lines, false)
 }
@@ -1498,10 +1498,11 @@ fn measure(font: &FontRenderer, text: &str) -> i32 {
         if glyph == Glyph::Ascii {
             continue;
         }
-        width += ascii_width(font, &text[run..start]) + special_width(font, glyph);
+        width += ascii_width(font, text.get(run..start).expect("UTF-8 boundary"))
+            + special_width(font, glyph);
         run = start + cluster.len();
     }
-    width + ascii_width(font, &text[run..])
+    width + ascii_width(font, text.get(run..).expect("UTF-8 boundary"))
 }
 
 /// The longest prefix of `text` that fits in `max` pixels, and whether it
@@ -1521,7 +1522,7 @@ fn fitted<'a>(font: &FontRenderer, text: &'a str, max: i32) -> (&'a str, bool) {
         }
         end = at + cluster.len();
     }
-    (text[..end].trim_end(), true)
+    (text.get(..end).expect("UTF-8 boundary").trim_end(), true)
 }
 
 /// Draw `text` with its baseline's left end at `at`, returning its width.
@@ -1548,12 +1549,24 @@ where
         if glyph == Glyph::Ascii {
             continue;
         }
-        x += draw_ascii(c, font, &text[run..start], Point::new(x, at.y), ink);
+        x += draw_ascii(
+            c,
+            font,
+            text.get(run..start).expect("UTF-8 boundary"),
+            Point::new(x, at.y),
+            ink,
+        );
         draw_special(c, font, glyph, Point::new(x, at.y), ink);
         x += special_width(font, glyph);
         run = start + cluster.len();
     }
-    x += draw_ascii(c, font, &text[run..], Point::new(x, at.y), ink);
+    x += draw_ascii(
+        c,
+        font,
+        text.get(run..).expect("UTF-8 boundary"),
+        Point::new(x, at.y),
+        ink,
+    );
     x - at.x
 }
 
@@ -2364,7 +2377,7 @@ where
         if compact {
             // Two groups of three read back more reliably than six in a
             // row, and the OLED has the width to spare for the gap.
-            let (a, b) = digits.split_at(3);
+            let (a, b) = digits.split_at_checked(3).expect("six-digit PIN");
             let gap = 10;
             let half = measure(&style.huge, a);
             let x = (w - 2 * half - gap) / 2;
@@ -2754,7 +2767,7 @@ where
             let _ = line.push(ch);
             taken += ch.len_utf8();
         }
-        rest = &rest[taken..];
+        rest = rest.get(taken..).expect("UTF-8 boundary");
         centered(c, font, &line, Point::new(w / 2, base), w);
         base += pitch;
     }

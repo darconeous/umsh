@@ -1,0 +1,52 @@
+--- a/crates/umsh-grapheme/src/upstream/grapheme.rs
++++ b/crates/umsh-grapheme/src/upstream/grapheme.rs
+@@ -100,3 +100,3 @@ impl<'a> Graphemes<'a> {
+     pub fn as_str(&self) -> &'a str {
+-        &self.string[self.cursor.cur_cursor()..self.cursor_back.cur_cursor()]
++        self.string.get(self.cursor.cur_cursor()..self.cursor_back.cur_cursor()).expect("UTF-8 boundary")
+     }
+@@ -120,3 +120,3 @@ impl<'a> Iterator for Graphemes<'a> {
+         let next = self.cursor.next_boundary(self.string, 0).unwrap().unwrap();
+-        Some(&self.string[start..next])
++        Some(self.string.get(start..next).expect("UTF-8 boundary"))
+     }
+@@ -136,3 +136,3 @@ impl<'a> DoubleEndedIterator for Graphemes<'a> {
+             .unwrap();
+-        Some(&self.string[prev..end])
++        Some(self.string.get(prev..end).expect("UTF-8 boundary"))
+     }
+@@ -618,3 +618,3 @@ impl GraphemeCursor {
+         if self.cat_after.is_none() {
+-            let ch = chunk[offset_in_chunk..].chars().next().unwrap();
++            let ch = chunk.get(offset_in_chunk..).expect("UTF-8 boundary").chars().next().unwrap();
+             self.cat_after = Some(self.grapheme_category(ch));
+@@ -637,3 +637,3 @@ impl GraphemeCursor {
+         if self.cat_before.is_none() {
+-            let ch = chunk[..offset_in_chunk].chars().next_back().unwrap();
++            let ch = chunk.get(..offset_in_chunk).expect("UTF-8 boundary").chars().next_back().unwrap();
+             self.cat_before = Some(self.grapheme_category(ch));
+@@ -648,3 +648,3 @@ impl GraphemeCursor {
+             PairResult::InCbConsonant => {
+-                self.handle_incb_consonant(&chunk[..offset_in_chunk], chunk_start);
++                self.handle_incb_consonant(chunk.get(..offset_in_chunk).expect("UTF-8 boundary"), chunk_start);
+                 self.is_boundary_result()
+@@ -655,3 +655,3 @@ impl GraphemeCursor {
+                 }
+-                self.handle_regional(&chunk[..offset_in_chunk], chunk_start);
++                self.handle_regional(chunk.get(..offset_in_chunk).expect("UTF-8 boundary"), chunk_start);
+                 self.is_boundary_result()
+@@ -659,3 +659,3 @@ impl GraphemeCursor {
+             PairResult::Emoji => {
+-                self.handle_emoji(&chunk[..offset_in_chunk], chunk_start, false);
++                self.handle_emoji(chunk.get(..offset_in_chunk).expect("UTF-8 boundary"), chunk_start, false);
+                 self.is_boundary_result()
+@@ -706,3 +706,3 @@ impl GraphemeCursor {
+         }
+-        let mut iter = chunk[self.offset.saturating_sub(chunk_start)..].chars();
++        let mut iter = chunk.get(self.offset.saturating_sub(chunk_start)..).expect("UTF-8 boundary").chars();
+         let mut ch = match iter.next() {
+@@ -796,3 +796,3 @@ impl GraphemeCursor {
+         }
+-        let mut iter = chunk[..self.offset.saturating_sub(chunk_start)]
++        let mut iter = chunk.get(..self.offset.saturating_sub(chunk_start)).expect("UTF-8 boundary")
+             .chars()
