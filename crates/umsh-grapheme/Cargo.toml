@@ -7,5 +7,6 @@ license.workspace = true
 repository.workspace = true
 documentation = "https://darconeous.github.io/umsh/docs/rust/umsh_grapheme/"
 
-[dependencies]
-unicode-segmentation = { version = "1.12", default-features = false }
+[target.'cfg(not(all(target_arch = "arm", target_os = "none")))'.dependencies]
+# Keep this in sync with the embedded cursor and table generator.
+unicode-segmentation = { version = "=1.13.3", default-features = false }

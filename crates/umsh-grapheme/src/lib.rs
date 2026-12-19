@@ -11,11 +11,28 @@
 
 #![no_std]
 
+// Run the embedded implementation in this crate's tests alongside the
+// upstream reference. Keep the upstream cursor source byte-for-byte intact.
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+#[allow(dead_code, clippy::collapsible_if, clippy::manual_is_multiple_of)]
+#[rustfmt::skip]
+#[path = "upstream/grapheme.rs"]
+mod grapheme;
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod tables;
+
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+use grapheme::Graphemes;
+#[cfg(not(any(test, all(target_arch = "arm", target_os = "none"))))]
 use unicode_segmentation::{Graphemes, UnicodeSegmentation};
 
 /// The extended grapheme clusters of `text`, in order.
 pub fn clusters(text: &str) -> Clusters<'_> {
-    Clusters(text.graphemes(true))
+    #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+    let iter = grapheme::new_graphemes(text, true);
+    #[cfg(not(any(test, all(target_arch = "arm", target_os = "none"))))]
+    let iter = text.graphemes(true);
+    Clusters(iter)
 }
 
 /// The extended grapheme clusters of a text, from [`clusters`].
@@ -88,6 +105,23 @@ pub fn first_cluster(text: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use unicode_segmentation::UnicodeSegmentation;
+
+    #[test]
+    fn compact_clusters_match_the_reference_in_both_directions() {
+        for text in [
+            "",
+            "abc\r\nxyz",
+            "a\u{301}👨‍👩‍👧👍🏽🇧🇷🇫🇷🇨",
+            "각가힣힤\u{1100}\u{1161}\u{11a8}",
+            "\u{abff}가\u{d7a4}히\u{d7a3}",
+            "क्‍ष क्‌ष ক্ষि",
+            "中\u{e0100}文\u{10ffff}",
+        ] {
+            assert!(clusters(text).eq(text.graphemes(true)));
+            assert!(clusters(text).rev().eq(text.graphemes(true).rev()));
+        }
+    }
 
     #[test]
     fn cut_keeps_clusters_whole() {
