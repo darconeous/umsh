@@ -38,7 +38,8 @@ INSTALLED = g.fields(FIXTURE["snapshot"])
 class Gauge:
     def __init__(self, values=FACTORY, fail=False, corrupt=False, cycles=3):
         self.synced = True
-        self.op = 0xA2
+        # INITCOMP and FULL_ACCESS, with BTPINT (bit 7) clear.
+        self.op = 0x22
         self.controls = []
         self.commits = 0
         self.cleanup_timeout = 1

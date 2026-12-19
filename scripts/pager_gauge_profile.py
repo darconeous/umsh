@@ -310,7 +310,8 @@ def apply(link, initial, changes, directory, reseed=False):
             journal['reinitialization_attempted'] = True
         record()
         link.control(0x0091 if reinitialize else 0x0092)
-        link.wait_status(0x480 if reinitialize else 0x400, 0x80 if reinitialize else 0)
+        # INITCOMP is bit 5 (TI SLUUBD4A table 2-7); bit 7 is BTPINT.
+        link.wait_status(0x420 if reinitialize else 0x400, 0x20 if reinitialize else 0)
         entered = False
         link.deadline = None
 
@@ -371,7 +372,7 @@ def apply(link, initial, changes, directory, reseed=False):
             require(after['properties']['battery-full-capacity']['value'] == 1610,
                     'Live full capacity did not adopt the seed.')
         journal['cycle_count_after'] = link.cycle_count()
-        journal.update(state='verified', phase='complete', final_operation_status=link.wait_status(0x486, 0x82),
+        journal.update(state='verified', phase='complete', final_operation_status=link.wait_status(0x426, 0x22),
                        calibration_preserved=True, neighboring_bytes_preserved=True,
                        otp_written=False, dod_at_edv2_written=False)
         live_fcc = after['properties']['battery-full-capacity']['value']

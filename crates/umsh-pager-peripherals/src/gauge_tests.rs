@@ -99,7 +99,9 @@ fn defaults() -> Config {
 }
 
 const CFGUPDATE: u16 = 0x400;
-const INITCOMP: u16 = 0x80;
+const INITCOMP: u16 = 0x20;
+/// BTPINT, which no install may wait on: clear here, as it often is.
+const BTPINT: u16 = 0x80;
 const FULL_ACCESS: u16 = 2;
 
 /// A BQ27220 in FULL_ACCESS: its RAM, OperationStatus, and the MAC window.
@@ -367,6 +369,7 @@ fn stock_install_keeps_learned_capacity_and_cycle_count() {
     assert_eq!(after, expected);
     assert_eq!(sim.config(), expected);
     assert_eq!(sim.op, INITCOMP | FULL_ACCESS);
+    assert_eq!(sim.op & BTPINT, 0);
     assert_eq!(classify(&after), Setup::Profile);
 }
 

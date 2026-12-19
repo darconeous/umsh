@@ -414,8 +414,9 @@ const FACTORY: [(usize, u32); 36] = [
 /// and after so that nothing beside them changes.
 const WINDOWS: [u16; 3] = [0x9251, 0x929a, 0x92b4];
 
-/// OperationStatus INITCOMP: gauging initialized.
-const INITIALIZED: u16 = 0x80;
+/// OperationStatus INITCOMP: gauging initialized (TI SLUUBD4A table 2-7).
+/// Bit 7 beside it is BTPINT, a threshold flag that says nothing of this.
+const INITIALIZED: u16 = 0x20;
 
 /// How `config` is set up. Every profile parameter must hold either its
 /// installed value or TI's default (or, for design capacity, LilyGo's
