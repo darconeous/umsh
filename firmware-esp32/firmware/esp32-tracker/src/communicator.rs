@@ -287,8 +287,12 @@ async fn interface(
                 // of touch moves takes one layout.
                 let began = Instant::now();
                 let mut next = Some(first);
+                // Letting go of what lost input held is no one's doing,
+                // and lights nothing.
+                let mut used = false;
                 while let Some(input) = next {
                     next = INPUT.try_receive().ok();
+                    used |= input != Input::LetGo;
                     input::apply_before(app, input, next.as_ref(), now());
                 }
                 costs.stepped(Instant::now() - began);
@@ -301,8 +305,10 @@ async fn interface(
                 // button does.
                 if app.state().lock.wants_dark() {
                     app.state_mut().lock_control(&mut attention, now())
-                } else {
+                } else if used {
                     attention.wake(now())
+                } else {
+                    None
                 }
             }
             Either4::Second(Either3::First(())) => attention.wake(now()),

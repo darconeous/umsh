@@ -317,6 +317,14 @@ impl Keyboard {
         }
     }
 
+    /// Input was lost on its way here, perhaps a modifier coming up: both
+    /// are let go of, without the tap letting go would be. What is armed
+    /// or locked stays.
+    pub fn let_go(&mut self) {
+        self.shift.down = false;
+        self.alt.down = false;
+    }
+
     fn tap(&mut self, modifier: Modifier, now: u64) {
         // Either lock is released by a tap of either, which arms nothing.
         if self.shift.latch == Latch::Locked || self.alt.latch == Latch::Locked {
@@ -574,6 +582,43 @@ mod tests {
         assert_eq!(k.latches(), (Latch::Off, Latch::Locked), "symbol lock");
         assert_eq!(k.letter('q', Some('1')), '1');
         assert_eq!(k.space(1300, ON), Spaced::Space);
+    }
+
+    #[test]
+    fn letting_go_after_lost_input_taps_nothing_and_keeps_latches() {
+        // Held and unused: letting it go this way is no tap.
+        let mut k = prose();
+        k.modifier(Modifier::Alt, true, 0);
+        k.let_go();
+        assert!(!k.alt_held());
+        assert_eq!(k.latches(), (Latch::Off, Latch::Off));
+        assert_eq!(k.letter('q', Some('1')), 'q');
+        // Its own letting go, coming late, is nothing either.
+        k.modifier(Modifier::Alt, false, 100);
+        assert_eq!(k.latches(), (Latch::Off, Latch::Off));
+
+        // Both held: no lock, as a tap of one under the other would be.
+        k.modifier(Modifier::Shift, true, 1000);
+        k.modifier(Modifier::Alt, true, 1000);
+        k.let_go();
+        assert_eq!(k.latches(), (Latch::Off, Latch::Off));
+
+        // A lock set before stays.
+        tap(&mut k, Modifier::Shift, 2000);
+        tap(&mut k, Modifier::Shift, 2100);
+        k.modifier(Modifier::Alt, true, 2200);
+        k.let_go();
+        assert_eq!(k.latches(), (Latch::Locked, Latch::Off));
+        assert!(!k.alt_held());
+        tap(&mut k, Modifier::Shift, 3000);
+
+        // Shift armed, Alt held and let go of: Alt's late letting go
+        // neither locks Shift nor disarms it.
+        tap(&mut k, Modifier::Shift, 4000);
+        k.modifier(Modifier::Alt, true, 4100);
+        k.let_go();
+        k.modifier(Modifier::Alt, false, 4200);
+        assert_eq!(k.latches(), (Latch::Once, Latch::Off));
     }
 
     #[test]

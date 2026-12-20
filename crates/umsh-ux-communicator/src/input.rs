@@ -57,6 +57,10 @@ pub enum Input {
         modifier: Modifier,
         down: bool,
     },
+    /// Input was lost on its way here: whatever is held, a modifier, the
+    /// wheel, or a finger, is let go of without what letting go would do.
+    /// A modifier is not tapped, and a press selects nothing.
+    LetGo,
     /// Text from a keyboard that applies its own modifiers. Only the
     /// typing aids apply to it.
     Character(char),
@@ -215,10 +219,17 @@ pub fn apply_before(app: &mut impl Interface, input: Input, next: Option<&Input>
     if !matches!(input, Input::Repeat | Input::Modifier { .. }) {
         app.state_mut().untracked().repeating = None;
     }
-    // Neither depends on focus, and both apply while locked.
+    // None of these depends on focus, and each applies while locked.
     match input {
         Input::Latches { shift, symbol } => {
             app.state_mut().keyboard.report(shift, symbol);
+            app.finalize_view();
+            return;
+        }
+        Input::LetGo => {
+            let busy = app.state().conversation_busy();
+            let_go(app);
+            reoffer(app, busy);
             app.finalize_view();
             return;
         }
@@ -397,6 +408,21 @@ fn turn_keyboard(state: &mut Tracked<'_, State>) -> bool {
     alt
 }
 
+/// Input was lost: what is held is let go of, without what letting go
+/// would do. A press or touch under way does nothing, and a finger
+/// scrolling the character picker lets go of it.
+fn let_go(app: &mut impl Interface) {
+    let mut state = app.state_mut();
+    let was = state.keyboard;
+    let s = state.untracked();
+    s.keyboard.let_go();
+    s.forget_press();
+    if let Some(picker) = s.picker.as_mut() {
+        picker.touch_cancel();
+    }
+    mark_keyboard(&mut state, was);
+}
+
 /// A key that types nothing the aids follow was pressed.
 fn other_key(app: &mut impl Interface) {
     let mut state = app.state_mut();
@@ -451,6 +477,7 @@ fn locked(app: &mut impl Interface, input: Input, now: u64) {
         | Input::Character(_)
         | Input::Repeat
         | Input::Latches { .. }
+        | Input::LetGo
         | Input::Mute
         | Input::Picker => {}
         #[cfg(feature = "touch")]
@@ -741,7 +768,7 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
             state.prepare_typing();
             state.open_picker_to_type();
         }
-        Input::Latches { .. } | Input::Mute => {}
+        Input::Latches { .. } | Input::LetGo | Input::Mute => {}
         #[cfg(feature = "touch")]
         Input::Touch { .. } | Input::Zoom { .. } => {}
     }
@@ -917,7 +944,7 @@ fn pick(app: &mut impl Interface, input: Input, now: u64) {
                 picker.type_letter(c);
             }
         }
-        Input::Release | Input::Repeat | Input::Latches { .. } | Input::Mute => {}
+        Input::Release | Input::Repeat | Input::Latches { .. } | Input::LetGo | Input::Mute => {}
         #[cfg(feature = "touch")]
         Input::Touch { .. } | Input::Zoom { .. } => {}
     }

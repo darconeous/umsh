@@ -1766,6 +1766,29 @@ fn turning_with_alt_held_while_locked_sets_brightness_not_the_bar() {
 }
 
 #[test]
+fn a_let_go_while_locked_turns_toward_unlocking_again() {
+    let mut app = app!();
+    let level = |app: &App| brightness_level(app.state().node.brightness());
+    let before = level(&app);
+    lock(&mut app);
+    quick(
+        &mut app,
+        &[
+            Input::Modifier {
+                modifier: Modifier::Alt,
+                down: true,
+            },
+            Input::LetGo,
+            Input::Turn(2),
+        ],
+    );
+    assert_eq!(level(&app), before);
+    if BOARD.controls.unlock == Unlock::TurnThenPress {
+        assert_eq!(app.state().lock.steps, 2);
+    }
+}
+
+#[test]
 fn a_group_send_ends_at_sent() {
     let mut app = app!();
     open_chat(&mut app, TRAIL_CREW);
@@ -4585,6 +4608,40 @@ fn turning_with_alt_held_sets_brightness() {
     // Focus did not move, and letting go of Alt armed nothing.
     assert_eq!(focus(app.state()), Some(keys::chat(RIDGE)));
     assert_eq!(app.state().keyboard.latches(), (Latch::Off, Latch::Off));
+}
+
+#[test]
+fn a_let_go_after_lost_input_ends_alt_turning_and_taps_nothing() {
+    let mut app = app!();
+    let before = brightness_level(app.state().node.brightness());
+    // Alt's own letting go was lost on the way.
+    run(
+        &mut app,
+        &[
+            Input::Modifier {
+                modifier: Modifier::Alt,
+                down: true,
+            },
+            Input::LetGo,
+            Input::Turn(1),
+        ],
+    );
+    assert_eq!(brightness_level(app.state().node.brightness()), before);
+    assert_ne!(focus(app.state()), Some(keys::chat(RIDGE)));
+    assert_eq!(app.state().keyboard.latches(), (Latch::Off, Latch::Off));
+}
+
+#[test]
+fn a_let_go_after_lost_input_lets_go_of_a_press_without_selecting() {
+    let mut app = app!();
+    let screens = app.state().screens.len();
+    // The wheel's coming back up was lost, and comes late.
+    for input in [Input::Press, Input::LetGo, Input::Release] {
+        input::apply(&mut app, input, tick(100));
+    }
+    assert_eq!(app.state().screens.len(), screens);
+    assert_eq!(focus(app.state()), Some(keys::chat(RIDGE)));
+    assert!(app.state().press.is_none());
 }
 
 #[test]

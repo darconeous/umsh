@@ -263,6 +263,25 @@ fn tapping_transmit_power_opens_it_being_edited() {
 }
 
 #[test]
+fn a_let_go_cancels_a_touch_whose_end_was_lost() {
+    use input::TouchPhase::{Ended, Started};
+    let mut app = app!();
+    open_lora(&mut app);
+    turn_to(&mut app, keys::TRANSMIT_POWER);
+    let row = middle_of(&mut app, keys::TRANSMIT_POWER);
+    apply_touch(&mut app, Started, row, tick(100));
+    input::apply(&mut app, Input::LetGo, tick(10));
+    assert_eq!(app.state().touch, None);
+    // Held past its hold time, it presses nothing; its end, coming late,
+    // taps nothing.
+    let now = tick(2000);
+    expire(&mut app, now);
+    apply_touch(&mut app, Ended, row, tick(10));
+    assert_eq!(focus(app.state()), Some(keys::TRANSMIT_POWER));
+    assert!(!app.state().keyboard.active());
+}
+
+#[test]
 fn the_lock_screen_takes_no_touch() {
     use input::TouchPhase::{Ended, Started};
     let mut app = app!();

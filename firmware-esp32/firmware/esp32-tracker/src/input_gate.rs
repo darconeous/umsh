@@ -37,10 +37,15 @@ static INPUT_OVERFLOW: AtomicBool = AtomicBool::new(false);
 /// raises it, and locks on timeout alone.
 pub(crate) static LOCK: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
-/// Room in the interface's queue that touch moves leave free, so that a
-/// touch's start and end always fit.
+/// Room in the interface's queue that only a let-go takes, so that one
+/// always fits behind what is queued when an overflow drops what follows.
 #[cfg(feature = "communicator")]
-const TOUCH_MOVE_RESERVE: usize = 2;
+const LET_GO_RESERVE: usize = 1;
+
+/// Room in the interface's queue that touch moves leave free, so that a
+/// touch's start and end always fit, and a let-go behind them.
+#[cfg(feature = "communicator")]
+const TOUCH_MOVE_RESERVE: usize = 2 + LET_GO_RESERVE;
 
 /// Where navigation goes once the display is ready for it. A touch move
 /// the interface has no room for is dropped, not counted as an overflow:
@@ -50,21 +55,43 @@ fn forward(item: Item) -> bool {
     #[cfg(feature = "communicator")]
     let sent = {
         let input = board_input::to_input(item);
-        if input.is_touch_move() && communicator::INPUT.free_capacity() <= TOUCH_MOVE_RESERVE {
+        let free = communicator::INPUT.free_capacity();
+        if input.is_touch_move() && free <= TOUCH_MOVE_RESERVE {
             return true;
         }
-        communicator::INPUT.try_send(input).is_ok()
+        let room = free > LET_GO_RESERVE || input == umsh_ux_communicator::input::Input::LetGo;
+        room && communicator::INPUT.try_send(input).is_ok()
     };
     #[cfg(not(feature = "communicator"))]
     let sent = UI_INPUT_CH.try_send(item).is_ok();
     sent
 }
 
-fn clear_forwarded() {
-    #[cfg(feature = "communicator")]
-    communicator::INPUT.clear();
-    #[cfg(not(feature = "communicator"))]
-    UI_INPUT_CH.clear();
+/// Drops what is on its way to the interface: what is queued here, and
+/// what the interface has yet to take too where `forwarded`. What was
+/// dropped may have let go of something the interface holds, a modifier
+/// or the wheel, so the interface is told to let go of whatever it holds,
+/// without what letting go would do, after what it still has to take.
+fn discard(forwarded: bool) {
+    critical_section::with(|_| {
+        // What an overflow lost is dropped here, and let go of.
+        INPUT_OVERFLOW.store(false, Ordering::Release);
+        NAVIGATION_PENDING.store(false, Ordering::Release);
+        NAVIGATION.clear();
+        #[cfg(feature = "communicator")]
+        {
+            if forwarded {
+                communicator::INPUT.clear();
+            }
+            // Emptied, or with room kept for it. Full, it ends with a
+            // let-go already, as only a let-go takes the last room.
+            let _ = communicator::INPUT.try_send(umsh_ux_communicator::input::Input::LetGo);
+        }
+        #[cfg(not(feature = "communicator"))]
+        if forwarded {
+            UI_INPUT_CH.clear();
+        }
+    });
 }
 
 /// A locate alert began or ended: what was queued is dropped. Only the
@@ -72,10 +99,8 @@ fn clear_forwarded() {
 #[cfg(feature = "board-tlora-pager")]
 pub fn discard_navigation() {
     critical_section::with(|_| {
-        NAVIGATION_PENDING.store(false, Ordering::Release);
-        NAVIGATION.clear();
-        clear_forwarded();
         // A gesture spanning an alert boundary is consumed in its entirety.
+        discard(true);
         board_input::resync();
     });
 }
@@ -249,23 +274,32 @@ pub async fn navigation_task() {
         if control(|c| c.policy.mode == Mode::Shutdown) {
             return;
         }
-        if INPUT_OVERFLOW.swap(false, Ordering::AcqRel) {
-            NAVIGATION.clear();
-            clear_forwarded();
+        if INPUT_OVERFLOW.load(Ordering::Acquire) {
+            discard(false);
             debug_log(format_args!(
                 "input: overflow; pending navigation discarded"
             ));
             continue;
         }
-        if board_input::alert_active() || !NAVIGATION_PENDING.swap(false, Ordering::AcqRel) {
-            continue;
-        }
         // The input wakes the interface itself, which keeps the panel lit
         // for it. No wake is raised beside it: one left over after an input
         // that darkened the panel would light it again.
-        // Do not suspend with an already-dequeued input across an alert edge.
-        if !forward(input) {
-            INPUT_OVERFLOW.store(true, Ordering::Release);
+        // Do not suspend with an already-dequeued input across an alert
+        // edge, and forward it in the same critical section as the check:
+        // a discard runs wholly before it, which drops it, or wholly after
+        // it, whose letting go then follows it. This holds as every
+        // discard runs on this task's executor, so none lands between the
+        // receive and the store of NAVIGATION_PENDING above.
+        let overflowed = critical_section::with(|_| {
+            let dropped =
+                board_input::alert_active() || !NAVIGATION_PENDING.swap(false, Ordering::AcqRel);
+            !dropped && !forward(input)
+        });
+        if overflowed {
+            discard(false);
+            debug_log(format_args!(
+                "input: overflow; pending navigation discarded"
+            ));
         }
     }
 }

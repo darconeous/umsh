@@ -71,6 +71,9 @@ pub enum UiInput {
     },
     /// The key pressed last is still held, and repeats.
     Repeat,
+    /// Input was lost on its way: what is held is let go of, without what
+    /// letting go would do.
+    LetGo,
 }
 
 /// A keyboard's modifier keys.
@@ -725,7 +728,8 @@ impl UiModel {
                 | UiInput::Key { .. }
                 | UiInput::Space
                 | UiInput::Modifier { .. }
-                | UiInput::Repeat,
+                | UiInput::Repeat
+                | UiInput::LetGo,
             ) => None,
             (Page::WifiNetworks { .. }, UiInput::Back)
             | (Page::WifiNetworks { selected: None }, UiInput::Select) => {

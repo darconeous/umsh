@@ -93,6 +93,7 @@ pub(crate) fn to_input(input: UiInput) -> umsh_ux_communicator::input::Input {
         UiInput::Key { plain, alt } => Input::Key { plain, alt },
         UiInput::Space => Input::Space,
         UiInput::Repeat => Input::Repeat,
+        UiInput::LetGo => Input::LetGo,
         UiInput::Modifier { modifier, down } => Input::Modifier {
             modifier: match modifier {
                 KeyModifier::Shift => Modifier::Shift,
@@ -378,6 +379,20 @@ impl Modifiers {
             send(input);
         }
     }
+
+    /// The controller lost key events, or was set up afresh, which lets
+    /// go of every key without reporting it: a modifier whose going down
+    /// reached the interface is let go of there, after what is already on
+    /// its way, and is not tapped. The tracker's menus hold no modifier.
+    fn lost(&mut self) {
+        let held = core::mem::take(&mut self.delivered) != [false; 2];
+        #[cfg(feature = "communicator")]
+        if held {
+            send(UiInput::LetGo);
+        }
+        #[cfg(not(feature = "communicator"))]
+        let _ = held;
+    }
 }
 
 /// Key repeat's delay and interval in milliseconds, the delay in the high
@@ -524,9 +539,12 @@ async fn run_keyboard(irq: &mut Input<'static>, bus: &'static board::I2cBus) {
                 match event {
                     Some(KeyEvent::Enter) => finish_gesture(UiInput::Enter, start_gesture()),
                     Some(KeyEvent::Modifier { modifier, down }) => modifiers.event(modifier, down),
-                    Some(KeyEvent::Overflow) => debug_log(format_args!(
-                        "pager: keyboard FIFO overflow; keyboard gestures discarded"
-                    )),
+                    Some(KeyEvent::Overflow) => {
+                        modifiers.lost();
+                        debug_log(format_args!(
+                            "pager: keyboard FIFO overflow; keyboard gestures discarded"
+                        ));
+                    }
                     Some(_) => {}
                     None if irq.is_high() => return Ok(()),
                     None => {}
@@ -548,6 +566,7 @@ async fn run_keyboard(irq: &mut Input<'static>, bus: &'static board::I2cBus) {
                 // the controller holds, and lets go of every key.
                 initialized = false;
                 repeater.stop();
+                modifiers.lost();
                 debug_log(format_args!(
                     "pager: keyboard {fault:?}; retry in {} ms",
                     retry.as_millis()

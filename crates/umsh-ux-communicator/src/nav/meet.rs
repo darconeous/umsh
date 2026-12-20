@@ -617,7 +617,7 @@ impl State {
     /// moved, or the screen changed, under it. The interface is told the
     /// touch was canceled ([`State::forgotten_touch`]), or its own hold
     /// would still press what the finger rests on.
-    fn forget_press(&mut self) {
+    pub(crate) fn forget_press(&mut self) {
         self.press = None;
         if let Some(hold) = self.touch.take() {
             self.forgotten_touch = Some(hold.at);
