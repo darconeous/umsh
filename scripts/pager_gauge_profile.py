@@ -12,15 +12,19 @@ macOS/Linux; Python 3.9+ standard library and a current umshctl on PATH.
 Profile: docs/hardware/t-lora-pager-bq27220-defaults.md.
 
 Default: inspect and preview, without writing configuration or resetting gauging.
-The firmware's configuration inspection may temporarily change access permissions.
+The firmware's configuration inspection unseals a sealed gauge for the read and
+seals it again. Sealed is the gauge's normal state: whether it applies, only
+inspects, or fails, the script seals the gauge when it finishes, where the link
+allows, since the firmware does not seal it on its own.
 Application backs up settings, commits single parameters, and verifies
 neighboring bytes. These are RAM-only changes, not OTP or firmware provisioning.
-Calibration, charge taper and security configuration are preserved. DOD-at-EDV2
-has no verified writable address and is not written.
+Calibration, the charge mode (charging voltage and taper) and security
+configuration are preserved. DOD-at-EDV2 has no verified writable address and
+is not written.
 
 Learned full capacity and the cycle count are kept: the gauge leaves each
 configuration session without reinitializing. --reseed-capacity also writes the
-1610-mAh full-capacity seed and reinitializes the gauge, which is the only way
+1500-mAh full-capacity seed and reinitializes the gauge, which is the only way
 the gauge adopts it; that discards learned capacity and has reset the cycle
 count. The journal records the cycle count before and after. Percentage can
 jump after a reseed; complete a recognized full charge before assessing accuracy.
@@ -61,11 +65,13 @@ import time
 from datetime import datetime
 from uuid import uuid4
 
+# Learned full capacity after a reseed: the design capacity.
+FULL_CAPACITY_SEED = 1500
 # Named field, RAM address, width, target. Values use big-endian byte order;
 # addresses/control words use little-endian. Calibration is outside this list.
 PARAMETERS = [
     ('battery_low', 0x9251, 2, 1000),
-    ('full_capacity', 0x929D, 2, 1610),
+    ('full_capacity', 0x929D, 2, FULL_CAPACITY_SEED),
     ('design_capacity', 0x929F, 2, 1500),
     ('fixed_edv0', 0x92B4, 2, 3120),
     ('fixed_edv1', 0x92B7, 2, 3340),
@@ -75,8 +81,11 @@ PARAMETERS = [
 ]
 SUPPORT = {'battery_id': 0, 'edv0_hold': 1, 'edv1_hold': 1,
            'reserve_capacity': 0, 'smoothing_config': 8,
-           'design_voltage': 3700, 'charging_voltage': 4200,
+           'design_voltage': 3700,
            'charge_efficiency': 100, 'discharge_efficiency': 100}
+# Gauge charging voltage of each charge mode (Full charge, Longer life),
+# which the firmware sets and this script leaves alone.
+CHARGING_VOLTAGES = (4200, 4096)
 WINDOWS = (0x9251, 0x929A, 0x92B4)
 PROMPT = re.compile(r'(?:^|\n)([^\n]* \((?:serial|ble|mesh|lan|tcp)\)> )$')
 ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
@@ -103,21 +112,34 @@ def fields(snapshot):
 
 
 def plan(values, reseed=False):
-    required = set(SUPPORT) | {item[0] for item in PARAMETERS}
+    required = set(SUPPORT) | {item[0] for item in PARAMETERS} | {'charging_voltage'}
     require(required <= values.keys(), 'Configuration snapshot is missing required fields.')
     mismatches = {k: {'actual': values[k], 'required': v}
                   for k, v in SUPPORT.items() if values[k] != v}
+    if values['charging_voltage'] not in CHARGING_VOLTAGES:
+        mismatches['charging_voltage'] = {'actual': values['charging_voltage'],
+                                          'required': list(CHARGING_VOLTAGES)}
     require(not mismatches, 'Supporting profile needs review: ' + json.dumps(mismatches))
     require(values['cedv_config'] in (0x102A, 0x1022),
             'Unexpected CEDV flags; refusing to overwrite unrelated flags.')
     changes = [p for p in PARAMETERS if p[0] != 'full_capacity' and values[p[0]] != p[3]]
     # The seed only takes effect through reinitialization, so it is written
     # only when one is requested.
-    if reseed and values['full_capacity'] != 1610:
+    if reseed and values['full_capacity'] != FULL_CAPACITY_SEED:
         changes.append(next(p for p in PARAMETERS if p[0] == 'full_capacity'))
     # Use the fixed documented ordering, enabling fixed EDVs last.
     names = {p[0] for p in changes}
     return [p for p in PARAMETERS if p[0] in names]
+
+
+def seal(link):
+    """Seal the gauge unless a configuration session is still open."""
+    status = link.status()
+    require(not status & 0x400, 'A configuration session is active; not sealing.')
+    if status & 6 != 6:
+        link.control(0x0030)
+        status = link.wait_status(6, 6)
+    return status
 
 
 def decode_block(address, block):
@@ -319,7 +341,7 @@ def apply(link, initial, changes, directory, reseed=False):
     try:
         journal['cycle_count_before'] = link.cycle_count()
         link.full_access()
-        # Read-only MAC backups need FULL_ACCESS, not a running CFGUPDATE timer.
+        # MAC backups are read before any CFGUPDATE timer runs.
         old = {address: link.block(address) for address in WINDOWS}
         require(all(b[35] == 36 for b in old.values()), 'Full backup windows were not returned.')
         save(directory / 'original-mac-blocks.json', {f'{a:04x}':b.hex() for a,b in old.items()})
@@ -369,16 +391,19 @@ def apply(link, initial, changes, directory, reseed=False):
         require(final == expected_fields, 'Final configuration differs from the planned result.')
         require(after['properties']['battery-design-capacity']['value'] == 1500, 'Live design capacity mismatch.')
         if reseed:
-            require(after['properties']['battery-full-capacity']['value'] == 1610,
+            require(after['properties']['battery-full-capacity']['value'] == FULL_CAPACITY_SEED,
                     'Live full capacity did not adopt the seed.')
         journal['cycle_count_after'] = link.cycle_count()
-        journal.update(state='verified', phase='complete', final_operation_status=link.wait_status(0x426, 0x22),
+        journal['phase'] = 'sealing'
+        record()
+        seal(link)
+        journal.update(state='verified', phase='complete', final_operation_status=link.wait_status(0x426, 0x26),
                        calibration_preserved=True, neighboring_bytes_preserved=True,
                        otp_written=False, dod_at_edv2_written=False)
         live_fcc = after['properties']['battery-full-capacity']['value']
         print(f'Verified: profile active; live design/full capacities 1500/{live_fcc} mAh; '
               f'cycle count {journal["cycle_count_before"]} -> {journal["cycle_count_after"]}; '
-              'FULL_ACCESS.', flush=True)
+              'sealed.', flush=True)
     except BaseException as error:
         journal.update(state='failed', error=str(error) or type(error).__name__)
         raise
@@ -405,6 +430,14 @@ def apply(link, initial, changes, directory, reseed=False):
                 print('CFGUPDATE EXIT UNCONFIRMED: '+journal['cleanup_error']+
                       '\nThe link may be down. Review this journal and inspect the gauge '
                       'once reachable before applying again: '+str(directory.resolve()), file=sys.stderr)
+        # Sealed after a failure too, once out of CFGUPDATE and in step with
+        # the link; success sealed before its final status check.
+        if journal['state'] != 'verified' and link.synced and journal.get('cleanup') != 'unconfirmed':
+            try:
+                journal['sealed_status'] = seal(link)
+            except BaseException as error:
+                journal['seal_error'] = str(error) or type(error).__name__
+                print('Could not seal the gauge: '+journal['seal_error'], file=sys.stderr)
         link.deadline = None
         record()
 
@@ -430,7 +463,7 @@ def parse_args(argv=None):
     parser.add_argument('--expect-name', help='Require this exact device name before applying')
     parser.add_argument('--apply', action='store_true', help='Write the profile (default is preview)')
     parser.add_argument('--reseed-capacity', action='store_true',
-                        help='Also reset learned FCC to 1610 and reinitialize (may reset the cycle count)')
+                        help=f'Also reset learned FCC to {FULL_CAPACITY_SEED} and reinitialize (may reset the cycle count)')
     parser.add_argument('--backup-dir', type=Path, default=Path('bq27220-backups'), help='Parent directory for unique run backups')
     parser.add_argument('--umshctl', default='umshctl', help='umshctl executable or path')
     parser.add_argument('--connect-timeout', type=positive_seconds,
@@ -461,6 +494,7 @@ def main(argv=None):
          'cleanup_timeout_s': args.cleanup_timeout, 'cfgupdate_budget_s': CONFIG_BUDGET})
     print('Backup directory: '+str(directory.resolve()), flush=True)
     link = Link(args, directory)
+    gauge = False
     try:
         identity = link.command('info device')
         (directory / 'device.txt').write_text(identity)
@@ -472,6 +506,7 @@ def main(argv=None):
         print('Device: '+name, flush=True)
         inventory = link.command('i2c devices')
         require(bool(re.search(r'^bus 0 0x55:.*BQ27220', inventory, re.M)), 'BQ27220 not listed on bus 0 at 0x55.')
+        gauge = True
         require(not link.status() & 0x400, 'Another CFGUPDATE session is active; refusing to take ownership.')
         before = link.snapshot()
         save(directory / 'before.json', before)
@@ -493,6 +528,12 @@ def main(argv=None):
         print('RAM-only settings. Finish a recognized full charge before the next discharge test.')
         return 0
     finally:
+        # Only a confirmed Pager gauge, and only in step with the link.
+        if gauge and link.synced:
+            try:
+                seal(link)
+            except Exception as error:
+                print('Could not seal the gauge: '+(str(error) or type(error).__name__), file=sys.stderr)
         link.close()
 
 

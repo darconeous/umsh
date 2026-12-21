@@ -617,6 +617,147 @@ mod tests {
         }
     }
 
+    /// The Pager's battery controls: Longer life charging, the profile in
+    /// use.
+    fn controlled(s: &mut State) {
+        use crate::model::{BatteryControl, ChargeMode, GaugeProfile};
+        s.battery_control = BatteryControl {
+            mode: Some(ChargeMode::Longer),
+            profile: GaugeProfile::InUse,
+            ..BatteryControl::default()
+        };
+    }
+
+    #[test]
+    fn battery_controls_paint_by_damage() {
+        use crate::model::GaugeProfile;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            // Charge limit and Advanced, over readouts without Health.
+            damage_matches_full_reaching(
+                board,
+                "battery-controls",
+                |s| {
+                    controlled(s);
+                    s.open_battery();
+                },
+                2,
+            );
+            // A mode being written spins in its row.
+            damage_matches_full_reaching(
+                board,
+                "battery-mode-busy",
+                |s| {
+                    controlled(s);
+                    s.open_battery();
+                    s.battery_control.mode_busy = true;
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "battery-mode-failed",
+                |s| {
+                    controlled(s);
+                    s.battery_control.mode_failed = true;
+                    s.open_battery();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "battery-mode-custom",
+                |s| {
+                    controlled(s);
+                    s.battery_control.mode = None;
+                    s.battery_control.mode_custom = true;
+                    s.open_battery();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "charge-limit",
+                |s| {
+                    controlled(s);
+                    s.open_battery();
+                    s.open_charge_limit();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "battery-advanced",
+                |s| {
+                    controlled(s);
+                    s.open_battery();
+                    s.open_battery_advanced();
+                },
+                2,
+            );
+            // The card keeps focus among its two choices.
+            damage_matches_full_reaching(
+                board,
+                "battery-reset-capacity",
+                |s| {
+                    controlled(s);
+                    s.open_battery();
+                    s.open_battery_advanced();
+                    s.ask_reset_capacity();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "battery-resetting",
+                |s| {
+                    controlled(s);
+                    s.open_battery();
+                    s.open_battery_advanced();
+                    s.ask_reset_capacity();
+                    s.reset_capacity();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "gauge-profile-in-use",
+                |s| {
+                    controlled(s);
+                    s.open_battery();
+                    s.open_battery_advanced();
+                    s.open_gauge_profile();
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "gauge-profile-custom",
+                |s| {
+                    controlled(s);
+                    s.battery_control.profile = GaugeProfile::NotInUse { custom: true };
+                    s.open_battery();
+                    s.open_battery_advanced();
+                    s.open_gauge_profile();
+                    s.press_profile_apply();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "gauge-profile-applying",
+                |s| {
+                    controlled(s);
+                    s.battery_control.profile = GaugeProfile::NotInUse { custom: false };
+                    s.open_battery();
+                    s.open_battery_advanced();
+                    s.open_gauge_profile();
+                    s.press_profile_apply();
+                },
+                1,
+            );
+        }
+    }
+
     /// The frame `gui` paints at `ms`, by damage into `frame`, after it
     /// was checked against painting it whole.
     fn paint_at(gui: &mut Gui<State>, state: &mut State, frame: &mut [u8], ms: u64) -> Vec<u8> {
@@ -1043,6 +1184,17 @@ mod tests {
                         s.node.add_admin(peer);
                     }
                     s.open_admins();
+                },
+                2,
+            );
+            // Charge limit and Advanced wear padlocks.
+            damage_matches_full_reaching(
+                board,
+                "battery-limited",
+                |s| {
+                    limit(s, LimitsLevel::Settings);
+                    controlled(s);
+                    s.open_battery();
                 },
                 2,
             );

@@ -132,6 +132,12 @@ pub(crate) enum End<'a> {
     ValueChevron(Value<'a>),
     Switch(bool),
     Level(Level),
+    /// Something under way: a spinner at `phase`, then `value`, if any.
+    /// Pressing it does nothing.
+    Working {
+        value: Option<Value<'a>>,
+        phase: u8,
+    },
 }
 
 /// A level from 1 to [`LEVELS`], and how the row's arrows and a finger
@@ -327,6 +333,13 @@ impl<'a> Row<'a> {
                         End::Level(level) => {
                             lock(ui);
                             steps(ui, level.level, level.active);
+                        }
+                        End::Working { value, phase } => {
+                            super::spinner(ui, phase);
+                            if let Some(value) = value {
+                                value.show(ui, m);
+                            }
+                            lock(ui);
                         }
                     }
                     if let Some(on) = switch {

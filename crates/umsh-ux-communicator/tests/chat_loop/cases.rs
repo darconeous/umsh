@@ -15,6 +15,7 @@ use umsh_ux_communicator::model::{
     brightness_level,
 };
 use umsh_ux_communicator::model::DiscoverFilter;
+use umsh_ux_communicator::model::{BatteryControl, ChargeMode, GaugeProfile};
 use umsh_ux_communicator::nav::PeersMenu;
 use umsh_ux_communicator::nav::{
     ChatMenu, DevicePage, EditOver, EditRow, MemberFrom, PickRow, RouteDraft, Screen, Unsent, keys,
@@ -5448,6 +5449,248 @@ fn without_an_offer_the_battery_screen_has_nothing_to_focus() {
     assert_eq!(focus(app.state()), Some(keys::READING));
 }
 
+/// The Battery screen, open, with the board saying what `control` says.
+fn battery_controlled(app: &mut App, control: BatteryControl) {
+    app.state_mut().battery(
+        BatteryReading {
+            percent: Some(80),
+            ..BatteryReading::default()
+        },
+        0,
+    );
+    app.state_mut().battery_control = control;
+    open_device(app);
+    turn_to(app, keys::BATTERY);
+    run(app, &[Input::Press]);
+}
+
+/// Charging to Longer life, the profile in use.
+const CONTROLLED: BatteryControl = BatteryControl {
+    mode: Some(ChargeMode::Longer),
+    mode_failed: false,
+    mode_custom: false,
+    mode_busy: false,
+    profile: GaugeProfile::InUse,
+    profile_busy: false,
+    apply_failed: false,
+    reset_failed: false,
+};
+
+#[test]
+fn battery_opens_on_the_first_row_that_opens_a_page() {
+    let mut app = app!();
+    battery_controlled(&mut app, CONTROLLED);
+    assert_eq!(focus(app.state()), Some(keys::CHARGE_LIMIT));
+    let rows = reachable(&mut app);
+    assert!(rows.contains(&keys::BATTERY_ADVANCED));
+    assert!(!rows.contains(&keys::GAUGE_SETUP));
+    run(&mut app, &[Input::Backspace]);
+
+    // Set up gauge, offered, comes first.
+    app.state_mut().gauge_setup = GaugeSetup::Offered {
+        keeps_learning: true,
+        failed: false,
+    };
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::GAUGE_SETUP));
+    run(&mut app, &[Input::Backspace]);
+
+    // With no mode known, Advanced is first.
+    app.state_mut().gauge_setup = GaugeSetup::None;
+    app.state_mut().battery_control.mode = None;
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::BATTERY_ADVANCED));
+    assert!(!reachable(&mut app).contains(&keys::CHARGE_LIMIT));
+}
+
+#[test]
+fn a_charge_mode_chosen_is_handed_to_the_board_and_returns_to_battery() {
+    let mut app = app!();
+    battery_controlled(&mut app, CONTROLLED);
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::ChargeLimit)));
+    // It opens on the mode in force.
+    assert_eq!(focus(app.state()), Some(keys::CHARGE_LONGER));
+    // That mode asks for nothing.
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { .. })));
+    assert_eq!(app.state_mut().take_charge_mode(), None);
+
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::CHARGE_FULL);
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { .. })));
+    assert_eq!(focus(app.state()), Some(keys::CHARGE_LIMIT));
+    let control = app.state().battery_control;
+    assert_eq!(control.mode, Some(ChargeMode::Full));
+    assert!(control.mode_busy);
+    assert_eq!(app.state_mut().take_charge_mode(), Some(ChargeMode::Full));
+    assert_eq!(app.state_mut().take_charge_mode(), None);
+    // Being written, the row opens nothing.
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { .. })));
+}
+
+#[test]
+fn a_failed_charge_mode_can_be_asked_for_again() {
+    let mut app = app!();
+    battery_controlled(
+        &mut app,
+        BatteryControl {
+            mode_failed: true,
+            ..CONTROLLED
+        },
+    );
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::CHARGE_LONGER));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state_mut().take_charge_mode(), Some(ChargeMode::Longer));
+    assert!(!app.state().battery_control.mode_failed);
+
+    // A gauge holding no single mode opens on Full charge, and either
+    // mode can be asked for.
+    app.state_mut().battery_control = BatteryControl {
+        mode: None,
+        mode_custom: true,
+        ..CONTROLLED
+    };
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::CHARGE_FULL));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state_mut().take_charge_mode(), Some(ChargeMode::Full));
+    let control = app.state().battery_control;
+    assert!(control.mode_busy && !control.mode_custom);
+}
+
+#[test]
+fn reset_capacity_is_confirmed_then_handed_to_the_board_once() {
+    let mut app = app!();
+    battery_controlled(&mut app, CONTROLLED);
+    turn_to(&mut app, keys::BATTERY_ADVANCED);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::GAUGE_PROFILE));
+    turn_to(&mut app, keys::RESET_CAPACITY);
+    // Cancel is focused, and Backspace cancels too.
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::RESET_CAPACITY_CANCEL));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::RESET_CAPACITY));
+    assert!(!app.state_mut().take_capacity_reset());
+
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::RESET_CAPACITY_CONFIRM);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::RESET_CAPACITY));
+    assert!(app.state().battery_control.profile_busy);
+    assert!(app.state_mut().take_capacity_reset());
+    assert!(!app.state_mut().take_capacity_reset());
+    // Under way, it asks nothing more.
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::BatteryAdvanced { confirm: false })));
+}
+
+#[test]
+fn a_profile_not_in_use_offers_apply_and_no_reset() {
+    let mut app = app!();
+    battery_controlled(
+        &mut app,
+        BatteryControl {
+            profile: GaugeProfile::NotInUse { custom: false },
+            ..CONTROLLED
+        },
+    );
+    turn_to(&mut app, keys::BATTERY_ADVANCED);
+    run(&mut app, &[Input::Press]);
+    assert!(!reachable(&mut app).contains(&keys::RESET_CAPACITY));
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::GaugeProfile { .. })));
+    assert_eq!(focus(app.state()), Some(keys::PROFILE_APPLY));
+    // Over settings the firmware knows, it applies at once.
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::GaugeProfile { confirm: false })));
+    assert!(app.state().battery_control.profile_busy);
+    // Not over custom settings: none were confirmed.
+    assert_eq!(app.state_mut().take_profile_apply(), Some(false));
+    assert_eq!(app.state_mut().take_profile_apply(), None);
+    // Under way, it does nothing more.
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state_mut().take_profile_apply(), None);
+}
+
+#[test]
+fn an_apply_refused_over_custom_settings_asks_the_next_time() {
+    let mut app = app!();
+    battery_controlled(
+        &mut app,
+        BatteryControl {
+            profile: GaugeProfile::NotInUse { custom: false },
+            ..CONTROLLED
+        },
+    );
+    turn_to(&mut app, keys::BATTERY_ADVANCED);
+    run(&mut app, &[Input::Press, Input::Press, Input::Press]);
+    assert_eq!(app.state_mut().take_profile_apply(), Some(false));
+    // The gauge had custom settings after all: the board fails the apply
+    // and says so.
+    app.state_mut().battery_control = BatteryControl {
+        profile: GaugeProfile::NotInUse { custom: true },
+        apply_failed: true,
+        ..CONTROLLED
+    };
+    run(&mut app, &[]);
+    assert_eq!(focus(app.state()), Some(keys::PROFILE_APPLY));
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::GaugeProfile { confirm: true })));
+    assert_eq!(focus(app.state()), Some(keys::PROFILE_APPLY_CANCEL));
+    assert_eq!(app.state_mut().take_profile_apply(), None);
+    turn_to(&mut app, keys::PROFILE_APPLY_CONFIRM);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state_mut().take_profile_apply(), Some(true));
+    assert!(!app.state().battery_control.apply_failed);
+}
+
+#[test]
+fn applying_over_custom_settings_asks_first() {
+    let mut app = app!();
+    battery_controlled(
+        &mut app,
+        BatteryControl {
+            profile: GaugeProfile::NotInUse { custom: true },
+            ..CONTROLLED
+        },
+    );
+    turn_to(&mut app, keys::BATTERY_ADVANCED);
+    run(&mut app, &[Input::Press, Input::Press, Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::PROFILE_APPLY_CANCEL));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::PROFILE_APPLY));
+    assert_eq!(app.state_mut().take_profile_apply(), None);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::PROFILE_APPLY_CONFIRM);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::PROFILE_APPLY));
+    assert_eq!(app.state_mut().take_profile_apply(), Some(true));
+}
+
+#[test]
+fn a_profile_in_use_or_unread_is_not_applied() {
+    let mut app = app!();
+    battery_controlled(&mut app, CONTROLLED);
+    turn_to(&mut app, keys::BATTERY_ADVANCED);
+    run(&mut app, &[Input::Press, Input::Press, Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::GaugeProfile { confirm: false })));
+    assert_eq!(app.state_mut().take_profile_apply(), None);
+    assert!(!app.state().battery_control.profile_busy);
+    run(&mut app, &[Input::Backspace]);
+
+    // Unread, it offers no Apply: nothing on the page takes focus.
+    app.state_mut().battery_control.profile = GaugeProfile::Unreadable;
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::READING));
+    run(&mut app, &[Input::Backspace]);
+    assert!(!reachable(&mut app).contains(&keys::RESET_CAPACITY));
+}
+
 #[test]
 fn battery_is_listed_once_the_board_reads_it() {
     let mut app = app!();
@@ -8581,6 +8824,46 @@ fn gauge_setup_asks_for_the_pin_while_limited() {
     app.state_mut().lock();
     assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { confirm: false })));
     assert_eq!(app.state_mut().take_gauge_setup(), None);
+}
+
+#[test]
+fn charge_limit_and_advanced_ask_for_the_pin_while_limited() {
+    use umsh_ux_communicator::nav::Guarded;
+    let (_, mut app) = limited(LimitsLevel::Settings);
+    battery_controlled(&mut app, CONTROLLED);
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(
+        p,
+        DevicePage::Pin {
+            then: Guarded::ChargeLimit,
+            ..
+        }
+    )));
+    assert_eq!(Guarded::ChargeLimit.title(), "Battery");
+    enter_pin(&mut app, PIN);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::ChargeLimit)));
+    // Locked again, it closes, Battery kept.
+    app.state_mut().lock();
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { .. })));
+    app.finalize_view();
+    unlock(&mut app);
+
+    turn_to(&mut app, keys::BATTERY_ADVANCED);
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(
+        p,
+        DevicePage::Pin {
+            then: Guarded::BatteryAdvanced,
+            ..
+        }
+    )));
+    enter_pin(&mut app, PIN);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::BatteryAdvanced { .. })));
+    // The profile's page, under it, closes with it.
+    run(&mut app, &[Input::Press]);
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::GaugeProfile { .. })));
+    app.state_mut().lock();
+    assert!(on_device_page(app.state(), |p| matches!(p, DevicePage::Battery { .. })));
 }
 
 #[test]

@@ -507,7 +507,7 @@ fn inspection_block(ops: &mut Vec<Op>, address: u16, bad_checksum: bool) {
     let [lo, hi] = address.to_le_bytes();
     ops.push(Op::Write(0x55, vec![0x3e, lo]));
     ops.push(Op::Write(0x55, vec![0x3f, hi]));
-    let mut block = vec![0; 36];
+    let mut block = vec![0; 35];
     block[..2].copy_from_slice(&[lo, hi]);
     // Known independent fixture at 0x929A: ID, CEDV, FCC and design.
     if address == 0x929a {
@@ -521,7 +521,6 @@ fn inspection_block(ops: &mut Vec<Op>, address: u16, bad_checksum: bool) {
     if bad_checksum {
         block[34] ^= 1;
     }
-    block[35] = 36;
     ops.push(Op::Read(0x55, vec![0x3e], block));
 }
 
@@ -616,7 +615,12 @@ fn startup_exits_configuration_without_reinitialization_and_bounds_wait() {
             &mut Bus(ops.into()),
             &mut GaugeDelay::default(),
         )),
-        Err(crate::gauge::ConfigError::Timeout)
+        Err(crate::gauge::ConfigError::Timeout {
+            mask: 0x400,
+            expected: 0,
+            status: 0x422,
+            seen: [0x422; 6],
+        })
     );
 }
 
@@ -698,6 +702,11 @@ fn inspection_reads_ram_preserves_access_and_never_writes_parameters() {
     for security in [2, 4, 6] {
         let mut ops = Vec::new();
         gauge_word(&mut ops, 0x3a, security | 0x20);
+        // FULL_ACCESS for the calibration block: taken from sealed or
+        // unsealed, and the gauge sealed after.
+        if security != 2 {
+            gauge_word(&mut ops, 0x3a, security | 0x20);
+        }
         if security == 6 {
             inspection_unseal(&mut ops);
         }
@@ -712,9 +721,6 @@ fn inspection_reads_ram_preserves_access_and_never_writes_parameters() {
         if security != 2 {
             gauge_command(&mut ops, 0x0030);
             gauge_word(&mut ops, 0x3a, 6);
-            if security == 4 {
-                inspection_unseal(&mut ops);
-            }
         }
         let mut delay = GaugeDelay::default();
         let result = embassy_futures::block_on(crate::gauge::inspect_configuration(
@@ -724,7 +730,11 @@ fn inspection_reads_ram_preserves_access_and_never_writes_parameters() {
         .unwrap();
         assert_eq!(
             delay.0.iter().filter(|&&ns| ns == 4_000_000_000).count(),
-            if security == 2 { 0 } else { 2 }
+            match security {
+                6 => 2,
+                4 => 1,
+                _ => 0,
+            }
         );
         assert_eq!(
             [result.value(3), result.value(4), result.value(5)],
@@ -738,6 +748,7 @@ fn inspection_reads_ram_preserves_access_and_never_writes_parameters() {
 fn inspection_reseals_after_any_block_failure_or_interrupted_unseal() {
     for failed in 0..crate::gauge::CONFIG_BLOCKS.len() {
         let mut ops = Vec::new();
+        gauge_word(&mut ops, 0x3a, 6);
         gauge_word(&mut ops, 0x3a, 6);
         inspection_unseal(&mut ops);
         gauge_command(&mut ops, 0xffff);
@@ -761,6 +772,7 @@ fn inspection_reseals_after_any_block_failure_or_interrupted_unseal() {
         ));
     }
     let mut ops = Vec::new();
+    gauge_word(&mut ops, 0x3a, 6);
     gauge_word(&mut ops, 0x3a, 6);
     ops.push(Op::FailedWrite(0x55, vec![0, 0x14]));
     gauge_command(&mut ops, 0x0030);
@@ -807,41 +819,157 @@ fn termination_margin_rounds_down_without_overflow_or_unrepresentable_minimum() 
     }
 }
 
-#[test]
-fn termination_check_only_lowers_cutoff_with_verified_readback() {
-    for (old, after, taper) in [(0x12, 0x11, 220), (0xa0, 0xa0, 220), (0x13, 0x10, 100)] {
-        let mut ops = vec![Op::Read(0x6b, vec![5], vec![old])];
-        if old != after {
-            ops.push(Op::Write(0x6b, vec![5, after]));
+/// The bus operations of a [`Battery::hold_charge_limits`] that finds REG04–07
+/// at `registers` and holds `limits`, every write read back as made.
+fn hold_ops(registers: [u8; 4], limits: ChargeLimits) -> (Vec<Op>, bool) {
+    let [current, cutoff, voltage, watchdog] = registers;
+    let mut ops = Vec::new();
+    let mut lost = false;
+    let mut settle = |ops: &mut Vec<Op>, register: u8, old: u8, held: u8| {
+        ops.push(Op::Read(0x6b, vec![register], vec![old]));
+        if old != held {
+            ops.push(Op::Write(0x6b, vec![register, held]));
+            lost = true;
         }
-        ops.push(Op::Read(0x6b, vec![5], vec![after]));
-        let result =
-            embassy_futures::block_on(Battery::new(Bus(ops.into())).limit_termination(taper))
-                .unwrap();
-        assert_eq!(result.before_ma, 64 * (u16::from(old & 15) + 1));
-        assert_eq!(result.after_ma, 64 * (u16::from(after & 15) + 1));
+        ops.push(Op::Read(0x6b, vec![register], vec![held]));
+    };
+    settle(&mut ops, 7, watchdog, watchdog & !0x30);
+    settle(&mut ops, 4, current, charge_current_register(current));
+    settle(
+        &mut ops,
+        6,
+        voltage,
+        charge_voltage_register(voltage, limits.voltage_mv),
+    );
+    if let Some(code) = limits.taper_ma.and_then(termination_limit_code) {
+        settle(&mut ops, 5, cutoff, (cutoff & 0xf0) | code);
+    }
+    (ops, lost)
+}
+
+fn hold(ops: Vec<Op>, limits: ChargeLimits) -> Result<bool, ChargerError<ErrorKind>> {
+    embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_limits(limits))
+}
+
+const FULL: ChargeLimits = ChargeLimits {
+    voltage_mv: 4192,
+    taper_ma: Some(100),
+};
+const LONGER: ChargeLimits = ChargeLimits {
+    voltage_mv: 4096,
+    taper_ma: Some(220),
+};
+
+#[test]
+fn charge_limits_are_held_with_the_watchdog_disabled_first() {
+    // REG04 0x0b is 704 mA; 0x20 is the chip's 2048 mA reset default.
+    // REG06 0x5a is 4192 mV; 0x5e is the 4208 mV reset default; 0x42 is
+    // 4096 mV. REG05 0x10 is a 64 mA cutoff, 0x11 128 mA, 0x13 the 256 mA
+    // reset default. EN_PUMPX (REG04 bit 7) and BATLOWV/VRECHG (REG06 bits
+    // 1:0) are kept, and a settled charger costs no writes.
+    for (limits, watchdog, current, cutoff, voltage, restored) in [
+        (FULL, 0x9d, 0x20, 0x13, 0x5e, true),
+        (FULL, 0x8d, 0x20, 0x10, 0x5a, true),
+        (FULL, 0x9d, 0x0b, 0x10, 0x5a, true),
+        (FULL, 0x8d, 0xa0, 0x10, 0x5a, true),
+        (FULL, 0x8d, 0x0b, 0x10, 0x5e, true),
+        (FULL, 0x8d, 0x0b, 0x10, 0x5b, false),
+        (FULL, 0x8d, 0x0b, 0x10, 0x5a, false),
+        (LONGER, 0x8d, 0x0b, 0x11, 0x5a, true),
+        (LONGER, 0x8d, 0x0b, 0x11, 0x42, false),
+        (LONGER, 0x9d, 0x20, 0x13, 0x5e, true),
+    ] {
+        let (ops, lost) = hold_ops([current, cutoff, voltage, watchdog], limits);
+        assert_eq!(lost, restored);
+        assert_eq!(hold(ops, limits), Ok(restored));
+        let expected = charge_current_register(current);
+        assert_eq!(expected & 0x7f, 0x0b);
+        assert_eq!(expected & 0x80, current & 0x80);
+        let held = charge_voltage_register(voltage, limits.voltage_mv);
+        assert_eq!(held & 0xfc, if limits == FULL { 0x58 } else { 0x40 });
+        assert_eq!(held & 0x03, voltage & 0x03);
     }
 }
 
 #[test]
-fn termination_check_reports_unusable_taper_and_failed_readback() {
-    use crate::power::ChargerError;
-    for taper in [0, 64, 85] {
-        assert_eq!(
-            embassy_futures::block_on(
-                Battery::new(Bus(Vec::new().into())).limit_termination(taper)
-            ),
-            Err(ChargerError::TaperTooLow(taper))
-        );
-    }
+fn charge_limits_are_not_claimed_when_readback_disagrees() {
     let ops = vec![
+        Op::Read(0x6b, vec![7], vec![0x8d]),
+        Op::Read(0x6b, vec![7], vec![0x8d]),
+        Op::Read(0x6b, vec![4], vec![0x20]),
+        Op::Write(0x6b, vec![4, 0x0b]),
+        Op::Read(0x6b, vec![4], vec![0x20]),
+    ];
+    assert_eq!(
+        hold(ops, FULL),
+        Err(ChargerError::Verify {
+            register: 4,
+            expected: 0x0b,
+            actual: 0x20
+        })
+    );
+}
+
+#[test]
+fn the_cutoff_is_set_from_the_taper_either_way_and_read_back() {
+    // IPRECHG (REG05 high nibble) is kept.
+    for (limits, old, held) in [
+        (FULL, 0x13, 0x10),
+        (FULL, 0x11, 0x10),
+        (FULL, 0x10, 0x10),
+        (LONGER, 0x13, 0x11),
+        // Raised, not only lowered: Full charge's 64 mA to Longer life's.
+        (LONGER, 0x10, 0x11),
+        (LONGER, 0xa0, 0xa1),
+    ] {
+        let voltage = charge_voltage_register(0x5a, limits.voltage_mv);
+        let (ops, lost) = hold_ops([0x0b, old, voltage, 0x8d], limits);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Read(_, r, v) if r == &[5] && v == &[held]))
+        );
+        assert_eq!(lost, old != held);
+        assert_eq!(hold(ops, limits), Ok(old != held));
+    }
+}
+
+#[test]
+fn an_unknown_or_too_low_taper_leaves_the_cutoff_alone() {
+    for taper in [None, Some(0), Some(64), Some(85)] {
+        let limits = ChargeLimits {
+            voltage_mv: 4192,
+            taper_ma: taper,
+        };
+        let (ops, lost) = hold_ops([0x0b, 0x13, 0x5a, 0x8d], limits);
+        assert!(
+            !ops.iter()
+                .any(|op| matches!(op, Op::Read(_, r, _) if r == &[5]))
+        );
+        assert!(!lost);
+        assert_eq!(hold(ops, limits), Ok(false));
+    }
+    assert_eq!(ChargeLimits::UNKNOWN.taper_ma, None);
+    assert_eq!(ChargeLimits::UNKNOWN.voltage_mv, 4192);
+}
+
+#[test]
+fn a_cutoff_that_does_not_read_back_is_reported_after_the_voltage_is_held() {
+    // REG06 is written and verified before REG05 is touched, so a cutoff
+    // that will not settle still leaves the charge voltage limit in force.
+    let ops = vec![
+        Op::Read(0x6b, vec![7], vec![0x8d]),
+        Op::Read(0x6b, vec![7], vec![0x8d]),
+        Op::Read(0x6b, vec![4], vec![0x0b]),
+        Op::Read(0x6b, vec![4], vec![0x0b]),
+        Op::Read(0x6b, vec![6], vec![0x5a]),
+        Op::Write(0x6b, vec![6, 0x42]),
+        Op::Read(0x6b, vec![6], vec![0x42]),
         Op::Read(0x6b, vec![5], vec![0x12]),
         Op::Write(0x6b, vec![5, 0x11]),
         Op::Read(0x6b, vec![5], vec![0x12]),
     ];
-    let result = embassy_futures::block_on(Battery::new(Bus(ops.into())).limit_termination(220));
     assert_eq!(
-        result,
+        hold(ops, LONGER),
         Err(ChargerError::Verify {
             register: 5,
             expected: 0x11,
@@ -851,64 +979,78 @@ fn termination_check_reports_unusable_taper_and_failed_readback() {
 }
 
 #[test]
-fn charge_limits_are_held_with_the_watchdog_disabled_first() {
-    // REG04 0x0b is 704 mA; 0x20 is the chip's 2048 mA reset default.
-    // REG06 0x5a is 4192 mV; 0x5e is the 4208 mV reset default.
-    // EN_PUMPX (REG04 bit 7) and BATLOWV/VRECHG (REG06 bits 1:0) are kept,
-    // and a settled charger costs no writes.
-    for (watchdog, current, voltage, restored) in [
-        (0x9d, 0x20, 0x5e, true),
-        (0x8d, 0x20, 0x5a, true),
-        (0x9d, 0x0b, 0x5a, true),
-        (0x8d, 0xa0, 0x5a, true),
-        (0x8d, 0x0b, 0x5e, true),
-        (0x8d, 0x0b, 0x5b, false),
-        (0x8d, 0x0b, 0x5a, false),
+fn the_charge_voltage_takes_any_step_and_keeps_its_other_bits() {
+    // REG06 bits 7:2 are (V - 3840) / 16, rounded down within the range.
+    for (voltage, code) in [
+        (4192, 22),
+        (4096, 16),
+        (3840, 0),
+        (3800, 0),
+        (4100, 16),
+        (4848, 63),
+        (5000, 63),
     ] {
-        let expected = charge_current_register(current);
-        let mut ops = vec![Op::Read(0x6b, vec![7], vec![watchdog])];
-        if watchdog != 0x8d {
-            ops.push(Op::Write(0x6b, vec![7, 0x8d]));
+        for old in [0x5e, 0x5a, 0x03, 0xfd] {
+            let held = charge_voltage_register(old, voltage);
+            assert_eq!(held >> 2, code, "{voltage}");
+            assert_eq!(held & 3, old & 3);
         }
-        ops.push(Op::Read(0x6b, vec![7], vec![0x8d]));
-        ops.push(Op::Read(0x6b, vec![4], vec![current]));
-        if current != expected {
-            ops.push(Op::Write(0x6b, vec![4, expected]));
-        }
-        ops.push(Op::Read(0x6b, vec![4], vec![expected]));
-        let held = charge_voltage_register(voltage);
-        ops.push(Op::Read(0x6b, vec![6], vec![voltage]));
-        if voltage != held {
-            ops.push(Op::Write(0x6b, vec![6, held]));
-        }
-        ops.push(Op::Read(0x6b, vec![6], vec![held]));
-        let result = embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_limits());
-        assert_eq!(result, Ok(restored));
-        assert_eq!(expected & 0x7f, 0x0b);
-        assert_eq!(expected & 0x80, current & 0x80);
-        assert_eq!(held & 0xfc, 0x58);
-        assert_eq!(held & 0x03, voltage & 0x03);
     }
 }
 
 #[test]
-fn charge_limits_are_not_claimed_when_readback_disagrees() {
-    use crate::power::ChargerError;
-    let ops = vec![
-        Op::Read(0x6b, vec![7], vec![0x8d]),
-        Op::Read(0x6b, vec![7], vec![0x8d]),
-        Op::Read(0x6b, vec![4], vec![0x20]),
-        Op::Write(0x6b, vec![4, 0x0b]),
-        Op::Read(0x6b, vec![4], vec![0x20]),
-    ];
-    assert_eq!(
-        embassy_futures::block_on(Battery::new(Bus(ops.into())).hold_charge_limits()),
-        Err(ChargerError::Verify {
-            register: 4,
-            expected: 0x0b,
-            actual: 0x20
-        })
-    );
+fn drain_average_waits_an_hour_then_follows_slowly() {
+    let minute = 60_000;
+    let mut drain = DrainAverage::new();
+    assert_eq!(drain.average_ma(), None);
+    // The first sample has nothing before it to stand for.
+    drain.sample(0, Some(500));
+    for t in 1..60 {
+        drain.sample(t * minute, Some(if t % 2 == 0 { 20 } else { 40 }));
+    }
+    assert_eq!(drain.average_ma(), None);
+    drain.sample(60 * minute, Some(20));
+    assert_eq!(drain.average_ma(), Some(30));
+    // Off battery, or unknown: kept.
+    drain.sample(61 * minute, None);
+    assert_eq!(drain.average_ma(), Some(30));
+    // Back on battery ten hours later: the first sample stands for at most
+    // five minutes.
+    drain.sample(661 * minute, Some(100));
+    assert_eq!(drain.average_ma(), Some(35));
+    // Twelve hours on: an exponential average, which a ten-minute burst moves
+    // by about 10/360 of the difference.
+    let mut t = 661;
+    for _ in 0..(12 * 60) {
+        t += 1;
+        drain.sample(t * minute, Some(30));
+    }
+    assert_eq!(drain.average_ma(), Some(30));
+    for _ in 0..10 {
+        t += 1;
+        drain.sample(t * minute, Some(300));
+    }
+    let burst = drain.average_ma().unwrap();
+    assert!((37..=38).contains(&burst), "{burst}");
+    // A lasting change moves it all the way.
+    for _ in 0..(48 * 60) {
+        t += 1;
+        drain.sample(t * minute, Some(10));
+    }
+    assert_eq!(drain.average_ma(), Some(10));
+}
+
+#[test]
+fn drain_average_caps_each_samples_weight() {
+    let mut drain = DrainAverage::new();
+    drain.sample(0, Some(10));
+    // Twelve hours between two samples count as five minutes.
+    drain.sample(12 * 3_600_000, Some(10));
+    assert_eq!(drain.average_ma(), None);
+    for i in 1..=11 {
+        drain.sample(12 * 3_600_000 + i * 300_000, Some(10));
+    }
+    assert_eq!(drain.average_ma(), Some(10));
 }
 
 #[test]

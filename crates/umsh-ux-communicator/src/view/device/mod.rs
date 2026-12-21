@@ -66,6 +66,9 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
         DevicePage::NewPin { first: Some(_), .. } => 34,
         DevicePage::Admins { .. } => 35,
         DevicePage::AddAdmin => 36,
+        DevicePage::ChargeLimit => 37,
+        DevicePage::BatteryAdvanced { .. } => 38,
+        DevicePage::GaugeProfile { .. } => 39,
     }
 }
 
@@ -92,6 +95,9 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
         DevicePage::Bluetooth { confirm } => board::bluetooth(state, ui, *confirm),
         DevicePage::Gnss => board::gnss(state, ui),
         DevicePage::Battery { confirm } => board::battery(state, ui, *confirm),
+        DevicePage::ChargeLimit => board::charge_limit(state, ui),
+        DevicePage::BatteryAdvanced { confirm } => board::battery_advanced(state, ui, *confirm),
+        DevicePage::GaugeProfile { confirm } => board::gauge_profile(state, ui, *confirm),
         DevicePage::Statistics => board::statistics(state, ui),
         DevicePage::About => about::about(state, ui),
         DevicePage::Credits => about::credits(state, ui),

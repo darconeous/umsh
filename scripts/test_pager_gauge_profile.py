@@ -38,8 +38,8 @@ INSTALLED = g.fields(FIXTURE["snapshot"])
 class Gauge:
     def __init__(self, values=FACTORY, fail=False, corrupt=False, cycles=3):
         self.synced = True
-        # INITCOMP and FULL_ACCESS, with BTPINT (bit 7) clear.
-        self.op = 0x22
+        # INITCOMP and SEALED, the normal state, with BTPINT (bit 7) clear.
+        self.op = 0x26
         self.controls = []
         self.commits = 0
         self.cleanup_timeout = 1
@@ -69,6 +69,8 @@ class Gauge:
 
     def control(self, value):
         self.controls.append(value)
+        if value == 0x30 and not self.op & 0x400:
+            self.op |= 6
         if value == 0x90:
             self.op |= 0x400
         if value in (0x91, 0x92):
@@ -133,7 +135,8 @@ class Profile(unittest.TestCase):
         fake = Gauge()
         journal = run(fake, changes)
         self.assertEqual(journal["state"], "verified")
-        self.assertEqual(fake.controls, [0x90, 0x92] * PROFILE_CHANGES)
+        self.assertEqual(fake.controls, [0x90, 0x92] * PROFILE_CHANGES + [0x30])
+        self.assertEqual(journal["final_operation_status"], 0x26)
         self.assertEqual((journal["cycle_count_before"], journal["cycle_count_after"]), (3, 3))
         expected = dict(INSTALLED, full_capacity=FACTORY["full_capacity"])
         self.assertEqual(g.fields(fake.snapshot()), expected)
@@ -143,15 +146,24 @@ class Profile(unittest.TestCase):
         self.assertEqual(len(changes), PROFILE_CHANGES + 1)
         fake = Gauge()
         journal = run(fake, changes, reseed=True)
-        self.assertEqual(fake.controls, [0x90, 0x92] * (PROFILE_CHANGES + 1) + [0x90, 0x91])
-        self.assertEqual(fake.live_fcc, 1610)
+        self.assertEqual(fake.controls, [0x90, 0x92] * (PROFILE_CHANGES + 1) + [0x90, 0x91, 0x30])
+        self.assertEqual(fake.op & 0x406, 6)
+        self.assertEqual(fake.live_fcc, 1500)
         self.assertEqual((journal["cycle_count_before"], journal["cycle_count_after"]), (3, 0))
-        self.assertEqual(g.fields(fake.snapshot()), INSTALLED)
+        self.assertEqual(g.fields(fake.snapshot()), dict(INSTALLED, full_capacity=1500))
 
     def test_installed_profile_needs_nothing_and_keeps_learning(self):
         values = dict(INSTALLED, full_capacity=1523)
         self.assertEqual(g.plan(values), [])
         self.assertEqual([p[0] for p in g.plan(values, True)], ["full_capacity"])
+
+    def test_either_charge_modes_voltage_is_accepted_and_kept(self):
+        for voltage in (4200, 4096):
+            values = dict(g.fields(FACTORY_SNAPSHOT), charging_voltage=voltage)
+            self.assertNotIn("charging_voltage", [p[0] for p in g.plan(values)])
+        values = dict(g.fields(FACTORY_SNAPSHOT), charging_voltage=4100)
+        with self.assertRaisesRegex(RuntimeError, "charging_voltage"):
+            g.plan(values)
 
     def test_power_on_defaults_are_recognized(self):
         values = dict(g.fields(FACTORY_SNAPSHOT), design_capacity=3000, full_capacity=3000)
@@ -173,12 +185,25 @@ class Profile(unittest.TestCase):
         self.assertEqual(journal["verified"], ["battery_low"])
         self.assertIn("cleanup_status", journal)
         self.assertEqual(fake.commits, 2)
-        self.assertEqual(fake.controls, [0x90, 0x92, 0x90, 0x92])
+        self.assertEqual(fake.controls, [0x90, 0x92, 0x90, 0x92, 0x30])
+        self.assertEqual(journal["sealed_status"] & 0x406, 6)
 
     def test_neighbor_corruption_is_caught(self):
         fake = Gauge(corrupt=True)
         failing(fake, g.plan(g.fields(FACTORY_SNAPSHOT)), regex="Neighboring RAM")
         self.assertNotIn(0x91, fake.controls)
+
+    def test_seal_is_idempotent_and_never_during_a_session(self):
+        fake = Gauge()
+        self.assertEqual(g.seal(fake), 0x26)
+        self.assertEqual(fake.controls, [])
+        fake.op = 0x22
+        self.assertEqual(g.seal(fake), 0x26)
+        self.assertEqual(fake.controls, [0x30])
+        fake.op = 0x422
+        with self.assertRaisesRegex(RuntimeError, "not sealing"):
+            g.seal(fake)
+        self.assertEqual(fake.controls, [0x30])
 
     def test_bad_checksum(self):
         block = bytearray(Gauge().block(0x9251))
@@ -201,6 +226,7 @@ class Profile(unittest.TestCase):
         fake = Dropped(fail=True)
         journal = failing(fake, g.plan(g.fields(FACTORY_SNAPSHOT)), regex="lost ACK")
         self.assertEqual(journal["cleanup"], "unconfirmed")
+        self.assertNotIn(0x30, fake.controls)
         self.assertEqual(journal["verified"], ["battery_low"])
         self.assertEqual(fake.commits, 2)
 
@@ -243,7 +269,8 @@ class Profile(unittest.TestCase):
             journal = json.loads((pathlib.Path(d) / "verification.json").read_text())
         self.assertTrue(journal["reinitialization_attempted"])
         self.assertEqual(journal["cleanup"], "confirmed_outside_cfgupdate")
-        self.assertEqual(fake.controls[-1], 0x91)  # Already out; no redundant exit.
+        # Already out; no redundant exit, then sealed.
+        self.assertEqual(fake.controls[-2:], [0x91, 0x30])
 
     def test_uncertain_entry_is_cleaned_up_without_parameter_writes(self):
         class LostEntry(Gauge):
@@ -254,7 +281,7 @@ class Profile(unittest.TestCase):
 
         fake = LostEntry()
         journal = failing(fake, g.plan(g.fields(FACTORY_SNAPSHOT)), TimeoutError, "entry ACK")
-        self.assertEqual(fake.controls, [0x90, 0x92])
+        self.assertEqual(fake.controls, [0x90, 0x92, 0x30])
         self.assertEqual(fake.commits, 0)
         self.assertEqual(journal["cleanup"], "confirmed_outside_cfgupdate")
 

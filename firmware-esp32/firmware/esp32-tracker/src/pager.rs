@@ -5,16 +5,17 @@ use esp_hal::gpio::Io;
 use esp_hal::peripherals;
 use esp_hal::ram;
 use umsh_pager_peripherals::{
-    gauge::{Setup, classify},
+    gauge::{self, ChargeMode, Setup, classify},
     input::{KeyEvent, Keyboard, Modifier, Quadrature},
     power::{
-        Battery, BatteryWatch, Expander, GaugeReadout, LowBattery, battery_poll_fields,
-        battery_poll_interval_ms,
+        Battery, BatteryWatch, ChargeLimits, DrainAverage, Expander, GaugeReadout, LowBattery,
+        battery_poll_fields, battery_poll_interval_ms,
     },
 };
 use umsh_ulcp::battery_diagnostics::{
     Fields as BatteryFieldsRequested, Sample as BatterySample, Value as BatteryValue,
 };
+use umsh_ulcp::battery_gauge_config::Config;
 use umsh_ux_tracker::debounce::Debounce;
 
 #[path = "pager_alert.rs"]
@@ -130,15 +131,108 @@ fn battery_lit(lit: bool) {
 /// How the gauge is set up, as [`Setup`] numbers it plus one; zero until
 /// the startup inspection reads it, or when it could not.
 static GAUGE_SETUP: AtomicU8 = AtomicU8::new(0);
-/// A setup asked for and not yet finished.
-static GAUGE_SETUP_WORKING: AtomicBool = AtomicBool::new(false);
 /// The last setup asked for failed.
 static GAUGE_SETUP_FAILED: AtomicBool = AtomicBool::new(false);
-/// The board is turning off, or its battery is empty: no gauge setup
-/// starts.
+/// The charge mode the gauge holds: 0 none to show (unread, or a gauge the
+/// firmware does not manage), 1 Full charge, 2 Longer life, 3 no single
+/// mode.
+static GAUGE_MODE: AtomicU8 = AtomicU8::new(0);
+/// The last charge mode write failed.
+static MODE_FAILED: AtomicBool = AtomicBool::new(false);
+/// The stock battery's profile on the gauge: 0 not yet read, 1 unreadable,
+/// 2 in use, 3 not in use, 4 not in use over custom settings.
+static GAUGE_PROFILE: AtomicU8 = AtomicU8::new(0);
+/// What the configuration last read says ChargingVoltage() and
+/// DesignCapacity() report, packed as voltage << 16 | capacity; zero until
+/// one is read.
+static INSPECTED_SIGNATURE: AtomicU32 = AtomicU32::new(0);
+/// The last profile apply failed.
+static APPLY_FAILED: AtomicBool = AtomicBool::new(false);
+/// The last capacity reset failed.
+static RESET_FAILED: AtomicBool = AtomicBool::new(false);
+/// The long-run average drain on battery, mA; zero while unknown.
+static DRAIN_AVERAGE: AtomicU16 = AtomicU16::new(0);
+/// The board is turning off, or its battery is empty: no gauge job starts.
 static POWERING_OFF: AtomicBool = AtomicBool::new(false);
-/// Setup asked for: whether to start what the gauge has learned over.
-static GAUGE_SETUP_REQUEST: Signal<CriticalSectionRawMutex, bool> = Signal::new();
+/// A gauge job was asked for.
+static GAUGE_JOB_REQUEST: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+/// A write to the gauge the Battery screen asked for.
+#[derive(Clone, Copy, Debug)]
+enum GaugeJob {
+    /// Set up for the stock battery: whether to start what it has learned
+    /// over.
+    Setup(bool),
+    /// Apply the stock battery's profile: over custom settings only when
+    /// the Battery screen's confirmation said so.
+    Apply(bool),
+    /// Start the learned capacity over.
+    Reset,
+    Mode(ChargeMode),
+}
+
+/// The gauge jobs asked for and not yet started, and the one under way.
+struct GaugeJobs {
+    setup: Option<bool>,
+    /// Over custom settings, as the newest ask said.
+    apply: Option<bool>,
+    reset: bool,
+    /// The newest mode asked for only.
+    mode: Option<ChargeMode>,
+    running: Option<GaugeJob>,
+}
+
+static GAUGE_JOBS: critical_section::Mutex<RefCell<GaugeJobs>> =
+    critical_section::Mutex::new(RefCell::new(GaugeJobs {
+        setup: None,
+        apply: None,
+        reset: false,
+        mode: None,
+        running: None,
+    }));
+
+fn with_jobs<T>(f: impl FnOnce(&mut GaugeJobs) -> T) -> T {
+    critical_section::with(|cs| f(&mut GAUGE_JOBS.borrow(cs).borrow_mut()))
+}
+
+/// Queues `ask` unless the board is turning off, and wakes the battery task.
+fn ask_gauge_job(ask: impl FnOnce(&mut GaugeJobs)) {
+    if POWERING_OFF.load(Ordering::Acquire) {
+        return;
+    }
+    with_jobs(ask);
+    GAUGE_JOB_REQUEST.signal(());
+}
+
+/// Starts the next job asked for: none once the board is turning off,
+/// which drops what was asked.
+fn start_gauge_job() -> Option<GaugeJob> {
+    with_jobs(|jobs| {
+        jobs.running = if POWERING_OFF.load(Ordering::Acquire) {
+            *jobs = GaugeJobs {
+                setup: None,
+                apply: None,
+                reset: false,
+                mode: None,
+                running: None,
+            };
+            None
+        } else if let Some(anew) = jobs.setup.take() {
+            Some(GaugeJob::Setup(anew))
+        } else if let Some(over_custom) = jobs.apply.take() {
+            Some(GaugeJob::Apply(over_custom))
+        } else if core::mem::take(&mut jobs.reset) {
+            Some(GaugeJob::Reset)
+        } else {
+            jobs.mode.take().map(GaugeJob::Mode)
+        };
+        jobs.running
+    })
+}
+
+fn finish_gauge_job() {
+    with_jobs(|jobs| jobs.running = None);
+}
 
 fn store_gauge_setup(setup: Option<Setup>) {
     let code = match setup {
@@ -151,6 +245,39 @@ fn store_gauge_setup(setup: Option<Setup>) {
     GAUGE_SETUP.store(code, Ordering::Release);
 }
 
+/// Publishes what `config` holds, and returns the limits the charger
+/// follows from it.
+fn store_gauge(config: &Config) -> ChargeLimits {
+    INSPECTED_SIGNATURE.store(
+        u32::from(gauge::charging_voltage(config)) << 16
+            | u32::from(gauge::design_capacity(config)),
+        Ordering::Release,
+    );
+    let setup = classify(config);
+    store_gauge_setup(Some(setup));
+    let manageable = gauge::manageable(config);
+    GAUGE_MODE.store(
+        match gauge::charge_mode(config) {
+            _ if !manageable => 0,
+            Some(ChargeMode::Full) => 1,
+            Some(ChargeMode::Longer) => 2,
+            None => 3,
+        },
+        Ordering::Release,
+    );
+    GAUGE_PROFILE.store(
+        if gauge::profile_in_use(config) {
+            2
+        } else if setup == Setup::Custom {
+            4
+        } else {
+            3
+        },
+        Ordering::Release,
+    );
+    ChargeLimits::from_gauge(config)
+}
+
 /// Gauge setup as the Battery screen offers it: `None` while there is
 /// nothing to offer.
 pub struct GaugeOffer {
@@ -161,7 +288,8 @@ pub struct GaugeOffer {
 }
 
 pub fn gauge_offer() -> Option<GaugeOffer> {
-    let working = GAUGE_SETUP_WORKING.load(Ordering::Acquire);
+    let working =
+        with_jobs(|jobs| jobs.setup.is_some() || matches!(jobs.running, Some(GaugeJob::Setup(_))));
     let keeps_learning = match GAUGE_SETUP.load(Ordering::Acquire) {
         1 => false,
         2 => true,
@@ -178,15 +306,88 @@ pub fn gauge_offer() -> Option<GaugeOffer> {
 /// Sets the gauge up for the stock battery, as the Battery screen asked:
 /// with `anew`, starting what it has learned over. Under way at once.
 pub fn set_up_gauge(anew: bool) {
-    if GAUGE_SETUP_WORKING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    GAUGE_SETUP_REQUEST.signal(anew);
+    ask_gauge_job(|jobs| {
+        if jobs.setup.is_none() && !matches!(jobs.running, Some(GaugeJob::Setup(_))) {
+            jobs.setup = Some(anew);
+        }
+    });
 }
 
-/// Whether a gauge setup is still writing, which power must not cut.
-pub fn gauge_setup_working() -> bool {
-    GAUGE_SETUP_WORKING.load(Ordering::Acquire)
+/// Writes `mode` to the gauge, as the Battery screen asked; a newer mode
+/// asked for before it starts replaces it.
+pub fn set_charge_mode(mode: umsh_ux_communicator::model::ChargeMode) {
+    let mode = match mode {
+        umsh_ux_communicator::model::ChargeMode::Full => ChargeMode::Full,
+        umsh_ux_communicator::model::ChargeMode::Longer => ChargeMode::Longer,
+    };
+    ask_gauge_job(|jobs| jobs.mode = Some(mode));
+}
+
+/// Applies the stock battery's profile, as the Battery screen asked: over
+/// custom settings only with `over_custom`, which the screen sets once they
+/// were confirmed. Without it, a gauge found custom fails the apply, and
+/// the Battery screen asks the next time.
+pub fn apply_gauge_profile(over_custom: bool) {
+    ask_gauge_job(|jobs| jobs.apply = Some(over_custom));
+}
+
+/// Starts the gauge's learned capacity over, as the Battery screen asked.
+pub fn reset_gauge_capacity() {
+    ask_gauge_job(|jobs| jobs.reset = true);
+}
+
+/// The charge mode and profile as the Battery screen shows them.
+pub fn battery_control() -> umsh_ux_communicator::model::BatteryControl {
+    use umsh_ux_communicator::model::{self, BatteryControl, GaugeProfile};
+    let to_model = |mode| match mode {
+        ChargeMode::Full => model::ChargeMode::Full,
+        ChargeMode::Longer => model::ChargeMode::Longer,
+    };
+    let (writing, profile_busy) = with_jobs(|jobs| {
+        let writing = match jobs.running {
+            Some(GaugeJob::Mode(mode)) => jobs.mode.or(Some(mode)),
+            _ => jobs.mode,
+        };
+        let profile_busy = jobs.apply.is_some()
+            || jobs.reset
+            || matches!(jobs.running, Some(GaugeJob::Apply(_) | GaugeJob::Reset));
+        (writing, profile_busy)
+    });
+    let held = GAUGE_MODE.load(Ordering::Acquire);
+    BatteryControl {
+        mode: writing
+            .or(match held {
+                1 => Some(ChargeMode::Full),
+                2 => Some(ChargeMode::Longer),
+                _ => None,
+            })
+            .map(to_model),
+        // Only while Charge limit is shown: a gauge the firmware does not
+        // manage hides it, failed or not.
+        mode_failed: writing.is_none() && held != 0 && MODE_FAILED.load(Ordering::Acquire),
+        mode_custom: writing.is_none() && held == 3,
+        mode_busy: writing.is_some(),
+        profile: match GAUGE_PROFILE.load(Ordering::Acquire) {
+            1 => GaugeProfile::Unreadable,
+            2 => GaugeProfile::InUse,
+            3 => GaugeProfile::NotInUse { custom: false },
+            4 => GaugeProfile::NotInUse { custom: true },
+            _ => GaugeProfile::Absent,
+        },
+        profile_busy,
+        apply_failed: APPLY_FAILED.load(Ordering::Acquire),
+        reset_failed: RESET_FAILED.load(Ordering::Acquire),
+    }
+}
+
+/// The long-run average drain on battery, once known.
+pub fn average_drain_ma() -> Option<u16> {
+    Some(DRAIN_AVERAGE.load(Ordering::Acquire)).filter(|&ma| ma != 0)
+}
+
+/// Whether a gauge job is writing, which power must not cut.
+pub fn gauge_job_running() -> bool {
+    with_jobs(|jobs| jobs.running.is_some())
 }
 
 fn battery_watch() -> BatteryWatch {
@@ -240,7 +441,7 @@ pub async fn power_up(
     // Until this runs, a reset charger fast-charges at its 2048 mA and
     // 4208 mV defaults.
     // A failure is reported, not fatal: the battery task retries it.
-    if let Err(error) = battery.hold_charge_limits().await {
+    if let Err(error) = battery.hold_charge_limits(ChargeLimits::UNKNOWN).await {
         println!("pager charger: FAILED to set charge limits {error:?}");
     }
     let reading = battery.read().await.unwrap_or(board_battery::Reading {
@@ -274,44 +475,115 @@ fn publish_battery_reading(reading: &board_battery::Reading) {
     }
 }
 
-async fn check_termination(battery: &mut Battery<board::I2cHandle>) {
+/// Reads how the gauge is set up, publishes it, seals the gauge, and holds
+/// the charger to the limits that follow; returns them.
+async fn check_termination(battery: &mut Battery<board::I2cHandle>) -> ChargeLimits {
     // Read the actual provisioned gauge profile; never enter CFGUPDATE or
-    // overwrite capacity/taper/learning parameters. For now, leave FULL_ACCESS
-    // enabled so the host can provision RAM without another unlock procedure.
+    // overwrite capacity/taper/learning parameters. Only a CFGUPDATE left
+    // from before the restart is exited.
+    #[cfg(feature = "ulcp-i2c")]
+    let _held = board::i2c::GAUGE_PROCEDURE.hold(0x55);
+    let config = async {
+        battery.exit_configuration_update(&mut SampleDelay).await?;
+        battery.inspect_configuration(&mut SampleDelay).await
+    }
+    .await;
+    let limits = match config {
+        Ok(config) => {
+            println!(
+                "pager gauge: set up as {:?}, charge mode {:?}",
+                classify(&config),
+                gauge::charge_mode(&config)
+            );
+            SEPARATE_GAUGE_TEMPERATURE
+                .store(gauge::has_separate_temperature(&config), Ordering::Release);
+            store_gauge(&config)
+        }
+        Err(error) => {
+            gauge_log(format_args!("pager gauge: FAILED to read {error:?}"));
+            GAUGE_PROFILE.store(1, Ordering::Release);
+            ChargeLimits::UNKNOWN
+        }
+    };
+    // Sealed is the gauge's normal state: one an older image or a host left
+    // in full access is sealed here.
+    if let Err(error) = battery.seal_gauge(&mut SampleDelay).await {
+        gauge_log(format_args!("pager gauge: FAILED to seal {error:?}"));
+    }
+    hold_charger(battery, limits).await;
+    limits
+}
+
+/// How often the gauge's configuration is read again while it could not be
+/// read; also the least time between reads a change in ChargingVoltage()
+/// asks for.
+const GAUGE_RETRY: Duration = Duration::from_secs(60);
+
+/// When to read the gauge's configuration again, from `now`: only while it
+/// could not be read. Otherwise ChargingVoltage() decides.
+fn next_gauge_retry(now: Instant) -> Option<Instant> {
+    (GAUGE_PROFILE.load(Ordering::Acquire) == 1).then(|| now + GAUGE_RETRY)
+}
+
+/// Reads how the gauge is set up again and publishes it, as at boot; then
+/// clears the failures it shows resolved. Returns the charger's limits
+/// from what it holds, or `None` when it could not be read, which leaves
+/// what was published. A host's CFGUPDATE is left to the host: only the
+/// boot check exits one, left over from before the restart. Inspection
+/// leaves the gauge's security as it found it.
+async fn refresh_gauge(battery: &mut Battery<board::I2cHandle>) -> Option<ChargeLimits> {
     let config = {
         #[cfg(feature = "ulcp-i2c")]
         let _held = board::i2c::GAUGE_PROCEDURE.hold(0x55);
-        let access = async {
-            battery.exit_configuration_update(&mut SampleDelay).await?;
-            battery.enable_full_access(&mut SampleDelay).await
-        }
-        .await;
-        match access {
-            Ok(()) => battery.inspect_configuration(&mut SampleDelay).await,
-            Err(error) => Err(error),
-        }
+        battery.inspect_configuration(&mut SampleDelay).await
     };
-    if let Ok(config) = &config {
-        let setup = classify(config);
-        println!("pager gauge: set up as {setup:?}");
-        store_gauge_setup(Some(setup));
-    }
     match config {
         Ok(config) => {
-            SEPARATE_GAUGE_TEMPERATURE.store(
-                umsh_pager_peripherals::gauge::has_separate_temperature(&config),
-                Ordering::Release,
-            );
-            let taper = config.taper_current_ma();
-            match battery.limit_termination(taper).await {
-                Ok(limit) => println!(
-                    "pager termination: taper={taper} mA cutoff={}->{} mA",
-                    limit.before_ma, limit.after_ma
-                ),
-                Err(error) => println!("pager termination: FAILED taper={taper} mA {error:?}"),
+            SEPARATE_GAUGE_TEMPERATURE
+                .store(gauge::has_separate_temperature(&config), Ordering::Release);
+            let limits = store_gauge(&config);
+            clear_resolved_failures();
+            // A gauge that lost power comes back UNSEALED: sealed is how it
+            // is kept. Not under a host's CFGUPDATE, which refuses it.
+            {
+                #[cfg(feature = "ulcp-i2c")]
+                let _held = board::i2c::GAUGE_PROCEDURE.hold(0x55);
+                if let Err(error) = battery.seal_gauge(&mut SampleDelay).await {
+                    gauge_log(format_args!("pager gauge: FAILED to seal {error:?}"));
+                }
             }
+            Some(limits)
         }
-        Err(error) => println!("pager termination: FAILED gauge read {error:?}"),
+        Err(error) => {
+            gauge_log(format_args!("pager gauge: FAILED to read again {error:?}"));
+            None
+        }
+    }
+}
+
+/// Drops failures whose cause a fresh read shows gone: a mode write, as
+/// the read shows the mode held, or Custom for none; an apply, once the profile is in use; a capacity reset, once it is not;
+/// a setup, once there is nothing left to offer.
+fn clear_resolved_failures() {
+    if !matches!(GAUGE_SETUP.load(Ordering::Acquire), 1 | 2) {
+        GAUGE_SETUP_FAILED.store(false, Ordering::Release);
+    }
+    MODE_FAILED.store(false, Ordering::Release);
+    if GAUGE_PROFILE.load(Ordering::Acquire) == 2 {
+        APPLY_FAILED.store(false, Ordering::Release);
+    } else {
+        RESET_FAILED.store(false, Ordering::Release);
+    }
+}
+
+/// Holds the charger to `limits`, saying when it had lost them.
+async fn hold_charger(battery: &mut Battery<board::I2cHandle>, limits: ChargeLimits) {
+    match battery.hold_charge_limits(limits).await {
+        Ok(true) => gauge_log(format_args!("pager charger: limits set {limits:?}")),
+        Ok(false) => {}
+        Err(error) => debug_log(format_args!(
+            "pager charger: FAILED to set {limits:?} {error:?}"
+        )),
     }
 }
 
@@ -417,35 +689,52 @@ async fn exclusive<T>(procedure: impl Future<Output = T>, cached: &board_battery
     }
 }
 
-/// Installs the stock battery's profile, as the Battery screen asked, and
-/// says how the gauge is set up after.
-async fn set_up_gauge_profile(battery: &mut Battery<board::I2cHandle>, anew: bool) {
+/// Does `job` to the gauge, as the Battery screen asked, and publishes how
+/// the gauge is set up after. Returns the charger's limits from what it
+/// then holds, or `None` when it could not be read.
+async fn run_gauge_job(
+    battery: &mut Battery<board::I2cHandle>,
+    job: GaugeJob,
+) -> Option<ChargeLimits> {
     #[cfg(feature = "ulcp-i2c")]
     let _held = board::i2c::GAUGE_PROCEDURE.hold(0x55);
-    let setup = match battery.install_gauge_profile(&mut SampleDelay, anew).await {
+    let delay = &mut SampleDelay;
+    let (result, failed) = match job {
+        GaugeJob::Setup(anew) => (
+            battery.install_gauge_profile(delay, anew, false).await,
+            &GAUGE_SETUP_FAILED,
+        ),
+        GaugeJob::Apply(over_custom) => (
+            battery
+                .install_gauge_profile(delay, false, over_custom)
+                .await,
+            &APPLY_FAILED,
+        ),
+        // Decided on the live gauge, not on what was last read: refused
+        // unless the profile is in use, and writes only the seed.
+        GaugeJob::Reset => (battery.reset_gauge_capacity(delay).await, &RESET_FAILED),
+        GaugeJob::Mode(mode) => (battery.install_charge_mode(delay, mode).await, &MODE_FAILED),
+    };
+    failed.store(result.is_err(), Ordering::Release);
+    if result.is_ok() && !matches!(job, GaugeJob::Mode(_)) {
+        // The gauge was just read: what it holds now says the mode, or
+        // Custom for none.
+        MODE_FAILED.store(false, Ordering::Release);
+    }
+    let config = match result {
         Ok(config) => {
-            println!("pager gauge: profile installed");
-            GAUGE_SETUP_FAILED.store(false, Ordering::Release);
-            Some(classify(&config))
+            gauge_log(format_args!("pager gauge: {job:?} done"));
+            Some(config)
         }
         Err(error) => {
-            println!("pager gauge: FAILED to install profile {error:?}");
-            GAUGE_SETUP_FAILED.store(true, Ordering::Release);
+            gauge_log(format_args!("pager gauge: FAILED {job:?} {error:?}"));
             // What was committed stays: read where it stopped. Unread, the
-            // offer stands as it was, to be tried again.
-            let access = battery.enable_full_access(&mut SampleDelay).await;
-            match access {
-                Ok(()) => battery.inspect_configuration(&mut SampleDelay).await.ok(),
-                Err(_) => None,
-            }
-            .map(|config| classify(&config))
+            // Battery screen stands as it was, to be tried again. The job
+            // sealed the gauge; inspection seals it again.
+            battery.inspect_configuration(delay).await.ok()
         }
     };
-    if setup.is_some() {
-        store_gauge_setup(setup);
-    }
-    GAUGE_SETUP_WORKING.store(false, Ordering::Release);
-    BATTERY_UI_CHANGED.signal(());
+    config.as_ref().map(store_gauge)
 }
 
 #[embassy_executor::task]
@@ -453,15 +742,25 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
     let mut battery = Battery::new(I2cDevice::new(bus));
     // The sole battery owner performs the slow startup inspection while
     // display, input, and transports start independently.
-    exclusive(check_termination(&mut battery), &initial).await;
+    let mut limits = exclusive(check_termination(&mut battery), &initial).await;
     BATTERY_STARTUP_DONE.signal(());
     let announce = BATTERY_ANNOUNCE.sender();
     let mut previous = None;
     let mut low = LowBattery::default();
+    let mut drain = DrainAverage::new();
     let mut last_periodic = None::<Instant>;
     let mut last_reading = Some(initial);
     let mut next_acquisition = Instant::now();
     let mut watched = BatteryWatch::Dark;
+    // The gauge's configuration is read again only while it could not be
+    // read, or when ChargingVoltage() says it changed: a gauge that lost
+    // power while USB kept the board running is back at Full charge.
+    let mut next_refresh = next_gauge_retry(Instant::now());
+    // When the gauge was last read: ChargingVoltage() reads it no more
+    // often than GAUGE_RETRY.
+    let mut last_refresh = Instant::now();
+    // What ChargingVoltage() and DesignCapacity() said at the last poll.
+    let mut seen = None::<u32>;
     loop {
         let watch = battery_watch();
         if watched == BatteryWatch::Dark && watch != BatteryWatch::Dark {
@@ -476,23 +775,48 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
         let interval = interval.min(Duration::from_secs(1));
         let next_tick = last_periodic.map_or_else(Instant::now, |last| last + interval);
         let event = select4(
-            Timer::at(next_tick),
+            Timer::at(next_refresh.map_or(next_tick, |at| next_tick.min(at))),
             BATTERY_REQUEST.wait(),
             select(GROUP_REQUEST.wait(), TEMPERATURE_REQUEST.wait()),
-            select(BATTERY_WATCH_CHANGED.wait(), GAUGE_SETUP_REQUEST.wait()),
+            select(BATTERY_WATCH_CHANGED.wait(), GAUGE_JOB_REQUEST.wait()),
         )
         .await;
-        if let Either4::Fourth(Either::Second(anew)) = event {
-            // Not once the board is turning off, on an empty battery or
-            // otherwise: the setup would hold the power on.
-            if POWERING_OFF.load(Ordering::Acquire) {
-                GAUGE_SETUP_WORKING.store(false, Ordering::Release);
-                continue;
-            }
+        if let Either4::Fourth(Either::Second(())) = event {
+            // One after another until none is left. Not once the board is
+            // turning off, on an empty battery or otherwise: a job would
+            // hold the power on.
             let cached = last_reading.unwrap_or(initial);
-            exclusive(set_up_gauge_profile(&mut battery, anew), &cached).await;
+            while let Some(job) = start_gauge_job() {
+                if let Some(held) = exclusive(run_gauge_job(&mut battery, job), &cached).await {
+                    limits = held;
+                }
+                hold_charger(&mut battery, limits).await;
+                finish_gauge_job();
+                BATTERY_UI_CHANGED.signal(());
+            }
+            // Each job reads the gauge after: no refresh is due for a while.
+            last_refresh = Instant::now();
+            next_refresh = next_gauge_retry(last_refresh);
             // What it reads now may have changed: read it afresh.
             last_periodic = None;
+            continue;
+        }
+        if matches!(event, Either4::First(()))
+            && next_refresh.is_some_and(|at| Instant::now() >= at)
+        {
+            // Never while a job runs: jobs run to their end above, in this
+            // task, before anything else here. The standard-command budget
+            // is shared with sampling.
+            Timer::at(next_acquisition).await;
+            let cached = last_reading.unwrap_or(initial);
+            if let Some(held) = exclusive(refresh_gauge(&mut battery), &cached).await {
+                limits = held;
+            }
+            hold_charger(&mut battery, limits).await;
+            next_acquisition = Instant::now() + Duration::from_millis(500);
+            last_refresh = Instant::now();
+            next_refresh = next_gauge_retry(last_refresh);
+            BATTERY_UI_CHANGED.signal(());
             continue;
         }
         if matches!(event, Either4::Fourth(Either::First(()))) {
@@ -533,6 +857,15 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
         } else {
             BatteryFieldsRequested::NONE
         });
+        // On battery, periodic reads also take the current for the
+        // long-run drain that Standby time divides by.
+        let fields = fields.union(
+            if periodic && last_reading.as_ref().is_some_and(|reading| !reading.vbus) {
+                BatteryFieldsRequested::for_key(umsh_ulcp::ids::prop::BATTERY_CURRENT)
+            } else {
+                BatteryFieldsRequested::NONE
+            },
+        );
         // Qualification builds explicitly request current for their buffered
         // measurements. Production idle snapshots do not read diagnostics.
         #[cfg(feature = "input-qualification")]
@@ -576,32 +909,65 @@ pub async fn battery_task(bus: &'static board::I2cBus, initial: board_battery::R
             Err(_) => BatterySample::default(),
         };
         if gauge_ready && fields.contains(umsh_ulcp::ids::prop::BATTERY_GAUGE_CONFIG) {
-            let inspected = {
-                #[cfg(feature = "ulcp-i2c")]
-                let _held = board::i2c::GAUGE_PROCEDURE.hold(0x55);
-                battery.inspect_configuration(&mut SampleDelay).await
-            };
+            // Seconds from sealed: what else asks meanwhile is answered.
+            let cached = last_reading.unwrap_or(initial);
+            let inspected = exclusive(
+                async {
+                    #[cfg(feature = "ulcp-i2c")]
+                    let _held = board::i2c::GAUGE_PROCEDURE.hold(0x55);
+                    battery.inspect_configuration(&mut SampleDelay).await
+                },
+                &cached,
+            )
+            .await;
+            // The host may have changed the gauge, and with it the mode.
+            if let Ok(config) = &inspected {
+                limits = store_gauge(config);
+                BATTERY_UI_CHANGED.signal(());
+            }
             sample.gauge_config = inspected.map_err(|_| umsh_ulcp::Status::FAILURE);
         }
         if periodic {
+            // ChargingVoltage() and DesignCapacity() read while sealed. A
+            // change in them says the gauge changed: it lost power and is
+            // back at TI's defaults, or a host wrote it. Read it again, no
+            // sooner than GAUGE_RETRY after the last read. Compared with
+            // what they last said, not with the configuration, so a gauge
+            // whose report never matches it is read once, not forever. A
+            // voltage of no mode, as an overtemperature zero, or a failed
+            // read, says nothing.
+            if gauge_ready
+                && let Ok(mv) = battery.charging_voltage(&mut SampleDelay).await
+                && ChargeMode::from_charging_voltage(mv).is_some()
+                && let Ok(mah) = battery.design_capacity(&mut SampleDelay).await
+            {
+                let now = u32::from(mv) << 16 | u32::from(mah);
+                let before = seen.unwrap_or_else(|| INSPECTED_SIGNATURE.load(Ordering::Acquire));
+                if before != 0 && now != before {
+                    let due = Instant::now().max(last_refresh + GAUGE_RETRY);
+                    next_refresh = Some(next_refresh.map_or(due, |at| at.min(due)));
+                }
+                seen = Some(now);
+            }
             // Catch a charger reset while running, which would otherwise
             // fast-charge at 2048 mA until the next boot.
-            match battery.hold_charge_limits().await {
-                Ok(true) => println!("pager charger: reset detected; charge limits restored"),
-                Ok(false) => {}
-                Err(error) => println!("pager charger: FAILED to set charge limits {error:?}"),
-            }
-            crate::input_gate::power_sample(
-                match sample.get(umsh_ulcp::ids::prop::BATTERY_CURRENT) {
-                    Ok(Some(BatteryValue::Current(v))) => Some(v),
-                    _ => None,
-                },
-                !matches!(
-                    sample.get(umsh_ulcp::ids::prop::BATTERY_EXT_POWER_PRESENT),
-                    Ok(Some(BatteryValue::Bool(false)))
-                ),
-                input_locks,
+            hold_charger(&mut battery, limits).await;
+            let current = match sample.get(umsh_ulcp::ids::prop::BATTERY_CURRENT) {
+                Ok(Some(BatteryValue::Current(v))) => Some(v),
+                _ => None,
+            };
+            let on_battery = matches!(
+                sample.get(umsh_ulcp::ids::prop::BATTERY_EXT_POWER_PRESENT),
+                Ok(Some(BatteryValue::Bool(false)))
             );
+            drain.sample(
+                sampled_at.as_millis(),
+                current
+                    .filter(|&ma| on_battery && ma < 0)
+                    .map(|ma| ma.unsigned_abs().min(u32::from(u16::MAX)) as u16),
+            );
+            DRAIN_AVERAGE.store(drain.average_ma().unwrap_or(0), Ordering::Release);
+            crate::input_gate::power_sample(current, !on_battery, input_locks);
         }
         if let Some((generation, _)) = group {
             GROUP_REPLY.signal((generation, sample));
@@ -744,9 +1110,9 @@ pub async fn heartbeat_task(
     {
         rtc.rwdt.feed();
     }
-    // Nor halfway through setting the gauge up, which the Battery screen
-    // asked for: its configuration session would be left open.
-    while gauge_setup_working() {
+    // Nor halfway through a write to the gauge the Battery screen asked
+    // for: its configuration session would be left open.
+    while gauge_job_running() {
         rtc.rwdt.feed();
         Timer::after_millis(500).await;
     }
@@ -821,4 +1187,26 @@ pub async fn heartbeat_task(
     boot.listen(Event::LowLevel);
     press.listen(Event::LowLevel);
     sleep.deep_sleep();
+}
+
+/// A gauge or charger line, in pieces short enough for the communicator
+/// boards' debug lines, which would cut an error's fields off.
+fn gauge_log(args: core::fmt::Arguments<'_>) {
+    #[cfg(feature = "debug-log")]
+    {
+        use core::fmt::Write as _;
+        let mut line = heapless::String::<256>::new();
+        let _ = line.write_fmt(args);
+        let mut rest = line.as_str();
+        while !rest.is_empty() {
+            let mut end = rest.len().min(40);
+            while !rest.is_char_boundary(end) {
+                end -= 1;
+            }
+            debug_log(format_args!("{}", &rest[..end]));
+            rest = &rest[end..];
+        }
+    }
+    #[cfg(not(feature = "debug-log"))]
+    let _ = args;
 }

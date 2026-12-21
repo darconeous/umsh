@@ -183,32 +183,62 @@ pub struct Battery<I> {
 /// default is 2048 mA, so the firmware sets this at every boot.
 pub const CHARGE_CURRENT_MA: u16 = 704;
 const ICHG: u8 = 0x7f;
-/// Charge voltage limit: LilyGo's setting, read from these boards. The
-/// BQ25896 resets to 4208 mV.
-pub const CHARGE_VOLTAGE_MV: u16 = 4192;
 const VREG: u8 = 0xfc;
 const WATCHDOG: u8 = 0x30;
+const ITERM: u8 = 0x0f;
+
+/// What the charger is held to beside [`CHARGE_CURRENT_MA`], from what the
+/// gauge holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChargeLimits {
+    /// The charge voltage limit, 3840 mV and up in 16 mV steps.
+    pub voltage_mv: u16,
+    /// The gauge's Taper Current, which sets the charger's cutoff; `None`
+    /// while it is unknown, which leaves the cutoff alone.
+    pub taper_ma: Option<u16>,
+}
+
+impl ChargeLimits {
+    /// Before the gauge is read: [`ChargeMode::Full`]'s voltage, which a
+    /// reset charger's 4208 mV is closest to, and the cutoff left alone.
+    ///
+    /// [`ChargeMode::Full`]: crate::gauge::ChargeMode::Full
+    pub const UNKNOWN: Self = Self {
+        voltage_mv: crate::gauge::ChargeMode::Full.charger_voltage_mv(),
+        taper_ma: None,
+    };
+
+    /// The limits for a gauge configured as `config`: Longer life's voltage
+    /// only when the gauge may be managed and holds that mode, otherwise
+    /// Full charge's; the cutoff from its taper, whatever holds it.
+    pub fn from_gauge(config: &umsh_ulcp::battery_gauge_config::Config) -> Self {
+        use crate::gauge::{ChargeMode, charge_mode, manageable};
+        let mode = match charge_mode(config) {
+            Some(ChargeMode::Longer) if manageable(config) => ChargeMode::Longer,
+            _ => ChargeMode::Full,
+        };
+        Self {
+            voltage_mv: mode.charger_voltage_mv(),
+            taper_ma: Some(config.taper_current_ma()),
+        }
+    }
+}
 
 /// REG04 holding [`CHARGE_CURRENT_MA`], keeping its EN_PUMPX bit.
 pub(crate) fn charge_current_register(old: u8) -> u8 {
     (old & !ICHG) | (CHARGE_CURRENT_MA / 64) as u8
 }
 
-/// REG06 holding [`CHARGE_VOLTAGE_MV`], keeping BATLOWV and VRECHG.
-pub(crate) fn charge_voltage_register(old: u8) -> u8 {
-    (old & !VREG) | (((CHARGE_VOLTAGE_MV - 3840) / 16) as u8) << 2
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct TerminationLimit {
-    pub before_ma: u16,
-    pub after_ma: u16,
+/// REG06 holding `voltage_mv`, rounded down to the charger's 16 mV steps
+/// within its 3840–4848 mV range, keeping BATLOWV and VRECHG.
+pub(crate) fn charge_voltage_register(old: u8, voltage_mv: u16) -> u8 {
+    let steps = (voltage_mv.saturating_sub(3840) / 16).min(63) as u8;
+    (old & !VREG) | steps << 2
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ChargerError<E> {
     Bus(E),
-    TaperTooLow(u16),
     Verify {
         register: u8,
         expected: u8,
@@ -262,13 +292,21 @@ impl<I: I2c> Battery<I> {
         Ok(())
     }
 
-    /// Hold the charger to the board's fast-charge current and voltage
-    /// limit. Every charger setting is volatile: a power-on reset, REG_RST,
-    /// or watchdog expiry restores the 2048 mA and 4208 mV defaults (BQ25896
-    /// datasheet section 9.4.5). The firmware does not service the watchdog,
-    /// so disable it before setting what its expiry would undo. Returns
-    /// whether any register had lost its setting.
-    pub async fn hold_charge_limits(&mut self) -> Result<bool, ChargerError<I::Error>> {
+    /// Hold the charger to the board's fast-charge current and to `limits`:
+    /// the charge voltage limit, and a cutoff of
+    /// [`termination_limit_code`] of the gauge's taper. An unknown taper, or
+    /// one too low for any cutoff to leave the margin, leaves the cutoff
+    /// alone. Every charger setting is volatile: a power-on reset, REG_RST,
+    /// or watchdog expiry restores the 2048 mA, 4208 mV and 256 mA defaults
+    /// (BQ25896 datasheet section 9.4.5). The firmware does not service the
+    /// watchdog, so disable it before setting what its expiry would undo.
+    /// Never changes charge enable, termination enable, precharge current,
+    /// the safety timer or JEITA policy. Returns whether any register had
+    /// lost its setting.
+    pub async fn hold_charge_limits(
+        &mut self,
+        limits: ChargeLimits,
+    ) -> Result<bool, ChargerError<I::Error>> {
         let watchdog = crate::read(&mut self.i2c, CHARGER, 7)
             .await
             .map_err(ChargerError::Bus)?;
@@ -278,32 +316,24 @@ impl<I: I2c> Battery<I> {
             .map_err(ChargerError::Bus)?;
         let expected = charge_current_register(current);
         self.settle(4, current, expected).await?;
+        let mut lost = watchdog & WATCHDOG != 0 || current != expected;
+        // The charge voltage limit before the cutoff: a cutoff that fails to
+        // settle must not leave the cell charging to the wrong voltage.
         let voltage = crate::read(&mut self.i2c, CHARGER, 6)
             .await
             .map_err(ChargerError::Bus)?;
-        let held = charge_voltage_register(voltage);
+        let held = charge_voltage_register(voltage, limits.voltage_mv);
         self.settle(6, voltage, held).await?;
-        Ok(watchdog & WATCHDOG != 0 || current != expected || voltage != held)
-    }
-
-    /// Only lower an excessive cutoff; preserve a more conservative setting.
-    /// Do not change charge enable, voltage, fast/precharge current, or the
-    /// gauge. Relies on [`Self::hold_charge_limits`] having disabled the
-    /// watchdog, whose expiry would restore the 256 mA default cutoff.
-    pub async fn limit_termination(
-        &mut self,
-        taper_ma: u16,
-    ) -> Result<TerminationLimit, ChargerError<I::Error>> {
-        let limit = termination_limit_code(taper_ma).ok_or(ChargerError::TaperTooLow(taper_ma))?;
-        let before = crate::read(&mut self.i2c, CHARGER, 5)
-            .await
-            .map_err(ChargerError::Bus)?;
-        let after = (before & 0xf0) | (before & 15).min(limit);
-        self.settle(5, before, after).await?;
-        Ok(TerminationLimit {
-            before_ma: 64 * (u16::from(before & 15) + 1),
-            after_ma: 64 * (u16::from(after & 15) + 1),
-        })
+        lost |= voltage != held;
+        if let Some(code) = limits.taper_ma.and_then(termination_limit_code) {
+            let cutoff = crate::read(&mut self.i2c, CHARGER, 5)
+                .await
+                .map_err(ChargerError::Bus)?;
+            let held = (cutoff & !ITERM) | code;
+            self.settle(5, cutoff, held).await?;
+            lost |= cutoff != held;
+        }
+        Ok(lost)
     }
 
     async fn word(&mut self, reg: u8) -> Result<u16, I::Error> {
@@ -554,6 +584,21 @@ impl<I: I2c> Battery<I> {
         }
         Ok(result)
     }
+    /// ChargingVoltage() (0x30): the Charging Voltage the gauge asks of the
+    /// charger, a standard command that reads while sealed. Zero in an
+    /// overtemperature condition; see
+    /// [`crate::gauge::ChargeMode::from_charging_voltage`].
+    pub async fn charging_voltage(&mut self, delay: &mut impl DelayNs) -> Result<u16, I::Error> {
+        self.sample_word(delay, 0x30).await
+    }
+
+    /// DesignCapacity() (0x3C), mAh: a standard command that reads while
+    /// sealed. A gauge that lost power reports TI's default again.
+    pub async fn design_capacity(&mut self, delay: &mut impl DelayNs) -> Result<u16, I::Error> {
+        self.sample_word(delay, 0x3c).await
+    }
+
+    /// Reads the gauge's configuration; see [`crate::gauge::inspect_configuration`].
     pub async fn inspect_configuration(
         &mut self,
         delay: &mut impl DelayNs,
@@ -568,13 +613,40 @@ impl<I: I2c> Battery<I> {
         crate::gauge::enable_full_access(&mut self.i2c, delay).await
     }
 
+    /// Seals the gauge; see [`crate::gauge::seal`].
+    pub async fn seal_gauge(
+        &mut self,
+        delay: &mut impl DelayNs,
+    ) -> Result<(), crate::gauge::ConfigError<I::Error>> {
+        crate::gauge::seal(&mut self.i2c, delay).await
+    }
+
     /// Installs the stock battery's profile; see [`crate::gauge::install_profile`].
     pub async fn install_gauge_profile(
         &mut self,
         delay: &mut impl DelayNs,
         reseed: bool,
+        over_custom: bool,
     ) -> Result<umsh_ulcp::battery_gauge_config::Config, crate::gauge::ConfigError<I::Error>> {
-        crate::gauge::install_profile(&mut self.i2c, delay, reseed).await
+        crate::gauge::install_profile(&mut self.i2c, delay, reseed, over_custom).await
+    }
+
+    /// Reseeds the gauge's learned capacity; see [`crate::gauge::reset_capacity`].
+    pub async fn reset_gauge_capacity(
+        &mut self,
+        delay: &mut impl DelayNs,
+    ) -> Result<umsh_ulcp::battery_gauge_config::Config, crate::gauge::ConfigError<I::Error>> {
+        crate::gauge::reset_capacity(&mut self.i2c, delay).await
+    }
+
+    /// Writes a charge mode to the gauge; see [`crate::gauge::install_charge_mode`].
+    /// The charger follows at the next [`Self::hold_charge_limits`].
+    pub async fn install_charge_mode(
+        &mut self,
+        delay: &mut impl DelayNs,
+        mode: crate::gauge::ChargeMode,
+    ) -> Result<umsh_ulcp::battery_gauge_config::Config, crate::gauge::ConfigError<I::Error>> {
+        crate::gauge::install_charge_mode(&mut self.i2c, delay, mode).await
     }
 
     pub async fn exit_configuration_update(
@@ -652,6 +724,67 @@ impl LowBattery {
         }
         self.since_ms
             .is_some_and(|since| now_ms.saturating_sub(since) >= 10_000)
+    }
+}
+
+/// Long-run average discharge current while on battery, time-weighted:
+/// what a standby estimate divides the remaining capacity by. The gauge's
+/// own averages follow the last minute or so, which a burst of radio or
+/// screen use swings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DrainAverage {
+    /// mA in 16.16 fixed point.
+    average: u64,
+    /// On-battery time averaged so far.
+    averaged_ms: u64,
+    last_ms: Option<u64>,
+}
+
+impl DrainAverage {
+    /// The averaging time constant.
+    const TAU_MS: u64 = 6 * 60 * 60 * 1000;
+    /// The most one sample stands for: a longer gap is not known to have
+    /// drawn what the sample after it did.
+    const MAX_WEIGHT_MS: u64 = 5 * 60 * 1000;
+    /// On-battery time averaged before there is an average.
+    const SETTLED_MS: u64 = 60 * 60 * 1000;
+
+    pub const fn new() -> Self {
+        Self {
+            average: 0,
+            averaged_ms: 0,
+            last_ms: None,
+        }
+    }
+
+    /// A periodic sample. `discharge_ma` is the drain (positive mA) when on
+    /// battery, `None` otherwise or unknown. Each sample weighs the time
+    /// since the previous one, at most five minutes; samples without a drain
+    /// keep the average as it is. Until six hours have been averaged this is
+    /// the plain time-weighted mean, then an exponential average with a
+    /// six-hour time constant.
+    pub fn sample(&mut self, now_ms: u64, discharge_ma: Option<u16>) {
+        let weight = self.last_ms.map_or(0, |last| {
+            now_ms.saturating_sub(last).min(Self::MAX_WEIGHT_MS)
+        });
+        self.last_ms = Some(now_ms);
+        let Some(ma) = discharge_ma else { return };
+        if weight == 0 {
+            return;
+        }
+        let value = u64::from(ma) << 16;
+        let span = (self.averaged_ms + weight).min(Self::TAU_MS);
+        if value >= self.average {
+            self.average += (value - self.average) * weight / span;
+        } else {
+            self.average -= (self.average - value) * weight / span;
+        }
+        self.averaged_ms = self.averaged_ms.saturating_add(weight);
+    }
+
+    /// `None` until at least one hour of on-battery time has been averaged.
+    pub fn average_ma(&self) -> Option<u16> {
+        (self.averaged_ms >= Self::SETTLED_MS).then(|| ((self.average + 0x8000) >> 16) as u16)
     }
 }
 

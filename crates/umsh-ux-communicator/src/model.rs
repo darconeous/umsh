@@ -343,6 +343,54 @@ pub struct GaugeReading {
     pub minutes_to_full: Option<u16>,
     /// The cell's temperature in tenths of a kelvin.
     pub temperature_dk: Option<u16>,
+    /// The drain while on battery, averaged over hours, in mA; `None`
+    /// until there is enough of it.
+    pub average_drain_ma: Option<u16>,
+}
+
+/// How far the board charges its battery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChargeMode {
+    /// As full as the cell takes.
+    Full,
+    /// Short of full, for a longer-lived cell.
+    Longer,
+}
+
+/// Whether the fuel gauge holds the board's battery profile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GaugeProfile {
+    /// No gauge: Battery has no Advanced.
+    #[default]
+    Absent,
+    /// A gauge whose settings could not be read.
+    Unreadable,
+    InUse,
+    /// The gauge holds other settings: with `custom`, ones that are
+    /// neither its own defaults nor the profile's.
+    NotInUse {
+        custom: bool,
+    },
+}
+
+/// The battery's charge limit and its gauge's profile, as the board says,
+/// and what it is doing about them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BatteryControl {
+    /// The mode the gauge holds, or the one being written; `None` hides
+    /// Charge limit unless the gauge holds no single mode.
+    pub mode: Option<ChargeMode>,
+    /// The last mode write failed.
+    pub mode_failed: bool,
+    /// The gauge's charge settings match no mode.
+    pub mode_custom: bool,
+    /// A mode write is under way.
+    pub mode_busy: bool,
+    pub profile: GaugeProfile,
+    /// An Apply or a Reset capacity is under way.
+    pub profile_busy: bool,
+    pub apply_failed: bool,
+    pub reset_failed: bool,
 }
 
 /// Setting the fuel gauge up for the board's own battery: offered while
@@ -3339,6 +3387,14 @@ pub struct State {
     /// Gauge setup asked for and not yet taken by the board: whether to
     /// start what the gauge has learned over.
     pub(crate) gauge_setup_asked: Option<bool>,
+    /// The battery's charge limit and gauge profile, as the board says.
+    pub battery_control: BatteryControl,
+    /// Asked for and not yet taken by the board: a charge mode, applying
+    /// the gauge's profile, and resetting its capacity.
+    pub(crate) charge_mode_asked: Option<ChargeMode>,
+    /// Applying the profile: whether over custom settings the user agreed to.
+    pub(crate) profile_apply_asked: Option<bool>,
+    pub(crate) capacity_reset_asked: bool,
     pub section: Section,
     /// The chats held in full, drafts being written included: the newest,
     /// and any opened since, most recently touched first.
@@ -3543,6 +3599,10 @@ impl State {
             keyboard_firmware: None,
             gauge_setup: GaugeSetup::None,
             gauge_setup_asked: None,
+            battery_control: BatteryControl::default(),
+            charge_mode_asked: None,
+            profile_apply_asked: None,
+            capacity_reset_asked: false,
             section: Section::default(),
             chats: Vec::new(),
             wall_time: None,

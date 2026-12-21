@@ -17,13 +17,14 @@ pub use crate::limits::{Guarded, PinNote, PinText};
 #[cfg(feature = "directional")]
 use crate::model::Directions;
 use crate::model::{
-    AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChatId, ChatKind, ChatSummary, Details,
-    DiscoverFilter, Draft, Found, FoundKind, GaugeSetup, GroupAccess, GroupEntry, HintRead, Invite,
-    KeyRepeat, KeyboardSettings, Listing, LoraChoice, MAX_ARRIVING, MAX_FOUND, MAX_HINT_READS,
-    MAX_LISTED, MAX_PATH, MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail,
-    PeerEntry, PeerId, PingRow, PingView, PlaceId, Profile, REPEAT_DELAY_CHOICES,
-    REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS,
-    Section, Shareable, State, Stop, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
+    AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChargeMode, ChatId, ChatKind, ChatSummary,
+    Details, DiscoverFilter, Draft, Found, FoundKind, GaugeProfile, GaugeSetup, GroupAccess,
+    GroupEntry, HintRead, Invite, KeyRepeat, KeyboardSettings, Listing, LoraChoice, MAX_ARRIVING,
+    MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH, MAX_REPEATERS, MAX_SCREENS, Member, MessageId,
+    NearbyId, PeerDetail, PeerEntry, PeerId, PingRow, PingView, PlaceId, Profile,
+    REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction, Repeater, RouteKind,
+    SPREADING_FACTORS, Section, Shareable, State, Stop, TRANSMIT_LIMITS, TRANSMIT_POWER,
+    word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -395,6 +396,29 @@ pub mod keys {
     pub const GAUGE_SETUP_CONFIRM: FocusKey = FocusKey(0x3B00_0001);
     pub const GAUGE_SETUP_RESET: FocusKey = FocusKey(0x3B00_0002);
     pub const GAUGE_SETUP_CANCEL: FocusKey = FocusKey(0x3B00_0003);
+    /// The Battery screen's Charge limit and Advanced; Charge limit's
+    /// modes; Advanced's profile and Reset capacity, and its confirmation;
+    /// and the profile's Apply, and its confirmation.
+    pub const CHARGE_LIMIT: FocusKey = FocusKey(0x3B00_0004);
+    pub const BATTERY_ADVANCED: FocusKey = FocusKey(0x3B00_0005);
+    pub const CHARGE_FULL: FocusKey = FocusKey(0x3B00_0006);
+    pub const CHARGE_LONGER: FocusKey = FocusKey(0x3B00_0007);
+    pub const GAUGE_PROFILE: FocusKey = FocusKey(0x3B00_0008);
+    pub const RESET_CAPACITY: FocusKey = FocusKey(0x3B00_0009);
+    pub const RESET_CAPACITY_CONFIRM: FocusKey = FocusKey(0x3B00_000A);
+    pub const RESET_CAPACITY_CANCEL: FocusKey = FocusKey(0x3B00_000B);
+    pub const PROFILE_APPLY: FocusKey = FocusKey(0x3B00_000C);
+    pub const PROFILE_APPLY_CONFIRM: FocusKey = FocusKey(0x3B00_000D);
+    pub const PROFILE_APPLY_CANCEL: FocusKey = FocusKey(0x3B00_000E);
+
+    /// Charge limit's row for `mode`.
+    #[must_use]
+    pub const fn charge_mode(mode: crate::model::ChargeMode) -> FocusKey {
+        match mode {
+            crate::model::ChargeMode::Full => CHARGE_FULL,
+            crate::model::ChargeMode::Longer => CHARGE_LONGER,
+        }
+    }
     /// About's Credits.
     pub const CREDITS: FocusKey = FocusKey(0x2600_0000);
     /// The Display screen's rows, in order.
@@ -948,6 +972,14 @@ pub enum DevicePage {
     /// The battery's readings; while `confirm`, setting its gauge up
     /// asks to be confirmed.
     Battery { confirm: bool },
+    /// How far the battery charges, the mode in force checked.
+    ChargeLimit,
+    /// The gauge's battery profile; while `confirm`, resetting its capacity
+    /// asks to be confirmed.
+    BatteryAdvanced { confirm: bool },
+    /// The battery profile, and applying it; while `confirm`, applying it
+    /// over the gauge's custom settings asks to be confirmed.
+    GaugeProfile { confirm: bool },
     /// Whether the device plays sounds, and how loud; while `adjusting`,
     /// turning changes the volume.
     Sounds { adjusting: bool },
@@ -3422,12 +3454,18 @@ impl State {
         }
     }
 
-    /// Shows the battery's readings.
+    /// Shows the battery's readings, under the rows that open pages: the
+    /// first of those focused, if there is one.
     pub fn open_battery(&mut self) {
-        let key = if self.gauge_setup == GaugeSetup::None {
-            keys::READING
-        } else {
+        let control = &self.battery_control;
+        let key = if self.gauge_setup != GaugeSetup::None {
             keys::GAUGE_SETUP
+        } else if crate::settings_text::battery::charge_limit_text(control).is_some() {
+            keys::CHARGE_LIMIT
+        } else if control.profile != GaugeProfile::Absent {
+            keys::BATTERY_ADVANCED
+        } else {
+            keys::READING
         };
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Battery { confirm: false },
@@ -3485,6 +3523,177 @@ impl State {
     /// whether to start what the gauge has learned over.
     pub fn take_gauge_setup(&mut self) -> Option<bool> {
         self.gauge_setup_asked.take()
+    }
+
+    /// Shows Charge limit's modes, the one in force focused. Not while a
+    /// mode is being written.
+    pub fn open_charge_limit(&mut self) {
+        let control = self.battery_control;
+        if control.mode_busy
+            || crate::settings_text::battery::charge_limit_text(&control).is_none()
+            || self.guard(crate::limits::Guarded::ChargeLimit)
+        {
+            return;
+        }
+        let key = keys::charge_mode(control.mode.unwrap_or(ChargeMode::Full));
+        _ = self.screens.push(Screen::Device {
+            page: DevicePage::ChargeLimit,
+            focus: FocusState::requesting(key),
+        });
+    }
+
+    /// Asks the board to charge to `mode`, and returns to Battery. The
+    /// mode in force, and written, is not asked for again.
+    pub fn choose_charge_mode(&mut self, mode: ChargeMode) {
+        self.back();
+        let control = &mut self.battery_control;
+        if control.mode == Some(mode) && !control.mode_failed {
+            return;
+        }
+        control.mode = Some(mode);
+        control.mode_busy = true;
+        control.mode_failed = false;
+        control.mode_custom = false;
+        self.charge_mode_asked = Some(mode);
+    }
+
+    /// The charge mode asked for since last taken, for the board to write:
+    /// the newest only.
+    pub fn take_charge_mode(&mut self) -> Option<ChargeMode> {
+        self.charge_mode_asked.take()
+    }
+
+    /// Shows the gauge's battery profile and what can be done with it, the
+    /// profile focused.
+    pub fn open_battery_advanced(&mut self) {
+        if self.battery_control.profile == GaugeProfile::Absent
+            || self.guard(crate::limits::Guarded::BatteryAdvanced)
+        {
+            return;
+        }
+        _ = self.screens.push(Screen::Device {
+            page: DevicePage::BatteryAdvanced { confirm: false },
+            focus: FocusState::requesting(keys::GAUGE_PROFILE),
+        });
+    }
+
+    /// Shows the battery profile, Apply focused where it is offered.
+    pub fn open_gauge_profile(&mut self) {
+        let key = if self.battery_control.profile == GaugeProfile::Unreadable {
+            keys::READING
+        } else {
+            keys::PROFILE_APPLY
+        };
+        _ = self.screens.push(Screen::Device {
+            page: DevicePage::GaugeProfile { confirm: false },
+            focus: FocusState::requesting(key),
+        });
+    }
+
+    /// Apply was pressed: over the gauge's custom settings it asks first,
+    /// Cancel focused; over its defaults or others the firmware knows, it
+    /// applies at once. In use, or under way, it does nothing.
+    pub fn press_profile_apply(&mut self) {
+        let control = self.battery_control;
+        if control.profile_busy {
+            return;
+        }
+        match control.profile {
+            GaugeProfile::NotInUse { custom: true } => {
+                if let Some(Screen::Device {
+                    page: DevicePage::GaugeProfile { confirm },
+                    focus,
+                }) = self.screens.last_mut()
+                {
+                    *confirm = true;
+                    *focus = FocusState::requesting(keys::PROFILE_APPLY_CANCEL);
+                }
+            }
+            GaugeProfile::NotInUse { custom: false } => self.request_profile_apply(false),
+            GaugeProfile::Absent | GaugeProfile::Unreadable | GaugeProfile::InUse => {}
+        }
+    }
+
+    /// Apply on the custom-settings card: asks the board to apply the
+    /// battery profile over them.
+    pub fn confirm_profile_apply(&mut self) {
+        self.request_profile_apply(true);
+    }
+
+    /// Asks the board to apply the battery profile; `over_custom` only once
+    /// the custom-settings card was accepted.
+    fn request_profile_apply(&mut self, over_custom: bool) {
+        let control = &mut self.battery_control;
+        if matches!(control.profile, GaugeProfile::NotInUse { .. }) && !control.profile_busy {
+            control.profile_busy = true;
+            control.apply_failed = false;
+            self.profile_apply_asked = Some(over_custom);
+        }
+        self.cancel_profile_apply();
+    }
+
+    pub fn cancel_profile_apply(&mut self) {
+        if let Some(Screen::Device {
+            page: DevicePage::GaugeProfile { confirm },
+            focus,
+        }) = self.screens.last_mut()
+        {
+            *confirm = false;
+            *focus = FocusState::requesting(keys::PROFILE_APPLY);
+        }
+    }
+
+    /// Applying the battery profile, if asked for since last taken, for the
+    /// board to do: whether the user agreed to apply it over custom
+    /// settings. Without that agreement the board applies it only over
+    /// settings it knows.
+    pub fn take_profile_apply(&mut self) -> Option<bool> {
+        self.profile_apply_asked.take()
+    }
+
+    /// Asks to confirm resetting the gauge's capacity, Cancel focused:
+    /// only while the profile is in use, and nothing is under way.
+    pub fn ask_reset_capacity(&mut self) {
+        let control = self.battery_control;
+        if control.profile != GaugeProfile::InUse || control.profile_busy {
+            return;
+        }
+        if let Some(Screen::Device {
+            page: DevicePage::BatteryAdvanced { confirm },
+            focus,
+        }) = self.screens.last_mut()
+        {
+            *confirm = true;
+            *focus = FocusState::requesting(keys::RESET_CAPACITY_CANCEL);
+        }
+    }
+
+    /// Asks the board to start the capacity the gauge has learned over.
+    pub fn reset_capacity(&mut self) {
+        let control = &mut self.battery_control;
+        if control.profile == GaugeProfile::InUse && !control.profile_busy {
+            control.profile_busy = true;
+            control.reset_failed = false;
+            self.capacity_reset_asked = true;
+        }
+        self.cancel_reset_capacity();
+    }
+
+    pub fn cancel_reset_capacity(&mut self) {
+        if let Some(Screen::Device {
+            page: DevicePage::BatteryAdvanced { confirm },
+            focus,
+        }) = self.screens.last_mut()
+        {
+            *confirm = false;
+            *focus = FocusState::requesting(keys::RESET_CAPACITY);
+        }
+    }
+
+    /// Whether resetting the gauge's capacity was asked for since last
+    /// taken, for the board to do.
+    pub fn take_capacity_reset(&mut self) -> bool {
+        core::mem::take(&mut self.capacity_reset_asked)
     }
 
     /// Shows the screen's settings, Brightness focused.
@@ -5737,6 +5946,12 @@ impl State {
         {
             return Some(step);
         }
+        // The battery's rows spin while the gauge is being written.
+        if let Screen::Device { page, .. } = screen
+            && self.battery_spins(page)
+        {
+            return Some(step);
+        }
         // Discover nearby counts its wait down in whole seconds, and is
         // drawn once more when it ends.
         if let Screen::Chats { .. } = screen
@@ -5753,6 +5968,22 @@ impl State {
             .filter(|&until| until > self.uptime);
         let until = waiting.min()?;
         Some(step.min(until))
+    }
+
+    /// Whether `page` shows a row spinning while the gauge is written: as
+    /// the view draws them.
+    pub(crate) fn battery_spins(&self, page: &DevicePage) -> bool {
+        let control = &self.battery_control;
+        match page {
+            DevicePage::Battery { .. } => control.mode_busy,
+            DevicePage::BatteryAdvanced { .. } => {
+                control.profile_busy && control.profile == GaugeProfile::InUse
+            }
+            DevicePage::GaugeProfile { .. } => {
+                control.profile_busy && matches!(control.profile, GaugeProfile::NotInUse { .. })
+            }
+            _ => false,
+        }
     }
 
     /// Shows the member who sent the message whose actions menu is open.

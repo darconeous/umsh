@@ -6001,6 +6001,7 @@ pub fn state(store: &'static Store, board: &'static Board) -> State {
             minutes_to_empty: Some(489),
             minutes_to_full: None,
             temperature_dk: None,
+            average_drain_ma: Some(148),
         }),
     };
     state.links = Links {

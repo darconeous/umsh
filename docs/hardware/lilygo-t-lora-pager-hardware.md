@@ -626,25 +626,41 @@ battery-backed configuration: it never enters configuration-update mode,
 rewrites capacity or taper parameters, resets the gauge, or corrects its
 learned capacity. After power and initial telemetry setup, the battery task
 exits a retained CFGUPDATE with `EXIT_CFG_UPDATE` (`0x0092`, without
-reinitialization), establishes FULL_ACCESS, and reads the configuration.
-FULL_ACCESS is deliberately retained for host provisioning for the time being;
-it changes access permissions without suspending normal gauging. An unlock
-failure is logged rather than silently assumed successful. A sealed gauge
+reinitialization), reads the configuration, publishes it, and seals the gauge.
+
+Sealed is the gauge's normal state, as TI requires in end equipment, and the
+firmware never leaves it otherwise: a gauge that an older image or a host left
+in FULL_ACCESS is sealed at boot. Standard commands, the voltage, SOC, status,
+telemetry, ChargingVoltage(), and DesignCapacity() among them, read normally
+while sealed; only data memory needs unlocking. Sealed, a block read returns
+another address's block; UNSEALED reads most blocks but not the calibration
+block at `0x9184`, which answers with no address and a short length; only
+FULL_ACCESS reads them all. Inspecting a gauge not in FULL_ACCESS therefore
+sends the unseal key pair (`0x0414`/`0x3672`, then TI's default
+`0x8000`/`0x8000` if that fails) when it is sealed, then the full-access pair
+(`0xffff`/`0xffff`), reads the configuration, and seals it with `0x0030`,
+even when the read fails; an unsealed gauge, as one comes back from losing
+power, is sealed too. A FULL_ACCESS gauge is read as it is and left so.
+Every gauge write (setup, Apply, Reset capacity, a charge mode) takes
+FULL_ACCESS, verifies what it wrote, and ends with the gauge sealed, on failure
+too, as far as the bus allows; one with nothing to write seals it as well. An
+unlock failure is logged rather than silently assumed successful. A sealed gauge
 still needs about nine seconds of background startup work; the
 display, controls, and transports start without waiting for it, and the
 heartbeat continues servicing the watchdog. During inspection, the UI and
 ordinary battery queries use the initial reading. Detailed battery diagnostics
 return `BUSY` until inspection finishes, preserving the gauge's quiet periods.
 Shutdown waits for the startup access procedure to finish before cutting power.
-On-device startup verification received USB replies at two to three seconds of uptime
-while battery diagnostics returned `BUSY`; normal diagnostics resumed at ten
-to eleven seconds without delaying transport availability.
+A gauge that answers only TI's default keys takes about eight seconds longer,
+the first key pair timing out before the second is tried.
 
 The startup inspection also classifies the gauge's setup for the Battery
 screen, ignoring learned values (full capacity, cycle count, DOD at EDV2) and
 calibration. Each profile parameter from
 [the stock-battery profile](t-lora-pager-bq27220-defaults.md) must hold either
-its installed value or TI's default, and every other field but learned
+its installed value or TI's default; Charging Voltage and Taper Current must
+each hold either charge mode's value (below), independently, so that a mode
+switch cut short is not mistaken for custom; and every other field but learned
 capacity and calibration (CC gain, CC delta, and the deadbands) must hold
 the factory value, a stricter check than `scripts/pager_gauge_profile.py`
 makes, since the offer is the firmware's own. A 3000 mAh
@@ -657,44 +673,101 @@ RAM windows compared whole, and the live design and seeded full capacities
 read back. Design capacity is written last, so that a setup cut short from
 TI's defaults still classifies as such and is reseeded when tried again. It exits each session with `0x0092`, keeping
 learned capacity and the cycle count. Only from TI's defaults, or when the user
-chooses **Also reset capacity**, does it write the 1610 mAh seed and
-reinitialize (`0x0091`), which starts the cycle count over. DOD at EDV2,
-calibration, taper current, and every other field are left alone. Meanwhile,
-battery queries are answered as during the startup inspection, and shutdown
-waits for the install to finish. No install starts once the board is turning
-off or its battery is empty.
+chooses **Also reset capacity**, does it write the 1500 mAh seed (the design
+capacity) and reinitialize (`0x0091`), which starts the cycle count over. DOD
+at EDV2, calibration, the charge mode, and every other field are left alone.
+Meanwhile, battery queries are answered as during the startup inspection, and
+shutdown waits for the install to finish. No install starts once the board is
+turning off or its battery is empty.
+
+Battery → Advanced shows whether the profile is in use: every profile
+parameter at its installed value, whatever the other fields hold. Its
+**Apply** installs the profile the same way from any state; over a custom
+gauge it first asks, then writes only the profile parameters, leaving every
+other field as it was. Its learned capacity is kept only when its design
+capacity was already 1500 mAh; otherwise it is reseeded, as from TI's
+defaults. An Apply not confirmed over custom settings is refused if the gauge
+turns out to hold them, and the next Apply asks. **Reset capacity**, offered
+while the profile is in use, writes the seed and reinitializes as above, and so
+asks first: the cycle count starts over. Whether the profile is in use is
+decided on the gauge as it is read for the reset, not on what was shown, and
+nothing but the seed is written.
+
+After startup the battery task reads the gauge's configuration again only when
+it has reason to, so that the charger and the Battery screen follow what the
+gauge holds without unsealing it on a timer. Each periodic battery poll also
+reads ChargingVoltage() (`0x30`) and DesignCapacity() (`0x3C`), which need no
+unlock. A change in them, compared with what they said at the last poll, or
+at the first poll with what the configuration last read holds, says the gauge
+changed: it lost power while USB kept the board running and is back at TI's
+defaults (design capacity 3000 mAh, and Full charge's voltage), or a host
+wrote it. The configuration is then read again, no more than once every 60
+seconds, and the gauge sealed after; one that lost power comes back UNSEALED.
+A voltage other than exactly 4200 or 4096 mV (zero in an overtemperature
+condition, for one) or a failed read triggers nothing. While the
+configuration could not be read at all, it is retried every 60 seconds. Each
+read suspends other gauge traffic as the startup inspection does, never runs
+during a gauge write, and leaves a host's CFGUPDATE session alone, which also
+refuses the seal.
+
+#### Charge modes
+
+Battery → Charge limit chooses how far the stock cell is charged:
+
+| Mode | BQ25896 charge voltage (REG06) | BQ25896 cutoff (REG05) | Gauge Charging Voltage | Gauge Taper Current |
+|---|---:|---:|---:|---:|
+| Full charge | 4192 mV | 64 mA | 4200 mV (factory) | 100 mA (factory) |
+| Longer life | 4096 mV | 128 mA | 4096 mV | 220 mA |
+
+Fast-charge current is 704 mA and the gauge's Taper Voltage 100 mV in both.
+The gauge is the only store of the mode: there is no flash record and no ULCP
+property. The mode is the one whose Charging Voltage and Taper Current the
+gauge holds; the gauge then recognizes full where the charger stops. A mode
+change writes Charging Voltage, then Taper Current, each in its own
+CFGUPDATE session left with `0x0092`, skipping a field already at its value,
+verified by readback, by the RAM window around both, and by the whole
+configuration afterward. It never reinitializes, so learned capacity and the
+cycle count are kept. It is refused for a custom gauge whose profile is not in
+use. A gauge that loses power returns to TI's values, which are Full
+charge's. A switch cut short leaves the two fields mixed, which holds no mode;
+choosing a mode again finishes it.
+
+The charger always follows the gauge. Its voltage is Longer life's only while
+the gauge, set up as the firmware knows or with the profile in use, holds
+Longer life; otherwise (Full charge, mixed fields, a gauge not yet read, or
+any other custom gauge) it is Full charge's.
 
 The BQ25896 keeps every setting in volatile registers. A power-on reset,
 `REG_RST`, or expiry of its I2C watchdog restores the **2048 mA** fast-charge
-default, well above 1C for the 1500 mAh cell, and the **4208 mV** charge
-voltage default. Startup therefore disables the charger watchdog, which the
-firmware does not service, sets the fast-charge current to **704 mA** (LilyGo's
-setting, about 0.47C) and the charge voltage limit to **4192 mV** (the value
-read from these boards), and reads each back. Each periodic battery poll checks
-them again and logs any reset it repairs, so a raw I2C change to any of them is
+default, well above 1C for the 1500 mAh cell, the **4208 mV** charge
+voltage default, and a **256 mA** cutoff. Startup therefore disables the
+charger watchdog, which the firmware does not service, sets the fast-charge
+current to **704 mA** (LilyGo's setting, about 0.47C) and the charge voltage
+limit to **4192 mV** (the value read from these boards, Full charge's), and
+reads each back. Once the gauge has been read, the voltage limit and the
+cutoff follow its charge mode. The voltage limit is written before the cutoff,
+so a cutoff that does not read back leaves the voltage held. Each periodic battery poll holds all of them
+again and logs any reset it repairs, so a raw I2C change to any of them is
 overridden within one poll interval.
 Before the firmware runs (power-up, ROM download mode, an image that fails to
 boot), a reset charger fast-charges at the default.
 
-The background startup check compares the BQ25896 cutoff against the gauge's
-actual taper current. Existing charger settings remain in effect until it completes.
-It permits at most **75% of the gauge threshold**, rounded down to the
-charger's 64 mA steps, and only lowers an excessive cutoff. An already-lower
-setting is preserved. A 220 mA threshold permits at most **128 mA** cutoff;
-a 100 mA threshold permits 64 mA. This nominal margin is intended to leave
-room for taper qualification and component tolerances, not to guarantee timing
-for every cell. The cutoff is read back and verified; the watchdog disabled
-above keeps its expiry from restoring the 256 mA default. The check
-does not change charge enable, termination enable, OTG, precharge current,
-safety timer, or JEITA policy. It also reconnects the battery power
-path after shipping mode and enables the ADC for telemetry.
+The charger's cutoff is set from the gauge's actual Taper Current, whichever
+mode or custom value holds it: **75% of the gauge threshold**, rounded down to
+the charger's 64 mA steps, raised or lowered to that. A 220 mA threshold gives
+a **128 mA** cutoff; a 100 mA threshold gives 64 mA. This nominal margin is
+intended to leave room for taper qualification and component tolerances, not
+to guarantee timing for every cell. Until the background startup inspection
+has read the gauge, the existing cutoff stays in effect. The cutoff is read
+back and verified; the watchdog disabled above keeps its expiry from restoring
+the 256 mA default. Holding the limits does not change charge enable,
+termination enable, OTG, precharge current, safety timer, or JEITA policy.
+Startup also reconnects the battery power path after shipping mode and enables
+the ADC for telemetry.
 
 A gauge read failure or a threshold below 86 mA (no supported cutoff provides
-the margin) leaves charger policy untouched and reports the failure. Charger
-write/readback failures are also reported rather than claimed as a successful
-check. The result is logged and retained as `pager termination` until the first
-USB response. Raw I2C changes made later are not continuously overridden; the
-relationship is checked again at the next boot. An absent gauge or invalid
+the margin) leaves the cutoff untouched. Charger write/readback failures are
+reported rather than claimed as a successful hold. An absent gauge or invalid
 telemetry sample reports unknown, never a fabricated zero.
 
 Parameters can be inspected and provisioned explicitly through the
@@ -703,7 +776,8 @@ RAM is backed by the battery: normal shipping-mode power-off and ESP32 reset
 retain it because U16's BAT supply connects to VBAT at the battery connector,
 upstream of the BQ25896's switched SYS output. If the gauge loses power, it
 reloads its ROM/OTP profile, losing RAM overrides and learned state; firmware
-does not restore them. The BQ25896 uses volatile registers and returns to its
+does not restore them. The charge mode is among them: it returns to Full
+charge, and the charger follows. The BQ25896 uses volatile registers and returns to its
 defaults after charger power-on reset. No OTP programming is performed.
 See [BQ25896 sections 9.3.1 and 9.4.6](https://www.ti.com/lit/ds/symlink/bq25896.pdf)
 and [BQ27220 chapter 8](https://www.ti.com/lit/ug/sluubd4a/sluubd4a.pdf).
@@ -757,15 +831,18 @@ Use `umshctl battery --gauge-config` to explicitly acquire the BQ27220 RAM
 configuration, or `umshctl get battery-gauge-config` to read it alone. JSON
 output includes every raw field and its units. The configuration property is
 excluded from ordinary battery polling and the Battery submenu. Inspection
-validates memory-block addresses/checksums and preserves the current access
-state (normally FULL_ACCESS established at startup). If manually resealed,
-inspection temporarily unlocks and restores that original access state; it never enters configuration-update mode,
-writes parameter data, or resets the gauge. The battery task finishes cleanup
+validates memory-block addresses/checksums and leaves the gauge's access state
+as it found it: a sealed gauge, the normal state, is unsealed for the read and
+sealed again. It never enters configuration-update mode, writes parameter data,
+or resets the gauge. The battery task finishes cleanup
 even if the USB/radio requester disconnects. Learned capacity is preserved.
 Security-key sequences require four seconds without addressing the gauge before
-each sequence. An already FULL_ACCESS gauge needs no key sequence. Inspecting
-a manually resealed gauge pauses ordinary gauge sampling for about nine
-seconds; other peripherals and input handling continue operating.
+each sequence. A FULL_ACCESS gauge needs no key sequence. Inspecting a sealed
+gauge pauses ordinary gauge sampling for about nine seconds; other
+peripherals and input handling continue operating. A host that unseals the
+gauge to provision it should seal it again when done
+(`scripts/pager_gauge_profile.py` does); the firmware does not reseal it on
+its own.
 The wire layout is documented under
 [`PROP_BATTERY_GAUGE_CONFIG`](../protocol-legacy/src/ulcp-device.md#prop-battery-gauge-config).
 Ten elapsed seconds of valid battery-only readings at or below 3.1 V request
@@ -792,10 +869,10 @@ identity, settings, and bond journals. Additional flash is unused.
 
 The [BQ27220 default configuration proposal](t-lora-pager-bq27220-defaults.md)
 records the 2026-09-19 discharge-derived fixed-threshold profile: 10% EDV2,
-1500 mAh design capacity, and a 1610 mAh full-capacity seed. It includes the
+1500 mAh design capacity, and a 1500 mAh full-capacity seed. It includes the
 required DOD-at-EDV2 initialization, supporting targets, and pending validation.
-It is documentation for review, not implemented provisioning; the runtime
-behavior and historical qualification results in this reference remain as stated.
+The firmware installs it on request (above); the historical qualification
+results in this reference remain as stated.
 
 ### Input sleep qualification
 

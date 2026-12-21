@@ -422,9 +422,22 @@ async fn interface(
             if let Some(anew) = app.state_mut().untracked().take_gauge_setup() {
                 pager::set_up_gauge(anew);
             }
+            if let Some(mode) = app.state_mut().untracked().take_charge_mode() {
+                pager::set_charge_mode(mode);
+            }
+            if let Some(over_custom) = app.state_mut().untracked().take_profile_apply() {
+                pager::apply_gauge_profile(over_custom);
+            }
+            if app.state_mut().untracked().take_capacity_reset() {
+                pager::reset_gauge_capacity();
+            }
             let setup = gauge_setup();
             if app.state().gauge_setup != setup {
                 app.state_mut().gauge_setup = setup;
+            }
+            let control = pager::battery_control();
+            if app.state().battery_control != control {
+                app.state_mut().battery_control = control;
             }
         }
         // Taken in while the panel is still dark, so that a message
@@ -666,6 +679,7 @@ fn battery_reading() -> BatteryReading {
                 minutes_to_empty: gauge.minutes_to_empty,
                 minutes_to_full: gauge.minutes_to_full,
                 temperature_dk: gauge.temperature_dk,
+                average_drain_ma: pager::average_drain_ma(),
             }
         }),
         #[cfg(not(feature = "board-tlora-pager"))]
@@ -973,10 +987,10 @@ const PHASES: usize = 6;
 
 /// What the stack's report calls each screen.
 #[cfg(feature = "debug-log")]
-const SCREENS: [&str; 25] = [
+const SCREENS: [&str; 27] = [
     "chats", "find", "peers", "device", "conv", "menu", "resend", "details", "member", "peer",
     "page", "setup", "address", "join", "lock", "share", "nearby", "exchange", "group", "route",
-    "ping", "wifi", "listing", "map", "move",
+    "ping", "wifi", "listing", "map", "move", "requests", "pfs",
 ];
 
 /// The screen `state` shows, as an index into [`SCREENS`].
@@ -1028,6 +1042,8 @@ fn screen(state: &State) -> usize {
         Screen::Neighbors { .. } => 22,
         Screen::Map { map, .. } if map.moving => 24,
         Screen::Map { .. } => 23,
+        Screen::Requests { .. } => 25,
+        Screen::Pfs { .. } => 26,
     }
 }
 

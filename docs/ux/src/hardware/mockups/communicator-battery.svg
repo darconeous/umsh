@@ -1,0 +1,868 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3240" height="3742" viewBox="0 0 3240 3742" role="img" aria-labelledby="t" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><title id="t">Battery on the communicator</title><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity="0.22"/></filter></defs><rect width="3240" height="3742" fill="#ECECEF"/>
+<text x="80.0" y="130.0" font-size="56" fill="#1C1C1E" font-weight="700">Battery · communicator</text>
+<text x="80.0" y="178.0" font-size="22" fill="#3A3A3C">T-LoRa Pager, 480×222, drawn at 2×. Turn moves, press selects, Backspace goes back. Values are illustrative.</text>
+<text x="80.0" y="270.0" font-size="34" fill="#1C1C1E" font-weight="700">Battery</text>
+<text x="80.0" y="308.0" font-size="19" fill="#3A3A3C">Device › Battery. The rows that open pages lead; the readouts follow, and turning past Advanced scrolls through them.</text>
+<text x="80.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">1 · Longer life, on battery</text>
+<rect x="80.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr1"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,392) scale(2)"><g clip-path="url(#scr1)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl38"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl38)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Charge limit</text>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="76.0" font-size="17" fill="#9AA3AE" text-anchor="end">Longer life</text>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 100.0 L466 106.0 L460 112.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="148.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">On battery</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.91 V</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="257.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="256.0" font-size="17" fill="#9AA3AE" text-anchor="end">-148 mA</text>
+<path d="M12.0 267.5 L480.0 267.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="293.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="292.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,107 mAh</text>
+<path d="M12.0 303.5 L480.0 303.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="329.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="328.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,350 mAh</text>
+<path d="M12.0 339.5 L480.0 339.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="365.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="364.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 375.5 L480.0 375.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="401.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="400.0" font-size="17" fill="#9AA3AE" text-anchor="end">7h 20m</text>
+<path d="M12.0 411.5 L480.0 411.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="437.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="436.0" font-size="17" fill="#9AA3AE" text-anchor="end">24.9 °C</text>
+<path d="M12.0 447.5 L480.0 447.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="878.0" font-size="17" fill="#3A3A3C">Charge limit names the mode in use. Health is hidden in Longer life: a 4.10 V charge holds less, and Capacity already says how</text>
+<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">much.</text>
+<text x="1128.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">2 · Turned past Advanced</text>
+<rect x="1128.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr2"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,392) scale(2)"><g clip-path="url(#scr2)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl39"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl39)">
+<text x="12.0" y="-149.0" font-size="20" fill="#EEF1F5">Charge limit</text>
+<path d="M460 -162.0 L466 -156.0 L460 -150.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="-150.0" font-size="17" fill="#9AA3AE" text-anchor="end">Longer life</text>
+<path d="M12.0 -138.5 L480.0 -138.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-113.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 -126.0 L466 -120.0 L460 -114.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 -102.5 L480.0 -102.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-77.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="-78.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M12.0 -66.5 L480.0 -66.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-41.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="-42.0" font-size="17" fill="#9AA3AE" text-anchor="end">On battery</text>
+<path d="M12.0 -30.5 L480.0 -30.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-5.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="-6.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.91 V</text>
+<path d="M12.0 5.5 L480.0 5.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="31.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="30.0" font-size="17" fill="#9AA3AE" text-anchor="end">-148 mA</text>
+<path d="M12.0 41.5 L480.0 41.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="67.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="66.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,107 mAh</text>
+<path d="M12.0 77.5 L480.0 77.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="103.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="102.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,350 mAh</text>
+<path d="M12.0 113.5 L480.0 113.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="139.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="138.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 149.5 L480.0 149.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="175.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="174.0" font-size="17" fill="#9AA3AE" text-anchor="end">7h 20m</text>
+<path d="M12.0 185.5 L480.0 185.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="211.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="210.0" font-size="17" fill="#9AA3AE" text-anchor="end">24.9 °C</text>
+<path d="M12.0 221.5 L480.0 221.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="878.0" font-size="17" fill="#3A3A3C">Standby time replaces Time left: remaining capacity over the average drain on battery, measured over hours, so opening this</text>
+<text x="1130.0" y="902.0" font-size="17" fill="#3A3A3C">page does not change it. No row until there is an hour of data.</text>
+<text x="2176.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">3 · Full charge, charging</text>
+<rect x="2176.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr3"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,392) scale(2)"><g clip-path="url(#scr3)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl40"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl40)">
+<text x="12.0" y="-185.0" font-size="20" fill="#EEF1F5">Charge limit</text>
+<path d="M460 -198.0 L466 -192.0 L460 -186.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="-186.0" font-size="17" fill="#9AA3AE" text-anchor="end">Full charge</text>
+<path d="M12.0 -174.5 L480.0 -174.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-149.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 -162.0 L466 -156.0 L460 -150.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 -138.5 L480.0 -138.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-113.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="-114.0" font-size="17" fill="#9AA3AE" text-anchor="end">64%</text>
+<path d="M12.0 -102.5 L480.0 -102.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-77.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="-78.0" font-size="17" fill="#9AA3AE" text-anchor="end">Charging</text>
+<path d="M12.0 -66.5 L480.0 -66.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-41.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="-42.0" font-size="17" fill="#9AA3AE" text-anchor="end">4.06 V</text>
+<path d="M12.0 -30.5 L480.0 -30.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="-5.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="-6.0" font-size="17" fill="#9AA3AE" text-anchor="end">702 mA</text>
+<path d="M12.0 5.5 L480.0 5.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="31.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="30.0" font-size="17" fill="#9AA3AE" text-anchor="end">960 mAh</text>
+<path d="M12.0 41.5 L480.0 41.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="67.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="66.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,500 mAh</text>
+<path d="M12.0 77.5 L480.0 77.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="103.0" font-size="20" fill="#EEF1F5">Health</text>
+<text x="466.0" y="102.0" font-size="17" fill="#9AA3AE" text-anchor="end">100%</text>
+<path d="M12.0 113.5 L480.0 113.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="139.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="138.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 149.5 L480.0 149.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="175.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="174.0" font-size="17" fill="#9AA3AE" text-anchor="end">6h 20m</text>
+<path d="M12.0 185.5 L480.0 185.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="211.0" font-size="20" fill="#EEF1F5">Time to full</text>
+<text x="466.0" y="210.0" font-size="17" fill="#9AA3AE" text-anchor="end">1h 12m</text>
+<path d="M12.0 221.5 L480.0 221.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="247.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="246.0" font-size="17" fill="#9AA3AE" text-anchor="end">27.3 °C</text>
+<path d="M12.0 257.5 L480.0 257.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<path d="M444 5.5 L441 11.5 H443.5 L442 16.5 L446.5 10.0 H444 Z" fill="#EEF1F5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="878.0" font-size="17" fill="#3A3A3C">Standby time stays while plugged in, from the last time on battery. Time to full is the gauge's own, shown only while charging.</text>
+<text x="2178.0" y="902.0" font-size="17" fill="#3A3A3C">Health is back in Full charge.</text>
+<text x="80.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">4 · Gauge not set up</text>
+<rect x="80.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr4"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1018) scale(2)"><g clip-path="url(#scr4)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl41"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl41)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Set up gauge</text>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Charge limit</text>
+<path d="M460 100.0 L466 106.0 L460 112.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="112.0" font-size="17" fill="#9AA3AE" text-anchor="end">Longer life</text>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 136.0 L466 142.0 L460 148.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">On battery</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="257.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="256.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.91 V</text>
+<path d="M12.0 267.5 L480.0 267.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="293.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="292.0" font-size="17" fill="#9AA3AE" text-anchor="end">-148 mA</text>
+<path d="M12.0 303.5 L480.0 303.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="329.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="328.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,107 mAh</text>
+<path d="M12.0 339.5 L480.0 339.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="365.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="364.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,350 mAh</text>
+<path d="M12.0 375.5 L480.0 375.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="401.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="400.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 411.5 L480.0 411.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="437.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="436.0" font-size="17" fill="#9AA3AE" text-anchor="end">7h 20m</text>
+<path d="M12.0 447.5 L480.0 447.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="473.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="472.0" font-size="17" fill="#9AA3AE" text-anchor="end">24.9 °C</text>
+<path d="M12.0 483.5 L480.0 483.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">A gauge at its power-on or LilyGo settings gets the offer first. Setting it up writes the profile and the charge limit's settings</text>
+<text x="82.0" y="1528.0" font-size="17" fill="#3A3A3C">together.</text>
+<text x="1128.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">5 · Set up gauge</text>
+<rect x="1128.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr5"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,1018) scale(2)"><g clip-path="url(#scr5)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl42"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl42)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Set up gauge</text>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Charge limit</text>
+<path d="M460 100.0 L466 106.0 L460 112.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="112.0" font-size="17" fill="#9AA3AE" text-anchor="end">Longer life</text>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 136.0 L466 142.0 L460 148.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">On battery</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="257.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="256.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.91 V</text>
+<path d="M12.0 267.5 L480.0 267.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="293.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="292.0" font-size="17" fill="#9AA3AE" text-anchor="end">-148 mA</text>
+<path d="M12.0 303.5 L480.0 303.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="329.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="328.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,107 mAh</text>
+<path d="M12.0 339.5 L480.0 339.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="365.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="364.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,350 mAh</text>
+<path d="M12.0 375.5 L480.0 375.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="401.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="400.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 411.5 L480.0 411.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="437.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="436.0" font-size="17" fill="#9AA3AE" text-anchor="end">7h 20m</text>
+<path d="M12.0 447.5 L480.0 447.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="473.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="472.0" font-size="17" fill="#9AA3AE" text-anchor="end">24.9 °C</text>
+<path d="M12.0 483.5 L480.0 483.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#000" opacity="0.35"/>
+<rect x="106.0" y="69.0" width="270.0" height="112.0" fill="#000" rx="12" opacity="0.5"/>
+<rect x="105.0" y="66.0" width="270.0" height="112.0" fill="#1B2027" rx="12" stroke="#2E3540" stroke-width="1"/>
+<text x="121.0" y="94.0" font-size="20" fill="#EEF1F5">Set up for 1500 mAh</text>
+<text x="121.0" y="128.0" font-size="20" fill="#FF6B5E">Also reset capacity</text>
+<rect x="110.0" y="139.0" width="260.0" height="32.0" fill="#18304D" rx="7" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="121.0" y="162.0" font-size="20" fill="#EEF1F5" font-weight="700">Cancel</text>
+</g></g>
+<text x="1130.0" y="1504.0" font-size="17" fill="#3A3A3C">Also reset capacity seeds the learned capacity at 1,500 mAh, the profile's design capacity, and zeroes the cycle count. A gauge</text>
+<text x="1130.0" y="1528.0" font-size="17" fill="#3A3A3C">at power-on settings is always reseeded.</text>
+<text x="2176.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">6 · Under Limits</text>
+<rect x="2176.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr6"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,1018) scale(2)"><g clip-path="url(#scr6)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl43"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl43)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Charge limit</text>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="76.0" font-size="17" fill="#9AA3AE" text-anchor="end">Longer life</text>
+<g transform="translate(356.6,71.0) scale(1.1) translate(-356.6,-71.0)">
+<path d="M353.127 70.0 V67.0 Q353.127 63.0 356.627 63.0 Q360.127 63.0 360.127 67.0 V70.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="351.1" y="70.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 100.0 L466 106.0 L460 112.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(444.0,107.0) scale(1.1) translate(-444.0,-107.0)">
+<path d="M440.5 106.0 V103.0 Q440.5 99.0 444 99.0 Q447.5 99.0 447.5 103.0 V106.0" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="438.5" y="106.0" width="11.0" height="8.5" fill="#7F8995" rx="1.5"/>
+</g>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="148.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">On battery</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.91 V</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="257.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="256.0" font-size="17" fill="#9AA3AE" text-anchor="end">-148 mA</text>
+<path d="M12.0 267.5 L480.0 267.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="293.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="292.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,107 mAh</text>
+<path d="M12.0 303.5 L480.0 303.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="329.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="328.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,350 mAh</text>
+<path d="M12.0 339.5 L480.0 339.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="365.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="364.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 375.5 L480.0 375.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="401.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="400.0" font-size="17" fill="#9AA3AE" text-anchor="end">7h 20m</text>
+<path d="M12.0 411.5 L480.0 411.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="437.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="436.0" font-size="17" fill="#9AA3AE" text-anchor="end">24.9 °C</text>
+<path d="M12.0 447.5 L480.0 447.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="1504.0" font-size="17" fill="#3A3A3C">Charge limit and Advanced wear padlocks from Settings up; pressing either asks for the PIN, titled Battery. The readouts stay</text>
+<text x="2178.0" y="1528.0" font-size="17" fill="#3A3A3C">open.</text>
+<text x="80.0" y="1652.0" font-size="34" fill="#1C1C1E" font-weight="700">Charge limit</text>
+<text x="80.0" y="1690.0" font-size="19" fill="#3A3A3C">Two modes for the stock cell. Choosing one returns to Battery.</text>
+<text x="80.0" y="1748.0" font-size="22" fill="#1C1C1E" font-weight="700">7 · Charge limit</text>
+<rect x="80.0" y="1762.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr7"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1774) scale(2)"><g clip-path="url(#scr7)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl44"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl44)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="38.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Full charge</text>
+<path d="M17 70.0 L21 74.0 L29 65.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="38.0" y="113.0" font-size="20" fill="#EEF1F5">Longer life</text>
+<path d="M38.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Charge limit</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="2260.0" font-size="17" fill="#3A3A3C">Opens on the mode in use. Full charge: 4.19 V, stopping at 64 mA. Longer life: about 4.10 V, stopping at 128 mA. No</text>
+<text x="82.0" y="2284.0" font-size="17" fill="#3A3A3C">confirmation: either can be switched back.</text>
+<text x="1128.0" y="1748.0" font-size="22" fill="#1C1C1E" font-weight="700">8 · Back on Battery</text>
+<rect x="1128.0" y="1762.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr8"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,1774) scale(2)"><g clip-path="url(#scr8)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl45"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl45)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Charge limit</text>
+<text x="466.0" y="76.0" font-size="17" fill="#9AA3AE" text-anchor="end">Longer life</text>
+<circle cx="368.6" cy="63.0" r="1.9" fill="#2A3038"/>
+<circle cx="373.6" cy="65.1" r="1.9" fill="#25496E"/>
+<circle cx="375.6" cy="70.0" r="1.9" fill="#2F6FB0"/>
+<circle cx="373.6" cy="74.9" r="1.9" fill="#4DA3FF"/>
+<circle cx="368.6" cy="77.0" r="1.9" fill="#2A3038"/>
+<circle cx="363.7" cy="74.9" r="1.9" fill="#2A3038"/>
+<circle cx="361.6" cy="70.0" r="1.9" fill="#2A3038"/>
+<circle cx="363.7" cy="65.1" r="1.9" fill="#2A3038"/>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 100.0 L466 106.0 L460 112.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="148.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">On battery</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.91 V</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="257.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="256.0" font-size="17" fill="#9AA3AE" text-anchor="end">-148 mA</text>
+<path d="M12.0 267.5 L480.0 267.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="293.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="292.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,107 mAh</text>
+<path d="M12.0 303.5 L480.0 303.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="329.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="328.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,350 mAh</text>
+<path d="M12.0 339.5 L480.0 339.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="365.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="364.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 375.5 L480.0 375.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="401.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="400.0" font-size="17" fill="#9AA3AE" text-anchor="end">7h 20m</text>
+<path d="M12.0 411.5 L480.0 411.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="437.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="436.0" font-size="17" fill="#9AA3AE" text-anchor="end">24.9 °C</text>
+<path d="M12.0 447.5 L480.0 447.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="2260.0" font-size="17" fill="#3A3A3C">The row keeps the chosen mode, with the working mark while the gauge's two settings are rewritten, about 10 s. The readouts</text>
+<text x="1130.0" y="2284.0" font-size="17" fill="#3A3A3C">hold their last values meanwhile. The charger follows within a poll.</text>
+<text x="2176.0" y="1748.0" font-size="22" fill="#1C1C1E" font-weight="700">9 · Failed</text>
+<rect x="2176.0" y="1762.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr9"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,1774) scale(2)"><g clip-path="url(#scr9)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl46"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl46)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Charge limit</text>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="450.0" y="76.0" font-size="17" fill="#9AA3AE" text-anchor="end">Failed</text>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Advanced</text>
+<path d="M460 100.0 L466 106.0 L460 112.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">Level</text>
+<text x="466.0" y="148.0" font-size="17" fill="#9AA3AE" text-anchor="end">82%</text>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">Status</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">On battery</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Voltage</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.91 V</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="257.0" font-size="20" fill="#EEF1F5">Current</text>
+<text x="466.0" y="256.0" font-size="17" fill="#9AA3AE" text-anchor="end">-148 mA</text>
+<path d="M12.0 267.5 L480.0 267.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="293.0" font-size="20" fill="#EEF1F5">Remaining</text>
+<text x="466.0" y="292.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,107 mAh</text>
+<path d="M12.0 303.5 L480.0 303.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="329.0" font-size="20" fill="#EEF1F5">Capacity</text>
+<text x="466.0" y="328.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,350 mAh</text>
+<path d="M12.0 339.5 L480.0 339.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="365.0" font-size="20" fill="#EEF1F5">Cycles</text>
+<text x="466.0" y="364.0" font-size="17" fill="#9AA3AE" text-anchor="end">29</text>
+<path d="M12.0 375.5 L480.0 375.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="401.0" font-size="20" fill="#EEF1F5">Standby time</text>
+<text x="466.0" y="400.0" font-size="17" fill="#9AA3AE" text-anchor="end">7h 20m</text>
+<path d="M12.0 411.5 L480.0 411.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="437.0" font-size="20" fill="#EEF1F5">Temperature</text>
+<text x="466.0" y="436.0" font-size="17" fill="#9AA3AE" text-anchor="end">24.9 °C</text>
+<path d="M12.0 447.5 L480.0 447.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Battery</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="2260.0" font-size="17" fill="#3A3A3C">If the gauge cannot be written, the row says Failed until it is; pressing it opens the page to try again. The firmware also retries at</text>
+<text x="2178.0" y="2284.0" font-size="17" fill="#3A3A3C">each boot.</text>
+<text x="80.0" y="2408.0" font-size="34" fill="#1C1C1E" font-weight="700">Advanced</text>
+<text x="80.0" y="2446.0" font-size="19" fill="#3A3A3C">The battery profile describes the cell; one for now.</text>
+<text x="80.0" y="2504.0" font-size="22" fill="#1C1C1E" font-weight="700">10 · Advanced</text>
+<rect x="80.0" y="2518.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr10"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,2530) scale(2)"><g clip-path="url(#scr10)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl47"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl47)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="38.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">LilyGo 1500 mAh</text>
+<path d="M17 70.0 L21 74.0 L29 65.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="12.0" y="113.0" font-size="20" fill="#FF6B5E">Reset capacity</text>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Advanced</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<text x="82.0" y="3016.0" font-size="17" fill="#3A3A3C">The profile in use is checked and opens its page. Reset capacity is here only while a profile is in use.</text>
+<text x="1128.0" y="2504.0" font-size="22" fill="#1C1C1E" font-weight="700">11 · No profile in use</text>
+<rect x="1128.0" y="2518.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr11"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,2530) scale(2)"><g clip-path="url(#scr11)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl48"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl48)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="38.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">LilyGo 1500 mAh</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Advanced</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<text x="1130.0" y="3016.0" font-size="17" fill="#3A3A3C">A gauge at other settings, or one whose settings cannot be read: no check, and no Reset capacity.</text>
+<text x="2176.0" y="2504.0" font-size="22" fill="#1C1C1E" font-weight="700">12 · The profile</text>
+<rect x="2176.0" y="2518.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr12"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,2530) scale(2)"><g clip-path="url(#scr12)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl49"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl49)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Apply</text>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Design capacity</text>
+<text x="466.0" y="112.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,500 mAh</text>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">10% left</text>
+<text x="466.0" y="148.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.42 V</text>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">3% left</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.34 V</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Empty</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.12 V</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">LilyGo 1500 mAh</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="3016.0" font-size="17" fill="#3A3A3C">Apply first, then what the profile sets: the design capacity and the voltages that mark 10%, 3% and empty.</text>
+<text x="80.0" y="3106.0" font-size="22" fill="#1C1C1E" font-weight="700">13 · Over custom settings</text>
+<rect x="80.0" y="3120.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr13"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,3132) scale(2)"><g clip-path="url(#scr13)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl50"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl50)">
+<rect x="4.0" y="53.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Apply</text>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Design capacity</text>
+<text x="466.0" y="112.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,500 mAh</text>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">10% left</text>
+<text x="466.0" y="148.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.42 V</text>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">3% left</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.34 V</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Empty</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.12 V</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">LilyGo 1500 mAh</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#000" opacity="0.35"/>
+<rect x="106.0" y="73.0" width="270.0" height="104.0" fill="#000" rx="12" opacity="0.5"/>
+<rect x="105.0" y="70.0" width="270.0" height="104.0" fill="#1B2027" rx="12" stroke="#2E3540" stroke-width="1"/>
+<text x="121.0" y="92.0" font-size="16" fill="#9AA3AE" font-weight="700">Gauge has custom settings</text>
+<text x="121.0" y="124.0" font-size="20" fill="#EEF1F5">Apply</text>
+<rect x="110.0" y="135.0" width="260.0" height="32.0" fill="#18304D" rx="7" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="121.0" y="158.0" font-size="20" fill="#EEF1F5" font-weight="700">Cancel</text>
+</g></g>
+<text x="82.0" y="3618.0" font-size="17" fill="#3A3A3C">A gauge that is neither at its defaults nor this profile asks first; Cancel is focused. Other settings are left as they are.</text>
+<text x="1128.0" y="3106.0" font-size="22" fill="#1C1C1E" font-weight="700">14 · In use</text>
+<rect x="1128.0" y="3120.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr14"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,3132) scale(2)"><g clip-path="url(#scr14)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl51"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl51)">
+<text x="12.0" y="77.0" font-size="20" fill="#EEF1F5">Apply</text>
+<text x="466.0" y="76.0" font-size="17" fill="#9AA3AE" text-anchor="end">In use</text>
+<path d="M12.0 87.5 L480.0 87.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="113.0" font-size="20" fill="#EEF1F5">Design capacity</text>
+<text x="466.0" y="112.0" font-size="17" fill="#9AA3AE" text-anchor="end">1,500 mAh</text>
+<path d="M12.0 123.5 L480.0 123.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="149.0" font-size="20" fill="#EEF1F5">10% left</text>
+<text x="466.0" y="148.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.42 V</text>
+<path d="M12.0 159.5 L480.0 159.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="185.0" font-size="20" fill="#EEF1F5">3% left</text>
+<text x="466.0" y="184.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.34 V</text>
+<path d="M12.0 195.5 L480.0 195.5" stroke="#20252C" stroke-width="1"/>
+<text x="12.0" y="221.0" font-size="20" fill="#EEF1F5">Empty</text>
+<text x="466.0" y="220.0" font-size="17" fill="#9AA3AE" text-anchor="end">3.12 V</text>
+<path d="M12.0 231.5 L480.0 231.5" stroke="#20252C" stroke-width="1"/>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">LilyGo 1500 mAh</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="3618.0" font-size="17" fill="#3A3A3C">Once the gauge matches, Apply says In use and does nothing.</text>
+<text x="2176.0" y="3106.0" font-size="22" fill="#1C1C1E" font-weight="700">15 · Reset capacity</text>
+<rect x="2176.0" y="3120.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr15"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,3132) scale(2)"><g clip-path="url(#scr15)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl52"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl52)">
+<text x="38.0" y="77.0" font-size="20" fill="#EEF1F5">LilyGo 1500 mAh</text>
+<path d="M38.0 87.5 L480.0 87.5" stroke="#20252C" stroke-width="1"/>
+<path d="M17 70.0 L21 74.0 L29 65.0" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="4.0" y="89.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="12.0" y="113.0" font-size="20" fill="#FF6B5E" font-weight="700">Reset capacity</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Advanced</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M460 64.0 L466 70.0 L460 76.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#000" opacity="0.35"/>
+<rect x="106.0" y="73.0" width="270.0" height="104.0" fill="#000" rx="12" opacity="0.5"/>
+<rect x="105.0" y="70.0" width="270.0" height="104.0" fill="#1B2027" rx="12" stroke="#2E3540" stroke-width="1"/>
+<text x="121.0" y="92.0" font-size="16" fill="#9AA3AE" font-weight="700">Cycle count resets too</text>
+<text x="121.0" y="124.0" font-size="20" fill="#FF6B5E">Reset capacity</text>
+<rect x="110.0" y="135.0" width="260.0" height="32.0" fill="#18304D" rx="7" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="121.0" y="158.0" font-size="20" fill="#EEF1F5" font-weight="700">Cancel</text>
+</g></g>
+<text x="2178.0" y="3618.0" font-size="17" fill="#3A3A3C">Seeds the learned capacity at the design capacity. The gauge restarts to take it, which zeroes its cycle count.</text>
+</svg>

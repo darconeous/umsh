@@ -103,6 +103,10 @@ pub enum Guarded {
     Forget,
     /// Setting the battery's gauge up.
     GaugeSetup,
+    /// Battery's Charge limit.
+    ChargeLimit,
+    /// Battery's Advanced.
+    BatteryAdvanced,
 }
 
 impl Guarded {
@@ -140,7 +144,7 @@ impl Guarded {
             Self::Join | Self::Invitation => "Join",
             Self::Contact => "Contact",
             Self::Forget => "Forget",
-            Self::GaugeSetup => "Battery",
+            Self::GaugeSetup | Self::ChargeLimit | Self::BatteryAdvanced => "Battery",
         }
     }
 }
@@ -511,6 +515,8 @@ impl State {
             Guarded::Contact => self.view_contact_from_actions(),
             Guarded::Forget => self.ask_forget(),
             Guarded::GaugeSetup => self.ask_gauge_setup(),
+            Guarded::ChargeLimit => self.open_charge_limit(),
+            Guarded::BatteryAdvanced => self.open_battery_advanced(),
         }
         self.limits_pass = false;
     }
@@ -896,7 +902,10 @@ fn covered(page: &DevicePage) -> Option<LimitsLevel> {
         | DevicePage::Limits
         | DevicePage::NewPin { .. }
         | DevicePage::Admins { .. }
-        | DevicePage::AddAdmin => Some(LimitsLevel::Settings),
+        | DevicePage::AddAdmin
+        | DevicePage::ChargeLimit
+        | DevicePage::BatteryAdvanced { .. }
+        | DevicePage::GaugeProfile { .. } => Some(LimitsLevel::Settings),
         DevicePage::Clock {
             page: ClockPage::SetTime { .. } | ClockPage::Zones { .. },
         } => Some(LimitsLevel::Settings),

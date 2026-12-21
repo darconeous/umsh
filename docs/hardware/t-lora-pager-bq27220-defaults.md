@@ -1,12 +1,11 @@
 # T-LoRa Pager BQ27220 default configuration proposal
 
-Status: **documentation for review; not implemented or hardware-qualified**.
-Prepared 2026-09-19 from the completed discharge capture. Firmware and gauge
-settings remain unchanged.
+Status: **installed by the firmware on request; not hardware-qualified**.
+Prepared 2026-09-19 from the completed discharge capture.
 
 This proposal uses a 10% EDV2 point and a **1500 mAh nominal design capacity**.
-Capacity is expressed in mAh; mA measures current. The measured full-capacity
-seed is **1610 mAh**. These are distinct parameters.
+Capacity is expressed in mAh; mA measures current. The full-capacity seed is
+the design capacity, **1500 mAh**. These are distinct parameters.
 
 ## Target configuration
 
@@ -22,7 +21,7 @@ is a proposal, not a sequence of register-write commands.
 |---|---:|---|
 | `cedv_config` (`0x929B`) | **`0x1022`** | Select fixed EDV thresholds (`EDV_CMP=0`). |
 | `design_capacity` (`0x929F`) | **1500 mAh** | Use the requested nominal battery rating. |
-| `full_capacity` (`0x929D`) | **1610 mAh initial seed** | Initialize from the measured usable discharge; preserve subsequent valid learning. |
+| `full_capacity` (`0x929D`) | **1500 mAh initial seed** | Initialize at the design capacity; preserve subsequent valid learning. |
 | `battery_low` (`0x9251`) | **1000 (10.00%)** | Set the capacity represented by EDV2. |
 | `fixed_edv2` (`0x92BA`) | **3420 mV** | Match approximately 10% remaining in this capture. |
 | `fixed_edv1` (`0x92B7`) | **3340 mV** | Match approximately 3% remaining. |
@@ -42,8 +41,8 @@ address. The relevant schema is `crates/umsh-ulcp/src/battery_gauge_config.rs`.
 Use `FCC_LIMIT=0`, as encoded by `0x1022`, so a 1500 mAh design rating does
 not cap learned FCC at 1500 mAh. TI documents this distinction in
 [sections 1.1.9 and 4.9.14](https://www.ti.com/lit/ug/sluubd4/sluubd4.pdf).
-The proposed 1610 mAh seed is about 107.3% of the nominal rating; it is
-intentional and should not be silently replaced by 1500 mAh.
+The seed is the design capacity, not the measured discharge below; learning
+moves FCC from there.
 
 ## Evidence and threshold derivation
 
@@ -54,7 +53,7 @@ current magnitudes were around 135–180 mA, with a sampled peak of 264 mA.
 
 The signed raw coulomb count changed from −28 to 1586 mAh: **1614 mAh**
 discharged. Trapezoidal integration of the sampled current yields about
-**1608 mAh**, motivating the rounded 1610 mAh seed. Both measurements originate
+**1608 mAh**. Both measurements originate
 in the same gauge and are not independent current calibration. The last
 measurement bounds observed usable capacity; it does not measure charge after
 logging stopped or establish the exact shutdown voltage/time.
@@ -91,14 +90,22 @@ assumptions about settings already present on another device.
 | `smoothing_config` | `0x08` |
 | `edv2_hold`, `edv1_hold`, `edv0_hold` | 10 s, 1 s, 1 s |
 | `reserve_capacity`, `near_full` | 0 mAh, 200 mAh |
-| `charging_voltage`, `taper_current`, `termination_voltage_margin` | 4200 mV, 220 mA, 100 mV |
+| `charging_voltage`, `taper_current` | the charge mode's: 4200 mV, 100 mA (Full charge) or 4096 mV, 220 mA (Longer life) |
+| `termination_voltage_margin` | 100 mV |
 | `discharge_detection`, `charge_detection`, `quit_current` | 60 mA, 75 mA, 40 mA |
 | `charge_efficiency`, `discharge_efficiency` | 100%, 100% |
-| `operation_config_a`, `operation_config_b`, `battery_id` | `0x0484`, `0x1800`, `0x00` |
+| `operation_config_a`, `operation_config_b`, `battery_id` | `0x0484`, `0x1000`, `0x00` |
 | `flag_config_a`, `flag_config_b` | `0x0C8C`, `0x8C` |
 | `full_set_voltage`, `full_clear_voltage` | 4200 mV, 4100 mV |
 | `full_set_soc`, `full_clear_soc` | 100%, 95% |
 | `design_voltage`, `learning_low_temp`, `overload_current` | 3700 mV, 119 raw, 1500 mA |
+
+`operation_config_b` is LilyGo's `0x1000`; the profile never writes it. Bit 11
+(`0x0800`) is DEF_SEAL, which TI documents as sealing the gauge at power-on
+reset; a gauge with it set also seals itself on every exit from
+configuration-update mode. One Pager's gauge held `0x1800`, with DEF_SEAL set.
+It classifies as custom, and every write takes full access again before each
+configuration session.
 
 Calibration values such as `cc_gain` and `cc_delta` are device-specific, not
 profile defaults copied from the sampled unit. Preserve each device's
@@ -111,9 +118,13 @@ reported discharge smoothing is disabled (`SMEN=0`). This makes the
 first repeat run easier to interpret. See [TI section
 4.1.1](https://www.ti.com/lit/ug/sluubd4/sluubd4.pdf).
 
-The existing BQ25896 termination policy remains separate: a 220 mA gauge taper
-permits at most a 128 mA charger cutoff under the current 75%-margin rule.
-No charger or shutdown-policy change is proposed here. The loaded discharge
+Charging voltage and taper current belong to the charge mode, not the
+profile: installing the profile leaves them as they are, and the firmware
+writes them when the user chooses a mode. The gauge holds the mode, and the
+BQ25896 follows it: 4192 mV and a 64 mA cutoff for Full charge, 4096 mV and
+128 mA for Longer life, the cutoff 75% of the gauge's taper rounded down to
+the charger's 64 mA steps. See the
+[hardware reference](lilygo-t-lora-pager-hardware.md#charge-modes). The loaded discharge
 curve is not enough evidence to replace the initialization voltage table,
 Qmax settings, calibration, or temperature selection.
 
@@ -122,16 +133,19 @@ Qmax settings, calibration, or temperature selection.
 Firmware inspects the gauge at startup and preserves its battery-backed
 state. It installs the target configuration rows only when the user confirms
 **Set up gauge** on the Pager's Battery screen, which is offered only from
-TI's power-on defaults or LilyGo's factory setup, and does what the script
-below does. The existing hardware reference
-remains the description of current behavior. Review of this document precedes
-any implementation, provisioning, flashing, or OTP work.
+TI's power-on defaults or LilyGo's factory setup, or chooses **Apply** under
+Battery → Advanced, which asks first over a custom gauge; either does what the
+script below does. **Reset capacity** there writes the seed and reinitializes,
+which starts the cycle count over. The
+[hardware reference](lilygo-t-lora-pager-hardware.md) remains the description
+of current behavior.
 
 `scripts/pager_gauge_profile.py` installs the target configuration rows over
 `umshctl` (USB, BLE, or a mesh hop), previewing unless `--apply` is given. It
 leaves the supporting settings, calibration, and DOD at EDV2 untouched, and
 keeps learned capacity and the cycle count unless `--reseed-capacity` asks for
-the 1610 mAh seed and the reinitialization that adopts it.
+the 1500 mAh seed and the reinitialization that adopts it. It accepts either
+charge mode's charging voltage and leaves the mode alone.
 
 For a later implementation:
 
@@ -139,7 +153,7 @@ For a later implementation:
    Verify DOD-at-EDV2 access, confirm the intended active profile, and read back
    every target setting after provisioning. Configuration version 1 alone
    cannot confirm the DOD value.
-2. Treat 1610 mAh and 14746 as initialization/migration seeds. Subsequent valid
+2. Treat 1500 mAh and 14746 as initialization/migration seeds. Subsequent valid
    learning must survive ordinary boots; do not repeatedly force either value
    back to its seed.
 3. Distinguish ordinary MCU restart from gauge power loss. A plan for restoring
@@ -150,7 +164,7 @@ For a later implementation:
    temperature, remaining/full/design capacities, and OperationStatus.
 5. Check EDV2 near 3420 mV and approximately 10% remaining, EDV1 near 3340 mV,
    and empty near the observed endpoint. Look for substantially smaller
-   corrections and FCC staying near the measured 1.6 Ah range. These are
+   corrections and FCC learning toward the measured 1.6 Ah range. These are
    validation targets, not simulated or already demonstrated results.
 6. Verify that a matching configuration preserves learned state across reboot,
    and qualify colder or heavier-load operation separately before treating the
