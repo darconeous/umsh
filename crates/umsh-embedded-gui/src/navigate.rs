@@ -23,8 +23,8 @@
 //! - A directional move that finds nothing stays put.
 //! - A scroll view moves focus as a node along its axis: its content takes
 //!   Up and Down structurally, and [`Tree::scrolls`] does not change where
-//!   focus goes. Only its own stepping (scrolling before focus moves, and
-//!   past the last focusable node) reads them as Next and Previous.
+//!   focus goes. Only its own stepping (scrolling before focus moves within
+//!   it, out of it, or across it) reads them as Next and Previous.
 //! - A focusable node is entered before anything inside it, as build order
 //!   puts it; the engine marks a scroll view focusable only while nothing
 //!   in it is.
@@ -114,6 +114,13 @@ pub(crate) fn first_in(nodes: &[Tree], node: u32) -> Option<u32> {
 /// layers float over earlier ones.
 pub(crate) fn modal(nodes: &[Tree]) -> Option<u32> {
     (0..count(nodes)).rev().find(|&i| node(nodes, i).modal)
+}
+
+/// The nodes a turn from `from` stays within, as `(first, end)`: its
+/// innermost scope's, the topmost modal layer's, or the screen's.
+pub(crate) fn scope(nodes: &[Tree], from: u32) -> (u32, u32) {
+    let (start, stop, _) = scope_of(nodes, from, modal(nodes));
+    (start, stop)
 }
 
 /// What a finger at `at` touches: the frontmost touchable node holding it,

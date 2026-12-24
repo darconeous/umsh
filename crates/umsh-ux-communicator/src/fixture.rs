@@ -1022,6 +1022,8 @@ fn sender_of(from: From) -> Option<Sender> {
 /// How many messages sent or received since it started the fixture keeps,
 /// across all chats, and how many of each thing made since.
 const KEPT: usize = 8;
+/// How many messages can be deleted: more than a screen shows.
+const DELETED: usize = 40;
 /// How many peers the mockup keeps saved, at most.
 const SAVED_PEERS: usize = 32;
 /// How many messages a chat of the fixture's holds at most: the long
@@ -1067,7 +1069,7 @@ pub struct Store {
     repairs: RefCell<Vec<MessageId, KEPT>>,
     without_secrecy: RefCell<Vec<MessageId, KEPT>>,
     /// Mine, deleted for everyone.
-    deleted: RefCell<Vec<MessageId, KEPT>>,
+    deleted: RefCell<Vec<MessageId, DELETED>>,
     /// Mine, edited, with their words now.
     edited: RefCell<Vec<(MessageId, SharedText), KEPT>>,
     next: Cell<MessageId>,

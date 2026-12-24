@@ -1839,7 +1839,13 @@ impl Engine {
                 return KeyResponse::Handled;
             }
         }
-        match navigate::step(&self.frame.tree, focused, to) {
+        let moved = navigate::step(&self.frame.tree, focused, to);
+        if let Some(from) = focused
+            && self.scroll_before(from, moved, to)
+        {
+            return KeyResponse::Handled;
+        }
+        match moved {
             Moved::To(n) => {
                 let key = self.nodes[n as usize].key;
                 set_current(host, key);
@@ -1848,14 +1854,7 @@ impl Engine {
                 self.frame.needs_build = true;
                 KeyResponse::Handled
             }
-            Moved::Stopped => {
-                if let Some(from) = focused
-                    && self.scroll_past(from, to)
-                {
-                    return KeyResponse::Handled;
-                }
-                KeyResponse::Ignored
-            }
+            Moved::Stopped => KeyResponse::Ignored,
         }
     }
 
@@ -1903,8 +1902,72 @@ impl Engine {
         self.scroll_by(scroll, by)
     }
 
-    /// At the last node that takes focus, Next scrolls on through what is
-    /// left.
+    /// Scrolls a step instead of moving focus from `from` as `moved` says,
+    /// where the move would pass by what a scroll has left to show that
+    /// way: rows that take no focus, and those past them, which are not
+    /// built until they are near what shows. In order:
+    ///
+    /// - The scroll `from` is in, where focus would leave it, or stay.
+    /// - A scroll the move would cross, with nothing built in it to focus.
+    /// - Where focus would stay, the nearest scroll behind it: one a turn
+    ///   the other way scrolled as it was crossed scrolls back.
+    fn scroll_before(&mut self, from: u32, moved: Moved, to: Move) -> bool {
+        let forward = match to {
+            Move::Next | Move::Down => true,
+            Move::Previous | Move::Up => false,
+            _ => return false,
+        };
+        let target = match moved {
+            // Wrapped around, it crosses nothing.
+            Moved::To(n) if (n > from) != forward => return false,
+            Moved::To(n) => Some(n),
+            Moved::Stopped => None,
+        };
+        if let Some((scroll, _)) = self.scroll_of(from)
+            && target.is_none_or(|n| !self.within(n, scroll))
+            && self.scroll_past(from, to)
+        {
+            return true;
+        }
+        let (start, stop) = navigate::scope(&self.frame.tree, from);
+        let after = (self.nodes[from as usize].end, target.unwrap_or(stop));
+        let before = (target.map_or(start, |n| n + 1), from);
+        let (ahead, behind) = if forward {
+            (after, before)
+        } else {
+            (before, after)
+        };
+        // Whole within `lo..hi`, and so holding neither end of the move.
+        let lies = |engine: &Self, n: u32, (lo, hi): (u32, u32)| {
+            let node = &engine.nodes[n as usize];
+            lo <= n
+                && node.end <= hi
+                && matches!(node.content, Content::Scroll { options, .. } if !options.across)
+        };
+        for n in ahead.0..ahead.1 {
+            if lies(self, n, ahead)
+                && !(n..self.nodes[n as usize].end).any(|i| self.frame.tree[i as usize].focusable)
+                && self.scroll_past(n, to)
+            {
+                return true;
+            }
+        }
+        if target.is_some() {
+            return false;
+        }
+        let count = behind.1.saturating_sub(behind.0);
+        (0..count).any(|d| {
+            let n = if forward {
+                behind.1 - 1 - d
+            } else {
+                behind.0 + d
+            };
+            lies(self, n, behind) && self.scroll_past(n, to)
+        })
+    }
+
+    /// Scrolls the scroll `from` is in, or is, on by a step through what is
+    /// left of it. Says whether anything was.
     fn scroll_past(&mut self, from: u32, to: Move) -> bool {
         let forward = match to {
             Move::Next | Move::Down => true,

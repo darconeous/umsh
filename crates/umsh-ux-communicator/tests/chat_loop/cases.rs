@@ -5854,16 +5854,22 @@ trait Paint: Interface {
     fn paint_frame(&mut self);
 }
 
+thread_local! {
+    /// The frame the last paint left, as the board keeps it: the engine
+    /// paints only what changed into it. Each test runs on its thread, and
+    /// each app's first paint is whole.
+    static FRAME: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The lower half of the frame last painted: clear of the header's clock.
+fn lower_half() -> Vec<u8> {
+    FRAME.with_borrow(|frame| frame[frame.len() / 2..].to_vec())
+}
+
 /// The engine's frame, as the board paints it: laid out at the clock
 /// first, then painted.
 impl Paint for umsh_ux_communicator::dual::Dual<'_> {
     fn paint_frame(&mut self) {
-        // The frame the last paint left, as the board keeps it: the engine
-        // paints only what changed into it. Each test runs on its thread,
-        // and each app's first paint is whole.
-        thread_local! {
-            static FRAME: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
-        }
         let size = BOARD.metrics.size();
         FRAME.with_borrow_mut(|frame| {
             frame.resize((size.width * size.height * 2) as usize, 0);
@@ -5926,6 +5932,50 @@ fn read_back(app: &mut impl Paint, count: usize) -> FocusKey {
         at = now;
     }
     at.expect("a message has focus")
+}
+
+/// However many messages in a row are deleted, among the others or the
+/// newest of all, the wheel goes back past them, and down again to where
+/// the chat opened.
+#[test]
+fn the_wheel_comes_back_down_past_many_deleted_messages() {
+    for newer in [3, 0] {
+        let store = long_store();
+        let mut app = app!(store);
+        open_chat(&mut app, PUBLIC);
+        settle(&mut app);
+        let rows = focusable_rows(app.state());
+        let last = rows.len() - newer;
+        let node = app.state().node;
+        for row in 0..node.rows(PUBLIC) {
+            let id = node.row_id(PUBLIC, row).unwrap();
+            if rows[last - 30..last].contains(&keys::message(id)) {
+                node.delete_message(PUBLIC, id);
+            }
+        }
+        input::events(&mut app, tick(1000));
+        settle(&mut app);
+        let bottom = lower_half();
+
+        let past = rows[last - 31];
+        let mut turns = 0;
+        while focus(app.state()) != Some(past) {
+            run(&mut app, &[Input::Turn(-1)]);
+            settle(&mut app);
+            turns += 1;
+            assert!(turns < 200, "{newer}: never past them");
+        }
+        // Down again, a step past the last turn that moves anything.
+        let mut turns = 0;
+        while focus(app.state()) != Some(keys::COMPOSER) {
+            run(&mut app, &[Input::Turn(1)]);
+            settle(&mut app);
+            turns += 1;
+            assert!(turns < 200, "{newer}: never down again");
+        }
+        assert!(turns > 20, "{newer}: jumped past them in {turns} turns");
+        assert!(lower_half() == bottom, "{newer}: not at the end");
+    }
 }
 
 /// The wheel reaches every message of a long chat, newest to oldest and

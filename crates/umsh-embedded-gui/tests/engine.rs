@@ -3524,3 +3524,119 @@ fn a_grouped_switch_still_slides() {
     assert!(row.bottom() <= H as i32);
     assert_eq!(row.union(&gui.rect_of(FocusKey(2007)).unwrap()), row);
 }
+
+/// The rows in `state.ids` are buttons, the rest readings, each row its own
+/// color; under the scroll, pinned to its end, a button of its own.
+fn patchy_list_over_a_button(state: &State, ui: &mut Ui<State>) {
+    let options = ScrollOptions {
+        pin_to_end: Some(0),
+        ..ScrollOptions::default()
+    };
+    ui.column(|ui| {
+        ui.scroll_with(options, |ui| {
+            ui.list(
+                state.items,
+                Extent::Natural {
+                    estimate: 20,
+                    remember: 8,
+                },
+                |i| FocusKey(1000 + i as u32),
+                |ui, i, key| {
+                    let color = Rgb565::new(0, 1 + i as u8, 0);
+                    if state.ids.contains(&(i as u32)) {
+                        ui.button(key, |_, _| {})
+                            .fill_width()
+                            .height(20)
+                            .fill(color);
+                    } else {
+                        ui.rect().fill(color).fill_width().height(20);
+                    }
+                },
+            );
+        })
+        .step(20)
+        .fill_height();
+        ui.button(key(0), |_, _| {}).fill_width().height(20);
+    })
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// The first and last of the rows shown.
+fn rows_shown(gui: &mut Gui<State>, state: &State) -> (u8, u8) {
+    use embedded_graphics::prelude::RgbColor;
+    let mut frame = vec![0u8; (W * H * 2) as usize];
+    gui.damage_all();
+    let _ = gui.paint(state, &mut Framebuffer::new(&mut frame, W, H).unwrap());
+    let row = |y| pixel(&frame, 60, y).g() - 1;
+    (row(1), row(H - 22))
+}
+
+/// Turning back from the button under a list to its first row and on to
+/// the button again shows every row on the way, both ways, however many
+/// in a row take no focus.
+#[test]
+fn turning_shows_long_runs_of_rows_that_take_no_focus() {
+    for (what, ids) in [
+        ("focus only first", vec![0]),
+        ("readings last", (0..10).collect()),
+        ("readings between", (0..5).chain(35..40).collect()),
+        ("readings first", (30..40).collect()),
+        ("none", vec![]),
+    ] {
+        let mut gui = Gui::new(config());
+        let mut state = State {
+            items: 40,
+            ids,
+            ..State::new(patchy_list_over_a_button)
+        };
+        state.focus.request(key(0));
+        let mut now = Duration::ZERO;
+        frames(&mut gui, &mut state, &mut now, 60);
+        assert_eq!(state.focus.current(), Some(key(0)), "{what}");
+        for (to, end) in [(Move::Previous, 0), (Move::Next, 39)] {
+            let mut seen = [false; 40];
+            let mut turns = 0;
+            loop {
+                let (first, last) = rows_shown(&mut gui, &state);
+                (first..=last).for_each(|row| seen[usize::from(row)] = true);
+                if gui.move_focus(&mut state, to) == KeyResponse::Ignored {
+                    break;
+                }
+                frames(&mut gui, &mut state, &mut now, 30);
+                turns += 1;
+                assert!(turns < 60, "{what}, {to:?}: still turning");
+            }
+            let missed: Vec<usize> = (0..40).filter(|&row| !seen[row]).collect();
+            assert!(missed.is_empty(), "{what}, {to:?}: missed {missed:?}");
+            let (first, last) = rows_shown(&mut gui, &state);
+            assert!((first..=last).contains(&end), "{what}, {to:?}");
+        }
+        assert_eq!(state.focus.current(), Some(key(0)), "{what}");
+    }
+}
+
+/// Turned back partway through rows that take no focus, from the button
+/// under them, the list scrolls back to its end.
+#[test]
+fn a_list_scrolled_from_under_it_scrolls_back() {
+    let mut gui = Gui::new(config());
+    let mut state = State {
+        items: 40,
+        ids: vec![0],
+        ..State::new(patchy_list_over_a_button)
+    };
+    state.focus.request(key(0));
+    let mut now = Duration::ZERO;
+    frames(&mut gui, &mut state, &mut now, 30);
+    for (to, shown) in [(Move::Previous, (31, 34)), (Move::Next, (36, 39))] {
+        for _ in 0..5 {
+            assert_eq!(gui.move_focus(&mut state, to), KeyResponse::Handled);
+            frames(&mut gui, &mut state, &mut now, 30);
+        }
+        assert_eq!(rows_shown(&mut gui, &state), shown);
+        assert_eq!(state.focus.current(), Some(key(0)));
+    }
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Ignored);
+}
