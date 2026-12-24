@@ -2851,6 +2851,7 @@ fn emote(reaction: model::Reaction) -> Option<crate::Reaction> {
         model::Reaction::Exclaim => crate::Reaction::Exclaim,
         model::Reaction::Question => crate::Reaction::Question,
         model::Reaction::Emoji(_) => return crate::Reaction::from_body(reaction.face()),
+        model::Reaction::Infinity => return crate::Reaction::from_body("\u{267E}\u{FE0F}"),
         model::Reaction::Other => return None,
     })
 }

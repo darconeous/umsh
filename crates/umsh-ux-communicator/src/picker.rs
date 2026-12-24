@@ -289,6 +289,7 @@ pub static CHARACTERS: [(&str, &str); SYMBOLS + LETTERS] = [
     ("×", "multiplication sign|times multiply"),
     ("÷", "division sign|divide"),
     ("−", "minus sign|subtract"),
+    ("∞", "infinity"),
     ("¬", "not sign"),
     ("‰", "per mille sign"),
     ("µ", "micro sign|mu"),
@@ -495,7 +496,7 @@ pub static CHARACTERS: [(&str, &str); SYMBOLS + LETTERS] = [
     ("Ż", "z dot above"),
     ("Ž", "z caron"),
 ];
-const SYMBOLS: usize = 78;
+const SYMBOLS: usize = 79;
 const LETTERS: usize = 188;
 
 /// The characters last picked, newest first, and when they are next kept.

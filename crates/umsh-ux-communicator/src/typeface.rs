@@ -68,7 +68,7 @@ impl Typeface {
     /// face: centered on its line, not set on the baseline.
     #[must_use]
     pub fn shows_emoji(&self, size: u32, cluster: &str) -> bool {
-        emoji(self.text.face(size), cluster).is_some()
+        emoji(self.text.face(size), plain(cluster)).is_some()
     }
 }
 
@@ -77,6 +77,19 @@ impl Deref for Typeface {
 
     fn deref(&self) -> &PrerenderedFont {
         &self.text
+    }
+}
+
+/// The infinity sign, which the text faces draw.
+pub const INFINITY: &str = "\u{221E}";
+
+/// What `cluster` is drawn as: itself, but the infinity emoji ♾️ as the
+/// infinity sign, in the text's own color.
+#[must_use]
+pub fn plain(cluster: &str) -> &str {
+    match cluster {
+        "\u{267E}" | "\u{267E}\u{FE0F}" | "\u{267E}\u{FE0E}" => INFINITY,
+        _ => cluster,
     }
 }
 
@@ -171,7 +184,7 @@ mod gui {
     use umsh_emoji::{Id, Shown, Store};
     use umsh_face::{Face, GlyphEntry};
 
-    use super::{BADGE, Cell, PLACEHOLDERS, Typeface, emoji, with_cache};
+    use super::{BADGE, Cell, PLACEHOLDERS, Typeface, emoji, plain, with_cache};
     use crate::theme;
 
     /// The most palette entries an emoji glyph has, and the widest run of
@@ -209,6 +222,7 @@ mod gui {
 
         fn advance(&self, cluster: &str, size: u32) -> u32 {
             let face = self.text.face(size);
+            let cluster = plain(cluster);
             match emoji(face, cluster) {
                 None => text_advance(face, cluster),
                 Some(shown) => Cell::of(face).width(shown),
@@ -224,6 +238,7 @@ mod gui {
             painter: &mut Painter<'_>,
         ) {
             let face = self.text.face(size);
+            let cluster = plain(cluster);
             let Some(shown) = emoji(face, cluster) else {
                 text(face, cluster, at, color, painter);
                 return;
@@ -705,6 +720,21 @@ mod gui {
                 let cell = Cell::of(face);
                 assert_eq!((cell.lead, cell.top), origin, "{cluster:?}");
                 assert_eq!(cell.painted(shown), painted, "{cluster:?}");
+            }
+        }
+
+        #[test]
+        fn the_infinity_emoji_is_the_infinity_sign() {
+            for size in [16, 20] {
+                let sign = render(crate::typeface::INFINITY, size, whole());
+                assert!(touched(&sign, 0..WIDTH, 0..HEIGHT));
+                for emoji in ["\u{267E}\u{FE0F}", "\u{267E}"] {
+                    assert!(render(emoji, size, whole()) == sign);
+                    assert!(!font::REGULAR.shows_emoji(size, emoji));
+                }
+            }
+            for face in [&font::REGULAR, &font::BOLD, &font::MONO, &font::MONO_BOLD] {
+                assert!(face.face(16).has('\u{221E}'));
             }
         }
 

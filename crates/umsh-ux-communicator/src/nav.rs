@@ -582,7 +582,7 @@ pub mod keys {
                     Reaction::Laugh => 3,
                     Reaction::Exclaim => 4,
                     Reaction::Question => 5,
-                    Reaction::Emoji(_) | Reaction::Other => 6,
+                    Reaction::Emoji(_) | Reaction::Infinity | Reaction::Other => 6,
                 },
         )
     }

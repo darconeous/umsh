@@ -1514,6 +1514,8 @@ pub enum Reaction {
     Question,
     /// An emoji the board draws.
     Emoji(umsh_emoji::Id),
+    /// The infinity emoji, drawn as the infinity sign.
+    Infinity,
     /// Anything else, drawn as the placeholder.
     Other,
 }
@@ -1540,6 +1542,7 @@ impl Reaction {
             Self::Exclaim => "\u{203C}\u{FE0F}",
             Self::Question => "\u{2753}",
             Self::Emoji(id) => umsh_emoji::sequence(id),
+            Self::Infinity => crate::typeface::INFINITY,
             Self::Other => umsh_emoji::PLACEHOLDER,
         }
     }
@@ -1549,6 +1552,9 @@ impl Reaction {
     /// [`Reaction::Other`].
     #[must_use]
     pub fn of(cluster: &str) -> Self {
+        if crate::typeface::plain(cluster) == crate::typeface::INFINITY {
+            return Self::Infinity;
+        }
         let umsh_emoji::Shown::Glyph(id) = umsh_emoji::shown(cluster) else {
             return Self::Other;
         };

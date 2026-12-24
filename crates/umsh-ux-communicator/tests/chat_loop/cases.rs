@@ -863,6 +863,13 @@ fn more_reacts_with_any_emoji_from_the_picker() {
 }
 
 #[test]
+fn infinity_reacts_as_the_infinity_sign() {
+    for cluster in ["\u{267E}\u{FE0F}", "\u{267E}", "\u{221E}"] {
+        assert_eq!(Reaction::of(cluster), Reaction::Infinity);
+    }
+}
+
+#[test]
 fn a_reaction_is_mine_until_chosen_again_and_kept_across_opening_the_chat() {
     let mut app = app!();
     let open_on_answer = [Input::Press, Input::Turn(-2), Input::Press];

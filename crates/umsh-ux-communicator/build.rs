@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use swash::scale::{Render, ScaleContext, Source};
+use swash::scale::{Render, ScaleContext, Scaler, Source};
 use swash::zeno::Format;
 use swash::{FontRef, Setting};
 
@@ -1320,6 +1320,49 @@ fn replacement(
     (side as u32, rise, coverage)
 }
 
+const INFINITY: char = '\u{221E}';
+
+/// The infinity sign at `size`, which the bundled fonts lack: a lemniscate
+/// stroked as heavily as the minus sign, and centered on it.
+fn infinity(scaler: &mut Scaler, font: FontRef, size: u16, ascent: i32) -> Glyph {
+    const STEPS: u16 = 96;
+    let minus = scaler
+        .scale_outline(font.charmap().map('\u{2212}'))
+        .expect("a minus sign")
+        .bounds();
+    let stroke = minus.max.y - minus.min.y;
+    // Half its width and height, to the middle of the stroke.
+    let (across, up) = (f32::from(size) * 0.42, f32::from(size) * 0.2);
+    let left = (f32::from(size) * 0.06).round() as i32;
+    let width = (2.0 * across + stroke).ceil() as i32;
+    let center = left as f32 + width as f32 / 2.0;
+    let middle = ascent as f32 - (minus.max.y + minus.min.y) / 2.0;
+    let mut path = String::new();
+    for i in 0..STEPS {
+        let (sin, cos) = (f32::from(i) / f32::from(STEPS) * std::f32::consts::TAU).sin_cos();
+        let scale = 1.0 + sin * sin;
+        // A lemniscate's lobes stand 1/(2√2) of its half width high.
+        let (x, y) = (across * cos / scale, up * 8f32.sqrt() * sin * cos / scale);
+        let step = if i == 0 { 'M' } else { 'L' };
+        write!(path, "{step}{:.3} {:.3}", center + x, middle + y).unwrap();
+    }
+    path.push('Z');
+    let (alpha, placement) = swash::zeno::Mask::new(path.as_str())
+        .style(swash::zeno::Stroke::new(stroke))
+        .render();
+    Glyph {
+        advance: width + 2 * left,
+        left: placement.left,
+        top: placement.top,
+        width: placement.width,
+        height: placement.height,
+        pixels: alpha
+            .iter()
+            .map(|&a| ((u16::from(a) * 15 + 127) / 255) as u8)
+            .collect(),
+    }
+}
+
 /// Writes one face's tables and returns its `Face` expression.
 /// One face, rasterized: its line metrics, and each glyph in character
 /// order, the replacement glyph last, which is also the fallback.
@@ -1439,6 +1482,17 @@ fn face(context: &mut ScaleContext, font: FontRef, spec: &Spec, size: u16) -> Ra
             },
         });
         characters.push(c);
+    }
+    if spec.only.is_none() && font.charmap().map(INFINITY) == 0 {
+        let mut scaler = context
+            .builder(font)
+            .size(f32::from(size))
+            .hint(false)
+            .variations(settings.iter().copied())
+            .build();
+        let at = characters.partition_point(|&c| c < INFINITY);
+        glyphs.insert(at, infinity(&mut scaler, font, size, ascent));
+        characters.insert(at, INFINITY);
     }
     let (side, rise, coverage) = replacement(context, font, spec, size, cap, ascent, descent);
     let left = (f32::from(size) * 0.06).round() as i32;
