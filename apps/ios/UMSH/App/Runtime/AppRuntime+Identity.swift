@@ -306,6 +306,7 @@ extension AppRuntime {
             "map.tier",
             "map.capabilities",
             "peers.sort",
+            ReactionEmoji.recentKey,
         ] {
             defaults.removeObject(forKey: key)
         }

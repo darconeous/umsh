@@ -727,6 +727,41 @@ enum ReactionEmoji {
     static func name(for glyph: String) -> String {
         names[glyph] ?? glyph
     }
+
+    /// Where the emoji lately picked are kept, newest first, between spaces.
+    static let recentKey = "chat.recentReactions"
+    /// How many of them the menu offers: with ⊕, as many as the palette.
+    private static let recentCount = 5
+
+    /// The emoji lately picked, from what is stored.
+    static func recent(from stored: String) -> [String] {
+        stored.split(separator: " ").map(String.init)
+    }
+
+    /// What to store once `emoji` is picked. The palette's own are always
+    /// offered, so they are not kept.
+    static func recent(_ stored: String, picking emoji: String) -> String {
+        guard !palette.contains(where: { $0.glyph == emoji }) else { return stored }
+        let others = recent(from: stored).filter { $0 != emoji }
+        return ([emoji] + others).prefix(recentCount).joined(separator: " ")
+    }
+
+    /// What fills the row until enough have been picked. Communicators draw
+    /// all of them.
+    private static let suggestions = ["🎉", "🙏", "👀", "🔥", "😢"]
+
+    /// The emoji to offer after the palette: those lately picked, and ours
+    /// when it is in neither, so the menu can always take it back. `filled`
+    /// makes up a whole row with suggestions.
+    static func recentChoices(_ recent: [String], mine: String?, filled: Bool) -> [String] {
+        let offered = filled
+            ? Array((recent + suggestions.filter { !recent.contains($0) }).prefix(recentCount))
+            : recent
+        guard let mine, !mine.isEmpty, !offered.contains(mine),
+              !palette.contains(where: { $0.glyph == mine })
+        else { return offered }
+        return Array(([mine] + offered).prefix(recentCount))
+    }
 }
 
 /// Words added to a conversation's stored draft from outside its composer:
@@ -784,6 +819,11 @@ struct ChatMessageActions: Sendable {
     /// React to a message with this reaction, or withdraw it if it is
     /// already this phone's, as the core finds the message when it sends.
     var toggleReaction: @Sendable (ConversationListItem, ChatMessageSummary, MobileReaction) async throws -> Void = { _, _, _ in
+        throw MobileAppError.NotRunning
+    }
+    /// React to a message with this reaction, in place of any of this
+    /// phone's already on it, even one that reads the same.
+    var react: @Sendable (ConversationListItem, ChatMessageSummary, MobileReaction) async throws -> Void = { _, _, _ in
         throw MobileAppError.NotRunning
     }
     /// Put a failed message back on the air, under forward secrecy or not,

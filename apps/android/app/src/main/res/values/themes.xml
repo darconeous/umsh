@@ -3,6 +3,11 @@
     <!-- The window behind Compose; the app's colors come from its Compose theme. -->
     <style name="Theme.Umsh" parent="android:Theme.Material.Light.NoActionBar" />
 
+    <!-- The emoji picker is a View, colored by the platform theme: the wallpaper's accent, as the app's own. -->
+    <style name="Theme.Umsh.EmojiPicker" parent="Theme.Umsh">
+        <item name="android:colorAccent">@android:color/system_accent1_600</item>
+    </style>
+
     <!-- Theme.SplashScreen defaults the icon to the system's generic one. -->
     <style name="Theme.Umsh.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>

@@ -259,7 +259,10 @@ notes say so and [open decisions](open-decisions.md#conversations) explain why.
 - Tapping a quote jumps to the original and highlights it briefly.
 - Reaction chips sit across the bubble's bottom edge. Mine is filled with the
   conversation's color; one that failed is faded.
-- Where the system font lacks ð©·, its chip and TalkBack label show â¤ï¸; the
+- Long press offers the six reactions on one row. Under them, ⊕ opens the
+  platform's emoji picker in a sheet, with the emoji lately picked beside it.
+  Common emoji fill the row until there are enough of those.
+- Where the system font lacks 🩷, its chip and TalkBack label show ❤️; the
   stored reaction is unchanged.
 - **Phase 1:** no swipe to reply and no reply composer.
 

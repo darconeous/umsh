@@ -129,6 +129,11 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
     /** The message whose long-press menu is open. */
     val menuFor: StateFlow<ChatMessage?> = _menuFor.asStateFlow()
 
+    private val _reactingTo = MutableStateFlow<ChatMessage?>(null)
+
+    /** The message an emoji is being picked for. */
+    val reactingTo: StateFlow<ChatMessage?> = _reactingTo.asStateFlow()
+
     private val _resendPrompt = MutableStateFlow<ResendPrompt?>(null)
     val resendPrompt: StateFlow<ResendPrompt?> = _resendPrompt.asStateFlow()
 
@@ -506,6 +511,26 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
     fun toggleReaction(message: ChatMessage, kind: ReactionKind) {
         _menuFor.value = null
         afterCertified { reactionCommand { runtime.toggleReaction(address, message.ref, kind).await() } }
+    }
+
+    /** The menu's More reactions: any emoji, from the picker. */
+    fun pickReaction(message: ChatMessage) {
+        _menuFor.value = null
+        _reactingTo.value = message
+    }
+
+    fun closeReactionPicker() {
+        _reactingTo.value = null
+    }
+
+    /**
+     * An emoji picked: it goes as itself, even one that reads as one of
+     * the palette's, and never withdraws one of mine that reads the same.
+     */
+    fun reactWith(message: ChatMessage, emoji: String) {
+        _menuFor.value = null
+        _reactingTo.value = null
+        afterCertified { reactionCommand { runtime.react(address, message.ref, ReactionKind.Other(emoji)).await() } }
     }
 
     /** A chip tapped: mine withdrawn, another's added as mine. */

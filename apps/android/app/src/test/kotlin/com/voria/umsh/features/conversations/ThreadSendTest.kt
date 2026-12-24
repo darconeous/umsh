@@ -108,6 +108,11 @@ class ThreadSendTest {
         withContext(main) { thread.toggleReaction(mine, com.voria.umsh.models.ReactionKind.Exclaim) }
         assertNull(thread.emergencyPrompt.value)
         staged.messagesWhere(emergency) { messages -> messages.first { it.ref == mine.ref }.reactions.any { it.isMine } }
+        // An emoji picked goes as itself, and does not withdraw a reaction that reads the same.
+        withContext(main) { thread.reactWith(mine, "‼️") }
+        staged.messagesWhere(emergency) { messages ->
+            messages.first { it.ref == mine.ref }.reactions.any { it.isMine && it.body == "‼️" }
+        }
     }
 
     /** The member sheet's Request identity: straight out on a group; on `EMERGENCY` the sheet steps aside for the warning. */

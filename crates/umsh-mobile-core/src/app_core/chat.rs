@@ -80,9 +80,9 @@ pub(super) fn reaction_from_body(body: &str) -> Option<MobileReaction> {
 }
 
 /// A reaction's body on the air: an emote's token, or the first cluster
-/// of what was given, read as [`reaction_from_body`] reads it, so another
-/// spelling of an emote goes as its token. `None` when there is nothing to
-/// send.
+/// of what was given, as it was given: an emoji the user picked goes as
+/// that emoji, even one that reads as an emote. `None` when there is
+/// nothing to send.
 pub(super) fn reaction_body(reaction: &MobileReaction) -> Option<String> {
     let emote = match reaction {
         MobileReaction::Heart => Reaction::Heart,
@@ -92,10 +92,7 @@ pub(super) fn reaction_body(reaction: &MobileReaction) -> Option<String> {
         MobileReaction::Exclaim => Reaction::Exclaim,
         MobileReaction::Question => Reaction::Question,
         MobileReaction::Other { cluster } => {
-            return match reaction_from_body(cluster)? {
-                MobileReaction::Other { cluster } => Some(cluster),
-                emote => reaction_body(&emote),
-            };
+            return umsh_grapheme::first_cluster(cluster.trim()).map(str::to_owned);
         }
     };
     Some(emote.body().to_owned())

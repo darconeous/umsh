@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Umsh" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.Umsh.EmojiPicker" parent="Theme.Umsh">
+        <item name="android:colorAccent">@android:color/system_accent1_200</item>
+    </style>
 </resources>

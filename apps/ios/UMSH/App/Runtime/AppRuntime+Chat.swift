@@ -18,6 +18,7 @@ extension AppRuntime {
             edit: editMessage,
             delete: deleteMessage,
             toggleReaction: toggleReaction,
+            react: react,
             resend: resendMessage,
             requestMissing: requestMissingMessages,
             requestParts: requestMessageParts,
@@ -294,6 +295,20 @@ extension AppRuntime {
         try await compose(
             conversation,
             .toggleReaction(message: message.reference, reaction: reaction),
+            clearDraft: nil
+        )
+    }
+
+    /// React to a message with `reaction`, in place of any of this phone's
+    /// already on it, even one that reads the same.
+    func react(
+        _ conversation: ConversationListItem,
+        _ message: ChatMessageSummary,
+        _ reaction: MobileReaction
+    ) async throws {
+        try await compose(
+            conversation,
+            .react(message: message.reference, reaction: reaction),
             clearDraft: nil
         )
     }

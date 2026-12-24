@@ -291,9 +291,13 @@ struct ChatMessageBubble: View, @MainActor Equatable {
     var onShowDetails: (() -> Void)?
     var onShowSender: (() -> Void)?
     /// Toggle a palette glyph: the core adds it, or withdraws it when it is
-    /// already ours. The picker marks the current choice, so the same tap
+    /// already ours. The menu marks the current choice, so the same tap
     /// that selects also unselects.
     var onReact: ((String) -> Void)?
+    /// Open the emoji picker. Present with `onReact`.
+    var onPickReaction: (() -> Void)?
+    /// Emoji lately picked, newest first, offered beside the emoji picker.
+    var recentReactions: [String] = []
     /// Start a reply to this message. Absent where there is nothing a reply
     /// could name.
     var onReply: (() -> Void)?
@@ -328,6 +332,7 @@ struct ChatMessageBubble: View, @MainActor Equatable {
             && (lhs.onResend == nil) == (rhs.onResend == nil)
             && (lhs.onRequestParts == nil) == (rhs.onRequestParts == nil)
             && (lhs.onReact == nil) == (rhs.onReact == nil)
+            && lhs.recentReactions == rhs.recentReactions
             && (lhs.onReply == nil) == (rhs.onReply == nil)
             && lhs.quoteName == rhs.quoteName
             && (lhs.onOpenQuote == nil) == (rhs.onOpenQuote == nil)
@@ -627,55 +632,83 @@ struct ChatMessageBubble: View, @MainActor Equatable {
         }
     }
 
-    /// The reaction picker, in whichever form the platform's menus draw well.
+    /// The reactions, in whichever form the platform's menus draw well: the
+    /// six on one row, and under them ⊕ and the emoji lately picked.
     ///
-    /// Either way it is a picker rather than a row of buttons: picking closes
-    /// the menu, which is what makes reacting feel like one gesture rather
-    /// than two, and the current choice is marked without anything here
-    /// tracking it. Only the style and the labels differ.
+    /// Toggles rather than a picker, which ignores a tap on what is already
+    /// chosen: that tap is how a reaction is taken back.
     ///
     /// On a Mac the app's UIKit menus are bridged to real AppKit menus, whose
-    /// items carry a title, an image and a state—not a label view. A
-    /// palette option's `Text` has no image to cross with it, so every slot
-    /// arrives empty and only the selection state survives: blank rows
-    /// wearing checkmarks. An inline picker is built from exactly what the
-    /// bridge does carry, and a vertical list of named commands is what a Mac
-    /// menu looks like anyway.
+    /// items carry a title, an image and a state, and have no rows of glyphs.
+    /// A vertical list of named commands is what a Mac menu looks like anyway.
     @ViewBuilder
     private func reactionPicker(_ onReact: @escaping (String) -> Void) -> some View {
-        // Picking either way is the same request: choose this glyph, or drop
-        // it if it was already ours.
-        let selection = Binding(
-            get: { message.myReaction?.glyph ?? "" },
-            set: { onReact($0) }
-        )
-        if ProcessInfo.processInfo.isiOSAppOnMac {
-            Picker(selection: selection) {
+        let mine = message.myReaction?.glyph
+        let isOnMac = ProcessInfo.processInfo.isiOSAppOnMac
+        // A palette centers a short row, so the second is kept as long as the
+        // first and lines up under it. A Mac's list has no row to fill.
+        let recent = ReactionEmoji.recentChoices(recentReactions, mine: mine, filled: !isOnMac)
+        if isOnMac {
+            Section {
                 ForEach(ReactionEmoji.palette, id: \.glyph) { entry in
                     // The glyph rides in the title, which crosses the bridge
                     // whole, and the name beside it is what makes a menu row
                     // readable at a glance.
-                    Text("\(entry.glyph)  \(ReactionEmoji.name(for: entry.glyph).capitalized)")
-                        .tag(entry.glyph)
+                    reactionToggle(entry.glyph, mine: mine, onReact) {
+                        Text("\(entry.glyph)  \(ReactionEmoji.name(for: entry.glyph).capitalized)")
+                    }
                 }
-            } label: {
-                EmptyView()
+                ForEach(recent, id: \.self) { glyph in
+                    reactionToggle(glyph, mine: mine, onReact) { Text(glyph) }
+                }
+                moreReactions
             }
-            .pickerStyle(.inline)
         } else {
-            Picker(selection: selection) {
+            ControlGroup {
                 ForEach(ReactionEmoji.palette, id: \.glyph) { entry in
-                    Text(entry.glyph)
-                        .accessibilityLabel(ReactionEmoji.name(for: entry.glyph))
-                        .tag(entry.glyph)
+                    reactionToggle(entry.glyph, mine: mine, onReact) {
+                        Text(entry.glyph)
+                            .accessibilityLabel(ReactionEmoji.name(for: entry.glyph))
+                    }
                 }
-            } label: {
-                // A menu renders a picker's label as a section heading, and
-                // the glyphs need no caption; only an empty label leaves them
-                // to speak for themselves.
-                EmptyView()
             }
-            .pickerStyle(.palette)
+            .controlGroupStyle(.palette)
+            ControlGroup {
+                moreReactions
+                ForEach(recent, id: \.self) { glyph in
+                    reactionToggle(glyph, mine: mine, onReact) { Text(glyph) }
+                }
+            }
+            .controlGroupStyle(.palette)
+        }
+    }
+
+    /// Choosing a reaction either way is the same request: add it, or drop
+    /// it if it was already ours.
+    private func reactionToggle(
+        _ glyph: String,
+        mine: String?,
+        _ onReact: @escaping (String) -> Void,
+        @ViewBuilder label: () -> some View
+    ) -> some View {
+        Toggle(isOn: Binding(get: { mine == glyph }, set: { _ in onReact(glyph) }), label: label)
+            // A palette's toggles otherwise leave the menu open.
+            .menuActionDismissBehavior(.enabled)
+    }
+
+    @ViewBuilder
+    private var moreReactions: some View {
+        if let onPickReaction {
+            Button(action: onPickReaction) {
+                Label {
+                    Text(
+                        "More Reactions",
+                        comment: "Menu item: pick any emoji to react to a message with."
+                    )
+                } icon: {
+                    Image(systemName: "plus.circle")
+                }
+            }
         }
     }
 

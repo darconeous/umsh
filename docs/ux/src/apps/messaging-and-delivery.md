@@ -168,6 +168,11 @@ reply or reaction when the required wire reference can still be represented.
 If it cannot, offer **Quote in new message** rather than sending an invalid
 Regarding reference.
 
+The message menu offers six reactions on one row, each sent as its short token.
+A second row starts with ⊕, which picks any emoji and sends that emoji, and
+continues with the emoji lately picked, then common emoji until it is as long as
+the first. Picking a reaction already in force withdraws it.
+
 Show the latest edit in the transcript with an **Edited** label. A detail view
 may show edit history. A zero-length edit renders as a deleted-message
 placeholder without erasing local audit information needed to interpret

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.voria.umsh.core.MobileAppPolicyRecord
+import com.voria.umsh.designsystem.RecentReactions
 import com.voria.umsh.services.background.ReconnectStrategy
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.CoreLimits
@@ -190,6 +191,16 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
         store.edit { it[NODE_PICKER_SORT] = sort }
     }
 
+    /** The emoji lately picked to react with, newest first. */
+    val recentReactions: Flow<List<String>> = data.map(::recentReactions).distinctUntilChanged()
+
+    suspend fun addRecentReaction(emoji: String) {
+        store.edit { it[RECENT_REACTIONS] = RecentReactions.adding(emoji, recentReactions(it)).joinToString(" ") }
+    }
+
+    private fun recentReactions(preferences: Preferences): List<String> =
+        preferences[RECENT_REACTIONS].orEmpty().split(" ").filter { it.isNotEmpty() }
+
     /**
      * The map's filters (`map.svg` 3: kept across launches), by the meaning
      * of iOS's keys: the tier and recency by name, the capabilities as bits.
@@ -318,6 +329,7 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
         val NOTIFICATIONS_BLOCKED = booleanPreferencesKey("permissions.notifications.blocked")
         val PEERS_SORT = stringPreferencesKey("peers.sort")
         val NODE_PICKER_SORT = stringPreferencesKey("nodePicker.sort")
+        val RECENT_REACTIONS = stringPreferencesKey("chat.recentReactions")
         val MAP_TIER = stringPreferencesKey("map.tier")
         val MAP_CAPABILITIES = intPreferencesKey("map.capabilities")
         val MAP_RECENCY = stringPreferencesKey("map.recency")

@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
+import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.UmshKey
@@ -70,9 +72,11 @@ import com.voria.umsh.models.PreviewText.Sender
 import com.voria.umsh.models.TranscriptRow
 import com.voria.umsh.services.mobilecore.AppLog
 import java.time.Instant
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import com.voria.umsh.designsystem.userIsolated
 import com.voria.umsh.designsystem.CenteredScrolling
 
@@ -110,6 +114,9 @@ fun ThreadScreen(
 ) {
     val runtime = LocalAppRuntime.current
     val viewModel = runtimeViewModel { ThreadViewModel(it, key.address) }
+    val preferences = LocalAppCoreHost.current.preferences
+    val recentReactions by preferences.recentReactions.collectAsStateWithLifecycle(emptyList())
+    val scope = rememberCoroutineScope()
     val conversation by viewModel.conversation.collectAsStateWithLifecycle()
     val appState by runtime.appState.collectAsStateWithLifecycle()
     val identity by runtime.identity.collectAsStateWithLifecycle()
@@ -138,6 +145,7 @@ fun ThreadScreen(
     val alert by viewModel.alert.collectAsStateWithLifecycle()
     val emergencyPrompt by viewModel.emergencyPrompt.collectAsStateWithLifecycle()
     val menuFor by viewModel.menuFor.collectAsStateWithLifecycle()
+    val reactingTo by viewModel.reactingTo.collectAsStateWithLifecycle()
     val resendPrompt by viewModel.resendPrompt.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
     val original by viewModel.original.collectAsStateWithLifecycle()
@@ -270,9 +278,27 @@ fun ThreadScreen(
     menuFor?.let { message ->
         MessageMenuSheet(
             message = message,
+            recentReactions = recentReactions,
             onReact = { kind -> viewModel.toggleReaction(message, kind) },
+            onRecentReaction = { emoji -> viewModel.reactWith(message, emoji) },
+            onMoreReactions = { viewModel.pickReaction(message) },
             onItem = { item -> onItem(message, item) },
             onDismiss = viewModel::closeMenu,
+        )
+    }
+    reactingTo?.let { message ->
+        EmojiPickerSheet(
+            onPick = { emoji ->
+                viewModel.reactWith(message, emoji)
+                scope.launch {
+                    try {
+                        preferences.addRecentReaction(emoji)
+                    } catch (error: IOException) {
+                        AppLog.w("umsh.thread", "recent reaction not stored: ${error.javaClass.simpleName}")
+                    }
+                }
+            },
+            onDismiss = viewModel::closeReactionPicker,
         )
     }
     emergencyPrompt?.let { prompt ->

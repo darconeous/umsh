@@ -361,6 +361,13 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.emojipicker) {
+        // Only for its `ListenableFuture` recents provider, which the app
+        // does not use; Guava's own copy of the interface would clash with
+        // the `listenablefuture` CameraX brings.
+        exclude(group = "com.google.guava")
+        exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-guava")
+    }
     implementation(libs.zxing.core)
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)

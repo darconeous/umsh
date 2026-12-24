@@ -826,6 +826,8 @@
     <string name="message_actions">Message actions</string>
     <!-- TalkBack: a reaction in the message menu; the emoji. -->
     <string name="react_with">React with <xliff:g id="emoji" example="👍">%1$s</xliff:g></string>
+    <!-- TalkBack: the button after the six reactions in the message menu; opens the emoji picker. -->
+    <string name="more_reactions">More reactions</string>
     <!-- Shown after a message's text is copied, on Android versions that do not confirm a copy themselves. -->
     <string name="message_copied">Message copied</string>
     <!-- Dialog title over my edited message's original words. -->

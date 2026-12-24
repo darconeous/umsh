@@ -131,6 +131,8 @@ object Tags {
     const val RETRY_MESSAGE = "retry_message"
     const val MESSAGE_MENU = "message_menu"
     const val MESSAGE_MENU_REACTIONS = "message_menu_reactions"
+    const val MENU_MORE_REACTIONS = "menu_more_reactions"
+    const val EMOJI_PICKER = "emoji_picker"
     const val EMERGENCY_SHEET = "emergency_sheet"
     const val EMERGENCY_CERTIFY = "emergency_certify"
     const val EMERGENCY_CANCEL = "emergency_cancel"

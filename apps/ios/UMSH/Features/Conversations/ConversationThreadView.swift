@@ -87,6 +87,9 @@ struct ConversationThreadView: View {
     @State private var learnedPathOffer: LearnedPathOffer?
     @State private var editDraft = ""
     @State private var deletingMessage: ChatMessageSummary?
+    /// The message an emoji is being picked for.
+    @State private var reactingMessage: ChatMessageSummary?
+    @AppStorage(ReactionEmoji.recentKey) private var recentReactions = ""
     @State private var resendingMessage: ChatMessageSummary?
     /// The warning before transmitting on `EMERGENCY` is open.
     @State private var showsEmergencyWarning = false
@@ -300,9 +303,15 @@ struct ConversationThreadView: View {
                                             : nil,
                                         onReact: message.actions.react
                                             ? { glyph in
-                                                afterEmergencyCertified { react(to: message, with: glyph) }
+                                                afterEmergencyCertified {
+                                                    react(to: message, with: glyph)
+                                                }
                                             }
                                             : nil,
+                                        onPickReaction: message.actions.react
+                                            ? { afterEmergencyCertified { reactingMessage = message } }
+                                            : nil,
+                                        recentReactions: ReactionEmoji.recent(from: recentReactions),
                                         onReply: message.actions.reply
                                             ? { startReply(to: message) }
                                             : nil,
@@ -663,6 +672,15 @@ struct ConversationThreadView: View {
                 },
                 cancel: { editingMessage = nil }
             )
+        }
+        .sheet(item: $reactingMessage) { message in
+            EmojiReactionSheet { emoji in
+                reactingMessage = nil
+                recentReactions = ReactionEmoji.recent(recentReactions, picking: emoji)
+                sendReaction { try await messageActions.react(conversation, message, .other(cluster: emoji)) }
+            } cancel: {
+                reactingMessage = nil
+            }
         }
         // Turning the warning down before a send, by Cancel or a swipe,
         // leaves EMERGENCY too. The draft stays. Turned down before anything
@@ -1111,15 +1129,25 @@ struct ConversationThreadView: View {
     /// A reaction is fire-and-forget from the transcript's point of view: it
     /// adds no row to follow, so nothing scrolls and the reader stays put.
     /// Picking the reaction already ours takes it back; the core decides
-    /// which from the message as it stands, not as this menu was drawn.
+    /// which from the message as it stands, not as this menu was drawn. An
+    /// emoji lately picked goes as itself, so it never takes back one of ours
+    /// that only reads the same.
     private func react(to message: ChatMessageSummary, with glyph: String) {
         let kind = ReactionEmoji.kind(for: glyph)
+        if case .other = kind, message.myReaction?.glyph != glyph {
+            sendReaction { try await messageActions.react(conversation, message, kind) }
+        } else {
+            sendReaction { try await messageActions.toggleReaction(conversation, message, kind) }
+        }
+    }
+
+    private func sendReaction(_ send: @escaping () async throws -> Void) {
         Task {
             await $failure.attempt(String(
                 localized: "Reaction Not Sent",
                 comment: "Alert title: a reaction to a message did not go out. The message says why."
             )) {
-                try await messageActions.toggleReaction(conversation, message, kind)
+                try await send()
             }
         }
     }

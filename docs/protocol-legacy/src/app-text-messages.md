@@ -57,12 +57,12 @@ A client MAY send status text when a user starts a new message with `/me `, remo
 
 The presence of the `Regarding` option changes the semantics a bit: A **reply** is a type 0 message with a `Regarding` option specifying which message is being replied to. A **reaction** is a type 1 message with a `Regarding` option specifying which message is being reacted to; the body is a single Unicode emoji or a short text token such as `+1`, `-1`, `!`, or `?`. Implementations may differentiate reactions from plain status text by the presence of the Regarding option.
 
-Reaction bodies SHOULD be short text tokens rather than emoji: `<3`, `+1`, `-1`, `ha`, `!`, and `?` cover the common reactions in one or two bytes. Receivers SHOULD accept the equivalent spellings—`♥` for `<3`, `haha` or `lol` for `ha`, `!!` for `!`, letter case being insignificant—as well as the emoji themselves, and SHOULD render a reaction as a single glyph, taking the first extended grapheme cluster ([UAX #29](https://www.unicode.org/reports/tr29/)) when a body carries more, so that a sequence such as 👍🏽 or 🇫🇷 stays whole.
+Reaction bodies SHOULD be short text tokens rather than emoji: `<3`, `+1`, `-1`, `ha`, `!`, and `?` cover the common reactions in one or two bytes. An emoji the user picks from the full set MAY be sent as that emoji. The tokens are not emoji: a receiver MAY display each as an emoji or as a symbol of its own. Receivers SHOULD accept the equivalent spellings—`♥` for `<3`, `haha` or `lol` for `ha`, `!!` for `!`, letter case being insignificant—as well as the emoji listed below, and SHOULD render a reaction as a single glyph, taking the first extended grapheme cluster ([UAX #29](https://www.unicode.org/reports/tr29/)) when a body carries more, so that a sequence such as 👍🏽 or 🇫🇷 stays whole.
 
 There are six canonical reactions:
 
-| Name | Emoji | Acceptable ASCII Representations
-|------|-------|-------------------------------------
+| Name | Equivalent Emoji | Acceptable ASCII Representations
+|------|------------------|-------------------------------------
 | Approve | 👍 | `+1`
 | Disapprove | 👎 | `-1`
 | Love | ❤️    | `<3`

@@ -31,6 +31,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
 import com.voria.umsh.R
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
@@ -503,6 +505,41 @@ class SendingTest {
             useUnmergedTree = true,
         ).performClick()
         waitForMessage(runtime, address) { it.ref == theirs.ref && it.reactions.none { r -> r.isMine } }
+
+        // Any other, from the picker: sent as picked, even one that reads as one of the six.
+        longPress(theirs.ref.key)
+        compose.onNodeWithTag(Tags.MENU_MORE_REACTIONS).performClick()
+        waitFor { shown(Tags.EMOJI_PICKER) }
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        // The picker is a View, so Compose's own finders do not see into it.
+        val laugh = By.descContains("🤣")
+        waitFor { device.hasObject(laugh) }
+        shot("replies-6-emoji-picker")
+        // Its list scrolls inside the sheet: down and back up, and the sheet stays.
+        val (x, low, high) = Triple(device.displayWidth / 2, device.displayHeight * 9 / 10, device.displayHeight * 7 / 10)
+        device.swipe(x, low, x, high, SWIPE_STEPS)
+        shot("replies-7-emoji-picker-scrolled")
+        waitFor { !device.hasObject(laugh) }
+        device.swipe(x, high, x, low, SWIPE_STEPS)
+        waitFor { device.hasObject(laugh) }
+        device.findObject(laugh).click()
+        waitForMessage(runtime, address) { it.ref == theirs.ref && it.reactions.any { r -> r.isMine && r.body == "🤣" } }
+        waitFor { !shown(Tags.EMOJI_PICKER) }
+
+        // One the palette lacks is offered beside ⊕ from then on, and taken back there.
+        longPress(theirs.ref.key)
+        compose.onNodeWithTag(Tags.MENU_MORE_REACTIONS).performClick()
+        waitFor { shown(Tags.EMOJI_PICKER) }
+        val grin = By.descContains("😀")
+        waitFor { device.hasObject(grin) }
+        device.findObject(grin).click()
+        waitForMessage(runtime, address) { it.ref == theirs.ref && it.reactions.any { r -> r.isMine && r.body == "😀" } }
+        waitFor { !shown(Tags.EMOJI_PICKER) }
+        longPress(theirs.ref.key)
+        waitFor { shown(Tags.menuReaction("😀")) }
+        shot("replies-8-recent-reaction")
+        compose.onNodeWithTag(Tags.menuReaction("😀")).performClick()
+        waitForMessage(runtime, address) { it.ref == theirs.ref && it.reactions.none { r -> r.isMine } }
     }
 
     /** `threads.svg` board 2: a gap in a group, asked for and filled. */
@@ -562,6 +599,7 @@ class SendingTest {
 
     private companion object {
         const val TIMEOUT = 30_000L
+        const val SWIPE_STEPS = 20
         const val SETTLE_MS = 600L
         const val REPEATS_SETTLE_MS = 3_000L
         const val RADIO_NAME = "Pocket Relay"

@@ -1350,10 +1350,22 @@ fn every_spelling_ios_read_reads_as_the_same_emote() {
 }
 
 #[test]
-fn a_reaction_goes_as_its_token() {
-    assert_eq!(reaction_body(&MobileReaction::Heart).as_deref(), Some("<3"));
+fn an_emote_goes_as_its_token_and_a_picked_emoji_as_itself() {
+    use MobileReaction::*;
+    for (emote, token) in [
+        (Heart, "<3"),
+        (ThumbsUp, "+1"),
+        (ThumbsDown, "-1"),
+        (Laugh, "ha"),
+        (Exclaim, "!"),
+        (Question, "?"),
+    ] {
+        assert_eq!(reaction_body(&emote).as_deref(), Some(token));
+    }
     for (cluster, body) in [
-        ("\u{2764}\u{fe0f}", Some("<3")),
+        ("\u{2764}\u{fe0f}", Some("\u{2764}\u{fe0f}")),
+        ("\u{1f923}", Some("\u{1f923}")),
+        ("\u{1f44d}\u{1f3fd}", Some("\u{1f44d}\u{1f3fd}")),
         ("\u{1f525}\u{1f525}", Some("\u{1f525}")),
         ("", None),
     ] {
@@ -1910,7 +1922,18 @@ async fn a_toggle_adds_withdraws_and_replaces() {
         Some("+1"),
         "another kind"
     );
-    assert_eq!(reactions_sent(&core), ["<3", "", "<3", "", "<3", "+1"]);
+    let thumb = MobileReaction::Other {
+        cluster: "\u{1f44e}".into(),
+    };
+    assert_eq!(
+        send(thumb).await.as_deref(),
+        Some("\u{1f44e}"),
+        "a picked emoji, not its token"
+    );
+    assert_eq!(
+        reactions_sent(&core),
+        ["<3", "", "<3", "", "<3", "+1", "\u{1f44e}"]
+    );
 }
 
 #[tokio::test]

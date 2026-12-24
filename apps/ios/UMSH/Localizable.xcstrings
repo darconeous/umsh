@@ -1879,6 +1879,9 @@
     "Emergencies Only" : {
       "comment" : "Title of the warning shown before the first message sent on the EMERGENCY group."
     },
+    "Emoji" : {
+      "comment" : "Accessibility label: the field that takes the emoji to react with."
+    },
     "End Session" : {
       "comment" : "Button: end the PFS session with the peer."
     },
@@ -3125,6 +3128,9 @@
     "More" : {
 
     },
+    "More Reactions" : {
+      "comment" : "Menu item: pick any emoji to react to a message with."
+    },
     "My Code" : {
       "comment" : "Add Peer tile: show this phone's own QR code.\nTitle of the sheet that shows this phone's own QR code and link."
     },
@@ -3769,6 +3775,9 @@
     "Preset" : {
 
     },
+    "Press Control-Command-Space to choose an emoji." : {
+      "comment" : "Hint, on a Mac, in the sheet that picks an emoji to react to a message with."
+    },
     "Preview" : {
       "comment" : "Section header: what a node's link or address shows before it is saved."
     },
@@ -3887,6 +3896,9 @@
     },
     "Reach" : {
       "comment" : "Section header: how far this phone's transmissions may flood."
+    },
+    "React" : {
+      "comment" : "Title of the sheet that picks an emoji to react to a message with."
     },
     "Reacted %@ to %@" : {
       "comment" : "Notification body for a reaction to one of your messages: the reaction's emoji, then your message in quotation marks.",
@@ -5143,6 +5155,9 @@
     },
     "The device's list is full." : {
       "comment" : "Managing a node: a key or network table on the device has no room left."
+    },
+    "The Emoji keyboard is turned off in Settings." : {
+      "comment" : "Hint in the sheet that picks an emoji to react to a message with."
     },
     "The forwarding policy can't be set to its current value." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."

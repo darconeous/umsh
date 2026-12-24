@@ -373,6 +373,35 @@ struct BoundaryTests {
         #expect(ReactionEmoji.kind(for: "👋🏽") == .other(cluster: "👋🏽"))
         #expect(ReactionEmoji.glyph(for: nil) == "")
     }
+
+    @Test func onlyEmojiCanBePickedToReact() {
+        for emoji: Character in ["🔥", "❤️", "👋🏽", "🇫🇷", "1️⃣", "👩‍💻", "🏴‍☠️", "‼️"] {
+            #expect(emoji.isEmoji, "\(emoji)")
+        }
+        for text: Character in ["1", "a", "#", " ", "é", "\n"] {
+            #expect(!text.isEmoji, "\(text)")
+        }
+    }
+
+    @Test func recentReactionsAreTheNewestFivePicked() {
+        var stored = ""
+        for emoji in ["🔥", "👍", "❤️", "🎉", "🔥", "👀", "🙏", "🚀"] {
+            stored = ReactionEmoji.recent(stored, picking: emoji)
+        }
+        let recent = ReactionEmoji.recent(from: stored)
+        #expect(recent == ["🚀", "🙏", "👀", "🔥", "🎉"])
+        #expect(ReactionEmoji.recentChoices(recent, mine: nil, filled: true) == recent)
+        #expect(ReactionEmoji.recentChoices(recent, mine: "👍", filled: true) == recent)
+        #expect(ReactionEmoji.recentChoices(recent, mine: "🎉", filled: true) == recent)
+        #expect(ReactionEmoji.recentChoices(recent, mine: "🐟", filled: true) == ["🐟", "🚀", "🙏", "👀", "🔥"])
+
+        // Until five are picked, suggestions make up the row, none twice.
+        #expect(ReactionEmoji.recentChoices([], mine: nil, filled: true).count == 5)
+        #expect(ReactionEmoji.recentChoices(["🔥", "🐟"], mine: nil, filled: true) == ["🔥", "🐟", "🎉", "🙏", "👀"])
+        #expect(ReactionEmoji.recentChoices(["🔥"], mine: "🐟", filled: true) == ["🐟", "🔥", "🎉", "🙏", "👀"])
+        #expect(ReactionEmoji.recentChoices(["🔥"], mine: nil, filled: false) == ["🔥"])
+    }
+
     @Test func coreErrorsAreNotAllInvalidAddresses() {
         #expect(RustMeshEngine.inputError(.InvalidSecretKeyLength) == .coreFailure)
         #expect(RustMeshEngine.inputError(.InvalidIdentityData) == .invalidIdentityData)
