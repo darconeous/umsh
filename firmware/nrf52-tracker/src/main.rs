@@ -6849,7 +6849,7 @@ mod firmware {
             let lora_config = LoraConfig {
                 chip: Lr1110Chip::with_pa(PaSelection::Hp),
                 tcxo_ctrl: Some(TcxoCtrlVoltage::Ctrl1V6),
-                use_dcdc: false,
+                use_dcdc: true,
                 rx_boost: true,
                 rf_switch: Some(RF_SWITCH),
             };

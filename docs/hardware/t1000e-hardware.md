@@ -625,28 +625,27 @@ transceiver's frequency reference—it is **not** there to support LR1110 GNSS/W
 scanning (which would otherwise be the usual motivation for fitting a TCXO over a
 plain crystal on an LR11xx design).
 
-### LR1110 internal regulator: LDO only (no DCDC)
+### LR1110 internal regulator: DC-DC or LDO
 
-The T1000-E module does **not** populate the external switching inductor
-required for the LR1110's internal DCDC regulator (the chip's BST pin appears
-unrouted on this board). The LR1110 must therefore be configured in **LDO
-mode**—calling `SetRegMode(DCDC)` produces a malfunctioning regulator that
-draws noisy switching current on the shared 3V3 rail and disrupts everything
-sharing it.
+The LR1110 can supply itself from its LDO or from its DC-DC converter, which needs
+an external inductor. It starts up on the LDO, and `SetRegMode` (`0x0110`) selects
+between them. No schematic or teardown confirms the inductor on the T1000-E, but
+published results indicate that it is fitted:
 
-Symptoms of incorrectly enabling DCDC (observed during Phase 2.5 bringup):
+- MeshCore selects DC-DC on every LR1110 board, the T1000-E included (PR #3427).
+  Battery current on a T1000-E repeater was 12.67 mA on the LDO and 8.38 mA on
+  DC-DC. A second tester reported a saving of 4–5 mA on T1000-E units used as
+  repeaters, BLE companions, and sensors, stable over two weeks.
+- Meshtastic selects DC-DC on every LR11x0 board.
 
-- USB-CDC enumeration **flaps rapidly** between "available" and "unavailable"
-  on the host while the nRF52840 itself stays running (heartbeat blinks,
-  buttons respond). USB has no other obvious failure mode that produces this
-  pattern.
-- The fault appears immediately after `LoRa::new` runs the
-  `SetRegMode(DCDC)` command—bisected by toggling the configuration flag
-  with all other init steps held constant.
+UMSH firmware selects DC-DC (`use_dcdc: true` in `lora-phy` terms).
 
-Reference: MeshCore (RadioLib) calls `setRegulatorLDO()` unconditionally on
-this board—it never enables DCDC. Match this in any LR1110-using firmware
-for the T1000-E. In `lora-phy` terms: `Config::use_dcdc = false`.
+If USB-CDC enumeration flaps rapidly while the nRF52840 keeps running (heartbeat
+blinks, buttons respond), try the LDO. An early UMSH bringup build did this as soon as
+it sent `SetRegMode(DCDC)`, and the cause was never found.
+
+References: https://github.com/meshcore-dev/MeshCore/pull/3427 and
+`src/mesh/LR11x0Interface.cpp` in https://github.com/meshtastic/firmware.
 
 ## LR1110 firmware driver quirks
 
