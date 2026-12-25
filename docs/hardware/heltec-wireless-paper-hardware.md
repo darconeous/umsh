@@ -176,9 +176,14 @@ VBUS ── F1 ── VDD_5V ─┬─ D2 (1N5819) ─────────�
 
 ### 4.2 `Vext` (GPIO45)
 
-GPIO45 **low** turns on Q2 and powers the panel. The 10 kΩ pull-up keeps it off
-through reset, and also in deep sleep, where GPIO45 floats: it is not an RTC
-GPIO, but the default state is the one you want.
+GPIO45 **low** turns on Q2 and powers the panel. The 10 kΩ pull-up holds it off
+through reset and in deep sleep.
+
+That pull-up is not the whole story **(analysis)**. GPIO45's internal 45 kΩ
+pull-down is enabled at and after reset, so the pin sits near 2.7 V until firmware
+acts. That leaves about 0.6 V of gate drive on a part whose threshold can be as
+low as 0.5 V, so `Vext` may leak slightly. Drive GPIO45 high early. If you release
+it instead, disable the internal pull-down.
 
 After enabling it, wait before talking to the panel: `heltec-eink-modules`
 allows 50 ms and Heltec's sketches 100 ms.
@@ -203,10 +208,11 @@ charging.
 
 - 500 mA is more than 1C for any cell under 500 mAh. For a small cell, change
   R14: the current is 1000 V divided by the resistance.
-- The charger, the CP2102, and the whole running system share F1, a 500 mA
-  resettable fuse. Charging at full current while transmitting at 22 dBm (290 mA
-  at 5 V by Heltec's figure) exceeds its rating **(analysis)**. Suspect this if
-  a board browns out on USB with a flat cell attached.
+- The charger, the CP2102, and the whole running system share F1, marked 6 V 500
+  mA on the schematic (type not stated; probably a resettable polyfuse).
+  Charging at full current while transmitting at 22 dBm (290 mA at 5 V by
+  Heltec's figure) exceeds its rating **(analysis)**. Suspect this if a board
+  browns out on USB with a flat cell attached.
 
 ### 4.4 Battery connector
 
@@ -244,33 +250,36 @@ fight over the same pins.
 `adc_oneshot_read()`, so a read can fail with a timeout while Wi-Fi is active.
 Treat that as "no new sample" and keep the previous value.
 
-**3. The multiplier is 2, whatever other firmware says.**
+**3. The multiplier is 2, but Arduino can make it look like 8.**
 
 | Source | Conversion |
 |---|---|
 | Schematic | 10 kΩ / 10 kΩ, so 2.0 |
 | Meshtastic | Calibrated ADC2, 12 dB, `ADC_MULTIPLIER 2` |
-| MeshCore | Uncalibrated 10-bit reads, `8.4 × 3.3 V × raw / 1024` |
+| MeshCore | Uncalibrated 10-bit reads, `8.4 × 3.3 V × raw / 1024` (explained below) |
 | A MeshCore contributor, on V1.2 | "Voltage divider has two 100k resistors" (issue #1262) |
 
-On a V1.2 board on USB power with a cell attached, a calibrated ADC2 read at 12
-dB gave 2071 mV on GPIO20, or 4142 mV after doubling **(measured)**. That is a
-plausible voltage for a cell on a 4.2 V charger. MeshCore's formula applied to
-the same raw code gives 15.9 V, so its 8.4 is not a property of the board: it
-compensates for reads that come out about four times too low in MeshCore's own
-ADC path, for a reason not established here. The reading was already stable on
-the first conversion after GPIO19 went low, so a long settling delay is
-unnecessary.
+On a V1.2 board on USB power with a cell attached, a calibrated ADC2 read at 12 dB
+gave 2071 mV on GPIO20 **(measured)**. Doubled, that is 4142 mV, a plausible
+voltage for a cell on a 4.2 V charger. The cell was not measured independently, so
+this is consistent with a 2:1 divider rather than proof of one. It says nothing
+about the resistor values: 100 kΩ parts on V1.2 remain possible. The reading was
+stable from the first conversion after GPIO19 went low, so no long settling delay
+is needed.
 
-The measurement shows two equal resistors, not their value, so 100 kΩ parts on
-V1.2 remain possible.
+MeshCore's 8.4 compensates for a bug in arduino-esp32 2.0.17, the version it
+builds this board with. For an ADC2 pin, `analogRead()` applies the resolution
+scaling twice, so a 10-bit read comes out four times too low: 2 × 4 = 8, and the
+last few percent is probably uncalibrated scaling. ADC1 pins are not affected. On
+that core, leave the resolution at its native 12 bits, for
+`analogReadMilliVolts()` too, and multiply by 2.
 
 **4. "Off" depends on a marginal gate voltage.** GPIO19 can only pull Q3's gate
-to 3.3 V. With a full cell its source sits near 4.2 V, leaving about 0.9 V of gate
-drive on a part whose threshold is specified as 0.5 to 1.3 V, so some boards could
-leak through the divider **(analysis)**. The one V1.2 board tried did not: with
-the battery node near 4.14 V and GPIO19 high, GPIO20 read 7 mV, under 1 µA into
-10 kΩ **(measured)**.
+to 3.3 V. With a full cell its source sits near 4.2 V, leaving about 0.9 V of
+gate drive on a part whose threshold is specified as 0.5 to 1.3 V, so some
+boards could leak through the divider **(analysis)**. On one V1.2 board with
+GPIO19 high, GPIO20 read 7 mV **(measured)**, which is zero within the ADC's ±50
+mV error. That rules out gross leakage, but not a few microamps.
 
 ### 4.6 Current consumption
 
@@ -299,12 +308,15 @@ for about 20 µA (§10).
 | Active area | 23.7 × 48.55 mm, 130 dpi |
 | Colors | Black and white |
 | Interface | 4-wire SPI (BS1 tied low), mode 0, MSB first |
-| Operating temperature | 0–50 °C (V1.1 panel: quality guaranteed only to 30 °C) |
+| Operating temperature | 0–50 °C. Full quality is guaranteed only to 30 °C (V1.1) or 35 °C (V1.1.1, V1.2) |
 | Frame buffer | 16 bytes × 250 rows = 4000 bytes |
 
 122 is not a multiple of eight, so each row is 16 bytes with 6 unused bits.
 Whether those bits, or a whole unused byte, fall at the start or end of a row
 depends on the panel and the scan direction chosen.
+
+With the settings in §5.5 and §5.6, a RAM bit of **1 is white and 0 is black**,
+most significant bit first, on every panel.
 
 The panel's high voltages come from a boost converter on the main board (10 µH
 inductor, N-FET, three Schottky diodes) that the panel controller runs. It draws
@@ -321,10 +333,11 @@ from `Vext`, so an update is a load on the 3.3 V rail.
 | Reset | 6 | 10 kΩ to `Vext`, 1 µF to ground |
 | BUSY | 7 | Driven by the panel |
 
-**The bus is separate from the radio's.** Use a second SPI host. Several people
-report the radio failing once they add display code (`heltec-eink-modules` issue
-#15, `Heltec_ESP32` issue #149); Heltec's answer was to put the two on different
-hosts, though not every report was resolved.
+**The bus is separate from the radio's.** Use a second SPI host. There are
+reports of the radio failing once display code is added (`heltec-eink-modules`
+issue #15, `Heltec_ESP32` issue #149), but no confirmed cause. In #15 the
+library's author suspected display updates run from the receive interrupt, and
+also saw Heltec's own LoRa example freeze while RadioLib worked.
 
 **Reset is slow to rise.** The RC time constant is 10 ms. If firmware releases
 reset to the pull-up rather than driving it high, allow a few time constants. The
@@ -342,7 +355,7 @@ and Meshtastic 4 MHz on the newer one. The JD79656 datasheet allows writes up to
 | Controller | SSD1680 | JD79656 | SSD1682 |
 | Command set | Solomon SSD16xx | UC8151-like | Solomon SSD16xx |
 | **BUSY while busy** | **High** | **Low** | **High** |
-| RAM X offset | 1 byte | None | None |
+| RAM X offset | 1 byte, or `21 00 80` (§5.6) | None | None |
 | RAM Y addresses | 2 bytes | — | **1 byte** |
 | Full refresh waveform | OTP | OTP | OTP |
 | Fast refresh waveform | Loaded by the host | Loaded by the host | OTP |
@@ -369,9 +382,9 @@ shows its polarity:
 - **High:** Solomon controller, so V1.1.1 or V1.2
 
 **Status register** (Heltec's `E-ink_Firmware_Query`). Reset the panel, send
-command `0x2F`, turn the data pin around to an input with a pull-up, and clock in
-one byte. If the low two bits are `01`, it is an `E0213A367`; otherwise Heltec
-assumes `LCMEN2R13EFC1`.
+command `0x2F`, drive D/C high, turn the data pin around to an input with a
+pull-up, and clock in one byte. If the low two bits are `01`, it is an
+`E0213A367`; otherwise Heltec assumes `LCMEN2R13EFC1`.
 
 **Neither identifies V1.0 (analysis).** The SSD1680 is also busy-high, and its
 datasheet gives the same `01` chip ID, so a V1.0 board looks like a V1.2. The two
@@ -399,10 +412,15 @@ breaks addressing.
 | Old image | `26` | 4000 bytes, before a full refresh |
 | Update sequence | `22` | `F7` full; `FF` fast |
 | Start | `20` | Wait for BUSY low |
+| Deep sleep | `10` | `01` (keeps RAM). **Do not wait on BUSY** |
 
+- After `10`, BUSY stays high until a hardware reset, so a driver that waits for
+  BUSY low before its next command hangs. Wake the panel with a reset and repeat
+  the setup. This is the SSD1680 datasheet's description; Meshtastic uses the same
+  command here.
 - `37` comes from Heltec and is not in the panel datasheet. It appears to say
   which OTP waveforms are differential. `heltec-eink-modules` sends `00` as its
-  first byte with no visible difference.
+  first byte, and Meshtastic's driver notes no noticeable effect from doing so.
 - Heltec's driver also sends `18 80`, which selects the internal temperature
   sensor on the related SSD1680.
 - A fast refresh compares new RAM (`24`) with old RAM (`26`). After each one,
@@ -432,15 +450,18 @@ The JD79656 is a different family. Stock SSD16xx drivers do nothing useful on it
 - As above, copy the shown image to `10` after a fast refresh.
 - Deep sleep is `07` with check byte `A5`. Only a hardware reset wakes it.
 
-For the V1.0 panel, use a standard SSD1680 driver (GxEPD2's `GxEPD2_213_BN`)
-with a one-byte X offset.
+For the V1.0 panel, use GxEPD2's `GxEPD2_213_BN` as it is. It selects sources
+S8–S167 with `21 00 80`, so it needs no RAM offset. A driver that leaves `21` at
+its default must instead start RAM X at 1 (`44 01 10`, `4E 01`). Doing both shifts
+the image by 8 pixels.
 
 ### 5.7 Refresh practice
 
 - Follow several fast refreshes with a full one to clear ghosting. Meshtastic's
   InkHUD allows 10 fast updates per full on the V1.1 panel and 15 on the newer
-  one, and flags the V1.1 panel as prone to ghosting.
-- The JD79656 panel's datasheet suggests updating at least once a day.
+  one. Its standard build, which covers both, allows 10 and marks the display as
+  prone to ghosting.
+- The V1.1 and `E0213A367` datasheets both suggest updating once a day.
 - Keep refreshes out of interrupt handlers. A blocking refresh takes seconds,
   which is also long enough to miss received packets if one task runs both the
   display and the radio.
@@ -489,9 +510,11 @@ The radio is always powered, so send `SetSleep` before sleeping the MCU. NSS has
 no external pull-up on the schematic and a falling edge on NSS wakes the SX1262,
 so hold GPIO8 high through deep sleep with `gpio_hold_en`.
 
-**Release the hold on wake** with `gpio_hold_dis` before initializing the radio.
-Forgetting this gives "chip not found" after every deep sleep, though the first
-boot works (`heltec-eink-modules` issue #21).
+**Release the hold on wake** with `gpio_hold_dis` before initializing the radio,
+but first configure GPIO8 as an output driven high. Releasing it before that
+lets NSS float, and a falling edge wakes the radio. Forgetting this gives "chip
+not found" after every deep sleep, though the first boot works
+(`heltec-eink-modules` issue #21).
 
 GPIO14 is an RTC GPIO, so DIO1 can wake the MCU from deep sleep if the radio is
 left receiving. The radio's own receive current then dominates the budget.
@@ -529,14 +552,11 @@ DTR and RTS drive GPIO0 and `CHIP_PU` through the usual cross-coupled pair, so
 release PRG. Terminal programs that assert DTR or RTS on opening can reset the
 board.
 
-Fast transfers may be unreliable. A full flash read of a V1.2 board failed at
-921600 and 460800 baud with corrupted packets, while flashing at 115200 worked
-**(measured, one board and cable)**. Meshtastic's main build for this board also
-uploads at 115200.
-
-The CP2102 is powered only from USB, so it costs nothing on battery. The UART
-pins still connect to it: consider **(analysis)** making GPIO43 an input before
-deep sleep so that it does not feed the unpowered bridge.
+On one V1.2 board, full flash reads failed with corrupted packets at 921600 and
+460800 baud, and a write at 115200 worked **(measured)**. Reads at 115200 and
+faster writes were not tried, so this does not isolate the cause. Meshtastic
+uploads to this board at 115200 in one build and 921600 in another. If transfers
+fail, try 115200.
 
 ### 8.2 No native USB
 
@@ -548,9 +568,8 @@ GPIO19 and GPIO20 are the battery circuit and do not reach the connector. So:
   a release with no console (issue #1276).
 - Firmware cannot detect a USB host.
 
-Heltec's FAQ for this board says it uses "the internal USB on ESP32S3 instead of
-a USB-UART bridge". That text was written for the Wireless Tracker and is wrong
-here.
+Heltec's FAQ page for this board carries a paragraph about the Wireless Tracker's
+internal USB. It does not apply here.
 
 ## 9. Clocks
 
@@ -570,7 +589,8 @@ To approach Heltec's 20 µA, following `heltec-eink-modules`:
 1. Finish any display update and put the panel to sleep (§5.7).
 2. Send the SX1262 `SetSleep` (warm start if you want it to keep its
    configuration).
-3. Drive GPIO45 high, or release it, to turn off `Vext`.
+3. Drive GPIO45 high to turn off `Vext`, and disable its internal pull-down so
+   that the board's pull-up holds it once the pin is released.
 4. Drive GPIO19 high, or release it, to turn off the battery divider.
 5. Turn off the user LED.
 6. Make the radio's other pins (9–13) high-impedance.
@@ -578,7 +598,7 @@ To approach Heltec's 20 µA, following `heltec-eink-modules`:
 8. Set the wake sources: timer, GPIO0 (PRG), GPIO14 (DIO1).
 
 GPIO0–21 are RTC GPIOs and can wake the chip or hold a level in deep sleep.
-GPIO45 is not, but its pull-up does the job.
+GPIO45 is not, so it relies on the board's pull-up (§4.2).
 
 Measure on the battery connector. On USB, the CP2102 and the charger add their
 own current, and the charge LED may be lit.
@@ -587,7 +607,7 @@ own current, and the charge LED may be lit.
 
 1. Drive GPIO45 high (`Vext` off) and GPIO19 high (divider off). Release the USB
    pads if your framework does not.
-2. Release any pad hold on GPIO8 and drive it high.
+2. Configure GPIO8 as an output, high, and then release any pad hold on it.
 3. Start the console on UART0.
 4. Reset the SX1262 with GPIO12, wait for BUSY low, then set the TCXO voltage,
    calibrate, and enable DIO2 switch control.
@@ -629,9 +649,9 @@ own current, and the charge LED may be lit.
 | `SDA = 21`, `SCL = 22`, `*_OLED` pins, 128×64 display | Arduino variant | Leftovers from another board. ESP32-S3 has no GPIO22 |
 | GPIO45 also powers the radio | `heltec-eink-modules` docs | Display only (§4.2) |
 | Radio reset not connected | MeshCore | GPIO12 (§6.2) |
-| Battery multiplier 8.4 | MeshCore | 2, by schematic and measurement (§4.5) |
+| Battery multiplier 8.4 | MeshCore | 2; the rest compensates for an Arduino core bug (§4.5) |
 | Battery on GPIO1, gated by GPIO45 | User code (`heltec-eink-modules` issue #27) | GPIO20, gated by GPIO19. GPIO1 is the WiFi LoRa 32 V3's pin |
-| Uses internal USB | Heltec FAQ | CP2102 (§8.2) |
+| Internal USB, in a paragraph about the Wireless Tracker | Heltec FAQ for this board | CP2102 (§8.2) |
 | Deep sleep is 5 µA | Datasheet table 2.2 | Datasheet features and product page say 20 µA |
 | Panel pins 4, 5 are VGL, VGH | Schematic connector symbol | The panels use 21 and 23 for VGH and VGL, which the board also wires |
 | Operating range | Datasheet lists −25 to 70 °C as a feature | 0–50 °C, limited by the panel |
@@ -643,18 +663,19 @@ own current, and the charge LED may be lit.
 No V1.2 schematic is public, so these compare a V1.2 board with the published
 one. Component designators are from that schematic and may not match a V1.2 PCB.
 
-Done: the divider ratio and its off state (§4.5), and the flash-voltage eFuses
-(§3.2).
+Done: the flash-voltage eFuses (§3.2). An ADC reading is consistent with a 2:1
+divider (§4.5) but needs the first check below to confirm it.
 
-1. **Battery reading against a meter.** Measure the cell and GPIO20 together, with
-   the divider on. USB can stay connected, since the divider senses the cell
-   directly.
+1. **Battery reading against a meter.** Measure the cell and GPIO20 together,
+   with the divider on, and again with it off to look for leakage. USB can stay
+   connected, since the divider senses the cell directly.
 2. **Divider resistors.** With USB and the cell disconnected, measure GPIO20 to
    ground: 10 kΩ on the published schematic, 100 kΩ by the MeshCore report. Swap
    the probes and take the higher reading.
-3. **Rails.** Measure the panel's supply (`Vext`) with GPIO45 high, low, and as an
-   input. Expect 0 V, 3.3 V, and 0 V. With `Vext` off, confirm that the SX1262
-   still answers, which shows that the radio is not on that rail.
+3. **Rails.** Measure the panel's supply (`Vext`) with GPIO45 high, low, and as
+   an input. Expect 0 V, 3.3 V, and 0 V. A small voltage with the pin as an
+   input may be the pull-down effect in §4.2. With `Vext` off, confirm that the
+   SX1262 still answers, which shows that the radio is not on that rail.
 4. **Panel detection.** Hold GPIO6 low for 10 ms with `Vext` on and read GPIO7.
    Expect high (§5.4).
 5. **Charger.** With a partly discharged cell of at least 1000 mAh, measure charge
@@ -684,6 +705,7 @@ Heltec:
 - Wiki: https://wiki.heltec.org/docs/devices/open-source-hardware/esp32-series/lora-32/wireless-paper/
 - Hardware update log:
   https://wiki.heltec.org/docs/devices/open-source-hardware/esp32-series/lora-32/wireless-paper/hardware-update-log
+- FAQ: https://wiki.heltec.org/docs/devices/open-source-hardware/esp32-series/lora-32/wireless-paper/Frequently%20Asked%20Questions
 - Arduino library: https://github.com/HelTecAutomation/Heltec_ESP32
   (`examples/Factory_Test/Wireless_Paper_*`,
   `examples/Wireless_paper/E-ink_Firmware_Query`, `src/HT_E0213A367.h`)
@@ -725,6 +747,8 @@ Firmware:
     https://github.com/todd-herbert/heltec-eink-modules/issues/21
 - ESPHome component for the V1.1 panel:
   https://github.com/RonnyHempel1981/esphome-heltec-wireless-paper
+- ADC2 scaling bug (`__analogReadRaw`, `__analogRead`):
+  https://github.com/espressif/arduino-esp32/blob/2.0.17/cores/esp32/esp32-hal-adc.c
 - Arduino variant:
   https://github.com/espressif/arduino-esp32/blob/master/variants/heltec_wireless_paper/pins_arduino.h
 
@@ -786,7 +810,7 @@ battery_measurement:
   control_gpio: 19
   control_active_level: low
   multiplier: 2.0
-  verified_on_v1_2: true
+  verified_on_v1_2: consistent_no_meter
 
 charger:
   part: TP4054
