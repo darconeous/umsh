@@ -408,7 +408,7 @@ Every X1 with a published `GetVersion` reply reports firmware 1.24 (`01 18`)
 |---|---|
 | IRQ | **DIO8**, active high. No DIO is an IRQ until configured, and RadioLib assumes DIO5 |
 | TCXO | **1.6 V**, from the chip's VTCXO pin |
-| Regulator | **LDO** (the reset default). DC-DC probably works, but is unconfirmed (§5.3) |
+| Regulator | LDO after reset. DC-DC probably works, but is unconfirmed (§5.3) |
 | RF switch | None. Configure no DIO for it |
 | Path | Sub-GHz (LF) only |
 | Transmit power | +22 dBm maximum, but see §5.4 |
@@ -435,11 +435,11 @@ Every X1 with a published `GetVersion` reply reports firmware 1.24 (`01 18`)
 
 ### 5.3 The radio's DC-DC converter
 
-The converter needs an external 2.2 µH inductor. **The X1 probably has it
-(analysis), but no one has confirmed it**, so use the LDO until a unit has been
-tested.
+The LR2021 can supply itself from its LDO, which it uses after reset, or from its
+DC-DC converter. The converter needs an external 2.2 µH inductor. **The X1 probably
+has it (analysis), but no one has confirmed it.**
 
-DC-DC is worth testing because the radio listens all the time. Semtech says that it
+The choice matters most for a radio that listens all the time. Semtech says that DC-DC
 cuts consumption by up to 50%. On a Meshnology W12, also an LR2021 board, it took
 idle current from 16.1 to 12.7 mA **(measured on that board, MeshCore PR #3563)**.
 
@@ -469,10 +469,9 @@ To test it on a unit:
   Without either, DC-DC costs sub-GHz sensitivity.
 - Judge the result by battery current and by packets sent and received, not by the
   command status.
-- Make it a build or runtime option, not the default, and keep DFU entry
-  independent of the radio. The setting is lost when the radio is reset, and the
-  converter supplies only the radio, so a failed test should be recoverable
-  **(analysis)**.
+- Keep DFU entry independent of the radio. The setting is lost when the radio is
+  reset, and the converter supplies only the radio, so a failed test should be
+  recoverable **(analysis)**.
 
 ### 5.4 Transmit power
 
@@ -1211,7 +1210,7 @@ radio:
   irq: { pin: P1.01, chip_dio: 8, active_level: high }
   tcxo_voltage: 1.6
   tcxo_startup_ms: 5
-  regulator: ldo                # DC-DC probable but unconfirmed
+  regulator: [ldo, dcdc]        # LDO after reset; DC-DC probable but unconfirmed
   rf_switch: none
   band_mhz: [863, 928]
   power_switch: none
