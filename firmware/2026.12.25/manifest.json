@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "release": {
-    "version": "2026.12.02",
-    "tag": "fw-2026.12.02",
-    "date": "2026-12-02",
-    "commit": "f95998c7ccf2afa13ae15c2459ec7b6c0642fccc",
+    "version": "2026.12.25",
+    "tag": "fw-2026.12.25",
+    "date": "2026-12-24",
+    "commit": "74ad379f6935a2ca8484b384acdc1afc1aaefba6",
     "channel": "preview",
-    "release_url": "https://github.com/darconeous/umsh/releases/tag/fw-2026.12.02"
+    "release_url": "https://github.com/darconeous/umsh/releases/tag/fw-2026.12.25"
   },
   "build": {
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
@@ -34,11 +34,11 @@
       "files": [
         {
           "role": "merged-bin",
-          "name": "umsh-tlora-pager-2026.12.02.bin",
-          "size": 4222560,
-          "sha256": "3464a1313593750462befdd1903bb92fb4e9251b1e55dc96dd76332f603b9967",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-tlora-pager-2026.12.02.bin",
-          "path": "/firmware/2026.12.02/umsh-tlora-pager-2026.12.02.bin"
+          "name": "umsh-tlora-pager-2026.12.25.bin",
+          "size": 4413376,
+          "sha256": "7fb7593d1fe81726820b6fc53b40086d5b988dc68c600cdbfe8b307f32e7466f",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-tlora-pager-2026.12.25.bin",
+          "path": "/firmware/2026.12.25/umsh-tlora-pager-2026.12.25.bin"
         }
       ]
     },
@@ -61,20 +61,20 @@
       "files": [
         {
           "role": "uf2",
-          "name": "umsh-techo-2026.12.02.uf2",
-          "size": 1528320,
-          "sha256": "762f1087d8e27a6ef896cb3f7e94a3eb9fb3f3ef8f204f0139139667f574936b",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-techo-2026.12.02.uf2",
+          "name": "umsh-techo-2026.12.25.uf2",
+          "size": 1327616,
+          "sha256": "7d5708abdb9e78325bd794a189001f620f92c1061834cafc1b9667451d1ea267",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-techo-2026.12.25.uf2",
           "path": null
         },
         {
           "role": "dfu-zip",
-          "name": "umsh-techo-2026.12.02-dfu.zip",
-          "size": 764971,
-          "sha256": "a468ea44dd794f93058fe7bd1d8c0cebeed54fcceb5c7690842a525981e649c3",
+          "name": "umsh-techo-2026.12.25-dfu.zip",
+          "size": 664619,
+          "sha256": "e66a2a73b5cf11413f4a213f879153d15b28ce701cb659b5226201204afda9c6",
           "sd_req": "0x00B6",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-techo-2026.12.02-dfu.zip",
-          "path": "/firmware/2026.12.02/umsh-techo-2026.12.02-dfu.zip"
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-techo-2026.12.25-dfu.zip",
+          "path": "/firmware/2026.12.25/umsh-techo-2026.12.25-dfu.zip"
         }
       ]
     },
@@ -97,20 +97,20 @@
       "files": [
         {
           "role": "uf2",
-          "name": "umsh-t1000e-2026.12.02.uf2",
-          "size": 1447936,
-          "sha256": "0b7d1a96b077f698cb5d2e3a697fda07a6a197ad93bfd95b0c79529b8c5a3034",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-t1000e-2026.12.02.uf2",
+          "name": "umsh-t1000e-2026.12.25.uf2",
+          "size": 1251328,
+          "sha256": "bdc8a914defea5913ed10caba90792488b9e96e2c7bbdfc82172cca9deab2ab4",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-t1000e-2026.12.25.uf2",
           "path": null
         },
         {
           "role": "dfu-zip",
-          "name": "umsh-t1000e-2026.12.02-dfu.zip",
-          "size": 724561,
-          "sha256": "0b5770dd72da75f877e68cdecf182f438431b33b46b834e7b1563409fcedb029",
+          "name": "umsh-t1000e-2026.12.25-dfu.zip",
+          "size": 626321,
+          "sha256": "3281e65374d12b32917d989d3ac18c191f488b26f400e3087bdd291937d3762a",
           "sd_req": "0x0123",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-t1000e-2026.12.02-dfu.zip",
-          "path": "/firmware/2026.12.02/umsh-t1000e-2026.12.02-dfu.zip"
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-t1000e-2026.12.25-dfu.zip",
+          "path": "/firmware/2026.12.25/umsh-t1000e-2026.12.25-dfu.zip"
         }
       ]
     },
@@ -133,20 +133,20 @@
       "files": [
         {
           "role": "uf2",
-          "name": "umsh-sensecap-solar-2026.12.02.uf2",
-          "size": 1441792,
-          "sha256": "35867d08f5c9a5033499cd4e80c8b0d3f21ee7ff7dc99b64de11ceb062f298ed",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-sensecap-solar-2026.12.02.uf2",
+          "name": "umsh-sensecap-solar-2026.12.25.uf2",
+          "size": 1244672,
+          "sha256": "5632118044f955a6ed24c4116aeff65d57aa423d5ec5779e6e381117e8781041",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-sensecap-solar-2026.12.25.uf2",
           "path": null
         },
         {
           "role": "dfu-zip",
-          "name": "umsh-sensecap-solar-2026.12.02-dfu.zip",
-          "size": 721633,
-          "sha256": "5d51be579ed3f54037d73bc130705df376f04d3be3aa7521a39e1ee4a795f911",
+          "name": "umsh-sensecap-solar-2026.12.25-dfu.zip",
+          "size": 623073,
+          "sha256": "d885da78d206a8860f560a0bf48b72105945f7a0074606936124662a7621c767",
           "sd_req": "0x0123",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-sensecap-solar-2026.12.02-dfu.zip",
-          "path": "/firmware/2026.12.02/umsh-sensecap-solar-2026.12.02-dfu.zip"
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-sensecap-solar-2026.12.25-dfu.zip",
+          "path": "/firmware/2026.12.25/umsh-sensecap-solar-2026.12.25-dfu.zip"
         }
       ]
     },
@@ -169,20 +169,20 @@
       "files": [
         {
           "role": "uf2",
-          "name": "umsh-wio-tracker-l1-2026.12.02.uf2",
-          "size": 1507328,
-          "sha256": "4e2af1edd90ee34470b484ba6992a3689e7c3ab05f8306c1a665f0012c4d1461",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-wio-tracker-l1-2026.12.02.uf2",
+          "name": "umsh-wio-tracker-l1-2026.12.25.uf2",
+          "size": 1307136,
+          "sha256": "2108fba617a0871e89f7a5be4b3da4a97e248e6c922490e11f343fc38fd63b52",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-wio-tracker-l1-2026.12.25.uf2",
           "path": null
         },
         {
           "role": "dfu-zip",
-          "name": "umsh-wio-tracker-l1-2026.12.02-dfu.zip",
-          "size": 754369,
-          "sha256": "ef7a6905a7feb2ab33245618f240278f27aadf55c7848bd66c6103862ce14b9b",
+          "name": "umsh-wio-tracker-l1-2026.12.25-dfu.zip",
+          "size": 654240,
+          "sha256": "dbb2f07f0e1fc357835a799830d0d538e0ccea3f39a6454e610bc712358fdabd",
           "sd_req": "0x0123",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-wio-tracker-l1-2026.12.02-dfu.zip",
-          "path": "/firmware/2026.12.02/umsh-wio-tracker-l1-2026.12.02-dfu.zip"
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-wio-tracker-l1-2026.12.25-dfu.zip",
+          "path": "/firmware/2026.12.25/umsh-wio-tracker-l1-2026.12.25-dfu.zip"
         }
       ]
     },
@@ -200,25 +200,25 @@
       "uf2": {
         "family_id": "0xADA52840",
         "app_base": "0x00027000",
-        "volume": "XIAO-SENSE"
+        "volume": "XIAO-BOOT"
       },
       "files": [
         {
           "role": "uf2",
-          "name": "umsh-xiao-nrf52-2026.12.02.uf2",
-          "size": 1416192,
-          "sha256": "9f0fe3de9f5cc5342dc6f548a6a9cf6c811402df2596c979f1d5d95412d59a47",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-xiao-nrf52-2026.12.02.uf2",
+          "name": "umsh-xiao-nrf52-2026.12.25.uf2",
+          "size": 1218048,
+          "sha256": "8e593aa3f05f03c2ab22497851f43f4d9a33b2cc6e342569337a7ba18d05e556",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-xiao-nrf52-2026.12.25.uf2",
           "path": null
         },
         {
           "role": "dfu-zip",
-          "name": "umsh-xiao-nrf52-2026.12.02-dfu.zip",
-          "size": 708777,
-          "sha256": "797aeffbccbca7f00ad5ec121d1c88bc40375520f6164ce9c581724258112cf8",
+          "name": "umsh-xiao-nrf52-2026.12.25-dfu.zip",
+          "size": 609864,
+          "sha256": "db3441bc770655e26b1ea7582f9aaebac5e244a0263190d41b65a343fd323651",
           "sd_req": "0x0123",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-xiao-nrf52-2026.12.02-dfu.zip",
-          "path": "/firmware/2026.12.02/umsh-xiao-nrf52-2026.12.02-dfu.zip"
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-xiao-nrf52-2026.12.25-dfu.zip",
+          "path": "/firmware/2026.12.25/umsh-xiao-nrf52-2026.12.25-dfu.zip"
         }
       ]
     },
@@ -241,11 +241,11 @@
       "files": [
         {
           "role": "merged-bin",
-          "name": "umsh-heltec-v3-2026.12.02.bin",
-          "size": 1342256,
-          "sha256": "ec581d29d61c358e3daad4a424773a2ebad634c44db69b84cb166b3f99bab6c9",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-heltec-v3-2026.12.02.bin",
-          "path": "/firmware/2026.12.02/umsh-heltec-v3-2026.12.02.bin"
+          "name": "umsh-heltec-v3-2026.12.25.bin",
+          "size": 1264816,
+          "sha256": "622a5e94ed8be23e6cf6f7734287c8680f458d408055b879fe87bcbd1f307b53",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-heltec-v3-2026.12.25.bin",
+          "path": "/firmware/2026.12.25/umsh-heltec-v3-2026.12.25.bin"
         }
       ]
     },
@@ -268,11 +268,11 @@
       "files": [
         {
           "role": "merged-bin",
-          "name": "umsh-heltec-v3-bridge-2026.12.02.bin",
-          "size": 1421888,
-          "sha256": "c11f59e981ec73ee1c6de082e70f0ac1b0b1c1a8acf26f0747f9548612ae238c",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-heltec-v3-bridge-2026.12.02.bin",
-          "path": "/firmware/2026.12.02/umsh-heltec-v3-bridge-2026.12.02.bin"
+          "name": "umsh-heltec-v3-bridge-2026.12.25.bin",
+          "size": 1400400,
+          "sha256": "3f93681460240fc9545a47aabbb1e7b1e6aa95136d7295d15eea5d4bfefdd385",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-heltec-v3-bridge-2026.12.25.bin",
+          "path": "/firmware/2026.12.25/umsh-heltec-v3-bridge-2026.12.25.bin"
         }
       ]
     },
@@ -295,11 +295,11 @@
       "files": [
         {
           "role": "merged-bin",
-          "name": "umsh-tbeam-supreme-2026.12.02.bin",
-          "size": 1896560,
-          "sha256": "94636374ff9795de946aaa6e0bcd69fbe996413d76f1c61560f3e43df26e7274",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-tbeam-supreme-2026.12.02.bin",
-          "path": "/firmware/2026.12.02/umsh-tbeam-supreme-2026.12.02.bin"
+          "name": "umsh-tbeam-supreme-2026.12.25.bin",
+          "size": 1827280,
+          "sha256": "59e0276648f7aaa1954e474a3c4d21c9a468007db06024961cd659edc9e69e7e",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-tbeam-supreme-2026.12.25.bin",
+          "path": "/firmware/2026.12.25/umsh-tbeam-supreme-2026.12.25.bin"
         }
       ]
     },
@@ -322,11 +322,11 @@
       "files": [
         {
           "role": "merged-bin",
-          "name": "umsh-tdeck-2026.12.02.bin",
-          "size": 4106944,
-          "sha256": "d8a4015f74fe7310ebf7f23689ba74e923f8e05ad802933dfaa24d85f0f29506",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-tdeck-2026.12.02.bin",
-          "path": "/firmware/2026.12.02/umsh-tdeck-2026.12.02.bin"
+          "name": "umsh-tdeck-2026.12.25.bin",
+          "size": 4238944,
+          "sha256": "83064ff4b19ae59522c98ac1c19e1e814b97a01e10731f5b4279457ae5ad7445",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-tdeck-2026.12.25.bin",
+          "path": "/firmware/2026.12.25/umsh-tdeck-2026.12.25.bin"
         }
       ]
     },
@@ -349,11 +349,11 @@
       "files": [
         {
           "role": "merged-bin",
-          "name": "umsh-xiao-esp32s3-2026.12.02.bin",
-          "size": 1819072,
-          "sha256": "bfb98cb9176cb5ae9a7a335e1644b36736cbf5f2960a13145e3ee307735ac4a7",
-          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-xiao-esp32s3-2026.12.02.bin",
-          "path": "/firmware/2026.12.02/umsh-xiao-esp32s3-2026.12.02.bin"
+          "name": "umsh-xiao-esp32s3-2026.12.25.bin",
+          "size": 1752848,
+          "sha256": "6b4f2874669e7408d513020e22c0924f43571289ca0adb9aaef7ea10cacb3e6a",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.25/umsh-xiao-esp32s3-2026.12.25.bin",
+          "path": "/firmware/2026.12.25/umsh-xiao-esp32s3-2026.12.25.bin"
         }
       ]
     }
