@@ -408,7 +408,7 @@ Every X1 with a published `GetVersion` reply reports firmware 1.24 (`01 18`)
 |---|---|
 | IRQ | **DIO8**, active high. No DIO is an IRQ until configured, and RadioLib assumes DIO5 |
 | TCXO | **1.6 V**, from the chip's VTCXO pin |
-| Regulator | **LDO** (the reset default). Do not enable DC-DC (§5.3) |
+| Regulator | **LDO** (the reset default). DC-DC probably works, but is unconfirmed (§5.3) |
 | RF switch | None. Configure no DIO for it |
 | Path | Sub-GHz (LF) only |
 | Transmit power | +22 dBm maximum, but see §5.4 |
@@ -433,14 +433,46 @@ Every X1 with a published `GetVersion` reply reports firmware 1.24 (`01 18`)
 - If the radio fails to start, **do not retry in crystal mode**. MeshCore and
   ZephCore both do. It cannot work on this board, and it hides the real fault.
 
-### 5.3 Do not enable the radio's DC-DC converter
+### 5.3 The radio's DC-DC converter
 
-The converter needs an external 2.2 µH inductor, and no one has confirmed that the
-X1 has it. According to Meshtastic's developers, the chip **accepts the DC-DC
-command either way**, so firmware would see success on a radio that cannot run (PR
-#12476; not demonstrated on an X1). Meshtastic, ZephCore, and Seeed's own examples
-all use the LDO here. An open MeshCore change (PR #3563) would enable DC-DC on
-every LR2021 board; it was not tested on an X1.
+The converter needs an external 2.2 µH inductor. **The X1 probably has it
+(analysis), but no one has confirmed it**, so use the LDO until a unit has been
+tested.
+
+DC-DC is worth testing because the radio listens all the time. Semtech says that it
+cuts consumption by up to 50%. On a Meshnology W12, also an LR2021 board, it took
+idle current from 16.1 to 12.7 mA **(measured on that board, MeshCore PR #3563)**.
+
+Evidence that the inductor is fitted:
+
+- Seeed fits one on its own Wio-LR2021 module (L11 on the schematic).
+- Seeed's T1000-E runs its LR1110 on DC-DC, which also needs an inductor
+  **(measured, MeshCore PR #3427)**.
+- Seeed's 8.55 mA receive figure (§4.7) is close to the datasheet's DC-DC figures:
+  5.7 mA for receive, 1.2 mA for boosted gain, and 1.5 mA for the TCXO. Seeed does
+  not state the regulator or the conditions.
+
+Evidence against, or merely cautious: Seeed's own X1 examples select the LDO, and
+Meshtastic and ZephCore keep the X1 on it because the inductor is unconfirmed.
+
+According to Meshtastic's developers, the chip **accepts the DC-DC command either
+way**, so firmware would see success on a radio that cannot run (PR #12476; not
+demonstrated on an X1). An accepted command therefore proves nothing.
+An open MeshCore change (PR #3563) would enable DC-DC on every LR2021 board. A
+reviewer who owns an X1 reports that it works on five or six boards, without naming
+them.
+
+To test it on a unit:
+
+- Send `SetRegMode` (0x0121) with 0x02 from `STDBY_RC`, before calibration.
+- Load Semtech's LR2021 patch first, or apply the equivalent register workaround.
+  Without either, DC-DC costs sub-GHz sensitivity.
+- Judge the result by battery current and by packets sent and received, not by the
+  command status.
+- Make it a build or runtime option, not the default, and keep DFU entry
+  independent of the radio. The setting is lost when the radio is reset, and the
+  converter supplies only the radio, so a failed test should be recoverable
+  **(analysis)**.
 
 ### 5.4 Transmit power
 
@@ -1043,7 +1075,8 @@ gain.
 The FCC's internal photos may answer items 1–3 without opening a unit.
 
 1. The charger's marking, and its current-setting resistor.
-2. **Whether the LR2021's DC-DC inductor is fitted** (§5.3).
+2. **Whether the LR2021's DC-DC inductor is fitted** (§5.3). A current measurement
+   on each regulator would also answer this, without opening the case.
 3. Whether the nRF52840's REG0 and REG1 inductors are fitted.
 4. The logic rail's voltage and its regulator.
 5. SWD pad positions and `APPROTECT` state.
@@ -1123,7 +1156,8 @@ Firmware, at the revisions examined on 2026-12-24:
     https://github.com/meshcore-dev/MeshCore/pull/4036,
     https://github.com/meshcore-dev/MeshCore/pull/3472
   - Charger status: https://github.com/meshcore-dev/MeshCore/pull/3125
-  - LR2021: https://github.com/meshcore-dev/MeshCore/pull/3563,
+  - LR1110 DC-DC on the T1000-E: https://github.com/meshcore-dev/MeshCore/pull/3427
+  - LR2021: https://github.com/meshcore-dev/MeshCore/pull/3563 (DC-DC),
     https://github.com/meshcore-dev/MeshCore/pull/3956,
     https://github.com/meshcore-dev/MeshCore/issues/4139
 - ZephCore `e6da09f`:
@@ -1177,7 +1211,7 @@ radio:
   irq: { pin: P1.01, chip_dio: 8, active_level: high }
   tcxo_voltage: 1.6
   tcxo_startup_ms: 5
-  regulator: ldo                # DC-DC inductor unconfirmed
+  regulator: ldo                # DC-DC probable but unconfirmed
   rf_switch: none
   band_mhz: [863, 928]
   power_switch: none
