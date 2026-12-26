@@ -394,18 +394,23 @@ impl Worker {
                 )
             })
             .collect();
-        let direct = self
-            .store
-            .list_direct_conversations(owner)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|conversation| {
-                (
-                    conversation.node.public_address,
-                    conversation.notifications_enabled,
-                )
-            })
-            .collect();
+        let direct = match self.store.list_direct_conversations(owner) {
+            Ok(conversations) => Some(
+                conversations
+                    .into_iter()
+                    .map(|conversation| {
+                        (
+                            conversation.node.public_address,
+                            conversation.notifications_enabled,
+                        )
+                    })
+                    .collect(),
+            ),
+            Err(error) => {
+                log::warn!(error:? = error; "direct conversation notification settings could not be read");
+                None
+            }
+        };
         Mutes {
             groups: group_conversations,
             direct,
@@ -609,10 +614,10 @@ struct Mutes {
     /// By conversation address: the group record ID, and whether it may
     /// notify.
     groups: BTreeMap<String, (String, bool)>,
-    /// By peer address. An address with no conversation may notify: one
-    /// of a request is never told of here, the store having told of it
-    /// as a request.
-    direct: BTreeMap<String, bool>,
+    /// By peer address. An address with no conversation may notify when
+    /// the list was read; `None` means it could not be read. Requests are
+    /// told of separately.
+    direct: Option<BTreeMap<String, bool>>,
 }
 
 impl Mutes {
@@ -623,6 +628,7 @@ impl Mutes {
             enabled.then(|| Some(group_record_id.clone()))
         } else {
             self.direct
+                .as_ref()?
                 .get(conversation)
                 .copied()
                 .unwrap_or(true)
@@ -807,13 +813,38 @@ mod tests {
 
     #[test]
     fn requests_are_told_of_once_a_batch_with_nothing_of_what_they_say() {
-        let events = Mutes::default().arrivals(vec![
+        let events = Mutes {
+            direct: Some(BTreeMap::new()),
+            ..Mutes::default()
+        }
+        .arrivals(vec![
             MobileChatNotificationRecord::Requests { count: 2 },
             MobileChatNotificationRecord::Requests { count: 3 },
         ]);
         assert_eq!(
             events,
             vec![MobileNotificationEventRecord::Requests { count: 3 }]
+        );
+    }
+
+    #[test]
+    fn a_failed_direct_mute_read_cannot_notify_a_muted_conversation() {
+        let failure = MobileStoredChatDeliveryFailureRecord {
+            conversation_address: "peer".to_owned(),
+            body: "private message".to_owned(),
+            undelivered: true,
+        };
+        let lost_settings = Mutes {
+            direct: Some(BTreeMap::new()),
+            ..Mutes::default()
+        };
+        assert!(lost_settings.delivery_failure(failure.clone()).is_some());
+
+        let unreadable = Mutes::default();
+        assert!(unreadable.delivery_failure(failure).is_none());
+        assert_eq!(
+            unreadable.arrivals(vec![MobileChatNotificationRecord::Requests { count: 1 }]),
+            vec![MobileNotificationEventRecord::Requests { count: 1 }]
         );
     }
 }
