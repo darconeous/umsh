@@ -61,3 +61,6 @@ critical-section = { version = "1", features = ["std"] }
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 rand = { workspace = true, features = ["std", "thread_rng"] }
 clap = { version = "4", features = ["derive", "wrap_help"] }
+
+[dev-dependencies]
+tempfile = "3"

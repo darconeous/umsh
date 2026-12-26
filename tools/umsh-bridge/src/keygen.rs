@@ -40,28 +40,30 @@ pub fn print_address(path: &Path) -> Result<()> {
 fn write_secret(path: &Path, contents: &str, force: bool) -> Result<()> {
     guard_existing(path, force)?;
     create_parent(path)?;
-    write_owner_only(path, contents).with_context(|| format!("writing {}", path.display()))
-}
-
-#[cfg(unix)]
-fn write_owner_only(path: &Path, contents: &str) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
 
-    // Mode goes on `open`, not a later `chmod`: between the two the key
-    // would exist world-readable.
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(contents.as_bytes())
-}
-
-#[cfg(not(unix))]
-fn write_owner_only(path: &Path, contents: &str) -> std::io::Result<()> {
-    std::fs::write(path, contents)
+    // Stage beside the destination so replacement is atomic and never
+    // follows an existing file or symlink. tempfile creates owner-only
+    // files on Unix.
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut staged = tempfile::NamedTempFile::new_in(parent)
+        .with_context(|| format!("staging {}", path.display()))?;
+    staged.write_all(contents.as_bytes())?;
+    staged.as_file().sync_all()?;
+    let persisted = if force {
+        staged.persist(path)
+    } else {
+        staged.persist_noclobber(path)
+    };
+    persisted
+        .map_err(|error| error.error)
+        .with_context(|| format!("writing {}", path.display()))?;
+    #[cfg(unix)]
+    std::fs::File::open(parent)?.sync_all()?;
+    Ok(())
 }
 
 fn guard_existing(path: &Path, force: bool) -> Result<()> {
@@ -118,5 +120,37 @@ mod tests {
         // And the loader accepts what the generator wrote.
         BridgeIdentity::load(&identity).unwrap();
         print_address(&identity).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn force_replaces_an_exposed_file_without_following_a_symlink() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        let identity = dir.path().join("identity.key");
+        std::fs::write(&target, b"untouched").unwrap();
+        symlink(&target, &identity).unwrap();
+        write_identity(&identity, true).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
+        assert!(
+            !std::fs::symlink_metadata(&identity)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            std::fs::metadata(&identity).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        BridgeIdentity::load(&identity).unwrap();
+
+        std::fs::set_permissions(&identity, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_identity(&identity, true).unwrap();
+        assert_eq!(
+            std::fs::metadata(&identity).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 }

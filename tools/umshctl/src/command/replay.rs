@@ -113,6 +113,21 @@ fn encode<'a>(records: impl Iterator<Item = &'a Record>) -> Vec<u8> {
     bytes
 }
 
+/// In two-radio mode, host commands belong to the checked bench and raw
+/// transmissions belong to the injector.
+async fn send_to_pair<I: FrameLink, B: FrameLink>(
+    kind: u8,
+    wire: &[u8],
+    injector: &mut I,
+    bench: &mut B,
+) -> bool {
+    if kind == KIND_RADIO {
+        injector.send_frame(wire).await.is_ok()
+    } else {
+        bench.send_frame(wire).await.is_ok()
+    }
+}
+
 /// What to do with a host frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Handling {
@@ -235,9 +250,9 @@ pub async fn run(app: &mut App, args: ReplayArgs) -> Result<()> {
     let mut recent: VecDeque<Record> = VecDeque::with_capacity(args.keep);
     let (mut sent, mut withheld, mut since_probe) = (0u32, 0u32, 0u32);
     let mut last_save: Option<Instant> = None;
+    let mut injector_ready = false;
 
     for record in records {
-        let injector = app.device()?;
         let (wire, gap) = if record.kind == KIND_RADIO {
             if args.watch.is_none() {
                 // With nothing to put it on the air from, a radio frame
@@ -272,9 +287,24 @@ pub async fn run(app: &mut App, args: ReplayArgs) -> Result<()> {
         if recent.len() == args.keep {
             recent.pop_front();
         }
+        let kind = record.kind;
         recent.push_back(record);
 
-        let delivered = injector.link_mut().send_frame(&wire).await.is_ok();
+        let delivered = if let Some(bench) = watched.as_mut() {
+            let injector = app.device()?;
+            if kind == KIND_RADIO && !injector_ready {
+                // Provisioning records reach the checked bench. The
+                // injector still needs its own PHY switched on to put raw
+                // frames on the air.
+                if injector.get_prop(prop::PHY_ENABLED).await? != [1] {
+                    injector.set_prop(prop::PHY_ENABLED, &[1]).await?;
+                }
+                injector_ready = true;
+            }
+            send_to_pair(kind, &wire, injector.link_mut(), bench.device.link_mut()).await
+        } else {
+            app.device()?.link_mut().send_frame(&wire).await.is_ok()
+        };
         sent += 1;
         since_probe += 1;
         sleep(gap).await;
@@ -326,6 +356,36 @@ pub async fn run(app: &mut App, args: ReplayArgs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Default)]
+    struct RecordingLink(Vec<Vec<u8>>);
+
+    impl FrameLink for RecordingLink {
+        async fn send_frame(
+            &mut self,
+            frame: &[u8],
+        ) -> std::result::Result<(), umsh::ulcp::UlcpError> {
+            self.0.push(frame.to_vec());
+            Ok(())
+        }
+
+        fn poll_recv_frame(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::result::Result<Vec<u8>, umsh::ulcp::UlcpError>> {
+            std::task::Poll::Pending
+        }
+    }
+
+    #[tokio::test]
+    async fn two_radio_replay_sends_host_frames_to_the_bench() {
+        let mut injector = RecordingLink::default();
+        let mut bench = RecordingLink::default();
+        assert!(send_to_pair(KIND_HOST, b"config", &mut injector, &mut bench).await);
+        assert!(send_to_pair(KIND_RADIO, b"air", &mut injector, &mut bench).await);
+        assert_eq!(bench.0, vec![b"config".to_vec()]);
+        assert_eq!(injector.0, vec![b"air".to_vec()]);
+    }
 
     fn built(build: impl Fn(&mut [u8]) -> usize) -> Vec<u8> {
         let mut buf = [0u8; 64];

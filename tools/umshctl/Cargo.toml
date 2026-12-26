@@ -44,6 +44,7 @@ if-addrs = "0.15"
 
 [dev-dependencies]
 umsh = { path = "../../umsh", features = ["test-support"] }
+tempfile = "3"
 
 [[bin]]
 name = "umshctl"

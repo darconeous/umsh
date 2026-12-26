@@ -15,6 +15,7 @@
 //! does over a bench link.
 
 use std::cell::Cell;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
@@ -95,7 +96,17 @@ pub fn admin_identity() -> Result<SoftwareIdentity> {
 }
 
 fn load_or_create_identity(path: &Path) -> Result<SoftwareIdentity> {
-    match std::fs::read(path) {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
+                .with_context(|| format!("protecting {}", parent.display()))?;
+        }
+    }
+    match read_identity(path) {
         Ok(bytes) => {
             let secret: [u8; 32] = bytes.try_into().map_err(|_| {
                 anyhow!(
@@ -106,21 +117,51 @@ fn load_or_create_identity(path: &Path) -> Result<SoftwareIdentity> {
             Ok(SoftwareIdentity::from_secret_bytes(&secret))
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent)
-                    .with_context(|| format!("creating {}", parent.display()))?;
-            }
             let secret = umsh::crypto::software::generate_identity_secret(|secret| {
                 rng().fill_bytes(secret);
                 Ok::<_, std::convert::Infallible>(())
             })
             .unwrap_or_else(|never| match never {});
-            std::fs::write(path, secret).with_context(|| format!("writing {}", path.display()))?;
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options
+                .open(path)
+                .with_context(|| format!("creating {}", path.display()))?;
+            file.write_all(&secret)
+                .with_context(|| format!("writing {}", path.display()))?;
+            file.sync_all()
+                .with_context(|| format!("syncing {}", path.display()))?;
             note("generated a new administrator identity");
             Ok(SoftwareIdentity::from_secret_bytes(&secret))
         }
         Err(error) => Err(error).with_context(|| format!("reading {}", path.display())),
     }
+}
+
+fn read_identity(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut file = std::fs::File::open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = file.metadata()?.permissions().mode();
+        if mode & 0o077 != 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!(
+                    "{} is readable by others; rotate this administrator identity and protect the replacement",
+                    path.display()
+                ),
+            ));
+        }
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// `admin-key`: print the public key a device must list to be managed
@@ -905,6 +946,24 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn administrator_seed_is_private_and_an_exposed_one_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("umsh");
+        let path = directory.join("admin.key");
+        load_or_create_identity(&path).unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&directory), 0o700);
+        assert_eq!(mode(&path), 0o600);
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(load_or_create_identity(&path).is_err());
+        assert_eq!(mode(&path), 0o644);
+    }
 
     #[test]
     fn an_exchange_is_rerun_once_only_when_a_recovery_ate_it() {

@@ -37,6 +37,7 @@ rand = { version = "0.10.1", features = ["std", "thread_rng"] }
 rcgen = "0.14"
 rustls-pki-types = "1"
 serde = { version = "1", features = ["derive"] }
+tempfile = "3"
 # Only to open IPv6 listeners as v6-only, so `0.0.0.0:P` and `[::]:P`
 # can both be bound where the system default is dual-stack.
 socket2 = "0.6"
@@ -54,7 +55,6 @@ embedded-tls = { version = "=0.19.0", default-features = false }
 embedded-io-adapters = { version = "0.7", features = ["tokio-1"] }
 rand_chacha = "0.3"
 rand_core = "0.6"
-tempfile = "3"
 umsh-hal = { path = "../../crates/umsh-hal", features = ["std"] }
 # `start_paused` runs the keepalive and staleness tests in virtual time.
 tokio = { version = "1", features = ["test-util"] }

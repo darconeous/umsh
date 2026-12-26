@@ -38,12 +38,28 @@ impl NorFlashError for FileFlashError {
 impl FileFlash {
     /// The flash kept in `path`, made erased if there is none yet.
     pub fn open(path: &Path) -> io::Result<Self> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+            if path
+                .symlink_metadata()
+                .is_ok_and(|meta| meta.file_type().is_symlink())
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "flash image is a symlink",
+                ));
+            }
+        }
+        let mut file = options.open(path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
         if bytes.len() != SIZE {
@@ -109,3 +125,22 @@ impl NorFlash for FileFlash {
 }
 
 impl MultiwriteNorFlash for FileFlash {}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn flash_image_is_private_on_creation_and_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("chats.flash");
+        FileFlash::open(&path).unwrap();
+        let mode = || std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(), 0o600);
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        FileFlash::open(&path).unwrap();
+        assert_eq!(mode(), 0o600);
+    }
+}
