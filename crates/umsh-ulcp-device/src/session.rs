@@ -5537,7 +5537,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     }
 
     /// Handle one ULCP frame carried in a Node Management Request from
-    /// `from`, a listed administrator when `listed_admin` is set.
+    /// `from`, admitted as an administrator when `listed_admin` is set.
     ///
     /// The caller has established that the packet arrived by unicast or
     /// group unicast and that its source is authenticated, as for
@@ -5556,6 +5556,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         emit: &mut dyn FnMut(&[u8]),
     ) -> Option<Effect> {
         let hosts = self.host.key.as_ref() == Some(from);
+        // Admission can precede a change to the administrator list. The
+        // session owns the current list, so a queued request cannot retain
+        // access after its sender is removed.
+        let listed_admin = listed_admin && self.device.admins.contains(from);
         let binding = match (listed_admin, hosts) {
             (true, _) => Binding::Admin,
             (false, true) => Binding::Host,
@@ -22485,6 +22489,21 @@ mod tests {
         assert!(effect.is_none(), "this exchange defers nothing");
         session.end_admin_exchange();
         emitted
+    }
+
+    #[test]
+    fn a_queued_request_loses_admin_access_after_revocation() {
+        let mut session = test_session();
+        let admin = [0xA0; 32];
+        insert_item(&mut session, prop::DEV_ADMINS, &admin);
+        let mut buf = [0u8; 64];
+        let len = frame::prop_get(&mut buf, TID_UNSOLICITED, prop::DEV_NAME).unwrap();
+        let emitted = mesh(&mut session, &admin, true, &buf[..len]);
+        assert_eq!(parse_prop_is(&emitted[0]).1, prop::DEV_NAME);
+
+        remove_item(&mut session, prop::DEV_ADMINS, &admin);
+        let emitted = mesh(&mut session, &admin, true, &buf[..len]);
+        expect_status(&emitted[0], TID_UNSOLICITED, Status::NOT_PERMITTED);
     }
 
     /// The host may revoke a radio it left behind across the mesh, and

@@ -301,6 +301,9 @@ pub fn publish_snapshot(snapshot: DevDomainSnapshot) {
     crate::meshcore::publish(&snapshot);
     #[cfg(feature = "communicator")]
     ACCEPTED.lock(|accepted| accepted.borrow_mut().refuse = snapshot.refuse_strangers);
+    // Admission must see a changed administrator list before another
+    // request can enter the responder queue.
+    crate::admin_responder::publish_dev_domain(&snapshot);
     DEV_SYNC.signal(snapshot);
 }
 
@@ -708,11 +711,6 @@ pub async fn dev_sync_loop<CS: CounterStore + 'static>(
     let mut registered: heapless::Vec<[u8; 32], MAX_NODE_PEERS> = heapless::Vec::new();
     loop {
         let snapshot = DEV_SYNC.wait().await;
-        // Published first: the administrator list gates whether an
-        // arriving request is heard at all, and its generation is what a
-        // Node Management cursor is validated against. Neither should lag
-        // a device-domain change by the length of a MAC reconciliation.
-        crate::admin_responder::publish_dev_domain(&snapshot);
         // The gate is key equality, not mere presence. The session's live
         // identity and the one this MAC was built around can legitimately
         // differ—an installed `PROP_DEV_PRIVATE_KEY` takes effect at the

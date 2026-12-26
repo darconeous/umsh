@@ -158,9 +158,8 @@ pub fn counters() -> AdminCounters {
     }
 }
 
-/// Republish the administrator list from a device-domain snapshot. Called
-/// by the device-domain sync loop on every snapshot, so a key added over
-/// either binding takes effect without a reboot.
+/// Republish the administrator list from a device-domain snapshot before
+/// that snapshot is queued for MAC reconciliation.
 pub fn publish_dev_domain(snapshot: &DevDomainSnapshot) {
     ADMINS.lock(|cell| {
         let mut admins = cell.borrow_mut();
@@ -244,6 +243,12 @@ pub async fn responder_loop<CS: CounterStore + 'static, M: RawMutex + 'static>(
         let request = REQUESTS.receive().await;
         let now_ms = Instant::now().as_millis();
         let admitted = &request.admitted;
+        // A queued request can outlive a change to the administrator or
+        // host key. Check again before the engine serves a cached reply.
+        if authorize(&admitted.from) != Some(admitted.listed_admin) {
+            UNAUTHORIZED.fetch_add(1, Ordering::Relaxed);
+            continue;
+        }
         let mut completion = None;
         let len = match responder.begin(&admitted.from, &request.payload, now_ms, &mut out) {
             Ingress::Drop(reason) => {
