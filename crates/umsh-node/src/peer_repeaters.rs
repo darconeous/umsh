@@ -69,9 +69,14 @@ pub const IDENTITY_LIFETIME_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 /// Region codes kept per peer, matching the identity option's own cap.
 pub const MAX_PEER_REGIONS: usize = 10;
 
+/// Enough of an authenticated key to distinguish peers with the same
+/// three-byte node hint without retaining full keys in the table.
+const PEER_KEY_PREFIX_LEN: usize = 8;
+
 /// What one repeater's identity told this node about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeerRepeaterRecord {
+    key_prefix: [u8; PEER_KEY_PREFIX_LEN],
     /// The whole node hint, since an identity carries the whole key.
     pub hint: NodeHint,
     pub name: Option<String>,
@@ -196,7 +201,12 @@ impl PeerRepeaterTable {
     ) -> bool {
         self.expire(now_ms);
         let hint = from.hint();
-        let existing = self.records.iter().position(|entry| entry.hint == hint);
+        let mut key_prefix = [0; PEER_KEY_PREFIX_LEN];
+        key_prefix.copy_from_slice(&from.0[..PEER_KEY_PREFIX_LEN]);
+        let existing = self
+            .records
+            .iter()
+            .position(|entry| entry.key_prefix == key_prefix);
         if !Self::is_repeater(identity) {
             let Some(index) = existing.filter(|_| update == IdentityUpdate::Replace) else {
                 return false;
@@ -207,6 +217,7 @@ impl PeerRepeaterTable {
         }
         let rank = rank(identity);
         let mut record = PeerRepeaterRecord {
+            key_prefix,
             hint,
             name: identity.name.clone(),
             location: identity.location,
@@ -302,7 +313,7 @@ impl PeerRepeaterTable {
 
     /// Note a frame heard directly off the node whose hint is `hint`.
     pub fn note_heard(&mut self, hint: NodeHint, rssi_snr: Option<(i16, Snr)>, at_ms: u64) {
-        if let Some(entry) = self.records.iter_mut().find(|entry| entry.hint == hint) {
+        for entry in self.records.iter_mut().filter(|entry| entry.hint == hint) {
             entry.heard(at_ms, rssi_snr);
         }
     }
@@ -842,6 +853,45 @@ mod tests {
         let mut key = [0x5A; 32];
         key[..3].copy_from_slice(&hint);
         PublicKey(key)
+    }
+
+    #[test]
+    fn distinct_peers_with_the_same_node_hint_keep_separate_identities() {
+        let mut table = PeerRepeaterTable::new();
+        let first = key_with_hint([1, 2, 3]);
+        let mut second = first;
+        second.0[3] ^= 1;
+        table.observe_identity(
+            &first,
+            &repeater_identity("Ridge", &[]),
+            IdentityUpdate::Replace,
+            None,
+            0,
+        );
+        table.observe_identity(
+            &second,
+            &repeater_identity("Saddle", &[]),
+            IdentityUpdate::Replace,
+            None,
+            0,
+        );
+        assert_eq!(table.len(), 2);
+        assert_eq!(
+            table
+                .iter()
+                .map(|entry| entry.name.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("Ridge"), Some("Saddle")]
+        );
+        table.note_heard(first.hint(), None, 1);
+        assert!(table.iter().all(|entry| entry.last_heard_ms == 1));
+
+        let mut chat = repeater_identity("Ridge", &[]);
+        chat.role = NodeRole::Chat;
+        chat.capabilities = NodeCapabilities::TEXT_MESSAGES;
+        table.observe_identity(&first, &chat, IdentityUpdate::Replace, None, 1);
+        assert_eq!(table.len(), 1);
+        assert_eq!(table.iter().next().unwrap().name.as_deref(), Some("Saddle"));
     }
 
     fn mobile_identity(name: &str) -> NodeIdentityPayload {
