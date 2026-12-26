@@ -15,6 +15,8 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::fs::OpenOptions;
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result};
@@ -66,6 +68,7 @@ pub struct RouteCache {
     /// forgetting is something somebody asked for, and it should not
     /// depend on who writes last.
     forgotten: Vec<[u8; 32]>,
+    cleared: bool,
     dirty: bool,
 }
 
@@ -79,7 +82,11 @@ impl RouteCache {
         let Some(path) = connection::routes_path() else {
             return Self::default();
         };
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        Self::load_from(&path)
+    }
+
+    fn load_from(path: &Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(path) else {
             return Self::default();
         };
         let mut cache = Self::parse(&text);
@@ -104,6 +111,7 @@ impl RouteCache {
         Self {
             entries,
             forgotten: Vec::new(),
+            cleared: false,
             dirty: false,
         }
     }
@@ -142,7 +150,8 @@ impl RouteCache {
         if !self.forgotten.contains(&peer.0) {
             self.forgotten.push(peer.0);
         }
-        self.dirty |= removed;
+        // Another invocation may have written this route since we loaded.
+        self.dirty = true;
         removed
     }
 
@@ -155,7 +164,8 @@ impl RouteCache {
             }
         }
         self.entries.clear();
-        self.dirty |= count > 0;
+        self.cleared = true;
+        self.dirty = true;
         count
     }
 
@@ -221,11 +231,30 @@ impl RouteCache {
             // simply forgets between runs, as it always used to.
             return Ok(());
         };
+        self.store_at(&path)
+    }
+
+    fn store_at(&mut self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("creating {}", parent.display()))?;
         }
-        let mut merged = Self::load();
+        // The lock has its own path so replacing the route file does not
+        // release it for a second writer midway through the merge.
+        let lock_path = path.with_extension("lock");
+        let lock = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .open(&lock_path)
+            .with_context(|| format!("opening {}", lock_path.display()))?;
+        lock.lock()
+            .with_context(|| format!("locking {}", lock_path.display()))?;
+
+        let mut merged = if self.cleared {
+            Self::default()
+        } else {
+            Self::load_from(path)
+        };
         merged
             .entries
             .retain(|key, _| !self.forgotten.contains(key));
@@ -238,9 +267,12 @@ impl RouteCache {
                 merged.entries.insert(*key, record.clone());
             }
         }
-        std::fs::write(&path, merged.render())
-            .with_context(|| format!("writing {}", path.display()))?;
+        let pending = path.with_extension("pending");
+        std::fs::write(&pending, merged.render())
+            .with_context(|| format!("writing {}", pending.display()))?;
+        std::fs::rename(&pending, path).with_context(|| format!("replacing {}", path.display()))?;
         self.dirty = false;
+        self.cleared = false;
         Ok(())
     }
 
@@ -386,6 +418,7 @@ pub fn describe(route: &CachedRoute) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::mpsc;
 
     fn key(byte: u8) -> PublicKey {
         PublicKey([byte; 32])
@@ -404,6 +437,69 @@ mod tests {
             cache.entries.insert(key.0, record.clone());
         }
         cache
+    }
+
+    #[test]
+    fn a_writer_waits_for_the_lock_then_merges_a_new_route() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("routes");
+        let lock = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .open(path.with_extension("lock"))
+            .unwrap();
+        lock.lock().unwrap();
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        let child_path = path.clone();
+        let writer = std::thread::spawn(move || {
+            let mut cache = RouteCache::default();
+            cache.record(&key(30), CachedRoute::Direct);
+            started_tx.send(()).unwrap();
+            done_tx.send(cache.store_at(&child_path)).unwrap();
+        });
+        started_rx.recv().unwrap();
+        assert!(matches!(
+            done_rx.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+
+        let other = cache_of(&[(key(31), record(CachedRoute::Direct, Duration::ZERO))]);
+        std::fs::write(&path, other.render()).unwrap();
+        drop(lock);
+        done_rx.recv().unwrap().unwrap();
+        writer.join().unwrap();
+
+        let merged = RouteCache::load_from(&path);
+        assert!(merged.get(&key(30)).is_some());
+        assert!(merged.get(&key(31)).is_some());
+    }
+
+    #[test]
+    fn clear_removes_routes_added_after_the_cache_was_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("routes");
+        let mut cache = RouteCache::default();
+        assert_eq!(cache.clear(), 0);
+        let other = cache_of(&[(key(32), record(CachedRoute::Direct, Duration::ZERO))]);
+        std::fs::write(&path, other.render()).unwrap();
+
+        cache.store_at(&path).unwrap();
+        assert!(RouteCache::load_from(&path).is_empty());
+    }
+
+    #[test]
+    fn removing_an_unknown_route_removes_a_concurrent_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("routes");
+        let mut cache = RouteCache::default();
+        assert!(!cache.remove(&key(33)));
+        let other = cache_of(&[(key(33), record(CachedRoute::Direct, Duration::ZERO))]);
+        std::fs::write(&path, other.render()).unwrap();
+
+        cache.store_at(&path).unwrap();
+        assert!(RouteCache::load_from(&path).get(&key(33)).is_none());
     }
 
     /// Forgetting is something somebody asked for, so a merge with

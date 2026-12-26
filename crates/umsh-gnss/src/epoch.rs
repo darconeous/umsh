@@ -189,7 +189,7 @@ pub const fn is_leap_year(year: i32) -> bool {
 /// become a closed-form expression, then count 400-year eras—the cycle
 /// over which the Gregorian calendar exactly repeats.
 pub const fn days_from_civil(year: i32, month: u8, day: u8) -> i64 {
-    let y = if month <= 2 { year - 1 } else { year } as i64;
+    let y = year as i64 - if month <= 2 { 1 } else { 0 };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     // Year within the era, 0–399.
     let yoe = y - era * 400;
@@ -268,6 +268,19 @@ mod tests {
                 second: 15,
             },
         );
+    }
+
+    #[test]
+    fn an_out_of_range_year_is_refused_without_overflow() {
+        let earliest = DateTime {
+            year: i32::MIN,
+            month: 1,
+            day: 1,
+            hour: 0,
+            minute: 0,
+            second: 0,
+        };
+        assert_eq!(earliest.to_unix(), None);
     }
 
     #[test]
