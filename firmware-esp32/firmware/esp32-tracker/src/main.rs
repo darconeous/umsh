@@ -2056,13 +2056,11 @@ impl DeviceEnv for BoardDeviceEnv {
 /// runner. TX uses MeshCore's 32-symbol SF7 preamble; RX acquisition is
 /// the chip's own setting from its [`umsh_radio_loraphy::RadioProfile`].
 ///
-/// Continuous RX on every board. The SX1262 boards ran preamble duty
-/// cycle for a time, but a counted bench campaign found an intrinsic
-/// loss mode: the chip's raw preamble detector false-fires in sniff
-/// mode and each false detection camps the demodulator, deaf to real
-/// frames, until the host re-arms RX—a few percent of unretried
-/// traffic lost, unfixable chip-side without breaking real detection.
-/// See `docs/sx1262-rx-duty-cycle-findings.md` before reintroducing it.
+/// Continuous RX on every board, unless built with `rx-duty-cycle` to
+/// measure preamble duty cycling on an SX1262. The mode depends on the
+/// receiver being configured for the sender's preamble length, and must
+/// not be used on an LR11xx: lora-phy reads its periods in other units.
+/// See `docs/sx1262-rx-duty-cycle-findings.md`.
 ///
 /// The chip is initialized here, under a limit per attempt and retried on
 /// a backoff; what is asked of the radio is answered meanwhile.

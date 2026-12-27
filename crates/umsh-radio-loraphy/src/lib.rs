@@ -1231,8 +1231,9 @@ pub enum RxStrategy {
     /// [`duty_cycle_rx_mode`] for the sizing rule). The MCU sees exactly
     /// the same DIO1 IRQs as in continuous mode.
     ///
-    /// Only for chips whose driver implements `RxMode::DutyCycle`
-    /// (SX126x, LR11xx). An SX127x rejects it with
+    /// Only for an SX126x. lora-phy's LR11xx driver accepts the mode but
+    /// reads the periods as milliseconds, so windows and sleeps come out 64
+    /// times too long. An SX127x rejects it with
     /// `DutyCycleUnsupported` at RX setup, so the runner never gets it
     /// listening—SX127x boards must pass [`RxStrategy::Continuous`].
     ///
