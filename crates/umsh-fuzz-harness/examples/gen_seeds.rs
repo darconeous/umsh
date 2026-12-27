@@ -373,6 +373,8 @@ fn encode_key() -> String {
 fn resync_seeds(seeds: &Seeds) {
     const FAR: u32 = 0x0100_0000;
     const PAYLOAD: [u8; 3] = [0x01, b'o', b'k'];
+    /// A second, in the 8 ms units `OP_ADVANCE` counts: past `D_ack`.
+    const ACK_QUIET_OVER: [u8; 2] = 125u16.to_be_bytes();
     let dst = NodeHint([0, 0, 0]);
     let group = GroupHint([0, 0]);
 
@@ -416,11 +418,14 @@ fn resync_seeds(seeds: &Seeds) {
         ("unicast", &unicast as Build),
         ("group-unicast", &group_unicast as Build),
     ] {
-        // Asked for an ack: held while its sender vouches for it.
+        // Asked for an ack: held while its sender vouches for it. The Verify
+        // Frame goes once the acknowledgment quiet period that frame started
+        // is over.
         let mut script = Vec::new();
         push_record(&mut script, mac::OP_CONFIG, &[0]);
         mac_rx(&mut script, 0, &build(1, false));
         mac_rx(&mut script, 0, &build(FAR, true));
+        push_record(&mut script, mac::OP_ADVANCE, &ACK_QUIET_OVER);
         push_record(&mut script, mac::OP_ANSWER, &answer(FAR + 1));
         seeds.write("umsh_mac", &format!("resync-held-{name}"), &script);
 

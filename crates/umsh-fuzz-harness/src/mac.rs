@@ -10,7 +10,8 @@ use std::task::{Context, Poll};
 
 use hamaddr::HamAddr;
 use umsh_core::{
-    AddressBlock, MicSize, OptionNumber, PacketBuilder, PacketHeader, PacketType, PayloadType,
+    AddressBlock, MicSize, NodeHint, OptionNumber, PacketBuilder, PacketHeader, PacketType,
+    PayloadType, ack_quiet_mic, acknowledged_mic,
 };
 use umsh_core::{PublicKey, RepeaterHint};
 use umsh_crypto::NodeIdentity;
@@ -504,10 +505,7 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
             && !is_unauthenticated_kind(frame)
             && !fixup::authenticates(frame)
         {
-            // Something still arrived: noise anyone could have sent at that
-            // instant, so the node wakes for a frame in both runs, and only
-            // what it made of the left-out frame's content can differ.
-            self.deliver(vec![0; frame.len()], rssi, snr, origin);
+            self.deliver(stand_in(frame), rssi, snr, origin);
             return;
         }
         let frame = fixup::apply(frame, selector);
@@ -882,6 +880,58 @@ fn is_unauthenticated_kind(frame: &[u8]) -> bool {
         PacketHeader::parse(frame).map(|header| header.packet_type()),
         Ok(PacketType::Broadcast) | Err(_)
     )
+}
+
+/// What a filtered run hears where `frame` was left out: something anyone
+/// could have sent at that instant. The node wakes for a frame in both runs,
+/// and only what it made of the left-out frame's content can differ.
+///
+/// Anyone can start an acknowledgment quiet period, or end one by forging the
+/// acknowledgment (UEP-0012 § Security Considerations), and that moves when
+/// the node sends. The stand-in does to the quiet period what `frame` does,
+/// and names nobody.
+fn stand_in(frame: &[u8]) -> Vec<u8> {
+    let noise = || vec![0; frame.len()];
+    let Ok(header) = PacketHeader::parse(frame) else {
+        return noise();
+    };
+    let ended = acknowledged_mic(frame);
+    let mut buf = [0u8; FRAME];
+    if let Some(started) = ack_quiet_mic(frame) {
+        let nobody = NodeHint(cast().local_key.hint().0.map(|byte| !byte));
+        let mut builder = PacketBuilder::new(&mut buf)
+            .unicast(nobody)
+            .source_hint(nobody)
+            .frame_counter(0)
+            .ack_requested()
+            .mic_size(MicSize::Mic4);
+        // A Licensed-Only node reads no further into an encrypted packet.
+        if header.sec_info.is_some_and(|sec| sec.scf.encrypted()) {
+            builder = builder.encrypted();
+        }
+        if let Some(ended) = &ended {
+            builder = builder.option(OptionNumber::AckMic, ended);
+        }
+        let mut stand_in = builder
+            .payload(&[])
+            .build()
+            .expect("a bare unicast builds")
+            .as_bytes()
+            .to_vec();
+        let mic = PacketHeader::parse(&stand_in).expect("it built").mic_range;
+        stand_in[mic].copy_from_slice(&started);
+        return stand_in;
+    }
+    let Some(ended) = ended else {
+        return noise();
+    };
+    let mut trailer = [0; 8];
+    trailer[..4].copy_from_slice(&ended);
+    PacketBuilder::new(&mut buf)
+        .mac_ack(trailer)
+        .build()
+        .expect("a bare MAC ack builds")
+        .to_vec()
 }
 
 /// `frame` with its ciphertext opened, as `packet_tag` reads it.

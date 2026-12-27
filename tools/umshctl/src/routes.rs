@@ -244,6 +244,7 @@ impl RouteCache {
         let lock_path = path.with_extension("lock");
         let lock = OpenOptions::new()
             .create(true)
+            .truncate(false)
             .write(true)
             .open(&lock_path)
             .with_context(|| format!("opening {}", lock_path.display()))?;
@@ -445,6 +446,7 @@ mod tests {
         let path = dir.path().join("routes");
         let lock = OpenOptions::new()
             .create(true)
+            .truncate(false)
             .write(true)
             .open(path.with_extension("lock"))
             .unwrap();

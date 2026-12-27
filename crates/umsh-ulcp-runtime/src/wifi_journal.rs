@@ -94,6 +94,10 @@ impl<M: RawMutex + 'static, F: JournalFlash + 'static> WifiStore<M, F> {
         Some(payload.len())
     }
 
+    #[allow(
+        clippy::result_unit_err,
+        reason = "public API; the caller only reports that the write failed"
+    )]
     pub async fn persist(&mut self, payload: &[u8]) -> Result<(), ()> {
         if payload.len() > Self::MAX_PAYLOAD {
             return Err(());
@@ -101,6 +105,10 @@ impl<M: RawMutex + 'static, F: JournalFlash + 'static> WifiStore<M, F> {
         self.write(proto::RecordRef::Snapshot(payload)).await
     }
 
+    #[allow(
+        clippy::result_unit_err,
+        reason = "public API; the caller only reports that the write failed"
+    )]
     pub async fn clear(&mut self) -> Result<(), ()> {
         self.write(proto::RecordRef::Cleared).await
     }

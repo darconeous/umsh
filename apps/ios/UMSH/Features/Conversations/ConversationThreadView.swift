@@ -206,7 +206,8 @@ struct ConversationThreadView: View {
         return nil
     }
 
-    var body: some View {
+    /// The messages, or what stands in for them.
+    private var transcriptContent: some View {
         VStack(spacing: 0) {
             // Gated on the summary rather than the window: the summary knows
             // synchronously whether anything was ever said here, so a long
@@ -491,6 +492,12 @@ struct ConversationThreadView: View {
                 }
             }
         }
+    }
+
+    /// The transcript with its composer and header, and what keeps them
+    /// current.
+    private var thread: some View {
+        transcriptContent
         // The composer floats over the transcript rather than sitting below
         // it, so the newest messages run to the bottom of the screen and pass
         // under the bar as they scroll—as in Messages. An inset rather than
@@ -617,6 +624,12 @@ struct ConversationThreadView: View {
                     .focusedSceneValue(\.conversationCommands, conversationCommands)
             }
         }
+    }
+
+    // Apart from `thread` and `transcriptContent` because the compiler checks
+    // each as one expression, and the whole is more than it will take on.
+    var body: some View {
+        thread
         .sheet(item: $inspectedMember, onDismiss: {
             // The warning is this conversation's, so the member sheet steps
             // aside for it.
