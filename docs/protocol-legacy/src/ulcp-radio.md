@@ -37,6 +37,7 @@ Id   | Mnemonic              | Commands | Description
 42   | `PROP_PHY_MTU`        | Get      | Max size of a frame
 43   | `PROP_PHY_LORA_SW`    | Get, Set | LoRa sync word (16-bit style)
 44   | `PROP_PHY_T_FRAME`    | Get      | Maximum frame airtime in milliseconds
+45   | `PROP_PHY_DUTY_CYCLED_RX` | Get, Set | Sleep between listening windows
 4820 | `PROP_PHY_DUTY_NOW`   | Get      | Current duty usage
 4821 | `PROP_PHY_RX_DUTY`    | Get      | Share of the past five minutes others occupied the channel
 4822 | `PROP_PHY_DUTY_LIMIT` | Get, Set | Duty-cycle limit
@@ -210,6 +211,31 @@ Older LoRa devices can be supported by deriving an estimate from their live
 PHY parameters, with an implementation-specific assumption about the preamble
 when it is not exposed. Hosts MUST NOT substitute their desired or default
 configuration for the device's current configuration.
+
+### PROP 45: `PROP_PHY_DUTY_CYCLED_RX` {#prop-phy-duty-cycled-rx}
+
+* Type: Single-Value, Read-Write
+* Asynchronous Updates: No
+* Required: Optional; a device without it returns `STATUS_PROP_NOT_FOUND`
+* Scope: NLI
+* Value Type: BOOL
+* Post-Reset Value: `true` if the radio supports it, otherwise `false`
+
+When `true`, the radio saves power by sleeping between short listening
+windows. The windows are timed so that at least one of them catches the
+32-symbol preamble of a UMSH frame. A frame with a shorter preamble, such as
+MeshCore sends at some spreading factors, can be missed. When `false`, the
+radio listens continuously.
+
+The value is a setting, not a report of the radio's activity. A device MAY
+listen continuously while it is `true`, as it does when the current modulation
+leaves no time to sleep.
+
+On a device whose radio does not support it, the value is always `false`, and
+setting it to `true` fails with `STATUS_INVALID_ARGUMENT`.
+
+This property is unrelated to `PROP_PHY_DUTY_LIMIT`, which bounds
+transmission, and `PROP_PHY_RX_DUTY`, which measures how busy the channel is.
 
 ### PROP 4820: `PROP_PHY_DUTY_NOW` {#prop-phy-duty-now}
 

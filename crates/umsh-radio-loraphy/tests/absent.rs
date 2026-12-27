@@ -36,6 +36,7 @@ fn settings(enabled: bool) -> DeviceSettings {
         bw: Bandwidth::_62KHz,
         cr: CodingRate::_4_5,
         power_dbm: 14,
+        duty_cycled_rx: false,
     }
 }
 

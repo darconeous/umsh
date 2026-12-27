@@ -219,6 +219,7 @@ fn settings(enabled: bool) -> DeviceSettings {
         bw: Bandwidth::_62KHz,
         cr: CodingRate::_4_8,
         power_dbm: 22,
+        duty_cycled_rx: false,
     }
 }
 fn fixture(

@@ -1838,6 +1838,7 @@ async fn apply_effect<A, S, const TXQ: usize, M, const RX: usize, const TX: usiz
                 bw,
                 cr,
                 power_dbm: i32::from(settings.tx_power_dbm),
+                duty_cycled_rx: settings.duty_cycled_rx,
             });
             // Published for anything that wants to show what the radio is
             // actually set to—a board's stats page, in particular—

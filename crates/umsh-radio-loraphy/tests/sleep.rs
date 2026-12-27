@@ -22,8 +22,8 @@ use lora_phy::{
 };
 use umsh_hal::{CadPolicy, Clock};
 use umsh_radio_loraphy::{
-    Channels, DeviceControl, DeviceSettings, RxStrategy, TxError, TxRequest, bring_up,
-    device_runner, runner,
+    Channels, DeviceControl, DeviceSettings, RadioProfile, RxStrategy, TxError, TxRequest,
+    bring_up, device_runner, runner,
 };
 use umsh_ulcp::stats::{Counter, StatsLedger};
 
@@ -78,7 +78,7 @@ impl SpiDevice for Bus {
                 }
                 0x80 => chip.mode = Mode::Standby,
                 0x82 if chip.refuse_rx => return Err(ErrorKind::Other),
-                0x82 => chip.mode = Mode::Receiving,
+                0x82 | 0x94 => chip.mode = Mode::Receiving,
                 0x83 => chip.mode = Mode::Transmitting,
                 0x84 => {
                     assert_eq!(chip.mode, Mode::Standby, "SetSleep requires standby");
@@ -179,6 +179,7 @@ fn settings(enabled: bool) -> DeviceSettings {
         bw: Bandwidth::_500KHz,
         cr: CodingRate::_4_5,
         power_dbm: 22,
+        duty_cycled_rx: false,
     }
 }
 
@@ -274,6 +275,85 @@ fn a_runner_started_late_begins_from_the_settings_already_applied() {
     assert!(poll(runner.as_mut()).is_pending());
     assert_eq!(chip.borrow().mode, Mode::Receiving);
     assert_eq!(set_rx_attempts(&chip), 1);
+}
+
+/// `duty_cycled_rx` picks the mode at run time, and a detection no frame
+/// follows costs the duty cycle only as long as a frame could have lasted.
+#[test]
+fn duty_cycled_rx_follows_its_setting_and_outlives_a_false_detection() {
+    const SET_RX: u8 = 0x82;
+    const SET_RX_DUTY_CYCLE: u8 = 0x94;
+    const PREAMBLE_DETECTED: u16 = 0x0004;
+    let chip = Rc::new(RefCell::new(Chip::default()));
+    let starts = |opcode: u8| {
+        let chip = chip.borrow();
+        chip.commands.iter().filter(|cmd| cmd[0] == opcode).count()
+    };
+    let (lora, channel, control) = fixture(chip.clone());
+    let clock = TestClock::default();
+    let mut runner = core::pin::pin!(device_runner(
+        lora,
+        channel,
+        control,
+        32,
+        32,
+        RadioProfile::sx1262("test").duty_cycled_rx(),
+        None,
+        clock.clone(),
+    ));
+    control.apply(DeviceSettings {
+        duty_cycled_rx: true,
+        ..settings(true)
+    });
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!((starts(SET_RX_DUTY_CYCLE), starts(SET_RX)), (1, 0));
+
+    // Idle, it is left alone.
+    clock.0.set(60_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(starts(SET_RX_DUTY_CYCLE), 1);
+
+    // A frame may be on its way for a while after a detection.
+    chip.borrow_mut().irq_flags = PREAMBLE_DETECTED;
+    assert!(poll(runner.as_mut()).is_pending());
+    // Long enough for a sender at 4/8 to finish: 852 ms from its header.
+    clock.0.set(60_860);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(starts(SET_RX_DUTY_CYCLE), 1);
+    // Reading the RSSI does not cost that frame.
+    {
+        let mut rssi = core::pin::pin!(control.sample_rssi());
+        assert!(poll(rssi.as_mut()).is_pending());
+        assert!(poll(runner.as_mut()).is_pending());
+        assert!(matches!(poll(rssi.as_mut()), Poll::Ready(Ok(_))));
+    }
+    assert_eq!((starts(SET_RX_DUTY_CYCLE), starts(SET_RX)), (1, 0));
+    clock.0.set(70_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(starts(SET_RX_DUTY_CYCLE), 2);
+
+    // Idle, the chip may be asleep, so it is read in continuous RX.
+    {
+        let mut rssi = core::pin::pin!(control.sample_rssi());
+        assert!(poll(rssi.as_mut()).is_pending());
+        assert!(poll(runner.as_mut()).is_pending());
+        assert!(poll(rssi.as_mut()).is_pending());
+        assert_eq!((starts(SET_RX_DUTY_CYCLE), starts(SET_RX)), (2, 1));
+        clock.0.set(70_010);
+        assert!(poll(runner.as_mut()).is_pending());
+        assert!(matches!(poll(rssi.as_mut()), Poll::Ready(Ok(_))));
+        assert_eq!((starts(SET_RX_DUTY_CYCLE), starts(SET_RX)), (3, 1));
+    }
+
+    control.apply(settings(true));
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!((starts(SET_RX_DUTY_CYCLE), starts(SET_RX)), (3, 2));
+    // Continuous RX needs no restart.
+    chip.borrow_mut().irq_flags = PREAMBLE_DETECTED;
+    assert!(poll(runner.as_mut()).is_pending());
+    clock.0.set(90_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(starts(SET_RX), 2);
 }
 
 #[test]

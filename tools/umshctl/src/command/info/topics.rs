@@ -456,6 +456,7 @@ fn radio_keys(ctx: &Context) -> Vec<u32> {
         prop::PHY_TX_POWER,
         prop::PHY_MTU,
         prop::PHY_T_FRAME,
+        prop::PHY_DUTY_CYCLED_RX,
     ];
     if ctx.has(cap::PHY_LORA) {
         keys.extend([
@@ -507,6 +508,9 @@ fn render_radio(set: &PropSet, _ctx: &Context) -> Vec<Line> {
     if let Some(ms) = set.u32(prop::PHY_T_FRAME) {
         lines.push(("frame airtime".into(), format!("{ms} ms")));
     }
+    if let Some(on) = set.bool(prop::PHY_DUTY_CYCLED_RX) {
+        lines.push(("duty-cycled rx".into(), on_off(on).into()));
+    }
     if set.answered(prop::PHY_DUTY_NOW) || set.answered(prop::PHY_DUTY_LIMIT) {
         let now = set
             .u16(prop::PHY_DUTY_NOW)
@@ -540,6 +544,9 @@ fn env_radio(set: &PropSet, _ctx: &Context) -> Vec<Line> {
     }
     if let Some(dbm) = set.i8(prop::PHY_TX_POWER) {
         env.push(("TX_DBM".into(), dbm.to_string()));
+    }
+    if let Some(on) = set.bool(prop::PHY_DUTY_CYCLED_RX) {
+        env.push(("DUTY_CYCLED_RX".into(), bit(on)));
     }
     if let Some(mtu) = set.u16(prop::PHY_MTU) {
         env.push(("MTU".into(), mtu.to_string()));

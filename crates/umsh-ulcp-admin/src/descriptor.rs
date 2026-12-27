@@ -257,6 +257,13 @@ pub const COVERED: &[Descriptor] = &[
         1,
     ),
     scalar(
+        prop::PHY_DUTY_CYCLED_RX,
+        PropertyType::Bool,
+        None,
+        Access::ReadWrite,
+        1,
+    ),
+    scalar(
         prop::PHY_DUTY_NOW,
         PropertyType::U16,
         Some(cap::PHY_DUTY_LIMIT),

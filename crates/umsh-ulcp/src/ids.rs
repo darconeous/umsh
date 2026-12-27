@@ -100,6 +100,9 @@ pub mod prop {
     /// Maximum frame airtime in milliseconds at the current PHY settings
     /// (`PROP_PHY_T_FRAME`). Read-only, includes the transmit preamble.
     pub const PHY_T_FRAME: u32 = 44;
+    /// Whether the radio sleeps between short listening windows
+    /// (`PROP_PHY_DUTY_CYCLED_RX`). Always false on one that cannot.
+    pub const PHY_DUTY_CYCLED_RX: u32 = 45;
     /// Deliver all received frames, bypassing host receive filtering
     /// (`PROP_MAC_PROMISCUOUS`). Session-scoped.
     pub const MAC_PROMISCUOUS: u32 = 48;
@@ -1277,6 +1280,7 @@ mod tests {
             prop::PHY_ENABLED,
             prop::PHY_FREQ,
             prop::PHY_TX_POWER,
+            prop::PHY_DUTY_CYCLED_RX,
             prop::PHY_DUTY_LIMIT,
             prop::DEV_NAME,
             prop::DEV_PRIVATE_KEY,

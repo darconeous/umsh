@@ -464,6 +464,7 @@ fn session_config(boot: BootRecord) -> SessionConfig {
             cr_denom: umsh_ulcp::profiles::DEFAULT.cr_denom,
             tx_power_dbm: umsh_ulcp::profiles::DEFAULT_TX_POWER_DBM
                 .clamp(radio.min_tx_power_dbm, radio.max_tx_power_dbm),
+            duty_cycled_rx: radio.duty_cycle.is_some(),
         },
         default_duty_limit: umsh_ulcp::profiles::DEFAULT.duty_limit,
         duty: &DUTY_LEDGER,
@@ -2054,12 +2055,9 @@ impl DeviceEnv for BoardDeviceEnv {
 
 /// Owns the `lora_phy::LoRa` instance via the reconfigurable device
 /// runner. TX uses MeshCore's 32-symbol SF7 preamble; RX acquisition is
-/// the chip's own setting from its [`umsh_radio_loraphy::RadioProfile`].
-///
-/// Continuous RX on every board, unless built with `rx-duty-cycle` to
-/// measure preamble duty cycling on a chip that can. The mode depends on
-/// the receiver being configured for the sender's preamble length.
-/// See `docs/sx1262-rx-duty-cycle-findings.md`.
+/// the chip's own setting from its [`umsh_radio_loraphy::RadioProfile`],
+/// as is `rx_strategy`, how it duty-cycles while `PROP_PHY_DUTY_CYCLED_RX`
+/// is on. See `docs/sx1262-rx-duty-cycle-findings.md`.
 ///
 /// The chip is initialized here, under a limit per attempt and retried on
 /// a backoff; what is asked of the radio is answered meanwhile.
@@ -4678,12 +4676,7 @@ async fn main(spawner: Spawner) {
             debug_log(format_args!("radio: {}", profile.model));
             let _ = RADIO_PROFILE.init(profile);
             let rx_preamble_symbols = profile.rx_preamble_symbols;
-            let rx_strategy = if cfg!(feature = "rx-duty-cycle") {
-                profile.duty_cycled_rx()
-            } else {
-                umsh_radio_loraphy::RxStrategy::Continuous
-            };
-            spawner.spawn(radio_task(lora, rx_preamble_symbols, rx_strategy).unwrap());
+            spawner.spawn(radio_task(lora, rx_preamble_symbols, profile.duty_cycled_rx()).unwrap());
             #[cfg(feature = "rx-irq-stats")]
             spawner.spawn(rx_irq_stats_task(rx_preamble_symbols).unwrap());
         }

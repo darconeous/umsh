@@ -81,6 +81,7 @@ pub fn full_config(
             sf: 7,
             cr_denom: 5,
             tx_power_dbm: 14,
+            duty_cycled_rx: false,
         },
         default_duty_limit: 0xFFFF,
         duty,

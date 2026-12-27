@@ -1,9 +1,10 @@
 # SX1262 RX duty cycle: bench findings
 
-**Status: off by default.** Every board runs `RxStrategy::Continuous`. The
-ESP32 images can be built with `rx-duty-cycle` to measure the mode; the nRF52
-images cannot yet. It has been measured on two boards at SF10/500 kHz: the
-SX1262 T-LoRa Pager, and briefly the LR1110 T1000-E.
+**Status: on by default** on every board with an SX1262 or LR11xx.
+`PROP_PHY_DUTY_CYCLED_RX` turns it off (`umshctl phy duty-cycled-rx off`). The
+SX1276 in the Heltec V2 cannot duty-cycle, and there the property reads false.
+The mode has been measured on two boards at SF10/500 kHz: the SX1262 T-LoRa
+Pager, and briefly the LR1110 T1000-E.
 
 **The verdict: preamble duty cycling works when the receiver is configured for
 the sender's preamble length.** UMSH transmits 32 preamble symbols. With the
@@ -108,6 +109,15 @@ be compared. A bench build switched modes every 10 seconds instead:
 Compared within each power, duty cycling heard 1.8 points fewer, ±7.5 (95%).
 That rules out a large penalty, not a small one.
 
+### Detections with no frame
+
+A detection stops the SX1262's timer, so when no frame follows, the chip stays
+in RX instead of returning to its cycle. At the edge of range the Pager logged
+such detections and then went as long as 36 seconds without restarting RX. It
+was not deaf: it went on detecting preambles. It was not sleeping either. The
+runner therefore restarts duty-cycled RX once the longest possible frame has
+had time to arrive.
+
 ## The August campaign
 
 The campaign ran on a Wio Tracker L1 with the receiver set to 8 throughout, and
@@ -133,9 +143,8 @@ than continuous RX does.
   nearly every frame.
 - **A detection with no header leaves the chip waiting** until the host restarts
   RX. A supervisor that restarted it after about 110 ms rescued 5 or 6 such
-  stalls in each capture. The present code has no supervisor. At full signal,
-  duty-cycled at 32, 188 frames went by without one. At the edge of range both
-  modes logged detections that no frame followed.
+  stalls in each capture. See [Detections with no
+  frame](#detections-with-no-frame).
 
 How the short setting turned into lost frames is inferred, not observed: a
 restarted detection late in the preamble may leave the chip hunting for a sync
@@ -158,12 +167,9 @@ word that has already gone by.
   and it is the only reason to have the mode.
 - **Senders with short preambles.** The windows assume 32 symbols. MeshCore
   sends 16 at SF9–SF12, and duty-cycled RX would miss many of those frames.
-  Continuous RX has no such dependency.
+  Turn the property off on a device that has to hear them, such as a repeater
+  forwarding MeshCore traffic.
 - **Other modulations and boards.** Nothing but SF10/500 kHz has been measured.
-- **Stalls.** A detection with no frame after it could leave the chip awake, and
-  perhaps deaf, until something restarts RX. How long that lasts at 32 has not
-  been measured. Watch the `orphan` count in longer runs before deciding against
-  a supervisor.
 - **LR11xx at weak signal.** It has been tested at one strong signal only. See
   [The LR11xx](#the-lr11xx).
 
@@ -211,14 +217,15 @@ Not settled:
 
 - **What follows when the restarted timer runs out** on a preamble with no
   header. The manual's figure shows the chip going back to sleep. Zephyr's
-  driver says it drops to standby. The runner restarts RX on a Timeout IRQ, but
-  would stay deaf if none were raised. Weak signals will show this.
+  driver says it drops to standby. Either way the runner restarts RX, as it
+  does after any detection with no frame.
 - **Whether the longer window is needed.** Windows sized as for the SX1262 would
   sleep more, and have not been tried.
 
 ## Measuring it again
 
-- Build with `rx-irq-stats` to log the counts, and `rx-duty-cycle` for the mode.
+- Build with `rx-irq-stats` to log the counts, and set
+  `PROP_PHY_DUTY_CYCLED_RX` for the mode.
 - Compare modes inside one run when the signal is weak. Noise drifts by more
   than the difference being measured.
 - For a direct path, use `umshctl ping --route <repeater key> --flood-hops 0`.

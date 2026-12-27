@@ -198,6 +198,7 @@ fn either_chip_boots_receives_and_transmits() {
             bw: Bandwidth::_62KHz,
             cr: CodingRate::_4_8,
             power_dbm: 22,
+            duty_cycled_rx: false,
         });
         assert!(poll(runner.as_mut()).is_pending());
         assert_eq!(chip.borrow().mode, Mode::Receiving, "{family:?}");

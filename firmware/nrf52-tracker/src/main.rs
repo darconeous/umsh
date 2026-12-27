@@ -387,9 +387,12 @@ mod firmware {
 
     // ─── Configuration ───────────────────────────────────────────────────────
 
-    /// SX1262 PA limits on this module.
-    const MIN_TX_POWER_DBM: i8 = -9;
-    const MAX_TX_POWER_DBM: i8 = 22;
+    #[cfg(not(feature = "t1000e"))]
+    const RADIO_PROFILE: umsh_radio_loraphy::RadioProfile =
+        umsh_radio_loraphy::RadioProfile::sx1262(DEV_MODEL);
+    #[cfg(feature = "t1000e")]
+    const RADIO_PROFILE: umsh_radio_loraphy::RadioProfile =
+        umsh_radio_loraphy::RadioProfile::lr11xx_hp(DEV_MODEL);
 
     const BLE_CONNECTIONS_MAX: usize = 1;
     const BLE_L2CAP_CHANNELS_MAX: usize = 2;
@@ -546,11 +549,10 @@ mod firmware {
             // Fixed at build time: LoRa::new(.., false, ..) below sets the
             // private-network word 0x12 → SX126x registers 0x1424.
             sync_word: umsh_ulcp::profiles::DEFAULT.sync_word,
-            min_tx_power_dbm: MIN_TX_POWER_DBM,
-            max_tx_power_dbm: MAX_TX_POWER_DBM,
-            // SX1262 tunable range.
-            freq_khz_min: 150_000,
-            freq_khz_max: 960_000,
+            min_tx_power_dbm: RADIO_PROFILE.min_tx_power_dbm,
+            max_tx_power_dbm: RADIO_PROFILE.max_tx_power_dbm,
+            freq_khz_min: RADIO_PROFILE.freq_khz_min,
+            freq_khz_max: RADIO_PROFILE.freq_khz_max,
             // Post-reset defaults: the vetted default profile, with the
             // PHY disabled until the host enables it.
             defaults: RadioSettings {
@@ -560,6 +562,7 @@ mod firmware {
                 sf: umsh_ulcp::profiles::DEFAULT.sf,
                 cr_denom: umsh_ulcp::profiles::DEFAULT.cr_denom,
                 tx_power_dbm: umsh_ulcp::profiles::DEFAULT_TX_POWER_DBM,
+                duty_cycled_rx: RADIO_PROFILE.duty_cycle.is_some(),
             },
             default_duty_limit: umsh_ulcp::profiles::DEFAULT.duty_limit,
             duty: &DUTY_LEDGER,
@@ -3901,9 +3904,6 @@ mod firmware {
             },
         )
         .await;
-        // Continuous RX for now: the nRF boards are hardware-proven in
-        // this mode, and preamble duty cycle should land here only with
-        // its own RF validation pass.
         #[cfg(feature = "t1000e")]
         let temperature = umsh_radio_loraphy::temperature::Lr1110Temperature;
         #[cfg(not(feature = "t1000e"))]
@@ -3912,9 +3912,9 @@ mod firmware {
             lora,
             &RADIO_CH,
             &DEVICE_CTL,
-            umsh_radio_loraphy::RX_PREAMBLE_SYMBOLS,
+            RADIO_PROFILE.rx_preamble_symbols,
             TX_PREAMBLE_SYMBOLS,
-            umsh_radio_loraphy::RxStrategy::Continuous,
+            RADIO_PROFILE.duty_cycled_rx(),
             Some(&STATS),
             umsh_bsp_nrf52840::EmbassyClock,
             temperature,
@@ -3930,7 +3930,7 @@ mod firmware {
         loop {
             let now = umsh_radio_loraphy::irq_stats::RX_IRQ_STATS.snapshot();
             if last != Some(now) {
-                now.log(umsh_radio_loraphy::RX_PREAMBLE_SYMBOLS, debug_log);
+                now.log(RADIO_PROFILE.rx_preamble_symbols, debug_log);
                 last = Some(now);
             }
             Timer::after_secs(1).await;

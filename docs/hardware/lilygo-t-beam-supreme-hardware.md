@@ -917,7 +917,7 @@ The Supreme offers considerably more power-control opportunity than a board with
 
 ### 17.1 Light sleep, gated by wake locks
 
-The UMSH firmware's low-power architecture on this board is **automatic light sleep with the radio receiving through it**: the SX1262 stays in continuous RX on its own rail, the ESP32-S3 sleeps whenever the scheduler is idle, and DIO1—armed as a level-triggered GPIO wake source—pulls the chip back up when a frame arrives. The radio latches its IRQ and buffers the frame in its own FIFO, so the sub-millisecond wake costs nothing. Deep sleep is not part of the receive story (it is a reboot, and the mesh state does not survive it); on this board deep sleep is not used at all, since "off" is a PMIC power-off.
+The UMSH firmware's low-power architecture on this board is **automatic light sleep with the radio receiving through it**: the SX1262 keeps receiving on its own rail, the ESP32-S3 sleeps whenever the scheduler is idle, and DIO1—armed as a level-triggered GPIO wake source—pulls the chip back up when a frame arrives. The radio latches its IRQ and buffers the frame in its own FIFO, so the sub-millisecond wake costs nothing. Deep sleep is not part of the receive story (it is a reboot, and the mesh state does not survive it); on this board deep sleep is not used at all, since "off" is a PMIC power-off.
 
 Sleep is gated by esp-hal wake locks and radio sleep vetoes/deadlines. The constraints are:
 

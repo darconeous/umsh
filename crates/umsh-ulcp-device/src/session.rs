@@ -98,6 +98,8 @@ pub struct RadioSettings {
     pub sf: u8,
     pub cr_denom: u8,
     pub tx_power_dbm: i8,
+    /// `PROP_PHY_DUTY_CYCLED_RX`.
+    pub duty_cycled_rx: bool,
 }
 
 /// Transmit power selection for one pending transmit.
@@ -324,7 +326,9 @@ pub struct SessionConfig {
     pub freq_khz_min: u32,
     pub freq_khz_max: u32,
     /// Post-reset radio settings. `enabled` is forced off on reset per
-    /// the spec regardless of what this carries.
+    /// the spec regardless of what this carries. `duty_cycled_rx` is set
+    /// wherever the radio can do it, and where it is clear the property
+    /// stays false.
     pub defaults: RadioSettings,
     /// Post-reset `PROP_PHY_DUTY_LIMIT`.
     pub default_duty_limit: u16,
@@ -2966,8 +2970,8 @@ impl HostDomain {
 /// [`Session::encode_snapshot`]); sized for every table at capacity
 /// with headroom for future properties.
 ///
-/// With every property at its largest this encodes to at most 1966
-/// octets, or 2922 with Wi-Fi and the bridge client, option framing
+/// With every property at its largest this encodes to at most 1968
+/// octets, or 2924 with Wi-Fi and the bridge client, option framing
 /// included (`snapshot_at_capacity_fits_the_buffer` checks the fit); the
 /// rest is headroom for properties not yet allocated. A snapshot that did
 /// not fit could not be saved at all. A persisted table of public
@@ -3073,6 +3077,7 @@ const SAVED_SCHEMA: &[SavedProperty] = &[
     saved(prop::PHY_LORA_BW, ApplyPhase::Config, false),
     saved(prop::PHY_LORA_SF, ApplyPhase::Config, false),
     saved(prop::PHY_LORA_CR, ApplyPhase::Config, false),
+    saved(prop::PHY_DUTY_CYCLED_RX, ApplyPhase::Config, false),
     saved(prop::DEV_KEY, ApplyPhase::Keys, false),
     saved(prop::DEV_GROUP_KEYS, ApplyPhase::Keys, true),
     saved(prop::DEV_PEERS, ApplyPhase::Keys, true),
@@ -3524,6 +3529,7 @@ impl SavedState {
             prop::PHY_LORA_BW => encoder.put(number, &self.settings.bw_hz.to_le_bytes()),
             prop::PHY_LORA_SF => encoder.put(number, &[self.settings.sf]),
             prop::PHY_LORA_CR => encoder.put(number, &[self.settings.cr_denom]),
+            prop::PHY_DUTY_CYCLED_RX => encoder.put(number, &[self.settings.duty_cycled_rx as u8]),
             // Group-key options carry the key itself, not the derived
             // short group ID the GET form reports: a snapshot has to
             // restore the device to working order, and the digest form
@@ -3795,6 +3801,10 @@ impl SavedState {
             prop::PHY_LORA_BW => self.settings.bw_hz = validate_bw_hz(value).map_err(invalid)?,
             prop::PHY_LORA_SF => self.settings.sf = validate_sf(value).map_err(invalid)?,
             prop::PHY_LORA_CR => self.settings.cr_denom = validate_cr(value).map_err(invalid)?,
+            prop::PHY_DUTY_CYCLED_RX => {
+                self.settings.duty_cycled_rx =
+                    validate_duty_cycled_rx(config, value).map_err(invalid)?
+            }
             prop::DEV_KEY => {
                 self.dev_key = Some(value.try_into().map_err(|_| Unheld)?);
             }
@@ -5021,6 +5031,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     prop::PHY_LORA_BW => self.device.settings.bw_hz = saved.settings.bw_hz,
                     prop::PHY_LORA_SF => self.device.settings.sf = saved.settings.sf,
                     prop::PHY_LORA_CR => self.device.settings.cr_denom = saved.settings.cr_denom,
+                    prop::PHY_DUTY_CYCLED_RX => {
+                        self.device.settings.duty_cycled_rx = saved.settings.duty_cycled_rx
+                    }
                     // Kept by the device's own store instead, and left as
                     // they are.
                     prop::DEV_GROUP_KEYS | prop::DEV_PEERS if self.held.is_some() => {}
@@ -9309,6 +9322,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 self.device.settings.cr_denom = validate_cr(value)?;
                 Ok(true)
             }
+            prop::PHY_DUTY_CYCLED_RX => {
+                self.device.settings.duty_cycled_rx = validate_duty_cycled_rx(&self.config, value)?;
+                Ok(true)
+            }
             prop::PHY_LORA_SW => {
                 // v0: the sync word is fixed at build time; accept only
                 // a write of the same value.
@@ -10866,6 +10883,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 | prop::PHY_LORA_BW
                 | prop::PHY_LORA_SF
                 | prop::PHY_LORA_CR
+                | prop::PHY_DUTY_CYCLED_RX
                 | prop::PHY_MTU
                 | prop::PHY_T_FRAME
                 | prop::PHY_LORA_SW
@@ -11042,6 +11060,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             }
             prop::PHY_LORA_CR => {
                 out[0] = self.device.settings.cr_denom;
+                1
+            }
+            prop::PHY_DUTY_CYCLED_RX => {
+                out[0] = self.device.settings.duty_cycled_rx as u8;
                 1
             }
             prop::PHY_MTU => put(out, &self.config.mtu.to_le_bytes()),
@@ -11854,6 +11876,14 @@ fn clamp_tx_power(config: &SessionConfig, value: &[u8]) -> Result<i8, Status> {
     Ok(parse_i8(value)?.clamp(config.min_tx_power_dbm, config.max_tx_power_dbm))
 }
 
+/// Refuse to duty-cycle RX on a radio that cannot.
+fn validate_duty_cycled_rx(config: &SessionConfig, value: &[u8]) -> Result<bool, Status> {
+    match parse_bool(value)? {
+        true if !config.defaults.duty_cycled_rx => Err(Status::INVALID_ARGUMENT),
+        on => Ok(on),
+    }
+}
+
 fn validate_bw_hz(value: &[u8]) -> Result<u32, Status> {
     let bw_hz = parse_u32(value)?;
     if !umsh_ulcp::profiles::SUPPORTED_BANDWIDTHS_HZ.contains(&bw_hz) {
@@ -12031,6 +12061,7 @@ mod tests {
                 sf: 7,
                 cr_denom: 5,
                 tx_power_dbm: 14,
+                duty_cycled_rx: true,
             },
             default_duty_limit: 0xFFFF,
             // Each test session gets its own leaked ledger so parallel
@@ -15889,6 +15920,53 @@ mod tests {
             );
             assert_eq!(get(&mut session, prop::PHY_TX_POWER), [expected as u8]);
         }
+    }
+
+    /// On after a reset wherever the radio can do it, and saved.
+    #[test]
+    fn duty_cycled_rx_is_a_saved_switch() {
+        let mut session = test_session();
+        assert_eq!(get(&mut session, prop::PHY_DUTY_CYCLED_RX), [1]);
+        let (emitted, effect) = set(&mut session, prop::PHY_DUTY_CYCLED_RX, &[0]);
+        let (_, key, value) = parse_prop_is(&emitted[0]);
+        assert_eq!((key, value), (prop::PHY_DUTY_CYCLED_RX, vec![0]));
+        assert!(matches!(effect, Some(Effect::ApplyRadio(s)) if !s.duty_cycled_rx));
+
+        let mut bytes = [0u8; SNAPSHOT_MAX];
+        let len = session.encode_snapshot(&mut bytes).unwrap();
+        let mut booted: TestSession =
+            Session::new(test_config(), Status::RESET_POWER_ON, test_engine());
+        let effect = booted.restore_at_boot(&bytes[..len]).unwrap();
+        assert!(matches!(effect, Effect::ApplyRadio(s) if !s.duty_cycled_rx));
+
+        // A snapshot from before the property existed takes the default.
+        let mut older: TestSession =
+            Session::new(test_config(), Status::RESET_POWER_ON, test_engine());
+        let effect = older.restore_at_boot(&[SNAPSHOT_FORMAT]).unwrap();
+        assert!(matches!(effect, Effect::ApplyRadio(s) if s.duty_cycled_rx));
+    }
+
+    /// A radio that cannot duty-cycle reads false whatever is written or
+    /// restored.
+    #[test]
+    fn duty_cycled_rx_stays_off_where_the_radio_cannot() {
+        let mut config = test_config();
+        config.defaults.duty_cycled_rx = false;
+        let mut session: TestSession = Session::new(config, Status::RESET_POWER_ON, test_engine());
+        session.attach(true);
+        assert_eq!(get(&mut session, prop::PHY_DUTY_CYCLED_RX), [0]);
+        let (emitted, effect) = set(&mut session, prop::PHY_DUTY_CYCLED_RX, &[1]);
+        assert!(effect.is_none());
+        expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
+        let (emitted, _) = set(&mut session, prop::PHY_DUTY_CYCLED_RX, &[0]);
+        let (_, key, value) = parse_prop_is(&emitted[0]);
+        assert_eq!((key, value), (prop::PHY_DUTY_CYCLED_RX, vec![0]));
+
+        let mut bytes = [0u8; SNAPSHOT_MAX];
+        let len = test_session().encode_snapshot(&mut bytes).unwrap();
+        let effect = session.restore_at_boot(&bytes[..len]).unwrap();
+        assert!(matches!(effect, Effect::ApplyRadio(s) if !s.duty_cycled_rx));
+        assert_eq!(get(&mut session, prop::PHY_DUTY_CYCLED_RX), [0]);
     }
 
     /// The per-frame `TX_POWER` override obeys the same range as the

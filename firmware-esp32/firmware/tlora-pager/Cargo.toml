@@ -291,8 +291,6 @@ gui-profile = ["gui-autopilot", "debug-log"]
 # RX measurement: log the radio's receive IRQ counts on the wired output
 # stream.
 rx-irq-stats = ["debug-log", "umsh-radio-loraphy/rx-irq-stats"]
-# Duty-cycled RX, for measuring it: the SX126x sleeps between short windows.
-rx-duty-cycle = []
 
 [[bin]]
 name = "firmware-tlora-pager"

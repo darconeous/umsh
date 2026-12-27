@@ -95,6 +95,7 @@ fn session_config() -> SessionConfig {
             sf: profiles::DEFAULT.sf,
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
+            duty_cycled_rx: false,
         },
         default_duty_limit: 0xFFFF,
         duty: Box::leak(Box::new(DutyLedger::new())),

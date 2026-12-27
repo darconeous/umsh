@@ -1184,6 +1184,15 @@ impl Model {
         self.set(prop::PHY_TX_POWER, &dbm.to_le_bytes())
     }
 
+    /// `PROP_PHY_DUTY_CYCLED_RX`.
+    pub fn duty_cycled_rx(&self) -> Option<bool> {
+        self.bool(prop::PHY_DUTY_CYCLED_RX)
+    }
+
+    pub fn set_duty_cycled_rx(&mut self, on: bool) -> Result<WriteId, Refusal> {
+        self.set(prop::PHY_DUTY_CYCLED_RX, &[u8::from(on)])
+    }
+
     /// `PROP_PHY_DUTY_NOW`.
     pub fn duty_now(&self) -> Option<u16> {
         self.u16(prop::PHY_DUTY_NOW)

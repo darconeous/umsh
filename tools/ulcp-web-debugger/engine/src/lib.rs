@@ -53,6 +53,7 @@ pub fn web_sim_config() -> umsh_ulcp_simdev::SessionConfig {
             sf: profiles::DEFAULT.sf,
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
+            duty_cycled_rx: false,
         },
         default_duty_limit: 0xFFFF,
         duty: Box::leak(Box::new(DutyLedger::new())),
@@ -402,6 +403,16 @@ const PROPERTY_SPECS: &[PropertySpec] = &[
         "integer",
         None,
         Some(umsh_ulcp::ids::cap::PHY_LORA),
+    ),
+    spec(
+        prop::PHY_DUTY_CYCLED_RX,
+        "Radio",
+        "Sleep between listening windows",
+        true,
+        true,
+        "boolean",
+        None,
+        None,
     ),
     spec(
         prop::PHY_MTU,
@@ -1817,6 +1828,7 @@ fn decode_property(key: u32, value: &[u8]) -> Option<DecodedValue> {
             )
         }
         prop::PHY_ENABLED
+        | prop::PHY_DUTY_CYCLED_RX
         | prop::MAC_PROMISCUOUS
         | prop::NODE_MSG_LISTEN
         | prop::SAVED
@@ -2021,6 +2033,7 @@ fn decode_property(key: u32, value: &[u8]) -> Option<DecodedValue> {
 fn editable_property_text(key: u32, value: &[u8]) -> Option<String> {
     match key {
         prop::PHY_ENABLED
+        | prop::PHY_DUTY_CYCLED_RX
         | prop::MAC_PROMISCUOUS
         | prop::NODE_MSG_LISTEN
         | prop::HOST_AUTO_ACK
@@ -2065,6 +2078,7 @@ fn encode_property_text(key: u32, value: &str) -> Result<Vec<u8>, String> {
     let value = value.trim();
     match key {
         prop::PHY_ENABLED
+        | prop::PHY_DUTY_CYCLED_RX
         | prop::MAC_PROMISCUOUS
         | prop::NODE_MSG_LISTEN
         | prop::HOST_AUTO_ACK

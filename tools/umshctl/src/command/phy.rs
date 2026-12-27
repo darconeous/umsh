@@ -46,6 +46,17 @@ pub enum PhyOp {
         #[arg(value_name = "DBM", allow_hyphen_values = true)]
         dbm: i8,
     },
+    /// Let the radio sleep between short listening windows.
+    DutyCycledRx {
+        #[arg(value_enum)]
+        state: Switch,
+    },
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum Switch {
+    On,
+    Off,
 }
 
 pub async fn run(app: &mut App, op: Option<PhyOp>) -> Result<()> {
@@ -77,6 +88,14 @@ pub async fn run(app: &mut App, op: Option<PhyOp>) -> Result<()> {
             let echoed = device.set_prop(prop::PHY_TX_POWER, &[dbm as u8]).await?;
             let dbm = echoed.first().copied().map_or(dbm, |byte| byte as i8);
             println!("phy TX {dbm} dBm");
+        }
+        PhyOp::DutyCycledRx { state } => {
+            let on = matches!(state, Switch::On);
+            let echoed = device
+                .set_prop(prop::PHY_DUTY_CYCLED_RX, &[on as u8])
+                .await?;
+            let on = echoed.first().copied().unwrap_or(on as u8) != 0;
+            println!("phy duty-cycled RX {}", if on { "on" } else { "off" });
         }
     }
     persist(device, no_save).await
