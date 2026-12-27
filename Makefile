@@ -495,7 +495,9 @@ TKEYBOARD_DIR := firmware-esp32/firmware/tdeck/tkeyboard
 TKEYBOARD_ELF := firmware-esp32/target/riscv32imc-unknown-none-elf/release/firmware-tdeck-tkeyboard
 TKEYBOARD_BACKUP ?= tdeck-keyboard-backup.bin
 TKEYBOARD_BACKUP_BAUD ?= 460800
-HOST_TRIPLE = $(shell rustc +stable -vV | sed -n 's/^host: //p')
+# CI names the version it pins.
+HOST_TOOLCHAIN ?= stable
+HOST_TRIPLE = $(shell rustc +$(HOST_TOOLCHAIN) -vV | sed -n 's/^host: //p')
 
 build-tdeck-keyboard: esp-toolchain-check
 	cd $(TKEYBOARD_DIR) && cargo build --release $(ESP32_CARGO_FLAGS)
@@ -514,7 +516,7 @@ backup-tdeck-keyboard: espflash-check
 # Run from here, not from inside the workspace: stable Cargo rejects the
 # workspace's `.cargo/config.toml`, whose release profile uses trim-paths.
 test-tdeck-keyboard:
-	cargo +stable test --manifest-path $(TKEYBOARD_DIR)/Cargo.toml --lib --target $(HOST_TRIPLE)
+	cargo +$(HOST_TOOLCHAIN) test --manifest-path $(TKEYBOARD_DIR)/Cargo.toml --lib --target $(HOST_TRIPLE)
 
 # The crates Device › About › Credits lists: committed, and regenerated when
 # a communicator image's dependencies change.

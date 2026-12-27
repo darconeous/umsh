@@ -754,7 +754,7 @@ mod tests {
             Box::leak(Box::new(MeshCoreStorage::new(key, [1; 32])));
         let duty: &'static DutyLedger = Box::leak(Box::new(DutyLedger::new()));
         let stats: &'static StatsLedger = Box::leak(Box::new(StatsLedger::new()));
-        let mut run = Box::pin(forwarder_loop(
+        let mut run = core::pin::pin!(forwarder_loop(
             storage,
             key,
             1_000,

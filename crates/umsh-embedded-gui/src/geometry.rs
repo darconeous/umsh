@@ -255,39 +255,6 @@ impl Insets {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn r(x: i32, y: i32, w: u32, h: u32) -> Rect {
-        Rect::new(Point::new(x, y), Size::new(w, h))
-    }
-
-    #[test]
-    fn intersection_and_union() {
-        assert_eq!(
-            r(0, 0, 10, 10).intersection(&r(5, 5, 10, 10)),
-            Some(r(5, 5, 5, 5))
-        );
-        assert_eq!(r(0, 0, 10, 10).intersection(&r(10, 0, 5, 5)), None);
-        assert_eq!(r(-5, 0, 10, 10).union(&r(5, 5, 10, 10)), r(-5, 0, 20, 15));
-        assert_eq!(r(3, 3, 0, 0).union(&r(5, 5, 1, 1)), r(5, 5, 1, 1));
-    }
-
-    #[test]
-    fn insets() {
-        let pad = Insets {
-            left: 1,
-            right: 2,
-            top: 3,
-            bottom: 4,
-        };
-        assert_eq!(r(10, 10, 20, 20).inset(pad), r(11, 13, 17, 13));
-        assert_eq!(r(10, 10, 2, 2).inset(pad), r(11, 12, 0, 0));
-        assert_eq!(r(10, 10, 20, 20).outset(pad), r(9, 7, 23, 27));
-    }
-}
-
 /// One of the two directions content runs in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Axis {
@@ -329,5 +296,38 @@ impl Alignment {
     #[must_use]
     pub const fn new(x: Align, y: Align) -> Self {
         Self { x, y }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(x: i32, y: i32, w: u32, h: u32) -> Rect {
+        Rect::new(Point::new(x, y), Size::new(w, h))
+    }
+
+    #[test]
+    fn intersection_and_union() {
+        assert_eq!(
+            r(0, 0, 10, 10).intersection(&r(5, 5, 10, 10)),
+            Some(r(5, 5, 5, 5))
+        );
+        assert_eq!(r(0, 0, 10, 10).intersection(&r(10, 0, 5, 5)), None);
+        assert_eq!(r(-5, 0, 10, 10).union(&r(5, 5, 10, 10)), r(-5, 0, 20, 15));
+        assert_eq!(r(3, 3, 0, 0).union(&r(5, 5, 1, 1)), r(5, 5, 1, 1));
+    }
+
+    #[test]
+    fn insets() {
+        let pad = Insets {
+            left: 1,
+            right: 2,
+            top: 3,
+            bottom: 4,
+        };
+        assert_eq!(r(10, 10, 20, 20).inset(pad), r(11, 13, 17, 13));
+        assert_eq!(r(10, 10, 2, 2).inset(pad), r(11, 12, 0, 0));
+        assert_eq!(r(10, 10, 20, 20).outset(pad), r(9, 7, 23, 27));
     }
 }

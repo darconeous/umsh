@@ -1330,7 +1330,7 @@ impl DriverCore {
                 frame.nocca = false;
                 frame.nocca_until = None;
             }
-            self.pending_raw.extend(self.backlog.drain(..));
+            self.pending_raw.append(&mut self.backlog);
         }
         // The radio's own answer is the only authoritative name; the
         // transport's cached one does not follow a rename.
