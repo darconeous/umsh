@@ -6,8 +6,9 @@
 //!   inside the radio. DC-DC regulator.
 //! - **LR1121**: DIO5 and DIO6 drive the RF switch ([`RF_SWITCH_LR1121`]),
 //!   DIO3 the 3.0 V TCXO (LilyGoLib `setTCXO(3.0)`; Meshtastic
-//!   `LR11X0_DIO3_TCXO_VOLTAGE=3.0`). Sub-GHz on the high-power PA. LDO
-//!   regulator, RadioLib's LR11x0 default and what LilyGoLib runs.
+//!   `LR11X0_DIO3_TCXO_VOLTAGE=3.0`). Sub-GHz on the high-power PA. DC-DC
+//!   regulator, as Meshtastic runs it; LilyGoLib leaves RadioLib's LDO
+//!   default in place.
 use embassy_time::Delay;
 use esp_hal::gpio::{Input, Output};
 use lora_phy::{
@@ -91,7 +92,7 @@ pub async fn new_radio_kind(
                 lr1110::Config {
                     chip: Lr1121::with_pa(PaSelection::Hp),
                     tcxo_ctrl: Some(lr1110::TcxoCtrlVoltage::Ctrl3V0),
-                    use_dcdc: false,
+                    use_dcdc: true,
                     rx_boost: true,
                     rf_switch: Some(RF_SWITCH_LR1121),
                 },

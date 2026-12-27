@@ -405,7 +405,7 @@ SI4432) stops boot with `radio init failed`.
 |---|---|---|
 | TCXO | 3.0 V on DIO3 | 3.0 V on DIO3 |
 | RF switch | DIO2, inside the chip | DIO5 = TX, DIO6 = RX |
-| Regulator | DC-DC | LDO |
+| Regulator | DC-DC | DC-DC |
 | PA | −9 to +22 dBm | high-power PA, −9 to +22 dBm |
 | RX preamble setting | 8 symbols | 16 symbols |
 
