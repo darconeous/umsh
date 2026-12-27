@@ -4681,11 +4681,7 @@ async fn main(spawner: Spawner) {
         Some((lora, profile)) => {
             debug_log(format_args!("radio: {}", profile.model));
             let _ = RADIO_PROFILE.init(profile);
-            let rx_preamble_symbols = if cfg!(feature = "rx-preamble-32") {
-                32
-            } else {
-                profile.rx_preamble_symbols
-            };
+            let rx_preamble_symbols = profile.rx_preamble_symbols;
             spawner.spawn(radio_task(lora, rx_preamble_symbols).unwrap());
             #[cfg(feature = "rx-irq-stats")]
             spawner.spawn(rx_irq_stats_task(rx_preamble_symbols).unwrap());

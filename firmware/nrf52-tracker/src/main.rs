@@ -3875,21 +3875,9 @@ mod firmware {
         LoRa::uninitialized(kind, false, Delay)
     }
 
-    /// The preamble length the receiver is configured for.
-    ///
-    /// Hardware bring-up established that the LR1110 misses MeshCore-US
-    /// traffic with an 8-symbol RX setting even though the SX1262 does not.
-    const RX_PREAMBLE: u16 = if cfg!(feature = "rx-preamble-32") {
-        32
-    } else if cfg!(feature = "t1000e") {
-        16
-    } else {
-        8
-    };
-
     /// Owns the `lora_phy::LoRa` instance via the reconfigurable device
-    /// runner. TX uses MeshCore's 32-symbol SF7 preamble; existing per-radio
-    /// RX acquisition settings remain unchanged.
+    /// runner. TX uses MeshCore's 32-symbol SF7 preamble, and the receiver
+    /// is configured for the same length.
     ///
     /// The radio is brought up here rather than at boot, under a limit per
     /// attempt and retried on a backoff: every lora-phy command waits on
@@ -3914,10 +3902,8 @@ mod firmware {
         )
         .await;
         // Continuous RX for now: the nRF boards are hardware-proven in
-        // this mode, and preamble duty cycle (what the ESP32 SX1262
-        // boards run) should land here only with its own RF validation
-        // pass. The LR1110's 16-symbol acquisition would fall back to
-        // continuous against the 32-symbol preamble anyway.
+        // this mode, and preamble duty cycle should land here only with
+        // its own RF validation pass.
         #[cfg(feature = "t1000e")]
         let temperature = umsh_radio_loraphy::temperature::Lr1110Temperature;
         #[cfg(not(feature = "t1000e"))]
@@ -3926,7 +3912,7 @@ mod firmware {
             lora,
             &RADIO_CH,
             &DEVICE_CTL,
-            RX_PREAMBLE,
+            umsh_radio_loraphy::RX_PREAMBLE_SYMBOLS,
             TX_PREAMBLE_SYMBOLS,
             umsh_radio_loraphy::RxStrategy::Continuous,
             Some(&STATS),
@@ -3944,7 +3930,7 @@ mod firmware {
         loop {
             let now = umsh_radio_loraphy::irq_stats::RX_IRQ_STATS.snapshot();
             if last != Some(now) {
-                now.log(RX_PREAMBLE, debug_log);
+                now.log(umsh_radio_loraphy::RX_PREAMBLE_SYMBOLS, debug_log);
                 last = Some(now);
             }
             Timer::after_secs(1).await;

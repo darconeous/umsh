@@ -19,7 +19,8 @@ use lora_phy::{
     sx126x::{self, Sx126x, Sx1262},
 };
 use umsh_radio_loraphy::{
-    Channels, DeviceControl, DeviceSettings, EitherRadioKind, RxStrategy, TxRequest, device_runner,
+    Channels, DeviceControl, DeviceSettings, EitherRadioKind, RX_PREAMBLE_SYMBOLS, RxStrategy,
+    TxRequest, device_runner,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -162,7 +163,7 @@ fn kind(chip: &Rc<RefCell<Chip>>) -> Kind {
 
 #[test]
 fn either_chip_boots_receives_and_transmits() {
-    for (family, rx_preamble) in [(Family::Sx126x, 8), (Family::Lr11xx, 16)] {
+    for family in [Family::Sx126x, Family::Lr11xx] {
         let chip = Rc::new(RefCell::new(Chip {
             family,
             mode: Mode::Standby,
@@ -178,7 +179,7 @@ fn either_chip_boots_receives_and_transmits() {
             lora,
             channel,
             control,
-            rx_preamble,
+            RX_PREAMBLE_SYMBOLS,
             32,
             RxStrategy::Continuous,
             None,

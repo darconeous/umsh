@@ -289,10 +289,8 @@ map-autopilot = ["gui-autopilot", "map-tiles"]
 # program counter.
 gui-profile = ["gui-autopilot", "debug-log"]
 # RX measurement: log the radio's receive IRQ counts on the wired output
-# stream. `rx-preamble-32` sets the receiver's preamble length to the 32
-# symbols UMSH transmits.
+# stream.
 rx-irq-stats = ["debug-log", "umsh-radio-loraphy/rx-irq-stats"]
-rx-preamble-32 = []
 # Duty-cycled RX, for measuring it: the SX126x sleeps between short windows.
 rx-duty-cycle = []
 

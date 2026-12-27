@@ -659,11 +659,11 @@ The LR1110 `WriteBuffer` command (`0x0109`) is documented as `[opcode_hi, opcode
 
 `LoRa::process_irq_event()` calls the LR1110 `GetIrqStatus` command with `clear_interrupts = false`. The DIO1 interrupt line therefore **remains asserted** after `process_irq_event` returns. If the next call to `wait_for_irq` relies on a falling/rising edge detect (GPIOTE in edge mode), it will return immediately on every iteration, spinning the CPU and preventing any real RX work. Fix: always call `lora.clear_irq_status().await` immediately after every `process_irq_event` call.
 
-### Preamble configuration: RX requires at least 16; MeshCore TX uses 32
+### Preamble configuration: 32 for RX and TX
 
-The LR1110 requires a preamble length of at least **16** symbols for reliable packet detection with the LoRa modem configured for SF7 / 62.5 kHz / CR 4/5. Using the SX126x default of 8 symbols produces intermittent or zero packet detection. The successful bring-up test used `preamble_length = 16` in both the RX and TX packet-parameter structs.
+The receiver's preamble length should match the sender's, or the longest expected where senders vary. Set shorter, the LR1110 detects one preamble more than once: at SF10 / 500 kHz against a 32-symbol preamble, a setting of 16 detects each frame twice, and 32 detects it once. With 8, the SX126x default, detection at SF7 / 62.5 kHz / CR 4/5 is intermittent or absent.
 
-MeshCore v1.16 and later transmit a 32-symbol preamble at SF7-SF8. Current UMSH MeshCore-compatible profiles therefore use `preamble_length = 32` for TX while preserving the existing hardware-tested RX settings: 16 on LR1110 and 8 on SX126x.
+UMSH transmits a 32-symbol preamble in every profile, and MeshCore v1.16 and later transmit one at SF7–SF8. Both the RX and TX packet parameters therefore use `preamble_length = 32` (`RX_PREAMBLE_SYMBOLS` in `umsh-radio-loraphy`).
 
 ### lora.rx()-in-select is unsafe for LR1110
 

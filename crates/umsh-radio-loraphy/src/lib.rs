@@ -70,6 +70,15 @@ pub use either::EitherRadioKind;
 use irq_stats::{RX_IRQ_STATS, RxIrq, RxIrqTracker};
 use temperature::{NoTemperature, TemperatureSensor};
 
+/// The preamble length an SX126x or LR11xx receiver is configured for: the
+/// 32 symbols UMSH transmits.
+///
+/// The chip restarts its detection periodically, by this length, so the
+/// SX1262 datasheet (6.1.1.1) wants it equal to the sender's, or the longest
+/// expected where senders vary. Set shorter, the chip detects one preamble
+/// repeatedly.
+pub const RX_PREAMBLE_SYMBOLS: u16 = 32;
+
 /// What a board's firmware needs to know about the radio it found: the
 /// host-visible model and limits, and the receive setting that suits
 /// the chip. A board with one possible chip has one of these as a
@@ -91,8 +100,7 @@ pub struct RadioProfile {
 }
 
 impl RadioProfile {
-    /// An SX1262: its PA's −9..22 dBm, and the 8-symbol RX setting
-    /// hardware-proven on every SX1262 board.
+    /// An SX1262: its PA's −9..22 dBm.
     pub const fn sx1262(model: &'static str) -> Self {
         Self {
             model,
@@ -100,13 +108,12 @@ impl RadioProfile {
             max_tx_power_dbm: 22,
             freq_khz_min: 150_000,
             freq_khz_max: 960_000,
-            rx_preamble_symbols: 8,
+            rx_preamble_symbols: RX_PREAMBLE_SYMBOLS,
         }
     }
 
     /// An LR11xx transmitting on its sub-GHz high-power PA (−9..22 dBm
-    /// in the driver). It needs 16 RX preamble symbols: the T1000-E's
-    /// LR1110 missed MeshCore-US traffic with 8.
+    /// in the driver).
     pub const fn lr11xx_hp(model: &'static str) -> Self {
         Self {
             model,
@@ -114,7 +121,7 @@ impl RadioProfile {
             max_tx_power_dbm: 22,
             freq_khz_min: 150_000,
             freq_khz_max: 960_000,
-            rx_preamble_symbols: 16,
+            rx_preamble_symbols: RX_PREAMBLE_SYMBOLS,
         }
     }
 }
@@ -1728,9 +1735,8 @@ async fn sleep_radio<RK: RadioKind, DLY: embedded_hal_async::delay::DelayNs>(
 /// on and IQ normal, matching what MeshCore transmits.
 ///
 /// `rx_preamble_symbols` stays a caller decision because it is a
-/// property of the receiving chip rather than the profile: 8 suffices on
-/// an SX126x, while the LR1110 needs the full transmitted length to
-/// detect reliably.
+/// property of the receiving chip rather than the profile:
+/// [`RX_PREAMBLE_SYMBOLS`] on an SX126x or LR11xx.
 ///
 /// Returns `(ModulationParams, rx_PacketParams, tx_PacketParams)`.
 pub fn profile_params<RK, DLY>(
@@ -1950,8 +1956,8 @@ mod tests {
         }
     }
 
-    /// The LR1110's 16-symbol acquisition leaves no sleep budget
-    /// against a 32-symbol preamble: fall back to continuous RX.
+    /// Needing 16 symbols in one window leaves no sleep budget against a
+    /// 32-symbol preamble: fall back to continuous RX.
     #[test]
     fn duty_cycle_falls_back_when_preamble_too_short() {
         assert!(matches!(
