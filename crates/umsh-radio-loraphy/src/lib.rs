@@ -1228,57 +1228,53 @@ pub enum RxStrategy {
     /// (SX126x, LR11xx). An SX127x rejects it with
     /// `DutyCycleUnsupported` at RX setup, so the runner never gets it
     /// listening—SX127x boards must pass [`RxStrategy::Continuous`].
-    PreambleDutyCycle,
+    ///
+    /// `detect_symbols` is how much of a preamble one window must hold for
+    /// the chip to detect it. It sizes the windows only: the preamble
+    /// length the receiver is configured for is the runner's `rx_preamble`,
+    /// which the SX126x datasheet (6.1.1.1) wants equal to the sender's.
+    PreambleDutyCycle { detect_symbols: u16 },
 }
 
 /// One `SetRxDutyCycle` timer unit is 15.625 µs (24-bit registers).
 const DUTY_CYCLE_UNIT_NS: u64 = 15_625;
 
-/// Time the SX126x spends restarting its TCXO on each duty-cycle wake,
-/// mirroring lora-phy's `BRD_TCXO_WAKEUP_TIME` (5 ms since fork rev
-/// bddfba7a, not exported—keep the two in lockstep). Each RX window
-/// is inflated by this much so the sniff window survives even if the
-/// chip bills the TCXO settling time against `rx_time`; if the chip
-/// instead settles before starting the window timer, the extra is a
-/// small power cost, never a missed frame.
-const TCXO_WAKEUP_NS: u64 = 5_000_000;
+/// Time an SX126x is deaf between the end of its sleep timer and the start
+/// of the next RX window, beyond the sleep itself: the TCXO's start-up,
+/// which the chip adds between the two (datasheet 13.1.7), and about 1 ms
+/// for saving and restoring its context and locking the PLL. The first part
+/// mirrors lora-phy's `BRD_TCXO_WAKEUP_TIME`, which it does not export.
+const WAKE_NS: u64 = 5_000_000 + 1_000_000;
 
-/// Pick the RX mode for a strategy at the given modulation settings.
+/// Symbols at the start of each window allowed for the receiver to settle.
+const SETTLE_SYMS: u64 = 2;
+
+/// Pick the RX mode for duty-cycled listening at the given modulation.
 ///
-/// The duty-cycle windows treat `rx_preamble` (the receiver's configured
-/// acquisition length) as the number of preamble symbols that must land
-/// inside a single RX window for reliable detection. With
-/// `rx = rx_preamble + 1` symbols awake and
-/// `sleep = tx_preamble - 2*rx_preamble - 1` symbols asleep, the worst
-/// preamble alignment still puts `rx_preamble` symbols in one window
-/// with a symbol to spare: a preamble that starts too late in one
-/// window meets the next one after `sleep + rx` symbols, leaving
-/// `tx_preamble - sleep - rx - 1 >= rx_preamble` symbols of it to hear.
-/// (The chip's detector actually fires on fewer symbols than the full
-/// acquisition length, so the real margin is wider.)
+/// `detect_symbols` preamble symbols must land in one window, wherever the
+/// preamble starts. The window is that many symbols, one for alignment, and
+/// [`SETTLE_SYMS`]. A preamble that starts too late to be detected in one
+/// window has lost fewer than `detect_symbols + 1` symbols to it, so the
+/// chip may then be deaf for
+/// `tx_preamble - 2 * detect_symbols - 1 - SETTLE_SYMS` symbols and still
+/// hear enough of it in the next. The sleep timer gets that less
+/// [`WAKE_NS`], which is deaf time too.
 ///
-/// Falls back to continuous RX when the TX preamble is too short to
-/// leave any sleep (`tx_preamble < 2*rx_preamble + 2`—the LR1110's
-/// 16-symbol acquisition against the 32-symbol MeshCore preamble lands
-/// here) or when a window overflows the chip's 24-bit timers.
+/// Falls back to continuous RX when that leaves no sleep, or when a window
+/// overflows the chip's 24-bit timers.
 pub fn duty_cycle_rx_mode(
     sf: SpreadingFactor,
     bw: Bandwidth,
-    rx_preamble: u16,
+    detect_symbols: u16,
     tx_preamble: u16,
 ) -> RxMode {
-    let det = rx_preamble as u64;
-    let tx = tx_preamble as u64;
-    if tx < 2 * det + 2 {
-        return RxMode::Continuous;
-    }
-    let rx_syms = det + 1;
-    let sleep_syms = tx - 2 * det - 1;
-
+    let det = u64::from(detect_symbols);
     // Symbol duration in nanoseconds: t_sym = 2^SF / BW.
     let t_sym_ns = (1u64 << sf_value(sf)) * 1_000_000_000 / bw_value_hz(bw) as u64;
-    let rx_time = (rx_syms * t_sym_ns + TCXO_WAKEUP_NS) / DUTY_CYCLE_UNIT_NS;
-    let sleep_time = sleep_syms * t_sym_ns / DUTY_CYCLE_UNIT_NS;
+    let deaf_syms = u64::from(tx_preamble).saturating_sub(2 * det + 1 + SETTLE_SYMS);
+    let sleep_ns = (deaf_syms * t_sym_ns).saturating_sub(WAKE_NS);
+    let rx_time = (det + 1 + SETTLE_SYMS) * t_sym_ns / DUTY_CYCLE_UNIT_NS;
+    let sleep_time = sleep_ns / DUTY_CYCLE_UNIT_NS;
     if rx_time > 0x00FF_FFFF || sleep_time > 0x00FF_FFFF || sleep_time == 0 {
         return RxMode::Continuous;
     }
@@ -1533,8 +1529,8 @@ where
 
         let rx_mode = match rx_strategy {
             RxStrategy::Continuous => RxMode::Continuous,
-            RxStrategy::PreambleDutyCycle => {
-                duty_cycle_rx_mode(active.sf, active.bw, rx_preamble, tx_preamble)
+            RxStrategy::PreambleDutyCycle { detect_symbols } => {
+                duty_cycle_rx_mode(active.sf, active.bw, detect_symbols, tx_preamble)
             }
         };
 
@@ -1912,42 +1908,45 @@ mod tests {
         assert_eq!(radio.ack_timing().deadline_ms, 89);
     }
 
-    /// The shipping SX1262 configuration: 8-symbol acquisition against
-    /// the 32-symbol MeshCore TX preamble at SF7/125 kHz.
+    /// The default profile's modulation, SF10/500 kHz: a 2.048 ms symbol.
     #[test]
-    fn duty_cycle_sf7_bw125() {
+    fn duty_cycle_sf10_bw500() {
         let params = expect_duty_cycle(duty_cycle_rx_mode(
-            SpreadingFactor::_7,
-            Bandwidth::_125KHz,
+            SpreadingFactor::_10,
+            Bandwidth::_500KHz,
             8,
             32,
         ));
-        // t_sym = 1.024 ms. RX window: 9 symbols + the 5 ms TCXO
-        // wake = 14.216 ms; sleep: 15 symbols = 15.36 ms—in units of
-        // 15.625 µs.
-        assert_eq!(params.rx_time, 909);
-        assert_eq!(params.sleep_time, 983);
+        // 11 symbols awake = 22.528 ms. 13 deaf = 26.624 ms, 6 ms of it
+        // waking up. In units of 15.625 µs.
+        assert_eq!(params.rx_time, 1441);
+        assert_eq!(params.sleep_time, 1319);
     }
 
-    /// Worst-case preamble alignment still lands a full acquisition
-    /// window inside one RX slot, across the whole parameter space.
+    /// However a preamble falls across the windows, one of them holds
+    /// enough of it.
     #[test]
-    fn duty_cycle_worst_case_alignment_is_covered() {
-        for (det, tx) in [(4u64, 16u64), (8, 32), (8, 20), (12, 32)] {
-            if tx < 2 * det + 2 {
-                continue;
-            }
-            let rx_syms = det + 1;
-            let sleep_syms = tx - 2 * det - 1;
-            // A preamble that starts too late for one window (more than
-            // `rx - det` symbols in) meets the next window after
-            // `sleep + rx` symbols and must still have `det` symbols
-            // left to hear. The sizing is boundary-exact: the two
-            // coverage paths overlap by the one extra RX symbol, and
-            // the real-world margin comes from the chip's detector
-            // firing on fewer than `det` symbols plus the TCXO
-            // inflation of the RX window.
-            assert!(sleep_syms + rx_syms + det <= tx);
+    fn duty_cycle_covers_every_alignment() {
+        let t_sym_ns = 2_048_000u64;
+        let params = expect_duty_cycle(duty_cycle_rx_mode(
+            SpreadingFactor::_10,
+            Bandwidth::_500KHz,
+            8,
+            32,
+        ));
+        let awake = u64::from(params.rx_time) * DUTY_CYCLE_UNIT_NS;
+        let cycle = awake + u64::from(params.sleep_time) * DUTY_CYCLE_UNIT_NS + WAKE_NS;
+        let settle = SETTLE_SYMS * t_sym_ns;
+        for start in (0..cycle).step_by(100_000) {
+            let end = start + 32 * t_sym_ns;
+            let best = (0..3)
+                .map(|n| {
+                    let from = (n * cycle + settle).max(start);
+                    (n * cycle + awake).min(end).saturating_sub(from)
+                })
+                .max()
+                .unwrap();
+            assert!(best >= 8 * t_sym_ns, "start {start}: {best}");
         }
     }
 

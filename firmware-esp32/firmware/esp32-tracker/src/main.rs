@@ -2086,7 +2086,11 @@ async fn radio_task(mut lora: board_radio::Radio, rx_preamble_symbols: u16) {
         &DEVICE_CTL,
         rx_preamble_symbols,
         TX_PREAMBLE_SYMBOLS,
-        RxStrategy::Continuous,
+        if cfg!(feature = "rx-duty-cycle") {
+            RxStrategy::PreambleDutyCycle { detect_symbols: 8 }
+        } else {
+            RxStrategy::Continuous
+        },
         Some(&STATS),
         umsh_hal::EmbassyClock,
     )

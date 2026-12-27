@@ -293,6 +293,8 @@ gui-profile = ["gui-autopilot", "debug-log"]
 # symbols UMSH transmits.
 rx-irq-stats = ["debug-log", "umsh-radio-loraphy/rx-irq-stats"]
 rx-preamble-32 = []
+# Duty-cycled RX, for measuring it: the SX126x sleeps between short windows.
+rx-duty-cycle = ["rx-preamble-32"]
 
 [[bin]]
 name = "firmware-tbeam-supreme"
