@@ -5340,6 +5340,7 @@ pub struct UlcpManagedPropertyIds {
     pub phy_enabled: u32,
     pub frequency: u32,
     pub transmit_power: u32,
+    pub duty_cycled_rx: u32,
     pub lora_bandwidth: u32,
     pub lora_spreading_factor: u32,
     pub lora_coding_rate: u32,
@@ -5457,6 +5458,7 @@ pub fn ulcp_managed_property_ids() -> UlcpManagedPropertyIds {
         phy_enabled: prop::PHY_ENABLED,
         frequency: prop::PHY_FREQ,
         transmit_power: prop::PHY_TX_POWER,
+        duty_cycled_rx: prop::PHY_DUTY_CYCLED_RX,
         lora_bandwidth: prop::PHY_LORA_BW,
         lora_spreading_factor: prop::PHY_LORA_SF,
         lora_coding_rate: prop::PHY_LORA_CR,
@@ -5607,6 +5609,8 @@ pub fn ulcp_category_properties(
                 has(cap::PHY_DUTY_LIMIT),
                 &[prop::PHY_DUTY_NOW, prop::PHY_DUTY_LIMIT],
             );
+            // No capability names it: older firmware answers with a status.
+            when(true, &[prop::PHY_DUTY_CYCLED_RX]);
         }
         UlcpManageCategory::Statistics => {
             when(
@@ -6186,6 +6190,9 @@ pub struct UlcpDevicePropertiesRecord {
     pub phy_enabled: Option<bool>,
     pub frequency_khz: Option<u32>,
     pub transmit_power_dbm: Option<i8>,
+    /// `PROP_PHY_DUTY_CYCLED_RX`: whether the radio sleeps between
+    /// listening windows.
+    pub duty_cycled_rx: Option<bool>,
     pub bandwidth_hz: Option<u32>,
     pub spreading_factor: Option<u8>,
     pub coding_rate_denom: Option<u8>,
@@ -6456,6 +6463,7 @@ pub fn inspect_ulcp_properties(
         phy_enabled: optional_value(at, prop::PHY_ENABLED, decode_bool),
         frequency_khz: optional_value(at, prop::PHY_FREQ, decode_u32),
         transmit_power_dbm: optional_value(at, prop::PHY_TX_POWER, decode_i8),
+        duty_cycled_rx: optional_value(at, prop::PHY_DUTY_CYCLED_RX, decode_bool),
         bandwidth_hz: optional_value(at, prop::PHY_LORA_BW, decode_u32),
         spreading_factor: optional_value(at, prop::PHY_LORA_SF, decode_u8),
         coding_rate_denom: optional_value(at, prop::PHY_LORA_CR, decode_u8),
@@ -6675,6 +6683,7 @@ pub fn ulcp_dirty_writes(
                 .to_le_bytes()
                 .to_vec(),
             prop::PHY_TX_POWER => vec![desired.transmit_power_dbm.ok_or_else(missing)? as u8],
+            prop::PHY_DUTY_CYCLED_RX => vec![desired.duty_cycled_rx.ok_or_else(missing)? as u8],
             prop::PHY_LORA_BW => desired
                 .bandwidth_hz
                 .ok_or_else(missing)?
@@ -14378,6 +14387,7 @@ mod tests {
                 prop::PHY_LORA_CR,
                 prop::PHY_DUTY_NOW,
                 prop::PHY_DUTY_LIMIT,
+                prop::PHY_DUTY_CYCLED_RX,
             ]
         );
         assert_eq!(
@@ -14542,7 +14552,12 @@ mod tests {
         let caps = encoded_capabilities(&[cap::REPEATER, cap::IDENT, cap::DEV_IDENTITY]);
         assert_eq!(
             ulcp_category_properties(UlcpManageCategory::Radio, caps.clone()).unwrap(),
-            vec![prop::PHY_ENABLED, prop::PHY_FREQ, prop::PHY_TX_POWER],
+            vec![
+                prop::PHY_ENABLED,
+                prop::PHY_FREQ,
+                prop::PHY_TX_POWER,
+                prop::PHY_DUTY_CYCLED_RX,
+            ],
             "a device without CAP_PHY_LORA is not asked for a modem profile"
         );
         assert!(

@@ -268,6 +268,23 @@ class ManageEditorsTest {
 
     // --- Radio ------------------------------------------------------------
 
+    /** Duty-cycled receive strands nobody, so Apply writes it without asking. */
+    @Test
+    fun dutyCycledReceiveAppliesWithoutAsking() {
+        val runtime = runtime()
+        val probe = probe(runtime, ManageTarget.Peer(TALLAC))
+        show(runtime, Destination.Peers, tallac(UlcpManageCategory.RADIO))
+        waitForTag(Tags.MANAGE_CATEGORY)
+        refreshed(probe, UlcpManageCategory.RADIO)
+        val before = radioDraft(probe)!!.dutyCycledRx
+        assertTrue(before.known)
+        click(Tags.manageProperty(before.propertyId))
+        click(Tags.MANAGE_APPLY)
+        waitFor { radioDraft(probe)?.dutyCycledRx?.reported == !before.reported && !probe.view.value.busy }
+        assertFalse(present(Tags.CONFIRM_DIALOG))
+        probe.release()
+    }
+
     /**
      * Boards 3–5 on Tallac Ridge: an edit turns Refresh into Apply; Back
      * asks with all three answers, Keep editing stays; Apply asks about

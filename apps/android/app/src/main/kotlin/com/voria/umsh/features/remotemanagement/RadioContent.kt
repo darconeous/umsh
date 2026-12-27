@@ -100,6 +100,17 @@ internal fun ColumnScope.RadioContent(page: CategoryPage, onEdit: ((MobileManage
         ) { value -> edit { it.copy(codingRate = it.codingRate.copy(value = value)) } }
     }
 
+    if (draft?.dutyCycledRx?.known == true) {
+        SectionHeader(stringResource(R.string.manage_radio_section_receive))
+        ToggleRow(
+            title = stringResource(R.string.manage_radio_duty_cycled),
+            field = draft.dutyCycledRx,
+            problem = problems[draft.dutyCycledRx.propertyId],
+            tag = Tags.manageProperty(PropertyIds.all.dutyCycledRx),
+        ) { on -> edit { it.copy(dutyCycledRx = it.dutyCycledRx.copy(value = on)) } }
+        SectionFooter(stringResource(R.string.manage_radio_duty_cycled_footer))
+    }
+
     SectionHeader(stringResource(R.string.manage_radio_section_transmit))
     IntegerRow(
         title = stringResource(R.string.manage_radio_power),

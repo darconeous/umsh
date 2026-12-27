@@ -23472,6 +23472,11 @@ public struct MobileRadioDraft: Equatable, Hashable {
     public var readingRevision: UInt64
     public var enabled: MobileToggleField
     public var frequencyKhz: MobileIntegerField
+    /**
+     * Unknown on a device that does not have the setting. One whose radio
+     * cannot do it reports `false` and refuses `true`.
+     */
+    public var dutyCycledRx: MobileToggleField
     public var transmitPowerDbm: MobileIntegerField
     /**
      * In hertz.
@@ -23486,7 +23491,11 @@ public struct MobileRadioDraft: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(readingRevision: UInt64, enabled: MobileToggleField, frequencyKhz: MobileIntegerField, transmitPowerDbm: MobileIntegerField,
+    public init(readingRevision: UInt64, enabled: MobileToggleField, frequencyKhz: MobileIntegerField,
+        /**
+         * Unknown on a device that does not have the setting. One whose radio
+         * cannot do it reports `false` and refuses `true`.
+         */dutyCycledRx: MobileToggleField, transmitPowerDbm: MobileIntegerField,
         /**
          * In hertz.
          */bandwidth: MobileChoiceField, spreadingFactor: MobileChoiceField,
@@ -23496,6 +23505,7 @@ public struct MobileRadioDraft: Equatable, Hashable {
         self.readingRevision = readingRevision
         self.enabled = enabled
         self.frequencyKhz = frequencyKhz
+        self.dutyCycledRx = dutyCycledRx
         self.transmitPowerDbm = transmitPowerDbm
         self.bandwidth = bandwidth
         self.spreadingFactor = spreadingFactor
@@ -23522,6 +23532,7 @@ public struct FfiConverterTypeMobileRadioDraft: FfiConverterRustBuffer {
                 readingRevision: FfiConverterUInt64.read(from: &buf),
                 enabled: FfiConverterTypeMobileToggleField.read(from: &buf),
                 frequencyKhz: FfiConverterTypeMobileIntegerField.read(from: &buf),
+                dutyCycledRx: FfiConverterTypeMobileToggleField.read(from: &buf),
                 transmitPowerDbm: FfiConverterTypeMobileIntegerField.read(from: &buf),
                 bandwidth: FfiConverterTypeMobileChoiceField.read(from: &buf),
                 spreadingFactor: FfiConverterTypeMobileChoiceField.read(from: &buf),
@@ -23534,6 +23545,7 @@ public struct FfiConverterTypeMobileRadioDraft: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.readingRevision, into: &buf)
         FfiConverterTypeMobileToggleField.write(value.enabled, into: &buf)
         FfiConverterTypeMobileIntegerField.write(value.frequencyKhz, into: &buf)
+        FfiConverterTypeMobileToggleField.write(value.dutyCycledRx, into: &buf)
         FfiConverterTypeMobileIntegerField.write(value.transmitPowerDbm, into: &buf)
         FfiConverterTypeMobileChoiceField.write(value.bandwidth, into: &buf)
         FfiConverterTypeMobileChoiceField.write(value.spreadingFactor, into: &buf)
@@ -30268,6 +30280,11 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
     public var phyEnabled: Bool?
     public var frequencyKhz: UInt32?
     public var transmitPowerDbm: Int8?
+    /**
+     * `PROP_PHY_DUTY_CYCLED_RX`: whether the radio sleeps between
+     * listening windows.
+     */
+    public var dutyCycledRx: Bool?
     public var bandwidthHz: UInt32?
     public var spreadingFactor: UInt8?
     public var codingRateDenom: UInt8?
@@ -30495,7 +30512,11 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
          */illuminanceMillilux: UInt32?,
         /**
          * Tenths of kelvin; inner None is an unavailable sensor.
-         */temperatures: [UInt16?]?, temperatureNames: [String]?, phyEnabled: Bool?, frequencyKhz: UInt32?, transmitPowerDbm: Int8?, bandwidthHz: UInt32?, spreadingFactor: UInt8?, codingRateDenom: UInt8?, dutyCycleNow: UInt16?,
+         */temperatures: [UInt16?]?, temperatureNames: [String]?, phyEnabled: Bool?, frequencyKhz: UInt32?, transmitPowerDbm: Int8?,
+        /**
+         * `PROP_PHY_DUTY_CYCLED_RX`: whether the radio sleeps between
+         * listening windows.
+         */dutyCycledRx: Bool?, bandwidthHz: UInt32?, spreadingFactor: UInt8?, codingRateDenom: UInt8?, dutyCycleNow: UInt16?,
         /**
          * `PROP_PHY_RX_DUTY`: the share of the past hour other transmitters
          * occupied the channel, on the scale of `duty_cycle_now`.
@@ -30643,6 +30664,7 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
         self.phyEnabled = phyEnabled
         self.frequencyKhz = frequencyKhz
         self.transmitPowerDbm = transmitPowerDbm
+        self.dutyCycledRx = dutyCycledRx
         self.bandwidthHz = bandwidthHz
         self.spreadingFactor = spreadingFactor
         self.codingRateDenom = codingRateDenom
@@ -30755,6 +30777,7 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
                 phyEnabled: FfiConverterOptionBool.read(from: &buf),
                 frequencyKhz: FfiConverterOptionUInt32.read(from: &buf),
                 transmitPowerDbm: FfiConverterOptionInt8.read(from: &buf),
+                dutyCycledRx: FfiConverterOptionBool.read(from: &buf),
                 bandwidthHz: FfiConverterOptionUInt32.read(from: &buf),
                 spreadingFactor: FfiConverterOptionUInt8.read(from: &buf),
                 codingRateDenom: FfiConverterOptionUInt8.read(from: &buf),
@@ -30853,6 +30876,7 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
         FfiConverterOptionBool.write(value.phyEnabled, into: &buf)
         FfiConverterOptionUInt32.write(value.frequencyKhz, into: &buf)
         FfiConverterOptionInt8.write(value.transmitPowerDbm, into: &buf)
+        FfiConverterOptionBool.write(value.dutyCycledRx, into: &buf)
         FfiConverterOptionUInt32.write(value.bandwidthHz, into: &buf)
         FfiConverterOptionUInt8.write(value.spreadingFactor, into: &buf)
         FfiConverterOptionUInt8.write(value.codingRateDenom, into: &buf)
@@ -31743,6 +31767,7 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
     public var phyEnabled: UInt32
     public var frequency: UInt32
     public var transmitPower: UInt32
+    public var dutyCycledRx: UInt32
     public var loraBandwidth: UInt32
     public var loraSpreadingFactor: UInt32
     public var loraCodingRate: UInt32
@@ -31838,7 +31863,7 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         /**
          * `PROP_HOST_KEY`, which a host empties across the mesh to revoke
          * a radio it left holding its identity.
-         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, resetReason: UInt32, panicMessage: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32, limits: UInt32,
+         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, dutyCycledRx: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, resetReason: UInt32, panicMessage: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32, limits: UInt32,
         /**
          * Write-only: never read, cached or echoed.
          */limitsPin: UInt32) {
@@ -31867,6 +31892,7 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         self.phyEnabled = phyEnabled
         self.frequency = frequency
         self.transmitPower = transmitPower
+        self.dutyCycledRx = dutyCycledRx
         self.loraBandwidth = loraBandwidth
         self.loraSpreadingFactor = loraSpreadingFactor
         self.loraCodingRate = loraCodingRate
@@ -31995,6 +32021,7 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
                 phyEnabled: FfiConverterUInt32.read(from: &buf),
                 frequency: FfiConverterUInt32.read(from: &buf),
                 transmitPower: FfiConverterUInt32.read(from: &buf),
+                dutyCycledRx: FfiConverterUInt32.read(from: &buf),
                 loraBandwidth: FfiConverterUInt32.read(from: &buf),
                 loraSpreadingFactor: FfiConverterUInt32.read(from: &buf),
                 loraCodingRate: FfiConverterUInt32.read(from: &buf),
@@ -32109,6 +32136,7 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.phyEnabled, into: &buf)
         FfiConverterUInt32.write(value.frequency, into: &buf)
         FfiConverterUInt32.write(value.transmitPower, into: &buf)
+        FfiConverterUInt32.write(value.dutyCycledRx, into: &buf)
         FfiConverterUInt32.write(value.loraBandwidth, into: &buf)
         FfiConverterUInt32.write(value.loraSpreadingFactor, into: &buf)
         FfiConverterUInt32.write(value.loraCodingRate, into: &buf)

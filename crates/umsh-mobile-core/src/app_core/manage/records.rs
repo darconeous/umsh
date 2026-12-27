@@ -569,6 +569,9 @@ pub struct MobileRadioDraft {
     pub reading_revision: u64,
     pub enabled: MobileToggleField,
     pub frequency_khz: MobileIntegerField,
+    /// Unknown on a device that does not have the setting. One whose radio
+    /// cannot do it reports `false` and refuses `true`.
+    pub duty_cycled_rx: MobileToggleField,
     pub transmit_power_dbm: MobileIntegerField,
     /// In hertz.
     pub bandwidth: MobileChoiceField,

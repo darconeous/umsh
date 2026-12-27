@@ -691,7 +691,7 @@ fn radio_config() -> SessionConfig {
             sf: profiles::DEFAULT.sf,
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
-            duty_cycled_rx: false,
+            duty_cycled_rx: true,
         },
         default_duty_limit: 0xFFFF,
         // One ledger per air, for as long as the process runs.

@@ -1849,6 +1849,9 @@
     "Duty-cycle limit" : {
 
     },
+    "Duty-cycled receive" : {
+
+    },
     "Each interval is a minimum: periods run a little longer at random, so devices on the same schedule do not all transmit at once." : {
 
     },
@@ -3933,7 +3936,7 @@
       "comment" : "Radio connection step: carrying mesh traffic."
     },
     "Receive" : {
-
+      "comment" : "Header over how a radio listens. The counterpart of Transmit."
     },
     "Receive filters" : {
       "comment" : "Row label: how many receive filters the radio holds for this phone."
@@ -6503,6 +6506,9 @@
 
     },
     "Used to suggest routing regions for a device from where it is." : {
+
+    },
+    "Uses less power, but can miss MeshCore packets." : {
 
     },
     "Version" : {

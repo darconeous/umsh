@@ -209,7 +209,7 @@ private fun KeyTableHeader(title: String, count: Int?, capacity: Int?, tag: Stri
 }
 
 @Composable
-private fun SectionFooter(text: String) {
+internal fun SectionFooter(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,

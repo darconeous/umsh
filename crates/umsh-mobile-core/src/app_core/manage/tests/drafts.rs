@@ -133,6 +133,7 @@ impl Fixture {
                 phy_enabled: Some(true),
                 frequency_khz: Some(preset.frequency_khz),
                 transmit_power_dbm: Some(14),
+                duty_cycled_rx: Some(true),
                 bandwidth_hz: Some(preset.bandwidth_hz),
                 spreading_factor: Some(preset.spreading_factor),
                 coding_rate_denom: Some(preset.coding_rate_denom),
@@ -1227,6 +1228,37 @@ fn a_radio_change_that_can_strand_warns_across_the_mesh_only() {
     draft.transmit_power_dbm.value = 20;
     draft.duty_limit.value = Some(655);
     assert_eq!(judged(&device, wrap_radio(draft)).warning, None);
+}
+
+/// It changes how the radio listens and not what it can hear, so it is one
+/// write: no warning, and no turning the radio off around it.
+#[test]
+fn duty_cycled_receive_is_one_unwarned_write() {
+    let device = Fixture::new(MESH).record();
+    let mut draft = radio(&device);
+    assert!(draft.duty_cycled_rx.known && draft.duty_cycled_rx.value);
+    draft.duty_cycled_rx.value = false;
+    assert_eq!(
+        judged(&device, wrap_radio(draft.clone())).warning,
+        None,
+        "nobody is stranded"
+    );
+    let prepared = draft::prepare(&device, wrap_radio(draft)).unwrap();
+    assert_eq!(prepared.dirty, vec![prop::PHY_DUTY_CYCLED_RX]);
+    let writes = crate::ulcp::ulcp_dirty_writes(prepared.desired, prepared.dirty).unwrap();
+    assert_eq!(
+        writes
+            .into_iter()
+            .map(|write| (write.property_id, write.value))
+            .collect::<Vec<_>>(),
+        vec![(prop::PHY_DUTY_CYCLED_RX, vec![0])]
+    );
+
+    // Older firmware has no such setting, and the app leaves the row out.
+    let mut older = Fixture::new(MESH);
+    older.held.duty_cycled_rx = None;
+    older.refused = vec![prop::PHY_DUTY_CYCLED_RX];
+    assert!(!radio(&older.record()).duty_cycled_rx.known);
 }
 
 // MARK: Network

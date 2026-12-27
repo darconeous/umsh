@@ -186,6 +186,20 @@ struct RemoteRadioEditor: View {
             }
         }
 
+        if fields.dutyCycledRx.known {
+            Section {
+                RemoteToggleField(
+                    "Duty-cycled receive",
+                    field: draft.dutyCycledRx,
+                    problem: problems[fields.dutyCycledRx.propertyId]
+                )
+            } header: {
+                Text("Receive", comment: "Header over how a radio listens. The counterpart of Transmit.")
+            } footer: {
+                Text("Uses less power, but can miss MeshCore packets.")
+            }
+        }
+
         Section {
             RemoteIntegerField(
                 "Transmit power",

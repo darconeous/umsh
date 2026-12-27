@@ -2979,6 +2979,12 @@
     <string name="manage_radio_coding_rate">Coding rate</string>
     <!-- Radio: a LoRa coding rate, such as 4/5. -->
     <string name="manage_radio_cr">4/<xliff:g id="denominator" example="5">%1$d</xliff:g></string>
+    <!-- Radio: section header over how the radio listens. The counterpart of Transmit. -->
+    <string name="manage_radio_section_receive">Receive</string>
+    <!-- Radio: whether the radio sleeps between short listening windows. -->
+    <string name="manage_radio_duty_cycled">Duty-cycled receive</string>
+    <!-- Radio: under Duty-cycled receive. "MeshCore" is a mesh protocol's name and stays. -->
+    <string name="manage_radio_duty_cycled_footer">Uses less power, but can miss MeshCore packets.</string>
     <!-- Radio: section header over transmit power and the transmit limit. -->
     <string name="manage_radio_section_transmit">Transmit</string>
     <!-- Radio: the transmit power field. -->

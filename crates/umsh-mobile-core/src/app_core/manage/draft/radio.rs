@@ -16,6 +16,7 @@ pub(super) fn build(source: &Source<'_>) -> MobileRadioDraft {
         reading_revision: source.revision(),
         enabled: toggle(prop::PHY_ENABLED, held.phy_enabled),
         frequency_khz: integer(prop::PHY_FREQ, held.frequency_khz),
+        duty_cycled_rx: toggle(prop::PHY_DUTY_CYCLED_RX, held.duty_cycled_rx),
         transmit_power_dbm: integer(prop::PHY_TX_POWER, held.transmit_power_dbm),
         bandwidth: choice(prop::PHY_LORA_BW, held.bandwidth_hz),
         spreading_factor: choice(prop::PHY_LORA_SF, held.spreading_factor),
@@ -29,6 +30,7 @@ pub(super) fn rebase(fresh: MobileRadioDraft, old: &MobileRadioDraft) -> MobileR
         reading_revision: fresh.reading_revision,
         enabled: rebased(fresh.enabled, &old.enabled),
         frequency_khz: rebased(fresh.frequency_khz, &old.frequency_khz),
+        duty_cycled_rx: rebased(fresh.duty_cycled_rx, &old.duty_cycled_rx),
         transmit_power_dbm: rebased(fresh.transmit_power_dbm, &old.transmit_power_dbm),
         bandwidth: rebased(fresh.bandwidth, &old.bandwidth),
         spreading_factor: rebased(fresh.spreading_factor, &old.spreading_factor),
@@ -40,6 +42,9 @@ pub(super) fn rebase(fresh: MobileRadioDraft, old: &MobileRadioDraft) -> MobileR
 pub(super) fn fold(draft: &MobileRadioDraft, fold: &mut Fold) {
     fold.toggle(&draft.enabled, |desired, value| {
         desired.phy_enabled = Some(value);
+    });
+    fold.toggle(&draft.duty_cycled_rx, |desired, value| {
+        desired.duty_cycled_rx = Some(value);
     });
     fold.integer(
         &draft.frequency_khz,

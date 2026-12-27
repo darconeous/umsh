@@ -411,6 +411,7 @@ pub(super) fn decoder_row(property: u32) -> Option<Option<Decoded>> {
         prop::PHY_ENABLED => field!(phy_enabled),
         prop::PHY_FREQ => field!(frequency_khz),
         prop::PHY_TX_POWER => field!(transmit_power_dbm),
+        prop::PHY_DUTY_CYCLED_RX => field!(duty_cycled_rx),
         prop::PHY_LORA_BW => field!(bandwidth_hz),
         prop::PHY_LORA_SF => field!(spreading_factor),
         prop::PHY_LORA_CR => field!(coding_rate_denom),
