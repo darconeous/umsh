@@ -97,6 +97,8 @@ pub struct RadioProfile {
     pub freq_khz_max: u32,
     /// RX packet-parameter preamble length; see [`profile_params`].
     pub rx_preamble_symbols: u16,
+    /// How the chip behaves in duty-cycled RX, or `None` if it cannot.
+    pub duty_cycle: Option<DutyCycleTiming>,
 }
 
 impl RadioProfile {
@@ -109,6 +111,19 @@ impl RadioProfile {
             freq_khz_min: 150_000,
             freq_khz_max: 960_000,
             rx_preamble_symbols: RX_PREAMBLE_SYMBOLS,
+            duty_cycle: Some(DutyCycleTiming::SX126X),
+        }
+    }
+
+    /// Preamble duty cycling with the chip's own timing, or continuous RX if
+    /// it cannot duty-cycle.
+    pub const fn duty_cycled_rx(&self) -> RxStrategy {
+        match self.duty_cycle {
+            Some(timing) => RxStrategy::PreambleDutyCycle {
+                detect_symbols: DETECT_SYMBOLS,
+                timing,
+            },
+            None => RxStrategy::Continuous,
         }
     }
 
@@ -122,6 +137,7 @@ impl RadioProfile {
             freq_khz_min: 150_000,
             freq_khz_max: 960_000,
             rx_preamble_symbols: RX_PREAMBLE_SYMBOLS,
+            duty_cycle: Some(DutyCycleTiming::LR11XX),
         }
     }
 }
@@ -1225,15 +1241,14 @@ pub enum RxStrategy {
     /// The chip sits in continuous RX. Works on every supported radio;
     /// costs the chip's full RX current around the clock.
     Continuous,
-    /// SX126x-style `SetRxDutyCycle` preamble sniffing: the chip's own
+    /// `SetRxDutyCycle` preamble sniffing: the chip's own
     /// sequencer alternates short RX windows with sleep, sized against
     /// the sender's TX preamble so no frame is missed (see
     /// [`duty_cycle_rx_mode`] for the sizing rule). The MCU sees exactly
     /// the same DIO1 IRQs as in continuous mode.
     ///
-    /// Only for an SX126x. lora-phy's LR11xx driver accepts the mode but
-    /// reads the periods as milliseconds, so windows and sleeps come out 64
-    /// times too long. An SX127x rejects it with
+    /// Only for an SX126x or LR11xx, each with its own `timing`. An SX127x
+    /// rejects it with
     /// `DutyCycleUnsupported` at RX setup, so the runner never gets it
     /// listening—SX127x boards must pass [`RxStrategy::Continuous`].
     ///
@@ -1241,18 +1256,53 @@ pub enum RxStrategy {
     /// the chip to detect it. It sizes the windows only: the preamble
     /// length the receiver is configured for is the runner's `rx_preamble`,
     /// which the SX126x datasheet (6.1.1.1) wants equal to the sender's.
-    PreambleDutyCycle { detect_symbols: u16 },
+    PreambleDutyCycle {
+        detect_symbols: u16,
+        timing: DutyCycleTiming,
+    },
 }
 
-/// One `SetRxDutyCycle` timer unit is 15.625 µs (24-bit registers).
+/// How a chip family behaves in duty-cycled RX, where it bears on sizing the
+/// windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DutyCycleTiming {
+    /// Time the chip is deaf in each cycle beyond the sleep itself: the
+    /// TCXO's start-up, and about 1 ms for saving and restoring its context
+    /// and locking the PLL. The first part mirrors each lora-phy driver's
+    /// `BRD_TCXO_WAKEUP_TIME`, which it does not export.
+    wake_us: u32,
+    /// Whether detecting a preamble stops the RX timer. If not, it restarts
+    /// the timer at twice the window plus the sleep, and the header must
+    /// arrive before that runs out.
+    detection_stops_timer: bool,
+}
+
+impl DutyCycleTiming {
+    /// The TCXO start-up falls between the sleep and the window (SX1262
+    /// datasheet 13.1.7), and lora-phy sets `SetStopRxTimerOnPreamble`.
+    pub const SX126X: Self = Self {
+        wake_us: 5_000 + 1_000,
+        detection_stops_timer: true,
+    };
+    /// Its counterpart to `SetStopRxTimerOnPreamble` has no effect in this
+    /// mode (LR1121 user manual 7.2.6). The manual does not say where the
+    /// TCXO start-up falls; this takes the SX126x's placement.
+    pub const LR11XX: Self = Self {
+        wake_us: 10_000 + 1_000,
+        detection_stops_timer: false,
+    };
+}
+
+/// Preamble symbols one window must hold for an SX126x or LR11xx to detect a
+/// preamble.
+const DETECT_SYMBOLS: u16 = 8;
+
+/// One [`DutyCycleParams`] unit is 15.625 µs (24-bit registers).
 const DUTY_CYCLE_UNIT_NS: u64 = 15_625;
 
-/// Time an SX126x is deaf between the end of its sleep timer and the start
-/// of the next RX window, beyond the sleep itself: the TCXO's start-up,
-/// which the chip adds between the two (datasheet 13.1.7), and about 1 ms
-/// for saving and restoring its context and locking the PLL. The first part
-/// mirrors lora-phy's `BRD_TCXO_WAKEUP_TIME`, which it does not export.
-const WAKE_NS: u64 = 5_000_000 + 1_000_000;
+/// Symbols from the end of a preamble to the end of the header: the sync
+/// word's 4.25, or 6.25 at SF5 and SF6, and the header's 8, rounded up.
+const SYNC_AND_HEADER_SYMS: u64 = 15;
 
 /// Symbols at the start of each window allowed for the receiver to settle.
 const SETTLE_SYMS: u64 = 2;
@@ -1265,8 +1315,11 @@ const SETTLE_SYMS: u64 = 2;
 /// window has lost fewer than `detect_symbols + 1` symbols to it, so the
 /// chip may then be deaf for
 /// `tx_preamble - 2 * detect_symbols - 1 - SETTLE_SYMS` symbols and still
-/// hear enough of it in the next. The sleep timer gets that less
-/// [`WAKE_NS`], which is deaf time too.
+/// hear enough of it in the next. The sleep timer gets that less the chip's
+/// wake-up, which is deaf time too.
+///
+/// Where a detection restarts the RX timer instead of stopping it, the window
+/// is lengthened until a whole preamble and header fit in the restarted timer.
 ///
 /// Falls back to continuous RX when that leaves no sleep, or when a window
 /// overflows the chip's 24-bit timers.
@@ -1275,13 +1328,19 @@ pub fn duty_cycle_rx_mode(
     bw: Bandwidth,
     detect_symbols: u16,
     tx_preamble: u16,
+    timing: DutyCycleTiming,
 ) -> RxMode {
     let det = u64::from(detect_symbols);
     // Symbol duration in nanoseconds: t_sym = 2^SF / BW.
     let t_sym_ns = (1u64 << sf_value(sf)) * 1_000_000_000 / bw_value_hz(bw) as u64;
     let deaf_syms = u64::from(tx_preamble).saturating_sub(2 * det + 1 + SETTLE_SYMS);
-    let sleep_ns = (deaf_syms * t_sym_ns).saturating_sub(WAKE_NS);
-    let rx_time = (det + 1 + SETTLE_SYMS) * t_sym_ns / DUTY_CYCLE_UNIT_NS;
+    let sleep_ns = (deaf_syms * t_sym_ns).saturating_sub(u64::from(timing.wake_us) * 1_000);
+    let mut rx_ns = (det + 1 + SETTLE_SYMS) * t_sym_ns;
+    if !timing.detection_stops_timer {
+        let to_header_ns = (u64::from(tx_preamble) + SYNC_AND_HEADER_SYMS) * t_sym_ns;
+        rx_ns = rx_ns.max(to_header_ns.saturating_sub(sleep_ns).div_ceil(2));
+    }
+    let rx_time = rx_ns / DUTY_CYCLE_UNIT_NS;
     let sleep_time = sleep_ns / DUTY_CYCLE_UNIT_NS;
     if rx_time > 0x00FF_FFFF || sleep_time > 0x00FF_FFFF || sleep_time == 0 {
         return RxMode::Continuous;
@@ -1537,9 +1596,10 @@ where
 
         let rx_mode = match rx_strategy {
             RxStrategy::Continuous => RxMode::Continuous,
-            RxStrategy::PreambleDutyCycle { detect_symbols } => {
-                duty_cycle_rx_mode(active.sf, active.bw, detect_symbols, tx_preamble)
-            }
+            RxStrategy::PreambleDutyCycle {
+                detect_symbols,
+                timing,
+            } => duty_cycle_rx_mode(active.sf, active.bw, detect_symbols, tx_preamble, timing),
         };
 
         let mut backoff = ArmBackoff::new();
@@ -1923,6 +1983,7 @@ mod tests {
             Bandwidth::_500KHz,
             8,
             32,
+            DutyCycleTiming::SX126X,
         ));
         // 11 symbols awake = 22.528 ms. 13 deaf = 26.624 ms, 6 ms of it
         // waking up. In units of 15.625 µs.
@@ -1930,30 +1991,85 @@ mod tests {
         assert_eq!(params.sleep_time, 1319);
     }
 
-    /// However a preamble falls across the windows, one of them holds
-    /// enough of it.
+    /// The LR11xx wakes more slowly, so it sleeps for 13 symbols less 11 ms:
+    /// 15.624 ms. A preamble and header are 47 symbols, or 96.256 ms, and must
+    /// fit in two windows and a sleep: 40.316 ms a window.
     #[test]
-    fn duty_cycle_covers_every_alignment() {
-        let t_sym_ns = 2_048_000u64;
+    fn duty_cycle_lr11xx_sf10_bw500() {
         let params = expect_duty_cycle(duty_cycle_rx_mode(
             SpreadingFactor::_10,
             Bandwidth::_500KHz,
             8,
             32,
+            DutyCycleTiming::LR11XX,
         ));
-        let awake = u64::from(params.rx_time) * DUTY_CYCLE_UNIT_NS;
-        let cycle = awake + u64::from(params.sleep_time) * DUTY_CYCLE_UNIT_NS + WAKE_NS;
-        let settle = SETTLE_SYMS * t_sym_ns;
-        for start in (0..cycle).step_by(100_000) {
-            let end = start + 32 * t_sym_ns;
-            let best = (0..3)
-                .map(|n| {
-                    let from = (n * cycle + settle).max(start);
-                    (n * cycle + awake).min(end).saturating_sub(from)
-                })
-                .max()
-                .unwrap();
-            assert!(best >= 8 * t_sym_ns, "start {start}: {best}");
+        assert_eq!(params.rx_time, 2580);
+        assert_eq!(params.sleep_time, 999);
+    }
+
+    /// Two windows and a sleep hold a whole preamble and header at every
+    /// modulation the LR11xx duty-cycles at, to within the timers' rounding.
+    #[test]
+    fn duty_cycle_lr11xx_header_beats_the_restarted_timer() {
+        for (sf, bw) in [(7, 62_500), (8, 125_000), (10, 500_000), (12, 125_000)] {
+            let params = expect_duty_cycle(duty_cycle_rx_mode(
+                spreading_factor_from_u8(sf).unwrap(),
+                bandwidth_from_hz(bw).unwrap(),
+                8,
+                32,
+                DutyCycleTiming::LR11XX,
+            ));
+            let restarted = 2 * u64::from(params.rx_time) + u64::from(params.sleep_time) + 3;
+            let t_sym_ns = (1u64 << sf) * 1_000_000_000 / u64::from(bw);
+            assert!(
+                restarted * DUTY_CYCLE_UNIT_NS >= (32 + SYNC_AND_HEADER_SYMS) * t_sym_ns,
+                "SF{sf}/{bw}"
+            );
+        }
+    }
+
+    /// 13 symbols at SF7/250 kHz are 6.656 ms, which the SX126x can just
+    /// sleep in and the LR11xx cannot wake from in time.
+    #[test]
+    fn duty_cycle_falls_back_when_the_chip_wakes_too_slowly() {
+        let mode =
+            |timing| duty_cycle_rx_mode(SpreadingFactor::_7, Bandwidth::_250KHz, 8, 32, timing);
+        assert!(matches!(
+            mode(DutyCycleTiming::SX126X),
+            RxMode::DutyCycle(_)
+        ));
+        assert!(matches!(mode(DutyCycleTiming::LR11XX), RxMode::Continuous));
+    }
+
+    /// However a preamble falls across the windows, one of them holds
+    /// enough of it.
+    #[test]
+    fn duty_cycle_covers_every_alignment() {
+        let t_sym_ns = 2_048_000u64;
+        for timing in [DutyCycleTiming::SX126X, DutyCycleTiming::LR11XX] {
+            let params = expect_duty_cycle(duty_cycle_rx_mode(
+                SpreadingFactor::_10,
+                Bandwidth::_500KHz,
+                8,
+                32,
+                timing,
+            ));
+            let awake = u64::from(params.rx_time) * DUTY_CYCLE_UNIT_NS;
+            let cycle = awake
+                + u64::from(params.sleep_time) * DUTY_CYCLE_UNIT_NS
+                + u64::from(timing.wake_us) * 1_000;
+            let settle = SETTLE_SYMS * t_sym_ns;
+            for start in (0..cycle).step_by(100_000) {
+                let end = start + 32 * t_sym_ns;
+                let best = (0..3)
+                    .map(|n| {
+                        let from = (n * cycle + settle).max(start);
+                        (n * cycle + awake).min(end).saturating_sub(from)
+                    })
+                    .max()
+                    .unwrap();
+                assert!(best >= 8 * t_sym_ns, "{timing:?} start {start}: {best}");
+            }
         }
     }
 
@@ -1962,7 +2078,13 @@ mod tests {
     #[test]
     fn duty_cycle_falls_back_when_preamble_too_short() {
         assert!(matches!(
-            duty_cycle_rx_mode(SpreadingFactor::_7, Bandwidth::_125KHz, 16, 32),
+            duty_cycle_rx_mode(
+                SpreadingFactor::_7,
+                Bandwidth::_125KHz,
+                16,
+                32,
+                DutyCycleTiming::SX126X
+            ),
             RxMode::Continuous
         ));
     }
@@ -2065,6 +2187,7 @@ mod tests {
             Bandwidth::_7KHz,
             8,
             32,
+            DutyCycleTiming::SX126X,
         ));
         assert!(params.rx_time <= 0x00FF_FFFF);
         assert!(params.sleep_time <= 0x00FF_FFFF);

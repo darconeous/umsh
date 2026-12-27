@@ -2,8 +2,8 @@
 
 **Status: off by default.** Every board runs `RxStrategy::Continuous`. The
 ESP32 images can be built with `rx-duty-cycle` to measure the mode; the nRF52
-images cannot yet. It has been measured on one board, the SX1262 T-LoRa Pager,
-at SF10/500 kHz.
+images cannot yet. It has been measured on two boards at SF10/500 kHz: the
+SX1262 T-LoRa Pager, and briefly the LR1110 T1000-E.
 
 **The verdict: preamble duty cycling works when the receiver is configured for
 the sender's preamble length.** UMSH transmits 32 preamble symbols. With the
@@ -159,17 +159,62 @@ word that has already gone by.
 - **Senders with short preambles.** The windows assume 32 symbols. MeshCore
   sends 16 at SF9–SF12, and duty-cycled RX would miss many of those frames.
   Continuous RX has no such dependency.
-- **Other modulations and boards.** Nothing but SF10/500 kHz on the Pager has
-  been measured.
+- **Other modulations and boards.** Nothing but SF10/500 kHz has been measured.
 - **Stalls.** A detection with no frame after it could leave the chip awake, and
   perhaps deaf, until something restarts RX. How long that lasts at 32 has not
   been measured. Watch the `orphan` count in longer runs before deciding against
   a supervisor.
-- **LR11xx: do not enable it.** lora-phy's LR11xx driver reads the two periods
-  as milliseconds, while `duty_cycle_rx_mode` gives 15.625 µs units, so windows
-  and sleeps come out 64 times too long. The driver also clears the LR11xx
-  equivalent of stop-on-preamble. `rx-duty-cycle` does not guard against this
-  on boards that may carry an LR11xx, the T-LoRa Pager among them.
+- **LR11xx at weak signal.** It has been tested at one strong signal only. See
+  [The LR11xx](#the-lr11xx).
+
+## The LR11xx
+
+`SetRxDutyCycle` works the same way on the LR1110 and LR1121, with three
+differences that matter. `RadioProfile` carries them as a `DutyCycleTiming`, so
+a T-LoRa Pager gets the sizing for the radio it was built with. The source is
+the LR1121 user manual (§7.2.6) and Semtech's own driver, SWDR001.
+
+- **Its timer counts steps of 1/32768 s**, not 15.625 µs. lora-phy's
+  `DutyCycleParams` are in 15.625 µs units for every chip, and the LR11xx driver
+  converts them.
+- **Nothing stops the restarted timer on a detection.** The manual says
+  `StopTimeoutOnPreamble` has no effect in this mode. After detecting a
+  preamble the chip gives up at `2·rxPeriod + sleepPeriod`, so a whole preamble
+  and header must fit in that. The SX1262's windows allow 65.6 ms at SF10/500
+  kHz, and a preamble and header take about 90 ms.
+- **lora-phy gives its TCXO 10 ms to start**, not 5. That falls between the
+  sleep and the window, as on the SX1262. The manual does not say so, but the
+  BUSY line does.
+
+At SF10/500 kHz that makes the window 40.3 ms and the sleep 15.6 ms: asleep
+about 23% of the time, against the SX1262's 42%. Where 13 symbols are shorter
+than the 11 ms wake-up, as at SF7/250 kHz, it falls back to continuous RX.
+
+On a T1000-E, BUSY was high for 26.7 ms and low for 40.9 ms in every idle cycle:
+the 15.6 ms sleep, the whole 11 ms wake-up, and the window. That confirms the
+sizing, and that the chip sleeps.
+
+Echo pings through one bridge, heard at about −31 dBm. The long ones carry 200
+octets of data, close to the largest frame, and are on the air for several times
+the 96 ms of the restarted timer:
+
+| Receive mode | Echo data | Requests heard | Pings lost |
+|---|---|---|---|
+| Continuous | 200 octets | not counted | 2 of 50 |
+| Duty-cycled | 200 octets | 49 of 50 | 1 of 50 |
+| Duty-cycled | 8 octets | 50 of 50 | 0 of 50 |
+
+So the restarted timer does not cut off a frame whose header has arrived, which
+the manual leaves unsaid.
+
+Not settled:
+
+- **What follows when the restarted timer runs out** on a preamble with no
+  header. The manual's figure shows the chip going back to sleep. Zephyr's
+  driver says it drops to standby. The runner restarts RX on a Timeout IRQ, but
+  would stay deaf if none were raised. Weak signals will show this.
+- **Whether the longer window is needed.** Windows sized as for the SX1262 would
+  sleep more, and have not been tried.
 
 ## Measuring it again
 

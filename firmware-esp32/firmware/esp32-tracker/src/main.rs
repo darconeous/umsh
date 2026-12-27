@@ -2057,16 +2057,18 @@ impl DeviceEnv for BoardDeviceEnv {
 /// the chip's own setting from its [`umsh_radio_loraphy::RadioProfile`].
 ///
 /// Continuous RX on every board, unless built with `rx-duty-cycle` to
-/// measure preamble duty cycling on an SX1262. The mode depends on the
-/// receiver being configured for the sender's preamble length, and must
-/// not be used on an LR11xx: lora-phy reads its periods in other units.
+/// measure preamble duty cycling on a chip that can. The mode depends on
+/// the receiver being configured for the sender's preamble length.
 /// See `docs/sx1262-rx-duty-cycle-findings.md`.
 ///
 /// The chip is initialized here, under a limit per attempt and retried on
 /// a backoff; what is asked of the radio is answered meanwhile.
 #[embassy_executor::task]
-async fn radio_task(mut lora: board_radio::Radio, rx_preamble_symbols: u16) {
-    use umsh_radio_loraphy::RxStrategy;
+async fn radio_task(
+    mut lora: board_radio::Radio,
+    rx_preamble_symbols: u16,
+    rx_strategy: umsh_radio_loraphy::RxStrategy,
+) {
     umsh_radio_loraphy::bring_up(
         &mut lora,
         &RADIO_CH,
@@ -2084,11 +2086,7 @@ async fn radio_task(mut lora: board_radio::Radio, rx_preamble_symbols: u16) {
         &DEVICE_CTL,
         rx_preamble_symbols,
         TX_PREAMBLE_SYMBOLS,
-        if cfg!(feature = "rx-duty-cycle") {
-            RxStrategy::PreambleDutyCycle { detect_symbols: 8 }
-        } else {
-            RxStrategy::Continuous
-        },
+        rx_strategy,
         Some(&STATS),
         umsh_hal::EmbassyClock,
     )
@@ -4680,7 +4678,12 @@ async fn main(spawner: Spawner) {
             debug_log(format_args!("radio: {}", profile.model));
             let _ = RADIO_PROFILE.init(profile);
             let rx_preamble_symbols = profile.rx_preamble_symbols;
-            spawner.spawn(radio_task(lora, rx_preamble_symbols).unwrap());
+            let rx_strategy = if cfg!(feature = "rx-duty-cycle") {
+                profile.duty_cycled_rx()
+            } else {
+                umsh_radio_loraphy::RxStrategy::Continuous
+            };
+            spawner.spawn(radio_task(lora, rx_preamble_symbols, rx_strategy).unwrap());
             #[cfg(feature = "rx-irq-stats")]
             spawner.spawn(rx_irq_stats_task(rx_preamble_symbols).unwrap());
         }

@@ -36,8 +36,8 @@ repository = "https://github.com/darconeous/umsh"
 # workspace boundaries. The trouble-host rev must stay in lockstep with the
 # root workspace pin (audited fork).
 [patch.crates-io]
-lora-phy        = { git = "https://github.com/darconeous/lora-rs.git", rev = "0a97a66d2c634f43db07cc6b045d51497204e772" }
-lora-modulation = { git = "https://github.com/darconeous/lora-rs.git", rev = "0a97a66d2c634f43db07cc6b045d51497204e772" }
+lora-phy        = { git = "https://github.com/darconeous/lora-rs.git", rev = "399dc8cfe2435fa884dc20ff67ce1b5f1c060b1e" }
+lora-modulation = { git = "https://github.com/darconeous/lora-rs.git", rev = "399dc8cfe2435fa884dc20ff67ce1b5f1c060b1e" }
 trouble-host    = { git = "https://github.com/darconeous/trouble.git", rev = "bd44f6ec51ed022546338ebbe0293267e453b68b" }
 
 # The whole esp-hal family is pinned to a single repo rev instead of the

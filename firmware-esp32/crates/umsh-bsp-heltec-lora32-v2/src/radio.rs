@@ -56,6 +56,7 @@ pub const PROFILE: RadioProfile = RadioProfile {
     freq_khz_min: 137_000,
     freq_khz_max: 1_020_000,
     rx_preamble_symbols: 8,
+    duty_cycle: None,
 };
 
 /// `RegVersion` value for the SX1276 silicon on this board.
