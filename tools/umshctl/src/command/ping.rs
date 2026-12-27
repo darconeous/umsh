@@ -70,9 +70,9 @@ pub struct PingArgs {
     #[arg(short = 's', long, value_name = "BYTES", default_value_t = DEFAULT_SIZE)]
     pub size: u16,
 
-    /// Flood-hop ceiling (`FHOPS_REM`): repeater forwards the ping may spend,
-    /// one less than the hops it can travel. `0` sends without a flood
-    /// budget at all.
+    /// Flood-hop budget (`FHOPS_REM`): how many times repeaters may flood
+    /// the ping onward. Hops along a source route, learned or given with
+    /// `--route`, are not counted. `0` sends without a flood budget.
     #[arg(long, alias = "hops", value_name = "FLOOD_HOPS", value_parser = clap::value_parser!(u8).range(0..=MAX_FLOOD_HOPS as i64))]
     pub flood_hops: Option<u8>,
 
