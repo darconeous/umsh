@@ -2093,6 +2093,21 @@ async fn radio_task(mut lora: board_radio::Radio, rx_preamble_symbols: u16) {
     .await;
 }
 
+/// Logs the receive IRQ counts, cumulative since boot, when they change.
+#[cfg(feature = "rx-irq-stats")]
+#[embassy_executor::task]
+async fn rx_irq_stats_task(rx_preamble_symbols: u16) {
+    let mut last = None;
+    loop {
+        let now = umsh_radio_loraphy::irq_stats::RX_IRQ_STATS.snapshot();
+        if last != Some(now) {
+            now.log(rx_preamble_symbols, debug_log);
+            last = Some(now);
+        }
+        Timer::after(Duration::from_secs(1)).await;
+    }
+}
+
 /// Stands in for `radio_task` on a board whose radio driver could not be
 /// built (its chip did not answer the board's probe), so a transmit, an
 /// RSSI sample, or a temperature reading asked of it is answered rather
@@ -4662,7 +4677,14 @@ async fn main(spawner: Spawner) {
         Some((lora, profile)) => {
             debug_log(format_args!("radio: {}", profile.model));
             let _ = RADIO_PROFILE.init(profile);
-            spawner.spawn(radio_task(lora, profile.rx_preamble_symbols).unwrap());
+            let rx_preamble_symbols = if cfg!(feature = "rx-preamble-32") {
+                32
+            } else {
+                profile.rx_preamble_symbols
+            };
+            spawner.spawn(radio_task(lora, rx_preamble_symbols).unwrap());
+            #[cfg(feature = "rx-irq-stats")]
+            spawner.spawn(rx_irq_stats_task(rx_preamble_symbols).unwrap());
         }
         None => {
             let _ = RADIO_PROFILE.init(ABSENT_RADIO_PROFILE);

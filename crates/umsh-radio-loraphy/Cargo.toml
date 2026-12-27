@@ -22,6 +22,8 @@ repository.workspace = true
 
 [features]
 default = []
+# Count the receive IRQs the device runner serves (see `irq_stats`).
+rx-irq-stats = []
 
 [dependencies]
 umsh-hal = { path = "../umsh-hal", default-features = false }

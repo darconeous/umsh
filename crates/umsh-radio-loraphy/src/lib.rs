@@ -63,9 +63,11 @@ use umsh_ulcp::profiles::PhyProfile;
 use umsh_ulcp::stats::{Counter, StatsLedger};
 
 pub mod either;
+pub mod irq_stats;
 pub mod probe;
 pub mod temperature;
 pub use either::EitherRadioKind;
+use irq_stats::{RX_IRQ_STATS, RxIrq, RxIrqTracker};
 use temperature::{NoTemperature, TemperatureSensor};
 
 /// What a board's firmware needs to know about the radio it found: the
@@ -1416,6 +1418,7 @@ where
     ctl.settings.reset();
     let mut settings: Option<DeviceSettings> = ctl.latest();
     let mut sleeping = false;
+    let mut irq_tracker = RxIrqTracker::new(&RX_IRQ_STATS);
 
     // Wait for new settings while idle, failing any TX or RSSI request
     // that arrives meanwhile so the requester never hangs. The session
@@ -1554,6 +1557,7 @@ where
                 continue;
             }
             backoff.reset();
+            irq_tracker.armed();
 
             let mut rx_gate = RxBusyGate::new(rx_busy_window);
             loop {
@@ -1577,6 +1581,17 @@ where
                         }) else {
                             continue 'rx;
                         };
+
+                        irq_tracker.irq(
+                            match &irq_result {
+                                Ok(Some(IrqState::Done)) => RxIrq::Done,
+                                Ok(Some(IrqState::PreambleReceived)) => RxIrq::Early,
+                                Ok(None) => RxIrq::None,
+                                Err(RadioError::CrcError) => RxIrq::CrcError,
+                                Err(_) => RxIrq::OtherError,
+                            },
+                            rx_gate.is_busy(irq_ms),
+                        );
 
                         match irq_result {
                             Ok(Some(IrqState::Done)) => {

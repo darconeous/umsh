@@ -288,6 +288,11 @@ map-autopilot = ["gui-autopilot", "map-tiles"]
 # The autopilot's frames sampled by the second core, and logged by
 # program counter.
 gui-profile = ["gui-autopilot", "debug-log"]
+# RX measurement: log the radio's receive IRQ counts on the wired output
+# stream. `rx-preamble-32` sets the receiver's preamble length to the 32
+# symbols UMSH transmits.
+rx-irq-stats = ["debug-log", "umsh-radio-loraphy/rx-irq-stats"]
+rx-preamble-32 = []
 
 [[bin]]
 name = "firmware-tbeam-supreme"

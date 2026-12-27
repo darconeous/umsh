@@ -3875,6 +3875,18 @@ mod firmware {
         LoRa::uninitialized(kind, false, Delay)
     }
 
+    /// The preamble length the receiver is configured for.
+    ///
+    /// Hardware bring-up established that the LR1110 misses MeshCore-US
+    /// traffic with an 8-symbol RX setting even though the SX1262 does not.
+    const RX_PREAMBLE: u16 = if cfg!(feature = "rx-preamble-32") {
+        32
+    } else if cfg!(feature = "t1000e") {
+        16
+    } else {
+        8
+    };
+
     /// Owns the `lora_phy::LoRa` instance via the reconfigurable device
     /// runner. TX uses MeshCore's 32-symbol SF7 preamble; existing per-radio
     /// RX acquisition settings remain unchanged.
@@ -3901,12 +3913,6 @@ mod firmware {
             },
         )
         .await;
-        #[cfg(not(feature = "t1000e"))]
-        const RX_PREAMBLE: u16 = 8;
-        // Hardware bring-up established that the LR1110 misses MeshCore-US
-        // traffic with an 8-symbol RX setting even though the SX1262 does not.
-        #[cfg(feature = "t1000e")]
-        const RX_PREAMBLE: u16 = 16;
         // Continuous RX for now: the nRF boards are hardware-proven in
         // this mode, and preamble duty cycle (what the ESP32 SX1262
         // boards run) should land here only with its own RF validation
@@ -3928,6 +3934,21 @@ mod firmware {
             temperature,
         )
         .await;
+    }
+
+    /// Logs the receive IRQ counts, cumulative since boot, when they change.
+    #[cfg(feature = "rx-irq-stats")]
+    #[embassy_executor::task]
+    async fn rx_irq_stats_task() {
+        let mut last = None;
+        loop {
+            let now = umsh_radio_loraphy::irq_stats::RX_IRQ_STATS.snapshot();
+            if last != Some(now) {
+                now.log(RX_PREAMBLE, debug_log);
+                last = Some(now);
+            }
+            Timer::after_secs(1).await;
+        }
     }
 
     /// Owns the real `RADIO_CH` bundle and multiplexes it across the
@@ -6972,6 +6993,8 @@ mod firmware {
         // later, the device node) transmit and receive through their
         // virtual bundles.
         spawner.spawn(radio_mux_task().unwrap());
+        #[cfg(feature = "rx-irq-stats")]
+        spawner.spawn(rx_irq_stats_task().unwrap());
 
         super::panic::breadcrumb_mark(4);
 
