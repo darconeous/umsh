@@ -315,7 +315,7 @@ but these are all published standard algorithms (FIPS 197, RFC 5297, RFC 5869,
 RFC 8032)—not proprietary ones. Apple requires no US documentation for that
 case, so the key stays `false` regardless of which territories are enabled.
 
-Two separate obligations sit outside this key and are not implied by it:
+Two separate questions sit outside this key and are not settled by it:
 
 - **France.** Distributing on the App Store in France requires a French
   encryption declaration. That stems from French rules on cryptographic means—
@@ -323,7 +323,13 @@ Two separate obligations sit outside this key and are not implied by it:
   the value above. Note that a `false` declaration skips App Store Connect's
   encryption questionnaire, which is where that form would otherwise be
   requested; handle it directly if France is added to availability.
-- **BIS.** Standard-algorithm mass-market software is generally self-classified
-  under License Exception ENC 740.17(b)(1), which carries an annual
-  self-classification report due February 1. App Store Connect never asks about
-  it.
+- **BIS.** Software self-classified under License Exception ENC,
+  [15 CFR 740.17(b)(1)](https://www.ecfr.gov/current/title-15/section-740.17),
+  can owe an annual self-classification report, due February 1. Our reading is
+  that UMSH owes none: its source is public and its cryptography is published,
+  so the source is outside the EAR without a notification
+  ([742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15)), and so
+  is object code built from it
+  ([734.3(b)(3)](https://www.ecfr.gov/current/title-15/section-734.3)). That
+  holds only while the source of everything shipped is public and it uses no
+  unpublished cryptography. This is not legal advice.
