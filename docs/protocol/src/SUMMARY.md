@@ -34,6 +34,7 @@
 # Proposals
 
 - [Pair Secrets](drafts/draft-uep-rquattle-pair-secrets.md)
+- [Contact Exchange with Key Agreement](drafts/draft-uep-rquattle-meet-key-agreement.md)
 - [ULCP: Core]()
 - [ULCP: Serial Binding]()
 - [ULCP: BLE Binding]()
