@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -262,6 +262,7 @@ and the <code>EMERGENCY</code> group.</p>
 <tr><td>59</td><td><code>CAP_DISPLAY_MOTION_WAKE</code></td><td>—</td><td>Orientation-qualified display wake and <code>PROP_DISPLAY_MOTION_WAKE_ENABLED</code></td></tr>
 <tr><td>61</td><td><code>CAP_TEMPERATURE</code></td><td>—</td><td><code>PROP_TEMPERATURES</code> and <code>PROP_TEMPERATURE_NAMES</code>; the inventory may initially be empty</td></tr>
 <tr><td>62</td><td><code>CAP_MESHCORE_FORWARDER</code></td><td><code>CAP_REPEATER</code></td><td><a href="#meshcore-forwarding">MeshCore forwarding</a>: <code>PROP_MESHCORE_FORWARDING_ENABLED</code>, <code>PROP_MESHCORE_REGION_POLICY</code>, <code>PROP_MESHCORE_REGIONS</code>; with <code>CAP_STATS</code>, the <a href="ulcp-radio.html#prop-stat-meshcore-seen">MeshCore counters</a></td></tr>
+<tr><td>64</td><td><code>CAP_LIMITS</code></td><td>—</td><td><a href="#limits">Limits</a> on the device’s own interface, enforced: <code>PROP_LIMITS</code>, <code>PROP_LIMITS_PIN</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -439,6 +440,8 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tr><td>4893</td><td><code>PROP_SETUP_COMPLETE</code></td><td>Get, Set, Is</td><td>Whether the device has been set up through its own interface</td></tr>
 <tr><td>4894</td><td><code>PROP_TEST_MESSAGE_ALERTS</code></td><td>Get, Set, Is</td><td>Whether test messages on <code>EMERGENCY</code> call for attention</td></tr>
 <tr><td>4906</td><td><code>PROP_REFUSE_STRANGERS</code></td><td>Get, Set, Is</td><td>Whether frames from senders not accepted are declined</td></tr>
+<tr><td>4907</td><td><code>PROP_LIMITS</code></td><td>Get, Set, Is</td><td>How far the device’s own interface is limited</td></tr>
+<tr><td>4908</td><td><code>PROP_LIMITS_PIN</code></td><td>Set</td><td>The PIN that lifts the limits (write-only)</td></tr>
 <tr><td>4895</td><td><code>PROP_DIRECTIONS_ENABLED</code></td><td>Get, Set, Is</td><td>Directions a directional control acts in</td></tr>
 <tr><td>4866</td><td><code>PROP_TIME</code></td><td>Get, Set, Is</td><td>Wall clock, or empty when unknown</td></tr>
 <tr><td>4888</td><td><code>PROP_TZ_RULE</code></td><td>Get, Set, Is</td><td>Local time zone, as a POSIX TZ rule</td></tr>
@@ -2408,6 +2411,110 @@ declined, though a device may discard text messages among them from
 senders it has not accepted. A device without it answers
 <code>STATUS_PROP_NOT_FOUND</code>.</p>
 <p>The property is included in <code>CMD_SAVE</code>.</p>
+<h2 id="limits"><a class="header" href="#limits">Limits</a></h2>
+<p>A device advertising <code>CAP_LIMITS</code> can limit its own interface (see <a href="ulcp-core.html#device-interface">The
+Device’s Own Interface</a>) behind a PIN, so
+whoever holds the device cannot change what its owner set. While a level
+is in effect, the device answers a write or command from the interface
+that the level covers with <code>STATUS_NOT_PERMITTED</code> until the PIN has been
+entered at the device. Reads are never limited, and no other binding is:
+an attached host and an
+<a href="app-node-management.html#authorization">administrator</a> write as they
+otherwise would. An application wired to the device over a UART is the
+same binding as the device’s controls: it is limited with them, and the
+PIN entered at the device lifts its limits too.</p>
+<p>Entering the PIN is not a ULCP operation: the device takes it through its
+own controls. It lifts every limit until the device next locks its
+interface, and it lapses when another binding changes <code>PROP_LIMITS</code> or
+writes <code>PROP_LIMITS_PIN</code>.</p>
+<p>Each level covers what the levels below it cover:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Level</th><th>Name</th><th>Covers</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>Off</td><td>Nothing</td></tr>
+<tr><td>1</td><td>Settings</td><td>Every <code>CMD_PROP_SET</code>, <code>CMD_PROP_INSERT</code>, and <code>CMD_PROP_REMOVE</code> of a device-domain property except those listed below; <code>CMD_FACTORY_RESET</code>, <code>CMD_CLEAR</code>, <code>CMD_RESTORE</code>, <code>CMD_DFU</code>, and <code>CMD_I2C_TRANSFER</code></td></tr>
+<tr><td>2</td><td>Supervised</td><td>Changes to the peers, and senders that are not saved peers</td></tr>
+</tbody>
+</table>
+</div>
+<p>Settings never covers the properties that decide how the device looks,
+sounds, and types, how its clock reads, and the interface’s own link:
+<code>PROP_DISPLAY_BRIGHTNESS</code>, <code>PROP_DISPLAY_TIMEOUT</code>,
+<code>PROP_DISPLAY_MOTION_WAKE_ENABLED</code>, <code>PROP_KEYBOARD_LIGHT</code>,
+<code>PROP_KEYBOARD_AIDS</code>, <code>PROP_KEYBOARD_REPEAT_DELAY</code>,
+<code>PROP_KEYBOARD_REPEAT_INTERVAL</code>, <code>PROP_DIRECTIONS_ENABLED</code>,
+<code>PROP_SOUND_ENABLED</code>, <code>PROP_SOUND_VOLUME</code>, <code>PROP_TIME_24H</code>,
+<code>PROP_TEST_MESSAGE_ALERTS</code>, <code>PROP_SETUP_COMPLETE</code>, and
+<code>PROP_UART_WINDOW</code>. Every other property is covered, including one this
+revision does not define, except <code>PROP_DEV_PEERS</code>, which is covered from
+Supervised up. Commands not listed in the table are never covered.</p>
+<p>Under Supervised:</p>
+<ul>
+<li><strong>Peers.</strong> A whole-table <code>CMD_PROP_SET</code> of <code>PROP_DEV_PEERS</code> and every
+<code>CMD_PROP_REMOVE</code> from it are covered. <code>CMD_PROP_INSERT</code> of a key
+already in the list is not. Inserting any other key is covered, except that the device
+<strong>MAY</strong> admit one key whose holder it has met through its own
+interface—a completed in-person exchange—for a single insert. The
+admission lapses when that insert succeeds, when another exchange
+starts or one closes before completing, and when the device locks.</li>
+<li><strong>Senders.</strong> The device behaves as if
+<a href="#prop-refuse-strangers"><code>PROP_REFUSE_STRANGERS</code></a> were set, and accepts
+only the senders in <code>PROP_DEV_PEERS</code> and
+<a href="app-node-management.html#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>. <code>PROP_REFUSE_STRANGERS</code> keeps
+its own value, which applies again once the level drops.</li>
+</ul>
+<p>The limits are security state, not settings. The level, the PIN, and the
+count of wrong PINs are persisted as they change and are outside the
+saved snapshot (see <a href="ulcp-saved-state.html#saved-state">Saved State</a>):
+<code>CMD_SAVE</code> does not record them, and <code>CMD_RESTORE</code>, <code>CMD_CLEAR</code>, and
+<code>CMD_RST</code> leave them as they are. Only
+<a href="ulcp-saved-state.html#cmd-factory-reset"><code>CMD_FACTORY_RESET</code></a> erases them.</p>
+<p><strong>Wrong PINs.</strong> Five wrong PINs in a row may be entered without waiting.
+The fifth starts a 30 s wait before the device checks another, and each
+further wrong PIN doubles it, up to one hour. The count
+survives a power cycle, and the wait for it starts over at power-on. The
+right PIN, and any write of <code>PROP_LIMITS_PIN</code>, sets the count back to
+zero.</p>
+<h3 id="prop-limits"><a class="header" href="#prop-limits">PROP 4907: <code>PROP_LIMITS</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: Yes</li>
+<li>Required: <code>CAP_LIMITS</code></li>
+<li>Value Type: UINT8</li>
+<li>Post-Reset Value: Persisted; 0 (Off) on a device never limited</li>
+</ul>
+<p>The <a href="#limits">level</a> in effect: 0 Off, 1 Settings, 2 Supervised. Any
+other value fails with <code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>On the device’s own interface the property is covered from Settings up,
+and setting a level above 0 there with no PIN set fails with
+<code>STATUS_INVALID_STATE</code>. Another binding may set a level with no PIN set,
+which leaves only those bindings able to lift it.</p>
+<h3 id="prop-limits-pin"><a class="header" href="#prop-limits-pin">PROP 4908: <code>PROP_LIMITS_PIN</code></a></h3>
+<ul>
+<li>Type: Single-Value, Write-Only</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <code>CAP_LIMITS</code></li>
+<li>Value Type: UTF-8, 4–8 ASCII digits, or empty</li>
+<li>Post-Reset Value: Persisted</li>
+</ul>
+<p>The PIN that lifts the <a href="#limits">limits</a> at the device. An empty value
+removes it. Any other value that is not 4 to 8 ASCII digits fails with
+<code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>The device <strong>MUST NOT</strong> keep the PIN itself; it keeps a digest taken
+with a random salt from a cryptographic source. A successful set is
+acknowledged like a set of
+<a href="ulcp-ble.html#prop-ble-pairing-pin"><code>PROP_BLE_PAIRING_PIN</code></a>: with
+<code>CMD_PROP_IS</code> for <code>PROP_LAST_STATUS</code> carrying <code>STATUS_OK</code> and the
+command’s TID, and never a <code>CMD_PROP_IS</code> for this property, once the new
+PIN is durably stored. <code>CMD_PROP_GET</code> <strong>MUST</strong> fail with
+<code>STATUS_UNIMPLEMENTED</code> and <strong>MUST NOT</strong> disclose the value or whether a
+PIN is set.</p>
+<p>On the device’s own interface the property is covered from Settings up,
+and removing the PIN there while a level is in effect fails with
+<code>STATUS_INVALID_STATE</code>.</p>
 
                     </main>
 

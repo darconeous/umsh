@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-bb4f2860.js";
+            window.path_to_searchindex_js = "searchindex-6eb56ded.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-936a1820.js"></script>
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>2</td><td><a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a></td><td><a href="uep-0013.html">UEP-0013</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="https://github.com/darconeous/umsh/issues/35">#35</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>3</td><td><a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a></td><td><a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a>, <a href="uep-0016.html">UEP-0016</a></td><td><a href="https://github.com/darconeous/umsh/issues/35">#35</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -316,7 +316,9 @@ transmit the acknowledgment as soon as that packet ends, without sensing the
 channel, if its radio is free to transmit. The channel was clear when the
 packet ended, and forwarders of the same packet hold back by the
 <a href="#ack-protection">acknowledgment protection interval</a> so that the
-acknowledgment has the channel first. An immediate acknowledgment MUST begin
+acknowledgment has the channel first. Where the packet starts an
+<a href="#ack-quiet">acknowledgment quiet period</a>, every other node that has it does
+too. An immediate acknowledgment MUST begin
 before the <a href="#ack-protection">acknowledgment deadline</a>. A node that cannot
 begin by then senses the channel and backs off as for any other frame.</p>
 <p>An immediate acknowledgment other than a MAC ack MUST be sent with a preamble
@@ -327,7 +329,7 @@ channel, or answers with a MAC ack.</p>
 is not acknowledged, so it draws no immediate acknowledgment.</p>
 <h3 id="ack-protection"><a class="header" href="#ack-protection">Acknowledgment Protection Interval</a></h3>
 <p><strong><code>D_ack</code></strong> is the time a node holds back a transmission that could otherwise
-collide with an immediate acknowledgment of the same packet. The
+collide with an immediate acknowledgment. The
 <strong>acknowledgment deadline</strong> is the latest an immediate acknowledgment may
 begin. Both are measured from the end of the packet acknowledged:</p>
 <pre><code class="language-text">D_ack    = 0.25 × T_frame
@@ -344,8 +346,34 @@ delay may be arbitrarily small, CAD detects a preamble and may miss an
 acknowledgment already past its preamble, and a forwarder may not hear the
 destination at all.
 <code>D_ack</code> gives the acknowledgment a deterministic head start. When it applies
-is defined by the UEPs that forward packets, such as
-<a href="uep-0013.html">UEP-0013</a>.</p>
+to forwarding a packet is defined by the UEPs that forward packets, such as
+<a href="uep-0013.html#ack-hold-back">UEP-0013</a>.</p>
+<h3 id="ack-quiet"><a class="header" href="#ack-quiet">Acknowledgment Quiet Period</a></h3>
+<p>The transmission of a packet starts an <strong>acknowledgment quiet period</strong> if the
+packet, as transmitted:</p>
+<ul>
+<li>requests an acknowledgment (<code>UNAR</code> or <code>GUAR</code>),</li>
+<li>has no <a href="uep-0015.html#pending-route-ack">source-route hops pending</a>, and</li>
+<li>has no <code>FHOPS</code>, or an <a href="uep-0005.html#fhops"><code>FHOPS</code></a> whose
+<code>FHOPS_REM + FHOPS_ACC</code> is at most 1.</li>
+</ul>
+<p>A node that transmits the packet, or receives it on the LoRa channel, MUST NOT
+begin another transmission until <code>D_ack</code> after the packet ends, or until it
+transmits or receives an acknowledgment carrying the packet’s
+<a href="uep-0007.html#ack-tag"><code>ack_mic</code></a>, whichever is first. This applies whatever
+the node would transmit, whether it originated the packet, forwarded it, or
+only received it, and whether or not it can authenticate it. The one exception
+is the acknowledgment itself, which the packet’s destination transmits.</p>
+<p>CAD is no substitute. A node that has just transmitted may sense the channel
+before the acknowledgment begins, and while it transmits it cannot receive the
+acknowledgment.</p>
+<p>A packet sent to a direct neighbor, or along a source route, starts a quiet
+period when it reaches its destination, since its flood hops are normally no
+more than the <a href="uep-0016.html#margin">margin</a>. A packet flooded further starts
+none, so a flood does not silence each neighborhood it crosses. Forwarding
+normally leaves <code>FHOPS_REM + FHOPS_ACC</code> as the sender set it
+(<a href="uep-0014.html#fhops-accounting">UEP-0014</a>), so nodes that receive different
+copies judge alike.</p>
 <h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
 <p>LoRa provides no security of its own. The sync word is public, and the PHY CRC
 detects corruption but not tampering, so every guarantee UMSH makes rests on
@@ -364,7 +392,14 @@ addressed to the acknowledging node that asked for one
 and send such a packet. A MAC ack is a short frame. Any other immediate
 acknowledgment can be as long as any frame, and a node sends at most one per
 <code>10 × T_frame</code>. An acknowledgment that outlasts <code>D_ack</code> is not protected from
-forwarders that do not hear the acknowledging node.</p>
+nodes that do not hear the acknowledging node.</p>
+<p>A packet that starts an <a href="#ack-quiet">acknowledgment quiet period</a> silences
+every node that receives it for <code>D_ack</code>, whether or not any node has the
+address it names. Anyone can send such packets, and a short one keeps the
+channel clear for longer than it occupies it, for about three times its own
+duration in all. An acknowledgment can be forged by anyone who hears the
+packet, and ends the period early. A node then senses the channel as it would
+for any other frame.</p>
 <h2 id="test-vectors"><a class="header" href="#test-vectors">Appendix A: Test Vectors</a></h2>
 <p><code>T_frame</code> with a 32-symbol preamble, with <code>D_ack</code> and the acknowledgment
 deadline it gives. Times are in milliseconds.</p>

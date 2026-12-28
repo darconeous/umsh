@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -838,8 +838,11 @@ differs from <code>STATUS_INVALID_STATE</code> in that it will resolve spontaneo
 <dt id="status_prop_not_found"><a class="header" href="#status_prop_not_found"><code>STATUS_PROP_NOT_FOUND</code></a></dt>
 <dd>The given property key is not recognized.</dd>
 <dt id="status_cca_failure"><a class="header" href="#status_cca_failure"><code>STATUS_CCA_FAILURE</code></a></dt>
-<dd>The packet was not sent due to a CCA failure. This status code is only
-emitted when sending data to a packet stream with a TID other than zero.</dd>
+<dd>The packet was not sent due to a CCA failure, or because the device is
+leaving the channel to an acknowledgment during an
+<a href="channel-access.html#ack-quiet-period">ACK quiet period</a>. The host may send
+it again. This status code is only emitted when sending data to a packet
+stream with a TID other than zero.</dd>
 <dt id="status_duty_limit"><a class="header" href="#status_duty_limit"><code>STATUS_DUTY_LIMIT</code></a></dt>
 <dd>The packet cannot be sent because it would exceed the currently set
 duty-cycle limit.</dd>

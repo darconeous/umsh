@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -858,7 +858,8 @@ filtering, acknowledgment decisions) sees a mixture of the old and new
 contents.</li>
 <li>Operations that include durable writes—<code>CMD_SAVE</code>, <code>CMD_CLEAR</code>,
 installing or generating the device identity, and setting
-<code>PROP_BLE_PAIRING_PIN</code>—<strong>MUST NOT</strong> report success before the durable
+<code>PROP_BLE_PAIRING_PIN</code> or
+<a href="ulcp-device.html#prop-limits-pin"><code>PROP_LIMITS_PIN</code></a>—<strong>MUST NOT</strong> report success before the durable
 write has completed.</li>
 <li>On any failure, the prior live and durable state remains unchanged, and
 the device <strong>MUST NOT</strong> emit <code>CMD_PROP_IS</code>, <code>CMD_PROP_INSERTED</code>, or
@@ -1118,6 +1119,7 @@ positioning, periodic advertisement of the device identity, and similar)</li>
 <li>the administrator list (<a href="app-node-management.html#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>)
 authorizing <a href="app-node-management.html">node management</a> over the mesh</li>
 <li>transport configuration such as <code>PROP_BLE_PAIRING_PIN</code></li>
+<li>the <a href="ulcp-device.html#limits">limits</a> on the device’s own interface</li>
 </ul>
 <p>The RF configuration is deliberately device-domain: a site repeater keeps
 its frequency and regulatory limits no matter which phone pairs with it.
@@ -1513,6 +1515,9 @@ implementation’s.</li>
 <li><strong>Not an attach.</strong> Its requests reset nothing of the host’s session
 and displace no attached host. It does not affect what the device
 advertises over BLE.</li>
+<li><strong>Limits.</strong> A device advertising <code>CAP_LIMITS</code> may refuse the
+interface’s writes and commands until its PIN is entered (see
+<a href="ulcp-device.html#limits">Limits</a>). Reads are never limited.</li>
 <li><strong>Publications.</strong> The interface hears everything the device publishes,
 whether or not a host is attached, including what an attached host or
 an administrator changes. What the interface changes reaches an attached
@@ -1677,8 +1682,11 @@ acknowledgment was sent, and none arrived before the device stopped
 waiting for it. The message may or may not have reached its
 destination.</dd>
 <dt id="status_cca_failure"><a class="header" href="#status_cca_failure"><code>STATUS_CCA_FAILURE</code></a></dt>
-<dd>The packet was not sent due to a CCA failure. This status code is only
-emitted when sending data to a packet stream with a TID other than zero.</dd>
+<dd>The packet was not sent due to a CCA failure, or because the device is
+leaving the channel to an acknowledgment during an
+<a href="channel-access.html#ack-quiet-period">ACK quiet period</a>. The host may send
+it again. This status code is only emitted when sending data to a packet
+stream with a TID other than zero.</dd>
 <dt id="status_duty_limit"><a class="header" href="#status_duty_limit"><code>STATUS_DUTY_LIMIT</code></a></dt>
 <dd>The packet cannot be sent because it would exceed the currently set
 duty-cycle limit.</dd>
@@ -1807,6 +1815,7 @@ grants:</p>
 <tr><td>61</td><td><code>CAP_TEMPERATURE</code></td><td>—</td><td><a href="ulcp-device.html#capabilities">Device Domain</a></td></tr>
 <tr><td>62</td><td><code>CAP_MESHCORE_FORWARDER</code></td><td><code>CAP_REPEATER</code></td><td><a href="ulcp-device.html#capabilities">Device Domain</a></td></tr>
 <tr><td>63</td><td><code>CAP_LAN_BEARER</code></td><td>—</td><td><a href="ulcp-ip-multicast.html#capabilities">IP Multicast</a></td></tr>
+<tr><td>64</td><td><code>CAP_LIMITS</code></td><td>—</td><td><a href="ulcp-device.html#capabilities">Device Domain</a></td></tr>
 <tr><td>67</td><td><code>CAP_NODE_MSG</code></td><td><code>CAP_DEV_IDENTITY</code></td><td><a href="ulcp-node-messaging.html#capabilities">Node Messaging</a></td></tr>
 <tr><td>515</td><td><code>CAP_PHY_LORA</code></td><td>—</td><td><a href="ulcp-radio.html#capabilities">Radio Control</a></td></tr>
 </tbody>

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-bb4f2860.js";
+            window.path_to_searchindex_js = "searchindex-6eb56ded.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-936a1820.js"></script>
@@ -305,28 +305,33 @@ message that answers the one it names.</li>
 <li>A <strong>reaction</strong> is a status text message with Regarding. It attaches to the
 message it names, and its body is the reaction.</li>
 </ul>
-<p>A reaction’s body is a short text token or an emoji. The tokens cover the
-common reactions in one or two bytes, and a sender SHOULD use them:</p>
+<p>A reaction’s body is a short text token or an emoji. Each token names one of
+six common reactions in one or two bytes, and a sender SHOULD use the token
+for a reaction it offers by that name. A sender MAY send an emoji its user
+picks from the full set as that emoji, even one in the last column:</p>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Reaction</th><th>Token</th><th>Also accepted</th></tr>
 </thead>
 <tbody>
-<tr><td>Approve 👍</td><td><code>+1</code></td><td>👍, in any skin tone</td></tr>
-<tr><td>Disapprove 👎</td><td><code>-1</code></td><td>👎, in any skin tone</td></tr>
-<tr><td>Love ❤️</td><td><code>&lt;3</code></td><td>♥, ❤️</td></tr>
-<tr><td>Haha 🤣</td><td><code>ha</code></td><td><code>haha</code>, <code>lol</code>, 🤣</td></tr>
-<tr><td>Surprise ‼️</td><td><code>!</code></td><td><code>!!</code>, ‼️</td></tr>
-<tr><td>Question ❓</td><td><code>?</code></td><td>❓</td></tr>
+<tr><td>Approve</td><td><code>+1</code></td><td>👍, in any skin tone</td></tr>
+<tr><td>Disapprove</td><td><code>-1</code></td><td>👎, in any skin tone</td></tr>
+<tr><td>Love</td><td><code>&lt;3</code></td><td>♥, ❤️</td></tr>
+<tr><td>Haha</td><td><code>ha</code></td><td><code>haha</code>, <code>lol</code>, 🤣</td></tr>
+<tr><td>Surprise</td><td><code>!</code></td><td><code>!!</code>, ‼️</td></tr>
+<tr><td>Question</td><td><code>?</code></td><td>❓</td></tr>
 </tbody>
 </table>
 </div>
+<p>A token is not an emoji. How these six reactions look is up to the receiver,
+which MAY display each as an emoji, such as 👍 for Approve, or as a symbol of
+its own.</p>
 <p>A receiver accepts the spellings in the last column, and MAY accept other
 common spellings of these reactions. It ignores ASCII letter case, and
 treats any other body as the reaction of that body’s first extended grapheme
 cluster (<a href="https://www.unicode.org/reports/tr29/">UAX #29</a>), so that a
-sequence such as 👋🏽 or 🇫🇷 stays whole. It displays a reaction as that single
+sequence such as 👋🏽 or 🇫🇷 stays whole. It displays a reaction as a single
 glyph.</p>
 <p>A sender has at most one reaction in force on a message. A reaction with a
 new body replaces its earlier one, and a reaction with no body withdraws it,

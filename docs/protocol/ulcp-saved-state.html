@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -217,7 +217,8 @@ changed only by explicit provisioning or <code>CMD_CLEAR</code>—neither
 <code>CMD_RESTORE</code> nor a reboot can revert the device identity to an earlier
 key. Device lists a device’s own store keeps are excluded on the same
 grounds (see <a href="ulcp-device.html#lists-held-by-the-devices-store">Lists Held by the Device’s
-Store</a>).</p>
+Store</a>), and so are the
+<a href="ulcp-device.html#limits">limits</a>, which only <code>CMD_FACTORY_RESET</code> erases.</p>
 <p>Traffic statistics (<code>PROP_STAT_*</code>) are also excluded. They are live
 hardware history since boot or the last explicit counter reset, not
 configuration a snapshot can restore.</p>
@@ -279,8 +280,9 @@ snapshot, which is not simply whether one exists—see
 </ul>
 <p>Saving is explicit rather than automatic: nothing a host or an
 administrator changes is written to non-volatile storage until it asks
-(the device identity, <code>PROP_BLE_PAIRING_PIN</code>, and device lists a device’s
-own store keeps are persisted as they are set). This gives the host control over flash wear and a well-defined
+(the device identity, <code>PROP_BLE_PAIRING_PIN</code>, the
+<a href="ulcp-device.html#limits">limits</a>, and device lists a device’s own store
+keeps are persisted as they are set). This gives the host control over flash wear and a well-defined
 “known good” configuration, and it means a radio never persists
 provisioning its host did not deliberately ask to keep. A change made at
 the device follows its own rules (see <a href="#changes-made-at-the-device">Changes Made at the
@@ -415,7 +417,7 @@ identity private key and any device lists its own store keeps (see <a href="ulcp
 Held by the Device’s Store</a>).
 Live (in-RAM) state is unaffected; transport-level state such as BLE bonds
 and <code>PROP_BLE_PAIRING_PIN</code> is also unaffected, as are the conversations of a
-device’s own messaging interface. A <code>CMD_CLEAR</code> followed by <code>CMD_RST</code>
+device’s own messaging interface and its <a href="ulcp-device.html#limits">limits</a>. A <code>CMD_CLEAR</code> followed by <code>CMD_RST</code>
 restores factory protocol behavior.</p>
 <p>Because a device identity always exists (see <a href="ulcp-device.html#device-identity">The Device Identity</a>), the
 <code>CMD_RST</code> that completes the sequence <strong>MUST</strong> generate and persist a new
@@ -452,8 +454,9 @@ restore has nothing to revert it to. The inbound queue contents,
 per-peer replay baselines, filters and delegation policy all survive
 unconditionally;</li>
 <li>independently persisted state outside the snapshot—the device
-identity keypair, <code>PROP_BLE_PAIRING_PIN</code>, and device lists the device’s
-own store keeps—is not affected; and</li>
+identity keypair, <code>PROP_BLE_PAIRING_PIN</code>, the
+<a href="ulcp-device.html#limits">limits</a>, and device lists the device’s own
+store keeps—is not affected; and</li>
 <li>the saved snapshot itself is not modified.</li>
 </ul>
 <p><strong>A restore never enables the PHY under an identity the snapshot was not
@@ -522,11 +525,11 @@ emitted.</p>
 <code>CMD_CLEAR</code> erases (the saved snapshot, all persisted provisioning, and
 the device identity private key) <strong>and</strong> the state <code>CMD_CLEAR</code>
 deliberately preserves: all BLE bonds, the configured
-<code>PROP_BLE_PAIRING_PIN</code>, and the conversations of a device’s own messaging
-interface—and then reboot. After the reboot the radio is
+<code>PROP_BLE_PAIRING_PIN</code>, the conversations of a device’s own messaging
+interface, and its <a href="ulcp-device.html#limits">limits</a>—and then reboot. After the reboot the radio is
 indistinguishable from one that has never been provisioned or paired.</p>
 <p>This differs from <code>CMD_CLEAR</code> + <code>CMD_RST</code> in two ways: it also clears
-transport-level pairing state (bonds and PIN) and conversations, and it
+transport-level pairing state (bonds and PIN), conversations, and limits, and it
 performs a hardware reboot rather than only a protocol-session reset.</p>
 <p>The command payload SHOULD be empty and MUST be ignored. Unlike every
 other command, <code>CMD_FACTORY_RESET</code> <strong>has no response</strong>: the device wipes its

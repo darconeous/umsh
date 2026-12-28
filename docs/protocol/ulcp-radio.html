@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -217,6 +217,7 @@ survives a change of host.</p>
 <tr><td>42</td><td><code>PROP_PHY_MTU</code></td><td>Get</td><td>Max size of a frame</td></tr>
 <tr><td>43</td><td><code>PROP_PHY_LORA_SW</code></td><td>Get, Set</td><td>LoRa sync word (16-bit style)</td></tr>
 <tr><td>44</td><td><code>PROP_PHY_T_FRAME</code></td><td>Get</td><td>Maximum frame airtime in milliseconds</td></tr>
+<tr><td>45</td><td><code>PROP_PHY_DUTY_CYCLED_RX</code></td><td>Get, Set</td><td>Sleep between listening windows</td></tr>
 <tr><td>4820</td><td><code>PROP_PHY_DUTY_NOW</code></td><td>Get</td><td>Current duty usage</td></tr>
 <tr><td>4821</td><td><code>PROP_PHY_RX_DUTY</code></td><td>Get</td><td>Share of the past five minutes others occupied the channel</td></tr>
 <tr><td>4822</td><td><code>PROP_PHY_DUTY_LIMIT</code></td><td>Get, Set</td><td>Duty-cycle limit</td></tr>
@@ -381,6 +382,27 @@ request immediately rather than waiting for this deadline.</p>
 PHY parameters, with an implementation-specific assumption about the preamble
 when it is not exposed. Hosts MUST NOT substitute their desired or default
 configuration for the device’s current configuration.</p>
+<h3 id="prop-phy-duty-cycled-rx"><a class="header" href="#prop-phy-duty-cycled-rx">PROP 45: <code>PROP_PHY_DUTY_CYCLED_RX</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: Optional; a device without it returns <code>STATUS_PROP_NOT_FOUND</code></li>
+<li>Scope: NLI</li>
+<li>Value Type: BOOL</li>
+<li>Post-Reset Value: <code>true</code> if the radio supports it, otherwise <code>false</code></li>
+</ul>
+<p>When <code>true</code>, the radio saves power by sleeping between short listening
+windows. The windows are timed so that at least one of them catches the
+32-symbol preamble of a UMSH frame. A frame with a shorter preamble, such as
+MeshCore sends at some spreading factors, can be missed. When <code>false</code>, the
+radio listens continuously.</p>
+<p>The value is a setting, not a report of the radio’s activity. A device MAY
+listen continuously while it is <code>true</code>, as it does when the current modulation
+leaves no time to sleep.</p>
+<p>On a device whose radio does not support it, the value is always <code>false</code>, and
+setting it to <code>true</code> fails with <code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>This property is unrelated to <code>PROP_PHY_DUTY_LIMIT</code>, which bounds
+transmission, and <code>PROP_PHY_RX_DUTY</code>, which measures how busy the channel is.</p>
 <h3 id="prop-phy-duty-now"><a class="header" href="#prop-phy-duty-now">PROP 4820: <code>PROP_PHY_DUTY_NOW</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Only</li>

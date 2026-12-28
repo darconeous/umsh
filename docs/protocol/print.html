@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -1829,10 +1829,13 @@ delay   = D_ack + W + uniform_random(0, W_jitter)
 <pre><code class="language-text">D_ack    = 0.25 × T_frame
 deadline = D_ack − 16 × T_sym
 </code></pre>
-<p><code>T_sym</code> is the LoRa symbol duration, <code>2^SF / BW</code>. Both use <code>T_frame</code> with a 32-symbol preamble, whatever preamble the node transmits, and are not rounded. A forwarder MAY hold back longer than <code>D_ack</code>. An acknowledgment that begins by the deadline is still in its preamble when <code>D_ack</code> ends, so a forwarder that hears the acknowledging node finds the channel busy when its hold-back ends, however long the acknowledgment lasts. An acknowledgment that outlasts <code>D_ack</code> is not protected from forwarders that do not hear the acknowledging node.</p>
+<p><code>T_sym</code> is the LoRa symbol duration, <code>2^SF / BW</code>. Both use <code>T_frame</code> with a 32-symbol preamble, whatever preamble the node transmits, and are not rounded. A forwarder MAY hold back longer than <code>D_ack</code>. An acknowledgment that begins by the deadline is still in its preamble when <code>D_ack</code> ends, so a forwarder that hears the acknowledging node finds the channel busy when its hold-back ends, however long the acknowledgment lasts. An acknowledgment that outlasts <code>D_ack</code> is not protected from nodes that do not hear the acknowledging node.</p>
 <p>A packet received with source-route hops still pending does not elicit an immediate ACK from its destination, so <code>D_ack</code> does not apply when forwarding it.</p>
+<h2 id="ack-quiet-period"><a class="header" href="#ack-quiet-period">ACK Quiet Period</a></h2>
+<p>The transmission of an ack-requested packet (UNAR or GUAR) starts an <strong>ACK quiet period</strong> if the packet, as transmitted, has no remaining source-route hops, and has no <code>FHOPS</code> or one whose <code>FHOPS_REM + FHOPS_ACC</code> is at most 1. A node that transmits the packet, or receives it on the LoRa channel, MUST NOT begin another transmission until <code>D_ack</code> after the packet ends, or until it transmits or receives an acknowledgment carrying the packet’s <code>ack_mic</code>, whichever is first. This applies whatever the node would transmit, whether it originated the packet, forwarded it, or only received it, and whether or not it can authenticate it. The one exception is the acknowledgment itself, which the packet’s destination transmits.</p>
+<p>A packet sent to a direct neighbor, or along a source route, normally starts a quiet period when it reaches its destination. A packet flooded further starts none.</p>
 <h2 id="immediate-ack-transmission"><a class="header" href="#immediate-ack-transmission">Immediate ACK Transmission</a></h2>
-<p>When a node is the final destination of an ack-requested packet (UNAR or GUAR) and the packet has no remaining source route hops, the node SHOULD transmit its acknowledgment immediately—without performing CAD—provided the radio is available for transmission. The acknowledgment is a MAC ack, or a packet carrying an <a href="#ack-mic-option-8">Ack MIC option</a> sent in answer to the packet, such as a <a href="#route-report-15">Route Report</a>. This is warranted because the channel is known to have been clear at the moment the received packet ended, and flood forwarders hold their transmissions back by the <a href="#ack-protection-interval">ACK protection interval</a> so the acknowledgment gets first use of the channel.</p>
+<p>When a node is the final destination of an ack-requested packet (UNAR or GUAR) and the packet has no remaining source route hops, the node SHOULD transmit its acknowledgment immediately—without performing CAD—provided the radio is available for transmission. The acknowledgment is a MAC ack, or a packet carrying an <a href="#ack-mic-option-8">Ack MIC option</a> sent in answer to the packet, such as a <a href="#route-report-15">Route Report</a>. This is warranted because the channel is known to have been clear at the moment the received packet ended, and flood forwarders, with every node in an <a href="#ack-quiet-period">ACK quiet period</a>, hold their transmissions back by the <a href="#ack-protection-interval">ACK protection interval</a> so the acknowledgment gets first use of the channel.</p>
 <p>An immediate acknowledgment MUST begin before the <a href="#ack-protection-interval">acknowledgment deadline</a>. A node that cannot begin by then performs normal CAD and backoff before transmitting it, as it does when the radio is not immediately available.</p>
 <p>An immediate acknowledgment other than a MAC ack MUST be sent with a preamble of at least 32 symbols. A node sends at most one such acknowledgment per <code>10 × T_frame</code>, whatever packets it answers. Past that limit it performs CAD, or answers with a MAC ack.</p>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -3708,6 +3711,8 @@ receive queue are likewise the tethered host’s, and
 <a href="#prop-dev-private-key"><code>PROP_DEV_PRIVATE_KEY</code></a>: a device
 identity cannot be installed over the mesh.</li>
 </ul>
+<p><a href="#limits-1">Limits</a> never apply to an administrator, who may
+write <code>PROP_LIMITS</code> and <code>PROP_LIMITS_PIN</code> at any level.</p>
 <p>A request authenticated as the identity in
 <a href="#prop-host-key"><code>PROP_HOST_KEY</code></a> is executed whether or not
 that identity is listed, for one operation: setting <code>PROP_HOST_KEY</code> to
@@ -3819,12 +3824,12 @@ This section is an early work in progress and this protocol may change significa
 <p>If absent or empty, the message type defaults to 0 (basic text).</p>
 <p>A client MAY send status text when a user starts a new message with <code>/me </code>, removing that prefix from the body. Replies are not treated this way.</p>
 <p>The presence of the <code>Regarding</code> option changes the semantics a bit: A <strong>reply</strong> is a type 0 message with a <code>Regarding</code> option specifying which message is being replied to. A <strong>reaction</strong> is a type 1 message with a <code>Regarding</code> option specifying which message is being reacted to; the body is a single Unicode emoji or a short text token such as <code>+1</code>, <code>-1</code>, <code>!</code>, or <code>?</code>. Implementations may differentiate reactions from plain status text by the presence of the Regarding option.</p>
-<p>Reaction bodies SHOULD be short text tokens rather than emoji: <code>&lt;3</code>, <code>+1</code>, <code>-1</code>, <code>ha</code>, <code>!</code>, and <code>?</code> cover the common reactions in one or two bytes. Receivers SHOULD accept the equivalent spellings—<code>♥</code> for <code>&lt;3</code>, <code>haha</code> or <code>lol</code> for <code>ha</code>, <code>!!</code> for <code>!</code>, letter case being insignificant—as well as the emoji themselves, and SHOULD render a reaction as a single glyph, taking the first extended grapheme cluster (<a href="https://www.unicode.org/reports/tr29/">UAX #29</a>) when a body carries more, so that a sequence such as 👍🏽 or 🇫🇷 stays whole.</p>
+<p>Reaction bodies SHOULD be short text tokens rather than emoji: <code>&lt;3</code>, <code>+1</code>, <code>-1</code>, <code>ha</code>, <code>!</code>, and <code>?</code> cover the common reactions in one or two bytes. An emoji the user picks from the full set MAY be sent as that emoji. The tokens are not emoji: a receiver MAY display each as an emoji or as a symbol of its own. Receivers SHOULD accept the equivalent spellings—<code>♥</code> for <code>&lt;3</code>, <code>haha</code> or <code>lol</code> for <code>ha</code>, <code>!!</code> for <code>!</code>, letter case being insignificant—as well as the emoji listed below, and SHOULD render a reaction as a single glyph, taking the first extended grapheme cluster (<a href="https://www.unicode.org/reports/tr29/">UAX #29</a>) when a body carries more, so that a sequence such as 👍🏽 or 🇫🇷 stays whole.</p>
 <p>There are six canonical reactions:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Name</th><th>Emoji</th><th>Acceptable ASCII Representations</th></tr>
+<tr><th>Name</th><th>Equivalent Emoji</th><th>Acceptable ASCII Representations</th></tr>
 </thead>
 <tbody>
 <tr><td>Approve</td><td>👍</td><td><code>+1</code></td></tr>
@@ -5291,7 +5296,8 @@ filtering, acknowledgment decisions) sees a mixture of the old and new
 contents.</li>
 <li>Operations that include durable writes—<code>CMD_SAVE</code>, <code>CMD_CLEAR</code>,
 installing or generating the device identity, and setting
-<code>PROP_BLE_PAIRING_PIN</code>—<strong>MUST NOT</strong> report success before the durable
+<code>PROP_BLE_PAIRING_PIN</code> or
+<a href="#prop-limits-pin"><code>PROP_LIMITS_PIN</code></a>—<strong>MUST NOT</strong> report success before the durable
 write has completed.</li>
 <li>On any failure, the prior live and durable state remains unchanged, and
 the device <strong>MUST NOT</strong> emit <code>CMD_PROP_IS</code>, <code>CMD_PROP_INSERTED</code>, or
@@ -5551,6 +5557,7 @@ positioning, periodic advertisement of the device identity, and similar)</li>
 <li>the administrator list (<a href="#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>)
 authorizing <a href="#node-management">node management</a> over the mesh</li>
 <li>transport configuration such as <code>PROP_BLE_PAIRING_PIN</code></li>
+<li>the <a href="#limits-1">limits</a> on the device’s own interface</li>
 </ul>
 <p>The RF configuration is deliberately device-domain: a site repeater keeps
 its frequency and regulatory limits no matter which phone pairs with it.
@@ -5946,6 +5953,9 @@ implementation’s.</li>
 <li><strong>Not an attach.</strong> Its requests reset nothing of the host’s session
 and displace no attached host. It does not affect what the device
 advertises over BLE.</li>
+<li><strong>Limits.</strong> A device advertising <code>CAP_LIMITS</code> may refuse the
+interface’s writes and commands until its PIN is entered (see
+<a href="#limits-1">Limits</a>). Reads are never limited.</li>
 <li><strong>Publications.</strong> The interface hears everything the device publishes,
 whether or not a host is attached, including what an attached host or
 an administrator changes. What the interface changes reaches an attached
@@ -6110,8 +6120,11 @@ acknowledgment was sent, and none arrived before the device stopped
 waiting for it. The message may or may not have reached its
 destination.</dd>
 <dt id="status_cca_failure"><a class="header" href="#status_cca_failure"><code>STATUS_CCA_FAILURE</code></a></dt>
-<dd>The packet was not sent due to a CCA failure. This status code is only
-emitted when sending data to a packet stream with a TID other than zero.</dd>
+<dd>The packet was not sent due to a CCA failure, or because the device is
+leaving the channel to an acknowledgment during an
+<a href="#ack-quiet-period">ACK quiet period</a>. The host may send
+it again. This status code is only emitted when sending data to a packet
+stream with a TID other than zero.</dd>
 <dt id="status_duty_limit"><a class="header" href="#status_duty_limit"><code>STATUS_DUTY_LIMIT</code></a></dt>
 <dd>The packet cannot be sent because it would exceed the currently set
 duty-cycle limit.</dd>
@@ -6240,6 +6253,7 @@ grants:</p>
 <tr><td>61</td><td><code>CAP_TEMPERATURE</code></td><td>—</td><td><a href="#capabilities-4">Device Domain</a></td></tr>
 <tr><td>62</td><td><code>CAP_MESHCORE_FORWARDER</code></td><td><code>CAP_REPEATER</code></td><td><a href="#capabilities-4">Device Domain</a></td></tr>
 <tr><td>63</td><td><code>CAP_LAN_BEARER</code></td><td>—</td><td><a href="#capabilities-10">IP Multicast</a></td></tr>
+<tr><td>64</td><td><code>CAP_LIMITS</code></td><td>—</td><td><a href="#capabilities-4">Device Domain</a></td></tr>
 <tr><td>67</td><td><code>CAP_NODE_MSG</code></td><td><code>CAP_DEV_IDENTITY</code></td><td><a href="#capabilities-12">Node Messaging</a></td></tr>
 <tr><td>515</td><td><code>CAP_PHY_LORA</code></td><td>—</td><td><a href="#capabilities-2">Radio Control</a></td></tr>
 </tbody>
@@ -6299,6 +6313,7 @@ survives a change of host.</p>
 <tr><td>42</td><td><code>PROP_PHY_MTU</code></td><td>Get</td><td>Max size of a frame</td></tr>
 <tr><td>43</td><td><code>PROP_PHY_LORA_SW</code></td><td>Get, Set</td><td>LoRa sync word (16-bit style)</td></tr>
 <tr><td>44</td><td><code>PROP_PHY_T_FRAME</code></td><td>Get</td><td>Maximum frame airtime in milliseconds</td></tr>
+<tr><td>45</td><td><code>PROP_PHY_DUTY_CYCLED_RX</code></td><td>Get, Set</td><td>Sleep between listening windows</td></tr>
 <tr><td>4820</td><td><code>PROP_PHY_DUTY_NOW</code></td><td>Get</td><td>Current duty usage</td></tr>
 <tr><td>4821</td><td><code>PROP_PHY_RX_DUTY</code></td><td>Get</td><td>Share of the past five minutes others occupied the channel</td></tr>
 <tr><td>4822</td><td><code>PROP_PHY_DUTY_LIMIT</code></td><td>Get, Set</td><td>Duty-cycle limit</td></tr>
@@ -6463,6 +6478,27 @@ request immediately rather than waiting for this deadline.</p>
 PHY parameters, with an implementation-specific assumption about the preamble
 when it is not exposed. Hosts MUST NOT substitute their desired or default
 configuration for the device’s current configuration.</p>
+<h3 id="prop-phy-duty-cycled-rx"><a class="header" href="#prop-phy-duty-cycled-rx">PROP 45: <code>PROP_PHY_DUTY_CYCLED_RX</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: Optional; a device without it returns <code>STATUS_PROP_NOT_FOUND</code></li>
+<li>Scope: NLI</li>
+<li>Value Type: BOOL</li>
+<li>Post-Reset Value: <code>true</code> if the radio supports it, otherwise <code>false</code></li>
+</ul>
+<p>When <code>true</code>, the radio saves power by sleeping between short listening
+windows. The windows are timed so that at least one of them catches the
+32-symbol preamble of a UMSH frame. A frame with a shorter preamble, such as
+MeshCore sends at some spreading factors, can be missed. When <code>false</code>, the
+radio listens continuously.</p>
+<p>The value is a setting, not a report of the radio’s activity. A device MAY
+listen continuously while it is <code>true</code>, as it does when the current modulation
+leaves no time to sleep.</p>
+<p>On a device whose radio does not support it, the value is always <code>false</code>, and
+setting it to <code>true</code> fails with <code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>This property is unrelated to <code>PROP_PHY_DUTY_LIMIT</code>, which bounds
+transmission, and <code>PROP_PHY_RX_DUTY</code>, which measures how busy the channel is.</p>
 <h3 id="prop-phy-duty-now"><a class="header" href="#prop-phy-duty-now">PROP 4820: <code>PROP_PHY_DUTY_NOW</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Only</li>
@@ -6786,6 +6822,14 @@ and also when it lies further ahead of the clock than the airtime of a
 maximum-size frame at the current settings, since no reception the host
 can have heard of ends that far in the future. When <code>TX_FLAG_NOCCA_UNTIL</code>
 is set and <code>TX_NOCCA_UNTIL</code> is absent, the device uses CCA.</p>
+<p>During an <a href="#ack-quiet-period">ACK quiet period</a> started by
+a packet that the device received on the radio channel, or that its own node
+transmitted, the device does not begin a transmission that uses CCA. It
+refuses the packet with <code>STATUS_CCA_FAILURE</code>, as it does when CCA finds the
+channel busy, whatever the packet contains. A packet whose <code>TX_NOCCA_UNTIL</code>
+passes while it waits for the radio MAY instead be transmitted, using CCA,
+once the quiet period ends. A packet that the host sends starts no quiet
+period at the device: the host observes the quiet periods of its own packets.</p>
 <h4 id="metadata-for-recv"><a class="header" href="#metadata-for-recv">Metadata for Recv</a></h4>
 <p>The <code>Recv</code> metadata is the following fields in order:</p>
 <ul>
@@ -6937,6 +6981,7 @@ and the <code>EMERGENCY</code> group.</p>
 <tr><td>59</td><td><code>CAP_DISPLAY_MOTION_WAKE</code></td><td>—</td><td>Orientation-qualified display wake and <code>PROP_DISPLAY_MOTION_WAKE_ENABLED</code></td></tr>
 <tr><td>61</td><td><code>CAP_TEMPERATURE</code></td><td>—</td><td><code>PROP_TEMPERATURES</code> and <code>PROP_TEMPERATURE_NAMES</code>; the inventory may initially be empty</td></tr>
 <tr><td>62</td><td><code>CAP_MESHCORE_FORWARDER</code></td><td><code>CAP_REPEATER</code></td><td><a href="#meshcore-forwarding">MeshCore forwarding</a>: <code>PROP_MESHCORE_FORWARDING_ENABLED</code>, <code>PROP_MESHCORE_REGION_POLICY</code>, <code>PROP_MESHCORE_REGIONS</code>; with <code>CAP_STATS</code>, the <a href="#prop-stat-meshcore-seen">MeshCore counters</a></td></tr>
+<tr><td>64</td><td><code>CAP_LIMITS</code></td><td>—</td><td><a href="#limits-1">Limits</a> on the device’s own interface, enforced: <code>PROP_LIMITS</code>, <code>PROP_LIMITS_PIN</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -7114,6 +7159,8 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tr><td>4893</td><td><code>PROP_SETUP_COMPLETE</code></td><td>Get, Set, Is</td><td>Whether the device has been set up through its own interface</td></tr>
 <tr><td>4894</td><td><code>PROP_TEST_MESSAGE_ALERTS</code></td><td>Get, Set, Is</td><td>Whether test messages on <code>EMERGENCY</code> call for attention</td></tr>
 <tr><td>4906</td><td><code>PROP_REFUSE_STRANGERS</code></td><td>Get, Set, Is</td><td>Whether frames from senders not accepted are declined</td></tr>
+<tr><td>4907</td><td><code>PROP_LIMITS</code></td><td>Get, Set, Is</td><td>How far the device’s own interface is limited</td></tr>
+<tr><td>4908</td><td><code>PROP_LIMITS_PIN</code></td><td>Set</td><td>The PIN that lifts the limits (write-only)</td></tr>
 <tr><td>4895</td><td><code>PROP_DIRECTIONS_ENABLED</code></td><td>Get, Set, Is</td><td>Directions a directional control acts in</td></tr>
 <tr><td>4866</td><td><code>PROP_TIME</code></td><td>Get, Set, Is</td><td>Wall clock, or empty when unknown</td></tr>
 <tr><td>4888</td><td><code>PROP_TZ_RULE</code></td><td>Get, Set, Is</td><td>Local time zone, as a POSIX TZ rule</td></tr>
@@ -9083,6 +9130,110 @@ declined, though a device may discard text messages among them from
 senders it has not accepted. A device without it answers
 <code>STATUS_PROP_NOT_FOUND</code>.</p>
 <p>The property is included in <code>CMD_SAVE</code>.</p>
+<h2 id="limits-1"><a class="header" href="#limits-1">Limits</a></h2>
+<p>A device advertising <code>CAP_LIMITS</code> can limit its own interface (see <a href="#device-interface">The
+Device’s Own Interface</a>) behind a PIN, so
+whoever holds the device cannot change what its owner set. While a level
+is in effect, the device answers a write or command from the interface
+that the level covers with <code>STATUS_NOT_PERMITTED</code> until the PIN has been
+entered at the device. Reads are never limited, and no other binding is:
+an attached host and an
+<a href="#authorization">administrator</a> write as they
+otherwise would. An application wired to the device over a UART is the
+same binding as the device’s controls: it is limited with them, and the
+PIN entered at the device lifts its limits too.</p>
+<p>Entering the PIN is not a ULCP operation: the device takes it through its
+own controls. It lifts every limit until the device next locks its
+interface, and it lapses when another binding changes <code>PROP_LIMITS</code> or
+writes <code>PROP_LIMITS_PIN</code>.</p>
+<p>Each level covers what the levels below it cover:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Level</th><th>Name</th><th>Covers</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>Off</td><td>Nothing</td></tr>
+<tr><td>1</td><td>Settings</td><td>Every <code>CMD_PROP_SET</code>, <code>CMD_PROP_INSERT</code>, and <code>CMD_PROP_REMOVE</code> of a device-domain property except those listed below; <code>CMD_FACTORY_RESET</code>, <code>CMD_CLEAR</code>, <code>CMD_RESTORE</code>, <code>CMD_DFU</code>, and <code>CMD_I2C_TRANSFER</code></td></tr>
+<tr><td>2</td><td>Supervised</td><td>Changes to the peers, and senders that are not saved peers</td></tr>
+</tbody>
+</table>
+</div>
+<p>Settings never covers the properties that decide how the device looks,
+sounds, and types, how its clock reads, and the interface’s own link:
+<code>PROP_DISPLAY_BRIGHTNESS</code>, <code>PROP_DISPLAY_TIMEOUT</code>,
+<code>PROP_DISPLAY_MOTION_WAKE_ENABLED</code>, <code>PROP_KEYBOARD_LIGHT</code>,
+<code>PROP_KEYBOARD_AIDS</code>, <code>PROP_KEYBOARD_REPEAT_DELAY</code>,
+<code>PROP_KEYBOARD_REPEAT_INTERVAL</code>, <code>PROP_DIRECTIONS_ENABLED</code>,
+<code>PROP_SOUND_ENABLED</code>, <code>PROP_SOUND_VOLUME</code>, <code>PROP_TIME_24H</code>,
+<code>PROP_TEST_MESSAGE_ALERTS</code>, <code>PROP_SETUP_COMPLETE</code>, and
+<code>PROP_UART_WINDOW</code>. Every other property is covered, including one this
+revision does not define, except <code>PROP_DEV_PEERS</code>, which is covered from
+Supervised up. Commands not listed in the table are never covered.</p>
+<p>Under Supervised:</p>
+<ul>
+<li><strong>Peers.</strong> A whole-table <code>CMD_PROP_SET</code> of <code>PROP_DEV_PEERS</code> and every
+<code>CMD_PROP_REMOVE</code> from it are covered. <code>CMD_PROP_INSERT</code> of a key
+already in the list is not. Inserting any other key is covered, except that the device
+<strong>MAY</strong> admit one key whose holder it has met through its own
+interface—a completed in-person exchange—for a single insert. The
+admission lapses when that insert succeeds, when another exchange
+starts or one closes before completing, and when the device locks.</li>
+<li><strong>Senders.</strong> The device behaves as if
+<a href="#prop-refuse-strangers"><code>PROP_REFUSE_STRANGERS</code></a> were set, and accepts
+only the senders in <code>PROP_DEV_PEERS</code> and
+<a href="#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>. <code>PROP_REFUSE_STRANGERS</code> keeps
+its own value, which applies again once the level drops.</li>
+</ul>
+<p>The limits are security state, not settings. The level, the PIN, and the
+count of wrong PINs are persisted as they change and are outside the
+saved snapshot (see <a href="#saved-state-1">Saved State</a>):
+<code>CMD_SAVE</code> does not record them, and <code>CMD_RESTORE</code>, <code>CMD_CLEAR</code>, and
+<code>CMD_RST</code> leave them as they are. Only
+<a href="#cmd-factory-reset"><code>CMD_FACTORY_RESET</code></a> erases them.</p>
+<p><strong>Wrong PINs.</strong> Five wrong PINs in a row may be entered without waiting.
+The fifth starts a 30 s wait before the device checks another, and each
+further wrong PIN doubles it, up to one hour. The count
+survives a power cycle, and the wait for it starts over at power-on. The
+right PIN, and any write of <code>PROP_LIMITS_PIN</code>, sets the count back to
+zero.</p>
+<h3 id="prop-limits"><a class="header" href="#prop-limits">PROP 4907: <code>PROP_LIMITS</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: Yes</li>
+<li>Required: <code>CAP_LIMITS</code></li>
+<li>Value Type: UINT8</li>
+<li>Post-Reset Value: Persisted; 0 (Off) on a device never limited</li>
+</ul>
+<p>The <a href="#limits-1">level</a> in effect: 0 Off, 1 Settings, 2 Supervised. Any
+other value fails with <code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>On the device’s own interface the property is covered from Settings up,
+and setting a level above 0 there with no PIN set fails with
+<code>STATUS_INVALID_STATE</code>. Another binding may set a level with no PIN set,
+which leaves only those bindings able to lift it.</p>
+<h3 id="prop-limits-pin"><a class="header" href="#prop-limits-pin">PROP 4908: <code>PROP_LIMITS_PIN</code></a></h3>
+<ul>
+<li>Type: Single-Value, Write-Only</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <code>CAP_LIMITS</code></li>
+<li>Value Type: UTF-8, 4–8 ASCII digits, or empty</li>
+<li>Post-Reset Value: Persisted</li>
+</ul>
+<p>The PIN that lifts the <a href="#limits-1">limits</a> at the device. An empty value
+removes it. Any other value that is not 4 to 8 ASCII digits fails with
+<code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>The device <strong>MUST NOT</strong> keep the PIN itself; it keeps a digest taken
+with a random salt from a cryptographic source. A successful set is
+acknowledged like a set of
+<a href="#prop-ble-pairing-pin"><code>PROP_BLE_PAIRING_PIN</code></a>: with
+<code>CMD_PROP_IS</code> for <code>PROP_LAST_STATUS</code> carrying <code>STATUS_OK</code> and the
+command’s TID, and never a <code>CMD_PROP_IS</code> for this property, once the new
+PIN is durably stored. <code>CMD_PROP_GET</code> <strong>MUST</strong> fail with
+<code>STATUS_UNIMPLEMENTED</code> and <strong>MUST NOT</strong> disclose the value or whether a
+PIN is set.</p>
+<p>On the device’s own interface the property is covered from Settings up,
+and removing the PIN there while a level is in effect fails with
+<code>STATUS_INVALID_STATE</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="ulcp-saved-state"><a class="header" href="#ulcp-saved-state">ULCP: Saved State</a></h1>
 <p>A radio that only works while a phone is talking to it is a peripheral. A
@@ -9127,7 +9278,8 @@ changed only by explicit provisioning or <code>CMD_CLEAR</code>—neither
 <code>CMD_RESTORE</code> nor a reboot can revert the device identity to an earlier
 key. Device lists a device’s own store keeps are excluded on the same
 grounds (see <a href="#lists-held-by-the-devices-store">Lists Held by the Device’s
-Store</a>).</p>
+Store</a>), and so are the
+<a href="#limits-1">limits</a>, which only <code>CMD_FACTORY_RESET</code> erases.</p>
 <p>Traffic statistics (<code>PROP_STAT_*</code>) are also excluded. They are live
 hardware history since boot or the last explicit counter reset, not
 configuration a snapshot can restore.</p>
@@ -9189,8 +9341,9 @@ snapshot, which is not simply whether one exists—see
 </ul>
 <p>Saving is explicit rather than automatic: nothing a host or an
 administrator changes is written to non-volatile storage until it asks
-(the device identity, <code>PROP_BLE_PAIRING_PIN</code>, and device lists a device’s
-own store keeps are persisted as they are set). This gives the host control over flash wear and a well-defined
+(the device identity, <code>PROP_BLE_PAIRING_PIN</code>, the
+<a href="#limits-1">limits</a>, and device lists a device’s own store
+keeps are persisted as they are set). This gives the host control over flash wear and a well-defined
 “known good” configuration, and it means a radio never persists
 provisioning its host did not deliberately ask to keep. A change made at
 the device follows its own rules (see <a href="#changes-made-at-the-device">Changes Made at the
@@ -9325,7 +9478,7 @@ identity private key and any device lists its own store keeps (see <a href="#lis
 Held by the Device’s Store</a>).
 Live (in-RAM) state is unaffected; transport-level state such as BLE bonds
 and <code>PROP_BLE_PAIRING_PIN</code> is also unaffected, as are the conversations of a
-device’s own messaging interface. A <code>CMD_CLEAR</code> followed by <code>CMD_RST</code>
+device’s own messaging interface and its <a href="#limits-1">limits</a>. A <code>CMD_CLEAR</code> followed by <code>CMD_RST</code>
 restores factory protocol behavior.</p>
 <p>Because a device identity always exists (see <a href="#device-identity">The Device Identity</a>), the
 <code>CMD_RST</code> that completes the sequence <strong>MUST</strong> generate and persist a new
@@ -9362,8 +9515,9 @@ restore has nothing to revert it to. The inbound queue contents,
 per-peer replay baselines, filters and delegation policy all survive
 unconditionally;</li>
 <li>independently persisted state outside the snapshot—the device
-identity keypair, <code>PROP_BLE_PAIRING_PIN</code>, and device lists the device’s
-own store keeps—is not affected; and</li>
+identity keypair, <code>PROP_BLE_PAIRING_PIN</code>, the
+<a href="#limits-1">limits</a>, and device lists the device’s own
+store keeps—is not affected; and</li>
 <li>the saved snapshot itself is not modified.</li>
 </ul>
 <p><strong>A restore never enables the PHY under an identity the snapshot was not
@@ -9432,11 +9586,11 @@ emitted.</p>
 <code>CMD_CLEAR</code> erases (the saved snapshot, all persisted provisioning, and
 the device identity private key) <strong>and</strong> the state <code>CMD_CLEAR</code>
 deliberately preserves: all BLE bonds, the configured
-<code>PROP_BLE_PAIRING_PIN</code>, and the conversations of a device’s own messaging
-interface—and then reboot. After the reboot the radio is
+<code>PROP_BLE_PAIRING_PIN</code>, the conversations of a device’s own messaging
+interface, and its <a href="#limits-1">limits</a>—and then reboot. After the reboot the radio is
 indistinguishable from one that has never been provisioned or paired.</p>
 <p>This differs from <code>CMD_CLEAR</code> + <code>CMD_RST</code> in two ways: it also clears
-transport-level pairing state (bonds and PIN) and conversations, and it
+transport-level pairing state (bonds and PIN), conversations, and limits, and it
 performs a hardware reboot rather than only a protocol-session reset.</p>
 <p>The command payload SHOULD be empty and MUST be ignored. Unlike every
 other command, <code>CMD_FACTORY_RESET</code> <strong>has no response</strong>: the device wipes its
@@ -10328,8 +10482,7 @@ nor the stack has to move to make room.</p>
 </tbody>
 </table>
 </div>
-<p>4888 through 4895 are reserved for the station, and 4916 through 4927
-for the access point.</p>
+<p>4916 through 4927 are reserved for the access point.</p>
 <h3 id="prop-wifi-enabled"><a class="header" href="#prop-wifi-enabled">PROP 4880: <code>PROP_WIFI_ENABLED</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
@@ -11370,7 +11523,6 @@ encoded as octets in network byte order (big-endian).</p>
 </tbody>
 </table>
 </div>
-<p>4904 through 4911 are reserved for this subsystem.</p>
 <h3 id="prop-ipv4-state"><a class="header" href="#prop-ipv4-state">PROP 4896: <code>PROP_IPV4_STATE</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Only</li>
@@ -12619,6 +12771,8 @@ it.</li>
 <strong>SHOULD</strong> implement it.</li>
 <li><code>PROP_PANIC_MESSAGE</code> (8). A device whose firmware records a crash
 message that survives the restart <strong>SHOULD</strong> implement it.</li>
+<li><code>PROP_PHY_DUTY_CYCLED_RX</code> (45). A device whose radio can sleep between
+listening windows <strong>SHOULD</strong> implement it.</li>
 <li>The settings of the device’s own interface: its screen
 (<code>PROP_DISPLAY_BRIGHTNESS</code>, <code>PROP_DISPLAY_TIMEOUT</code>), its keyboard
 (<code>PROP_KEYBOARD_LIGHT</code>, <code>PROP_KEYBOARD_AIDS</code>, <code>PROP_SETUP_COMPLETE</code>) and
@@ -12798,6 +12952,7 @@ it can do.</p>
 <tr><td>42</td><td><a href="#prop-phy-mtu"><code>PROP_PHY_MTU</code></a></td><td>Get</td><td>—</td></tr>
 <tr><td>43</td><td><a href="#prop-phy-lora-sw"><code>PROP_PHY_LORA_SW</code></a></td><td>Get, Set</td><td><code>CAP_PHY_LORA</code></td></tr>
 <tr><td>44</td><td><a href="#prop-phy-t-frame"><code>PROP_PHY_T_FRAME</code></a></td><td>Get</td><td>—</td></tr>
+<tr><td>45</td><td><a href="#prop-phy-duty-cycled-rx"><code>PROP_PHY_DUTY_CYCLED_RX</code></a></td><td>Get, Set</td><td>—</td></tr>
 <tr><td>48</td><td><a href="#prop-mac-promiscuous"><code>PROP_MAC_PROMISCUOUS</code></a></td><td>Get, Set</td><td><code>CAP_HOST_FILTER</code></td></tr>
 <tr><td>49</td><td><a href="#prop-saved"><code>PROP_SAVED</code></a></td><td>Get</td><td><code>CAP_SAVE</code></td></tr>
 <tr><td>50</td><td><a href="#prop-mac-backhaul"><code>PROP_MAC_BACKHAUL</code></a></td><td>Get, Set</td><td><code>CAP_MAC_BACKHAUL</code></td></tr>
@@ -12913,6 +13068,8 @@ it can do.</p>
 <tr><td>4904</td><td><a href="#prop-keyboard-repeat-delay"><code>PROP_KEYBOARD_REPEAT_DELAY</code></a></td><td>Get, Set, Is</td><td>—</td></tr>
 <tr><td>4905</td><td><a href="#prop-keyboard-repeat-interval"><code>PROP_KEYBOARD_REPEAT_INTERVAL</code></a></td><td>Get, Set, Is</td><td>—</td></tr>
 <tr><td>4906</td><td><a href="#prop-refuse-strangers"><code>PROP_REFUSE_STRANGERS</code></a></td><td>Get, Set, Is</td><td>—</td></tr>
+<tr><td>4907</td><td><a href="#prop-limits"><code>PROP_LIMITS</code></a></td><td>Get, Set, Is</td><td><code>CAP_LIMITS</code></td></tr>
+<tr><td>4908</td><td><a href="#prop-limits-pin"><code>PROP_LIMITS_PIN</code></a></td><td>Set</td><td><code>CAP_LIMITS</code></td></tr>
 <tr><td>4912</td><td><a href="#prop-wifi-ap-enabled"><code>PROP_WIFI_AP_ENABLED</code></a></td><td>Get, Set, Is</td><td><code>CAP_WIFI_AP</code></td></tr>
 <tr><td>4913</td><td><a href="#prop-wifi-ap-config"><code>PROP_WIFI_AP_CONFIG</code></a></td><td>Get, Set</td><td><code>CAP_WIFI_AP</code></td></tr>
 <tr><td>4914</td><td><a href="#prop-wifi-ap-state"><code>PROP_WIFI_AP_STATE</code></a></td><td>Get, Is</td><td><code>CAP_WIFI_AP</code></td></tr>
@@ -12995,6 +13152,7 @@ is in <a href="#capabilities-1">Capabilities</a>.</p>
 <tr><td>61</td><td><code>CAP_TEMPERATURE</code></td><td><a href="#capabilities-4">Device Domain</a></td></tr>
 <tr><td>62</td><td><code>CAP_MESHCORE_FORWARDER</code></td><td><a href="#capabilities-4">Device Domain</a></td></tr>
 <tr><td>63</td><td><code>CAP_LAN_BEARER</code></td><td><a href="#capabilities-10">IP Multicast</a></td></tr>
+<tr><td>64</td><td><code>CAP_LIMITS</code></td><td><a href="#capabilities-4">Device Domain</a></td></tr>
 <tr><td>67</td><td><code>CAP_NODE_MSG</code></td><td><a href="#capabilities-12">Node Messaging</a></td></tr>
 <tr><td>515</td><td><code>CAP_PHY_LORA</code></td><td><a href="#capabilities-2">Radio Control</a></td></tr>
 </tbody>
@@ -14444,8 +14602,11 @@ differs from <code>STATUS_INVALID_STATE</code> in that it will resolve spontaneo
 <dt id="status_prop_not_found-1"><a class="header" href="#status_prop_not_found-1"><code>STATUS_PROP_NOT_FOUND</code></a></dt>
 <dd>The given property key is not recognized.</dd>
 <dt id="status_cca_failure-1"><a class="header" href="#status_cca_failure-1"><code>STATUS_CCA_FAILURE</code></a></dt>
-<dd>The packet was not sent due to a CCA failure. This status code is only
-emitted when sending data to a packet stream with a TID other than zero.</dd>
+<dd>The packet was not sent due to a CCA failure, or because the device is
+leaving the channel to an acknowledgment during an
+<a href="#ack-quiet-period">ACK quiet period</a>. The host may send
+it again. This status code is only emitted when sending data to a packet
+stream with a TID other than zero.</dd>
 <dt id="status_duty_limit-1"><a class="header" href="#status_duty_limit-1"><code>STATUS_DUTY_LIMIT</code></a></dt>
 <dd>The packet cannot be sent because it would exceed the currently set
 duty-cycle limit.</dd>

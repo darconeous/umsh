@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -236,12 +236,12 @@ This section is an early work in progress and this protocol may change significa
 <p>If absent or empty, the message type defaults to 0 (basic text).</p>
 <p>A client MAY send status text when a user starts a new message with <code>/me </code>, removing that prefix from the body. Replies are not treated this way.</p>
 <p>The presence of the <code>Regarding</code> option changes the semantics a bit: A <strong>reply</strong> is a type 0 message with a <code>Regarding</code> option specifying which message is being replied to. A <strong>reaction</strong> is a type 1 message with a <code>Regarding</code> option specifying which message is being reacted to; the body is a single Unicode emoji or a short text token such as <code>+1</code>, <code>-1</code>, <code>!</code>, or <code>?</code>. Implementations may differentiate reactions from plain status text by the presence of the Regarding option.</p>
-<p>Reaction bodies SHOULD be short text tokens rather than emoji: <code>&lt;3</code>, <code>+1</code>, <code>-1</code>, <code>ha</code>, <code>!</code>, and <code>?</code> cover the common reactions in one or two bytes. Receivers SHOULD accept the equivalent spellings—<code>♥</code> for <code>&lt;3</code>, <code>haha</code> or <code>lol</code> for <code>ha</code>, <code>!!</code> for <code>!</code>, letter case being insignificant—as well as the emoji themselves, and SHOULD render a reaction as a single glyph, taking the first extended grapheme cluster (<a href="https://www.unicode.org/reports/tr29/">UAX #29</a>) when a body carries more, so that a sequence such as 👍🏽 or 🇫🇷 stays whole.</p>
+<p>Reaction bodies SHOULD be short text tokens rather than emoji: <code>&lt;3</code>, <code>+1</code>, <code>-1</code>, <code>ha</code>, <code>!</code>, and <code>?</code> cover the common reactions in one or two bytes. An emoji the user picks from the full set MAY be sent as that emoji. The tokens are not emoji: a receiver MAY display each as an emoji or as a symbol of its own. Receivers SHOULD accept the equivalent spellings—<code>♥</code> for <code>&lt;3</code>, <code>haha</code> or <code>lol</code> for <code>ha</code>, <code>!!</code> for <code>!</code>, letter case being insignificant—as well as the emoji listed below, and SHOULD render a reaction as a single glyph, taking the first extended grapheme cluster (<a href="https://www.unicode.org/reports/tr29/">UAX #29</a>) when a body carries more, so that a sequence such as 👍🏽 or 🇫🇷 stays whole.</p>
 <p>There are six canonical reactions:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Name</th><th>Emoji</th><th>Acceptable ASCII Representations</th></tr>
+<tr><th>Name</th><th>Equivalent Emoji</th><th>Acceptable ASCII Representations</th></tr>
 </thead>
 <tbody>
 <tr><td>Approve</td><td>👍</td><td><code>+1</code></td></tr>

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-e6d976df.js";
+            window.path_to_searchindex_js = "searchindex-21ff1649.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -326,6 +326,14 @@ and also when it lies further ahead of the clock than the airtime of a
 maximum-size frame at the current settings, since no reception the host
 can have heard of ends that far in the future. When <code>TX_FLAG_NOCCA_UNTIL</code>
 is set and <code>TX_NOCCA_UNTIL</code> is absent, the device uses CCA.</p>
+<p>During an <a href="channel-access.html#ack-quiet-period">ACK quiet period</a> started by
+a packet that the device received on the radio channel, or that its own node
+transmitted, the device does not begin a transmission that uses CCA. It
+refuses the packet with <code>STATUS_CCA_FAILURE</code>, as it does when CCA finds the
+channel busy, whatever the packet contains. A packet whose <code>TX_NOCCA_UNTIL</code>
+passes while it waits for the radio MAY instead be transmitted, using CCA,
+once the quiet period ends. A packet that the host sends starts no quiet
+period at the device: the host observes the quiet periods of its own packets.</p>
 <h4 id="metadata-for-recv"><a class="header" href="#metadata-for-recv">Metadata for Recv</a></h4>
 <p>The <code>Recv</code> metadata is the following fields in order:</p>
 <ul>

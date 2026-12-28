@@ -72,6 +72,15 @@ export function updateModeFor(board) {
 }
 
 /**
+ * The bootloader drive's name, for prose. `volume` is a list when the name
+ * depends on which bootloader the board runs.
+ */
+export function volumeFor(board) {
+  const volume = board?.flash?.volume;
+  return Array.isArray(volume) ? volume.join(" or ") : volume;
+}
+
+/**
  * Extra cautions the wizard shows before flashing.
  *
  * These are about the act of flashing from a browser, which is why they live
