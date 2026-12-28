@@ -16,8 +16,8 @@ A campaign on 2026-08-30 measured the mode at 8 only and blamed false preamble
 detections, an intrinsic fault of the chip. That was wrong. [The August
 campaign](#the-august-campaign) says what its measurements still show.
 
-What is not known yet is how much power the mode saves. See [What is
-open](#what-is-open).
+It also saves real power: an SX1262 T-LoRa Pager draws 9 mA with it, against
+13 mA without. See [Power](#power).
 
 ## Why we want it
 
@@ -118,6 +118,18 @@ was not deaf: it went on detecting preambles. It was not sleeping either. The
 runner therefore restarts duty-cycled RX once the longest possible frame has
 had time to arrive.
 
+### Power
+
+The SX1262 T-LoRa Pager's own fuel gauge, reading the current of the whole
+device:
+
+| Receive mode | Current |
+|---|---|
+| Continuous | 13 mA |
+| Duty-cycled | 9 mA |
+
+That is 31% less, or about 1.4 times the battery life at that load.
+
 ## The August campaign
 
 The campaign ran on a Wio Tracker L1 with the receiver set to 8 throughout, and
@@ -162,9 +174,8 @@ word that has already gone by.
 
 ## What is open
 
-- **Power.** The current has not been measured in either mode. That would also
-  confirm directly that the chip sleeps. Until then the saving is an estimate,
-  and it is the only reason to have the mode.
+- **Power on other boards.** Only the SX1262 Pager has been measured. An LR11xx
+  sleeps for less of each cycle, so it should save less.
 - **Senders with short preambles.** The windows assume 32 symbols. MeshCore
   sends 16 at SF9–SF12, and duty-cycled RX would miss many of those frames.
   Turn the property off on a device that has to hear them, such as a repeater
