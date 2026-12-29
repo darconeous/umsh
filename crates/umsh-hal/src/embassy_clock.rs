@@ -9,7 +9,7 @@ use core::future::Future;
 use core::pin::pin;
 use core::task::{Context, Poll};
 
-use embassy_time::{Instant, Timer};
+use embassy_time::{Duration, Instant, Timer};
 
 /// Monotonic [`Clock`](crate::Clock) backed by the global `embassy-time` driver.
 ///
@@ -23,7 +23,10 @@ impl crate::Clock for EmbassyClock {
     }
 
     fn poll_delay_until(&self, cx: &mut Context<'_>, deadline_ms: u64) -> Poll<()> {
-        let target = Instant::from_millis(deadline_ms);
+        // Rounded up to a whole tick, so that `now_ms` has reached the
+        // deadline once this is ready. `Instant::from_millis` rounds down,
+        // and at 32768 Hz that is nearly always a millisecond early.
+        let target = Instant::from_ticks(Duration::from_millis(deadline_ms).as_ticks());
         if Instant::now() >= target {
             return Poll::Ready(());
         }
