@@ -587,7 +587,7 @@ A PFS session ends when any of the following occur:
 - The agreed session duration expires.
 - Either party sends an [End PFS Session](mac-commands.md#end-pfs-session-8) command.
 - Either device reboots.
-- Three consecutive frames a node sends under the session with an acknowledgment requested go unacknowledged, and nothing from the peer under the session arrives in between. The node ends the session and sends End PFS Session.
+- Three consecutive packets a node sends under the session with an acknowledgment requested go unacknowledged, each counted once however often it is transmitted, and nothing from the peer under the session arrives in between. The node ends the session and sends End PFS Session.
 
 A node sends End PFS Session under its long-term keys once it holds no session with the recipient, so a node that has lost a session, by rebooting or otherwise, can still send one. The recipient ends the session it holds with the sender only if the End's frame counter comes after, in the modular comparison of [Replay Detection](#replay-detection), the counter of the sender's half of that session's handshake: the request the recipient answered, or the response it accepted. An End that does not was sent before that session began—delayed, or replayed after the recipient lost its receive window for the sender—and is ignored. A request still waiting for its response is not ended by End PFS Session. An End received under the session's own ephemeral addresses ends that session.
 

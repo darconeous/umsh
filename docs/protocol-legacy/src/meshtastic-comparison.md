@@ -89,7 +89,7 @@ UMSH uses HKDF-SHA256 with domain-separated labels to derive independent encrypt
 | Next-hop routing | N/A | Yes (learned from ACK paths, v2.6+) |
 | Hop budget | 15 flood hops plus source-routed hops | 3-bit encoded budget (max 7); selected favorite-router infrastructure hops may preserve the budget |
 | Duplicate detection | MIC cache | Finite cache keyed by sender and partially randomized 32-bit packet ID |
-| Forwarding confirmation | Hop-by-hop retries with backoff for source-routed hops; retries at a flood origin | Reliable (`want_ack`) origin: initial transmission plus at most two retransmissions; directed intermediate: initial transmission plus at most one retransmission; intermediate flood relays do not retry |
+| Forwarding confirmation | Hop-by-hop retries with backoff for source-routed hops; retries at a flood origin; one retransmission of a direct packet whose ACK does not arrive | Reliable (`want_ack`) origin: initial transmission plus at most two retransmissions; directed intermediate: initial transmission plus at most one retransmission; intermediate flood relays do not retry |
 | Channel access | CAD with random backoff; SNR-based contention windows | CAD with random backoff; channel-utilization-based local contention and SNR-based flood contention |
 | Signal-quality controls | Min RSSI and min SNR eligibility options | Lower-SNR/farther flood candidates tend to transmit earlier; infrastructure roles also affect priority |
 | Region-scoped flooding | Region code option | Not defined |
@@ -103,7 +103,7 @@ Meshtastic v2.6+ added next-hop routing for unicast: after a successful ACK exch
 
 Both protocols perform channel activity detection and randomized contention. Meshtastic sizes normal local-send contention from recent channel utilization and uses received SNR for flood-rebroadcast contention. UMSH uses CAD with random backoff and SNR-based contention windows as defined by its channel-access rules.
 
-Both protocols provide forwarding confirmation, but the scopes differ. For a Meshtastic `want_ack` transmission, the origin makes at most three total attempts: the initial transmission and two retransmissions. When a learned next hop is in use, the final origin attempt falls back to flooding. A directed intermediate relay also listens for its designated next hop and may retransmit once; intermediate flood relays do not retry because no single next hop is designated. UMSH applies passive forwarding confirmation and retry to each source-routed hop and to a flood origin, while intermediate flood relays likewise do not retry.
+Both protocols provide forwarding confirmation, but the scopes differ. For a Meshtastic `want_ack` transmission, the origin makes at most three total attempts: the initial transmission and two retransmissions. When a learned next hop is in use, the final origin attempt falls back to flooding. A directed intermediate relay also listens for its designated next hop and may retransmit once; intermediate flood relays do not retry because no single next hop is designated. UMSH applies passive forwarding confirmation and retry to each source-routed hop and to a flood origin, and lets the sender of a direct packet repeat it once when its ACK does not arrive, while intermediate flood relays likewise do not retry.
 
 ## Privacy
 
