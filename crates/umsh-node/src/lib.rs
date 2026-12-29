@@ -1105,7 +1105,9 @@ mod tests {
 
     /// A ping's round trip runs from when it last began to air to when its
     /// acknowledgment was heard: neither the queue nor a copy that went
-    /// unanswered counts.
+    /// unanswered counts. The copies are counted beside it, with the time
+    /// since the first, so a ping that needed two does not pass for one
+    /// that got through at once.
     #[cfg(feature = "software-crypto")]
     #[test]
     fn a_pongs_round_trip_runs_from_the_last_airing() {
@@ -1113,6 +1115,11 @@ mod tests {
         let rtts = Rc::new(RefCell::new(Vec::new()));
         let log = rtts.clone();
         let _subscription = node.on_pong(move |_, rtt_ms| log.borrow_mut().push(rtt_ms));
+        let counts = Rc::new(RefCell::new(Vec::new()));
+        let log = counts.clone();
+        let _metadata_subscription = node.on_pong_with_metadata(move |_, pong| {
+            log.borrow_mut().push((pong.transmissions, pong.total_ms));
+        });
         for began_ms in [1_400, 3_000] {
             mac.script(
                 LocalIdentityId(1),
@@ -1129,6 +1136,7 @@ mod tests {
         mac.script(LocalIdentityId(1), ack_of(peer, 5, 3_600));
         block_on_ready(host.step()).unwrap();
         assert_eq!(rtts.borrow().as_slice(), &[600]);
+        assert_eq!(counts.borrow().as_slice(), &[(Some(2), 2_200)]);
     }
 
     /// A ping waits on the MAC however long the MAC takes: nothing here

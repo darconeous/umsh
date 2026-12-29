@@ -177,6 +177,10 @@ pub(crate) struct PendingPing {
     /// When the ping last began to air, or was handed to the MAC until it
     /// first does: the round trip runs from the copy sent last.
     pub aired_ms: u64,
+    /// When the first copy began to air, once one has.
+    pub first_aired_ms: Option<u64>,
+    /// How many copies have gone on the air.
+    pub transmissions: u8,
 }
 
 /// Measurements of the answer to a ping: the acknowledgment that came back.
@@ -186,7 +190,18 @@ pub(crate) struct PendingPing {
 /// included in that list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PongMetadata {
+    /// From the copy of the ping sent last to its answer.
     pub round_trip_ms: u64,
+    /// From the first copy of the ping to its answer: longer than
+    /// `round_trip_ms` by however long the copies before the last one went
+    /// unanswered.
+    pub total_ms: u64,
+    /// How many times this node sent the ping before the answer came, every
+    /// kind of retry counted. More than one means a frame was lost on the
+    /// way out or back, or the answer was late. `None` when the caller
+    /// matched the answer itself, as for an Echo Response, and nothing
+    /// counted.
+    pub transmissions: Option<u8>,
     /// Radio links the answer crossed, counting the final one into this
     /// node: a direct answer is one hop. `None` when the answer was
     /// source-routed without a complete trace, which crosses hops nobody
@@ -302,10 +317,20 @@ pub(crate) struct PingAnswer<'a> {
     pub report: Option<RouteReport<'a>>,
 }
 
+/// How long the answer to a ping took, and how many copies of the ping it
+/// took to get it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PingTiming {
+    pub round_trip_ms: u64,
+    pub total_ms: u64,
+    pub transmissions: Option<u8>,
+}
+
 impl PongMetadata {
     /// The measurements of an answer that came back `round_trip_ms` after
     /// what it answers, on a frame heard as `rx` that took `hop_count` hops
-    /// and recorded `trace` on the way.
+    /// and recorded `trace` on the way. The ping's transmissions are not
+    /// counted.
     pub fn from_path(
         round_trip_ms: u64,
         rx: &RxMetadata,
@@ -314,7 +339,11 @@ impl PongMetadata {
         via_route_retry: bool,
     ) -> Self {
         Self::answered(
-            round_trip_ms,
+            PingTiming {
+                round_trip_ms,
+                total_ms: round_trip_ms,
+                transmissions: None,
+            },
             rx,
             PingAnswer {
                 hop_count,
@@ -325,14 +354,15 @@ impl PongMetadata {
         )
     }
 
-    /// The measurements of an acknowledgment that came back
-    /// `round_trip_ms` after the ping it answers, heard as `rx`, and as
-    /// `answer` says.
-    pub(crate) fn answered(round_trip_ms: u64, rx: &RxMetadata, answer: PingAnswer<'_>) -> Self {
+    /// The measurements of an acknowledgment that came back after `timing`,
+    /// heard as `rx`, and as `answer` says.
+    pub(crate) fn answered(timing: PingTiming, rx: &RxMetadata, answer: PingAnswer<'_>) -> Self {
         let trace = answer.trace;
         let (route_hints, trace_signal) = trace_parts(trace);
         Self {
-            round_trip_ms,
+            round_trip_ms: timing.round_trip_ms,
+            total_ms: timing.total_ms,
+            transmissions: timing.transmissions,
             hop_count: answer.hop_count,
             route_hints,
             trace_signal,
@@ -1908,6 +1938,8 @@ impl<M: MacBackend> LocalNode<M> {
             .find(|ping| ping.token == token)
         {
             ping.aired_ms = began_ms;
+            ping.first_aired_ms.get_or_insert(began_ms);
+            ping.transmissions = ping.transmissions.saturating_add(1);
         }
     }
 
@@ -1995,7 +2027,13 @@ impl<M: MacBackend> LocalNode<M> {
             .unanswered_pings
             .retain(|peer| *peer != from);
         let rtt_ms = answered_ms.saturating_sub(ping.aired_ms);
-        let metadata = PongMetadata::answered(rtt_ms, rx, answer);
+        let first_aired_ms = ping.first_aired_ms.unwrap_or(ping.aired_ms);
+        let timing = PingTiming {
+            round_trip_ms: rtt_ms,
+            total_ms: answered_ms.saturating_sub(first_aired_ms),
+            transmissions: Some(ping.transmissions),
+        };
+        let metadata = PongMetadata::answered(timing, rx, answer);
         self.each_handler(
             |state| Some(&state.find_peer_subscriptions(from)?.pong_handlers),
             |h| h(rtt_ms),

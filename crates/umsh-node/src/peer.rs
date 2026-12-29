@@ -374,6 +374,8 @@ where
                 peer: self.peer,
                 token,
                 aired_ms: sent_at_ms,
+                first_aired_ms: None,
+                transmissions: 0,
             }),
             // The MAC tracks every send that asks for an acknowledgment, and
             // it is the MAC that ends a ping. One it is not tracking would

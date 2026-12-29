@@ -280,6 +280,7 @@ pub async fn run(ctl: &mut Ctl<'_>, args: PingArgs) -> Result<()> {
 
     let mut sent = 0u32;
     let mut rtts: Vec<u64> = Vec::new();
+    let mut resent = 0u32;
     let mut result = Ok(());
 
     for seq in 1..=args.count {
@@ -302,6 +303,7 @@ pub async fn run(ctl: &mut Ctl<'_>, args: PingArgs) -> Result<()> {
         report(seq, &reply, args.report);
         if let Reply::Answer(metadata) = &reply {
             rtts.push(metadata.round_trip_ms);
+            resent += u32::from(metadata.transmissions.is_some_and(|count| count > 1));
         }
 
         if seq < args.count {
@@ -315,7 +317,7 @@ pub async fn run(ctl: &mut Ctl<'_>, args: PingArgs) -> Result<()> {
     }
     result?;
 
-    summarize(sent, &rtts);
+    summarize(sent, &rtts, (!args.echo).then_some(resent));
     if rtts.is_empty() {
         if args.group.is_some() && !args.full_source {
             note(
@@ -517,6 +519,7 @@ fn report(seq: u32, reply: &Reply, asked_for_report: bool) {
             if let Some(snr) = metadata.snr_centibels {
                 line.push_str(&format!(", snr {:.1} dB", f32::from(snr) / 10.0));
             }
+            line.push_str(&resent_note(metadata));
             if metadata.flooded {
                 line.push_str(", after flooded route retry");
             } else if metadata.via_route_retry {
@@ -541,6 +544,19 @@ fn report(seq: u32, reply: &Reply, asked_for_report: bool) {
             }
             println!("{line}");
         }
+    }
+}
+
+/// How many times the ping went out, when it was more than once. The reply
+/// time on the line is the last copy's alone, so the time since the first
+/// goes with it.
+fn resent_note(metadata: &PongMetadata) -> String {
+    match metadata.transmissions {
+        Some(count) if count > 1 => format!(
+            ", {count} transmissions over {}",
+            seconds(metadata.total_ms)
+        ),
+        _ => String::new(),
     }
 }
 
@@ -593,14 +609,24 @@ fn reading(rssi_dbm: Option<i16>, snr_centibels: Option<i16>) -> String {
     }
 }
 
-/// Loss and round-trip spread over the whole run.
-fn summarize(sent: u32, rtts: &[u64]) {
+/// Loss and round-trip spread over the whole run, and how many of the
+/// answered pings went out more than once, where that was counted: a retry
+/// hides a loss from the first figure.
+fn summarize(sent: u32, rtts: &[u64], resent: Option<u32>) {
     if sent == 0 {
         return;
     }
     let replies = rtts.len() as u32;
     let loss = u64::from(sent - replies) * 100 / u64::from(sent);
     field("replies", format!("{replies} of {sent} ({loss}% loss)"));
+    if let Some(resent) = resent
+        && replies > 0
+    {
+        field(
+            "resent",
+            format!("{resent} of {replies} needed more than one transmission"),
+        );
+    }
     if let (Some(min), Some(max)) = (rtts.iter().min(), rtts.iter().max()) {
         let avg = rtts.iter().sum::<u64>() / rtts.len() as u64;
         // One unit for the three numbers, the way ping has always shown it.
@@ -629,6 +655,24 @@ mod tests {
     use umsh::core::route_report::RouteReport;
 
     use super::*;
+
+    /// A ping that got through at once says nothing of transmissions, and
+    /// neither does an echo, which nobody counted.
+    #[test]
+    fn a_resent_ping_says_how_often_and_since_when() {
+        let echo = PongMetadata::from_path(210, &Default::default(), Some(1), None, false);
+        assert_eq!(resent_note(&echo), "");
+        let ping = |count, total_ms| PongMetadata {
+            total_ms,
+            transmissions: Some(count),
+            ..echo.clone()
+        };
+        assert_eq!(resent_note(&ping(1, 210)), "");
+        assert_eq!(
+            resent_note(&ping(2, 2_410)),
+            ", 2 transmissions over 2.41 s"
+        );
+    }
 
     /// The UEP-0016 vector: the copy the target accepted, three repeaters
     /// out, the second of which crossed no radio.

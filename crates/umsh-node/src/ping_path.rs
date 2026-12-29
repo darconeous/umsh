@@ -1065,6 +1065,8 @@ mod tests {
     fn from_pong_reads_both_legs() {
         let pong = PongMetadata {
             round_trip_ms: 1400,
+            total_ms: 1400,
+            transmissions: Some(1),
             hop_count: Some(2),
             route_hints: vec![SB],
             trace_signal: vec![HopSignal::new(-108, -25)],
