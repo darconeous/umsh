@@ -889,9 +889,13 @@ fn is_unauthenticated_kind(frame: &[u8]) -> bool {
 /// Anyone can start an acknowledgment quiet period, or end one by forging the
 /// acknowledgment (UEP-0012 § Security Considerations), and that moves when
 /// the node sends. The stand-in does to the quiet period what `frame` does,
-/// and names nobody.
+/// and names nobody. A frame too long for a radio to hand over does nothing
+/// to it, and its stand-in is as long, so neither run hears one.
 fn stand_in(frame: &[u8]) -> Vec<u8> {
     let noise = || vec![0; frame.len()];
+    if frame.len() > FRAME {
+        return noise();
+    }
     let Ok(header) = PacketHeader::parse(frame) else {
         return noise();
     };
