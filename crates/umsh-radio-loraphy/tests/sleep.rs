@@ -356,6 +356,296 @@ fn duty_cycled_rx_follows_its_setting_and_outlives_a_false_detection() {
     assert_eq!(starts(SET_RX), 2);
 }
 
+/// A transmit, a reception, and a transmit refused by a busy channel each
+/// keep RX continuous for a while, and never end it while a frame may be
+/// arriving.
+#[test]
+fn traffic_holds_duty_cycled_rx_continuous() {
+    const SET_RX: u8 = 0x82;
+    const SET_RX_DUTY_CYCLE: u8 = 0x94;
+    const TX_DONE: u16 = 0x0001;
+    const RX_DONE: u16 = 0x0002;
+    const PREAMBLE_DETECTED: u16 = 0x0004;
+    const CRC_ERROR: u16 = 0x0040;
+    const CAD_DONE_AND_DETECTED: u16 = 0x0180;
+    // At SF10/500 kHz a maximum-length frame takes 624 ms, so a transmit
+    // holds for the 5 s minimum and a reception for two frames.
+    const TX_HOLD_MS: u64 = 5_000;
+    const RX_HOLD_MS: u64 = 2 * 624;
+
+    let chip = Rc::new(RefCell::new(Chip::default()));
+    // The opcode RX was last started with, and how often it was started.
+    let last_start = || {
+        let chip = chip.borrow();
+        let mut starts = chip
+            .commands
+            .iter()
+            .map(|cmd| cmd[0])
+            .filter(|opcode| matches!(*opcode, SET_RX | SET_RX_DUTY_CYCLE));
+        let last = starts.next_back().unwrap();
+        (last, starts.count() + 1)
+    };
+    let (lora, channel, control) = fixture(chip.clone());
+    let clock = TestClock::default();
+    let mut runner = core::pin::pin!(device_runner(
+        lora,
+        channel,
+        control,
+        32,
+        32,
+        RadioProfile::sx1262("test").duty_cycled_rx(),
+        None,
+        clock.clone(),
+    ));
+    control.apply(DeviceSettings {
+        duty_cycled_rx: true,
+        ..settings(true)
+    });
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX_DUTY_CYCLE, 1));
+
+    // A transmit holds from its end.
+    clock.0.set(10_000);
+    assert!(channel.tx.try_send(tx_request()).is_ok());
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(chip.borrow().mode, Mode::Transmitting);
+    clock.0.set(10_100);
+    chip.borrow_mut().irq_flags = TX_DONE;
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 2));
+    // The shorter hold of a reception does not cut it short.
+    clock.0.set(11_000);
+    chip.borrow_mut().irq_flags = RX_DONE;
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 3));
+    clock.0.set(10_100 + TX_HOLD_MS - 1);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 3));
+    clock.0.set(10_100 + TX_HOLD_MS);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX_DUTY_CYCLE, 4));
+
+    // So does a reception, intact or not.
+    for (at, irq, starts) in [(20_000, RX_DONE, 5), (30_000, RX_DONE | CRC_ERROR, 7)] {
+        clock.0.set(at);
+        chip.borrow_mut().irq_flags = irq;
+        assert!(poll(runner.as_mut()).is_pending());
+        assert_eq!(last_start(), (SET_RX, starts));
+        clock.0.set(at + RX_HOLD_MS - 1);
+        assert!(poll(runner.as_mut()).is_pending());
+        assert_eq!(last_start(), (SET_RX, starts));
+        clock.0.set(at + RX_HOLD_MS);
+        assert!(poll(runner.as_mut()).is_pending());
+        assert_eq!(last_start(), (SET_RX_DUTY_CYCLE, starts + 1));
+    }
+
+    // A frame that may be arriving as a hold ends is not interrupted.
+    clock.0.set(40_000);
+    chip.borrow_mut().irq_flags = RX_DONE;
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 9));
+    clock.0.set(40_000 + RX_HOLD_MS - 10);
+    chip.borrow_mut().irq_flags = PREAMBLE_DETECTED;
+    assert!(poll(runner.as_mut()).is_pending());
+    clock.0.set(40_000 + RX_HOLD_MS + 600);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 9));
+    clock.0.set(45_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX_DUTY_CYCLE, 10));
+
+    // A transmit the channel check refuses.
+    clock.0.set(50_000);
+    let gated = || TxRequest {
+        cad: CadPolicy::Gate,
+        ..tx_request()
+    };
+    assert!(channel.tx.try_send(gated()).is_ok());
+    assert!(poll(runner.as_mut()).is_pending());
+    chip.borrow_mut().irq_flags = CAD_DONE_AND_DETECTED;
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 11));
+    clock.0.set(50_000 + TX_HOLD_MS - 1);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 11));
+    clock.0.set(50_000 + TX_HOLD_MS);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX_DUTY_CYCLE, 12));
+
+    // One refused for a frame that may be arriving. RX is left alone until
+    // the frame is over, and is then continuous.
+    clock.0.set(60_000);
+    chip.borrow_mut().irq_flags = PREAMBLE_DETECTED;
+    assert!(poll(runner.as_mut()).is_pending());
+    assert!(channel.tx.try_send(gated()).is_ok());
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX_DUTY_CYCLE, 12));
+    clock.0.set(62_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX, 13));
+    clock.0.set(60_000 + TX_HOLD_MS);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(last_start(), (SET_RX_DUTY_CYCLE, 14));
+}
+
+/// The opcodes RX was started with, in order: SetRx (0x82) for continuous,
+/// SetRxDutyCycle (0x94) for duty-cycled.
+fn rx_starts(chip: &Rc<RefCell<Chip>>) -> Vec<u8> {
+    chip.borrow()
+        .commands
+        .iter()
+        .map(|cmd| cmd[0])
+        .filter(|opcode| matches!(opcode, 0x82 | 0x94))
+        .collect()
+}
+
+/// On a slow modulation the hold after a transmit is five maximum-length
+/// frames, not the 5 s minimum.
+#[test]
+fn a_transmit_holds_for_five_frames_when_they_are_slow() {
+    // SF12/125 kHz/CR 4/5: 9,805.824 ms a frame.
+    const HOLD_MS: u64 = 5 * 9_806;
+    let chip = Rc::new(RefCell::new(Chip::default()));
+    let (lora, channel, control) = fixture(chip.clone());
+    let clock = TestClock::default();
+    let mut runner = core::pin::pin!(device_runner(
+        lora,
+        channel,
+        control,
+        32,
+        32,
+        RadioProfile::sx1262("test").duty_cycled_rx(),
+        None,
+        clock.clone(),
+    ));
+    control.apply(DeviceSettings {
+        sf: SpreadingFactor::_12,
+        bw: Bandwidth::_125KHz,
+        duty_cycled_rx: true,
+        ..settings(true)
+    });
+    assert!(poll(runner.as_mut()).is_pending());
+    assert!(channel.tx.try_send(tx_request()).is_ok());
+    assert!(poll(runner.as_mut()).is_pending());
+    clock.0.set(1_000);
+    chip.borrow_mut().irq_flags = 0x0001; // TX done
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(rx_starts(&chip), [0x94, 0x82]);
+    clock.0.set(1_000 + HOLD_MS - 1);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(rx_starts(&chip), [0x94, 0x82]);
+    clock.0.set(1_000 + HOLD_MS);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(rx_starts(&chip), [0x94, 0x82, 0x94]);
+}
+
+/// A detection no frame follows, a bad header, and a transmit the radio
+/// failed to send are not traffic: RX goes straight back to its duty cycle.
+#[test]
+fn only_traffic_holds_duty_cycled_rx_continuous() {
+    let chip = Rc::new(RefCell::new(Chip::default()));
+    let (lora, channel, control) = fixture(chip.clone());
+    let clock = TestClock::default();
+    let mut runner = core::pin::pin!(device_runner(
+        lora,
+        channel,
+        control,
+        32,
+        32,
+        RadioProfile::sx1262("test").duty_cycled_rx(),
+        None,
+        clock.clone(),
+    ));
+    control.apply(DeviceSettings {
+        duty_cycled_rx: true,
+        ..settings(true)
+    });
+    assert!(poll(runner.as_mut()).is_pending());
+
+    // The longest frame could have ended by 1,000 ms, before a reception's
+    // hold of 1,248 ms would have.
+    chip.borrow_mut().irq_flags = 0x0004; // preamble detected
+    assert!(poll(runner.as_mut()).is_pending());
+    clock.0.set(1_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(rx_starts(&chip), [0x94, 0x94]);
+
+    chip.borrow_mut().irq_flags = 0x0020; // header error
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(rx_starts(&chip), [0x94, 0x94, 0x94]);
+
+    assert!(channel.tx.try_send(tx_request()).is_ok());
+    assert!(poll(runner.as_mut()).is_pending());
+    clock.0.set(20_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert!(matches!(
+        poll(core::pin::pin!(channel.tx_done.wait())),
+        Poll::Ready((7, Err(TxError::Io(RadioError::TransmitTimeout))))
+    ));
+    assert_eq!(rx_starts(&chip), [0x94, 0x94, 0x94, 0x94]);
+}
+
+/// During a hold, reading the RSSI leaves RX alone but lets a receiver only
+/// just started settle, and the slowest frame that could be arriving as the
+/// hold ends is heard out.
+#[test]
+fn a_hold_keeps_rx_undisturbed() {
+    let chip = Rc::new(RefCell::new(Chip::default()));
+    let (lora, channel, control) = fixture(chip.clone());
+    let clock = TestClock::default();
+    let mut runner = core::pin::pin!(device_runner(
+        lora,
+        channel,
+        control,
+        32,
+        32,
+        RadioProfile::sx1262("test").duty_cycled_rx(),
+        None,
+        clock.clone(),
+    ));
+    control.apply(DeviceSettings {
+        duty_cycled_rx: true,
+        ..settings(true)
+    });
+    assert!(poll(runner.as_mut()).is_pending());
+
+    // Asked for as a frame ends, so RX has just been started when it is read.
+    clock.0.set(1_000);
+    chip.borrow_mut().irq_flags = 0x0002; // RX done
+    {
+        let mut rssi = core::pin::pin!(control.sample_rssi());
+        assert!(poll(rssi.as_mut()).is_pending());
+        assert!(poll(runner.as_mut()).is_pending());
+        assert_eq!(rx_starts(&chip), [0x94, 0x82]);
+        clock.0.set(1_004);
+        assert!(poll(runner.as_mut()).is_pending());
+        assert!(poll(rssi.as_mut()).is_pending());
+        clock.0.set(1_005);
+        assert!(poll(runner.as_mut()).is_pending());
+        assert!(matches!(poll(rssi.as_mut()), Poll::Ready(Ok(_))));
+    }
+    // Later the receiver has settled, and answers at once.
+    clock.0.set(1_500);
+    {
+        let mut rssi = core::pin::pin!(control.sample_rssi());
+        assert!(poll(rssi.as_mut()).is_pending());
+        assert!(poll(runner.as_mut()).is_pending());
+        assert!(matches!(poll(rssi.as_mut()), Poll::Ready(Ok(_))));
+    }
+    assert_eq!(rx_starts(&chip), [0x94, 0x82]);
+
+    // The hold ends at 2,248 ms. A sender at 4/8 may take until past 3,000.
+    clock.0.set(2_240);
+    chip.borrow_mut().irq_flags = 0x0004; // preamble detected
+    assert!(poll(runner.as_mut()).is_pending());
+    clock.0.set(3_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(rx_starts(&chip), [0x94, 0x82]);
+    clock.0.set(4_000);
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(rx_starts(&chip), [0x94, 0x82, 0x94]);
+}
+
 #[test]
 fn disabled_radio_sleeps_without_polling_and_reenable_restores_rx() {
     let chip = Rc::new(RefCell::new(Chip::default()));

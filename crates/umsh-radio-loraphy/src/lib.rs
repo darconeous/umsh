@@ -1060,7 +1060,8 @@ pub struct DeviceSettings {
     pub bw: Bandwidth,
     pub cr: CodingRate,
     pub power_dbm: i32,
-    /// Duty-cycle RX, on a chip whose runner was given the means to.
+    /// Duty-cycle RX, on a chip whose runner was given the means to. RX is
+    /// still continuous for a while after traffic; see [`RxStrategy`].
     pub duty_cycled_rx: bool,
 }
 
@@ -1262,6 +1263,13 @@ pub enum RxStrategy {
     /// [`duty_cycle_rx_mode`] for the sizing rule). The MCU sees exactly
     /// the same DIO1 IRQs as in continuous mode.
     ///
+    /// The runner listens continuously for a while after each transmit,
+    /// reception, and transmit refused by a busy channel. More frames are
+    /// likely then, and may overlap. Only one window may catch a preamble,
+    /// so a collision with part of it is more likely to lose the frame, and
+    /// it may be detected so late that a transmit's channel check interrupts
+    /// the frame.
+    ///
     /// Only for an SX126x or LR11xx, each with its own `timing`. An SX127x
     /// rejects it with
     /// `DutyCycleUnsupported` at RX setup, so the runner never gets it
@@ -1321,6 +1329,56 @@ const SYNC_AND_HEADER_SYMS: u64 = 15;
 
 /// Symbols at the start of each window allowed for the receiver to settle.
 const SETTLE_SYMS: u64 = 2;
+
+/// The least time RX stays continuous after a transmit, in milliseconds.
+const CONTINUOUS_AFTER_TX_MIN_MS: u64 = 5_000;
+/// The same in maximum-length frames, for the slower modulations: enough for
+/// a neighbor to forward the frame after the longest contention delay.
+const CONTINUOUS_AFTER_TX_FRAMES: u64 = 5;
+/// How long RX stays continuous after a reception, in maximum-length frames:
+/// a repeater's contention delay, and a competing forward.
+const CONTINUOUS_AFTER_RX_FRAMES: u64 = 2;
+
+/// When duty-cycled RX may resume after traffic (see
+/// [`RxStrategy::PreambleDutyCycle`]).
+#[derive(Clone, Copy, Debug)]
+struct ContinuousHold {
+    t_frame_ms: u64,
+    until_ms: u64,
+}
+
+impl ContinuousHold {
+    /// No hold yet. `t_frame_ms` is the airtime of a maximum-length frame.
+    const fn new(t_frame_ms: u32) -> Self {
+        Self {
+            t_frame_ms: t_frame_ms as u64,
+            until_ms: 0,
+        }
+    }
+
+    /// Note a transmit that ended, or was refused by a busy channel, at
+    /// `now_ms`.
+    fn note_tx(&mut self, now_ms: u64) {
+        self.extend(
+            now_ms,
+            (CONTINUOUS_AFTER_TX_FRAMES * self.t_frame_ms).max(CONTINUOUS_AFTER_TX_MIN_MS),
+        );
+    }
+
+    /// Note a frame, intact or not, that ended at `now_ms`.
+    fn note_rx(&mut self, now_ms: u64) {
+        self.extend(now_ms, CONTINUOUS_AFTER_RX_FRAMES * self.t_frame_ms);
+    }
+
+    /// A shorter hold never cuts a longer one short.
+    fn extend(&mut self, now_ms: u64, hold_ms: u64) {
+        self.until_ms = self.until_ms.max(now_ms.saturating_add(hold_ms));
+    }
+
+    fn is_held(&self, now_ms: u64) -> bool {
+        now_ms < self.until_ms
+    }
+}
 
 /// Pick the RX mode for duty-cycled listening at the given modulation.
 ///
@@ -1430,7 +1488,7 @@ pub fn coding_rate_from_denom(cr: u8) -> Option<CodingRate> {
 /// otherwise. The duty-cycle windows are recomputed from each new set of
 /// modulation settings (see [`duty_cycle_rx_mode`]). `clock` times the receive-busy
 /// gate, which is likewise resized for each set (see [`rx_busy_window_ms`]),
-/// and each transmit's deadline.
+/// each transmit's deadline, and how long traffic keeps RX continuous.
 ///
 /// Cancellation-safety analysis is identical to [`runner`]: only
 /// `wait_for_irq` and the two channel/signal waits are cancelled by the
@@ -1615,7 +1673,8 @@ where
             longest_frame_ms(&mdltn, CodingRate::_4_8, tx_preamble).saturating_sub(rx_busy_window),
         );
 
-        let rx_mode = match rx_strategy {
+        // The mode while no traffic holds RX continuous.
+        let idle_rx_mode = match rx_strategy {
             RxStrategy::PreambleDutyCycle {
                 detect_symbols,
                 timing,
@@ -1624,9 +1683,15 @@ where
             }
             _ => RxMode::Continuous,
         };
+        let mut hold = ContinuousHold::new(rx_busy_window);
 
         let mut backoff = ArmBackoff::new();
         'rx: loop {
+            let rx_mode = if hold.is_held(clock.now_ms()) {
+                RxMode::Continuous
+            } else {
+                idle_rx_mode
+            };
             // prepare_for_rx wakes a sleeping modem and restores its complete
             // configuration after the cold sleep, including TCXO/RF switches.
             sleeping = false;
@@ -1643,23 +1708,30 @@ where
                 }
                 continue;
             }
+            let armed_ms = clock.now_ms();
             backoff.reset();
             irq_tracker.armed();
 
             let mut rx_gate = RxBusyGate::new(rx_busy_window);
             loop {
-                // A detection takes the chip out of its duty cycle, and with
-                // no frame behind it nothing puts the chip back.
-                let give_up_ms = match rx_mode {
-                    RxMode::DutyCycle(_) => rx_gate
-                        .busy_until_ms
-                        .map(|until| until.saturating_add(slowest_frame_extra_ms)),
-                    _ => None,
+                // When to restart RX to put the chip back in its duty cycle.
+                // A detection takes it out, and with no frame behind it
+                // nothing puts it back. A hold keeps it out until it ends,
+                // and then for as long as a frame may be arriving.
+                let frame_until_ms = rx_gate
+                    .busy_until_ms
+                    .map(|until| until.saturating_add(slowest_frame_extra_ms));
+                let restart_ms = if idle_rx_mode == RxMode::Continuous {
+                    None
+                } else if rx_mode == RxMode::Continuous {
+                    Some(frame_until_ms.unwrap_or(0).max(hold.until_ms))
+                } else {
+                    frame_until_ms
                 };
                 match select4(
                     select(
                         lora.wait_for_irq(),
-                        core::future::poll_fn(|cx| match give_up_ms {
+                        core::future::poll_fn(|cx| match restart_ms {
                             Some(at_ms) => clock.poll_delay_until(cx, at_ms),
                             None => core::task::Poll::Pending,
                         }),
@@ -1697,6 +1769,7 @@ where
 
                         match irq_result {
                             Ok(Some(IrqState::Done)) => {
+                                hold.note_rx(irq_ms);
                                 if let Some(Ok((len, status))) = chip_op!(
                                     lora,
                                     clock,
@@ -1721,6 +1794,7 @@ where
                             // catchable here, and it is the one radio-level
                             // drop worth a number of its own.
                             Err(RadioError::CrcError) => {
+                                hold.note_rx(irq_ms);
                                 note_bad_crc(stats);
                                 continue 'rx;
                             }
@@ -1742,6 +1816,7 @@ where
                         // Same RX gate as `runner`: don't tear down an
                         // in-flight reception for the CAD gate.
                         if rx_gate.is_busy(clock.now_ms()) {
+                            hold.note_tx(clock.now_ms());
                             ch.complete(&tx_req, Err(TxError::CadTimeout));
                             continue;
                         }
@@ -1755,6 +1830,9 @@ where
                             &tx_req,
                         )
                         .await;
+                        if matches!(result, Ok(()) | Err(TxError::CadTimeout)) {
+                            hold.note_tx(clock.now_ms());
+                        }
                         ch.complete(&tx_req, result);
                         continue 'rx;
                     }
@@ -1773,17 +1851,22 @@ where
                         // a detection keeps the chip awake. Otherwise the chip
                         // may be asleep, with no RSSI to read: put it in
                         // continuous RX for the sample, and re-arm afterwards.
-                        let interrupt = give_up_ms.is_none_or(|at_ms| clock.now_ms() >= at_ms)
+                        // Either way the receiver settles first, which one
+                        // started a while ago already has.
+                        let interrupt = restart_ms.is_none_or(|at_ms| clock.now_ms() >= at_ms)
                             && rx_mode != RxMode::Continuous;
                         let sample = chip_op!(lora, clock, stats, op_limit_ms, async {
-                            if interrupt {
+                            let started_ms = if interrupt {
                                 lora.prepare_for_rx(RxMode::Continuous, &mdltn, &rx_pkt)
                                     .await?;
                                 lora.start_rx().await?;
-                                let settled_ms = clock.now_ms().saturating_add(RSSI_SETTLE_MS);
-                                core::future::poll_fn(|cx| clock.poll_delay_until(cx, settled_ms))
-                                    .await;
-                            }
+                                clock.now_ms()
+                            } else {
+                                armed_ms
+                            };
+                            let settled_ms = started_ms.saturating_add(RSSI_SETTLE_MS);
+                            core::future::poll_fn(|cx| clock.poll_delay_until(cx, settled_ms))
+                                .await;
                             lora.get_rssi().await
                         });
                         let reset = sample.is_none();

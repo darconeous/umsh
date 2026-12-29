@@ -118,6 +118,44 @@ was not deaf: it went on detecting preambles. It was not sleeping either. The
 runner therefore restarts duty-cycled RX once the longest possible frame has
 had time to arrive.
 
+### Traffic pauses the duty cycle
+
+Every loss measurement in this document was made on a quiet channel, before the
+pauses described here existed. On a busy channel the windows have two weaknesses
+that continuous RX does not:
+
+- They spend the whole preamble on sleep. One window must hold 8 clear symbols,
+  so a collision that spoils part of a preamble is more likely to lose the frame.
+- They can detect a preamble as late as its end. Until then nothing stops a
+  queued transmit from interrupting reception for its channel check, which may
+  leave too little of the preamble to detect again.
+
+These are inferred from the window sizes, not observed. The runner therefore
+listens continuously for a while after traffic. The latest time to resume
+applies, and never while a frame may be arriving:
+
+| After | Continuous for |
+|---|---|
+| A transmit | 5 s or 5 maximum-length frames, whichever is longer |
+| A transmit refused by a busy channel | the same |
+| A reception, whether or not its CRC passes | 2 maximum-length frames |
+
+A detection with no frame does not count, or noise at the edge of range could
+keep the radio awake.
+
+This costs power in proportion to the traffic, and a transmit costs more than a
+reception. These are the shares of the saving given up at SF10/500 kHz, with
+frames arriving at random:
+
+| Frames a minute | Only heard | Each one acknowledged or forwarded |
+|---|---|---|
+| 6 | 12% | 39% |
+| 12 | 22% | 63% |
+
+The shares are calculated. A slower modulation gives up more, because the pause
+after a reception grows with the longest frame: at SF8/62.5 kHz with 4/8 coding,
+37% for 6 frames a minute that are only heard.
+
 ### Power
 
 The SX1262 T-LoRa Pager's own fuel gauge, reading the current of the whole
@@ -128,7 +166,8 @@ device:
 | Continuous | 13 mA |
 | Duty-cycled | 9 mA |
 
-That is 31% less, or about 1.4 times the battery life at that load.
+That is 31% less, or about 1.4 times the battery life at that load. It was
+measured before traffic paused the duty cycle.
 
 ## The August campaign
 
@@ -174,6 +213,9 @@ word that has already gone by.
 
 ## What is open
 
+- **A congested channel.** Neither the loss there nor what the pauses recover
+  has been measured. See [Traffic pauses the duty
+  cycle](#traffic-pauses-the-duty-cycle).
 - **Power on other boards.** Only the SX1262 Pager has been measured. An LR11xx
   sleeps for less of each cycle, so it should save less.
 - **Senders with short preambles.** The windows assume 32 symbols. MeshCore
@@ -237,6 +279,14 @@ Not settled:
 
 - Build with `rx-irq-stats` to log the counts, and set
   `PROP_PHY_DUTY_CYCLED_RX` for the mode.
+- Keep the pauses out of the way. A device that answers a ping then listens
+  continuously for 5 s or 5 maximum-length frames, whichever is longer, so at
+  `umshctl ping`'s default interval of 3 s only the first ping meets a
+  duty-cycled receiver. Pass a longer one, such as `--interval 8` at SF10/500
+  kHz, and keep other traffic off the channel. Ping toward the device under
+  test, not from it: it always hears the reply to its own ping during a pause.
+- To see what the pauses are worth on a busy channel, compare three modes:
+  continuous, duty-cycled without pauses, and duty-cycled with them.
 - Compare modes inside one run when the signal is weak. Noise drifts by more
   than the difference being measured.
 - For a direct path, use `umshctl ping --route <repeater key> --flood-hops 0`.
