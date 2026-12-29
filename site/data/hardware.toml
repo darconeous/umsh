@@ -238,6 +238,37 @@ id = "heltec-v3-bridge"
 name = "Wi-Fi"
 
 [[boards]]
+id = "heltec-v4"
+name = "WiFi LoRa 32 V4"
+vendor = "Heltec"
+category = "devkit"
+status = "proven"
+blurb = """
+The V3's successor, with a power amplifier that takes it to 29 dBm, a \
+connector for a GNSS receiver, and enough memory to run Bluetooth and Wi-Fi at \
+once. Never power it without an antenna. Get the R2 version. The V4-R8 looks \
+the same but is a different board inside, and is not supported: if the listing \
+says R8 or 8 MB of PSRAM, it is the wrong one."""
+mcu = "Espressif ESP32-S3"
+radio = "Semtech SX1262, with a 29 dBm front end"
+gnss = "Connector for an add-on receiver"
+display = "0.96\" OLED, 128×64"
+battery = "Li-ion via JST connector"
+extras = "Exposed GPIO headers, Wi-Fi"
+vendor_url = "https://heltec.org/project/wifi-lora-32-v4-r2/"
+photo = "heltec-v4.png"
+
+[boards.flash]
+make_target = "flash-heltec-v4"
+methods = ["esp-serial"]
+chip = "ESP32-S3"
+dfu_entry = "None needed—the board enters its ROM bootloader on its own when the flashing tool asserts the USB serial control lines. If that fails, hold PRG, tap RST, then release PRG."
+quirks = [
+  "Building this board needs Espressif's Xtensa Rust toolchain, installed with <code>espup</code>.",
+  "The V4.2 and V4.3 run the same firmware. The V4-R8 is not supported, and looks the same. <code>esptool</code> tells them apart by PSRAM: 2 MB is the right board, 8 MB is an R8.",
+]
+
+[[boards]]
 id = "xiao-nrf52"
 name = "XIAO nRF52840 + Wio-SX1262 Kit"
 vendor = "Seeed Studio"

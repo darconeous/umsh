@@ -248,7 +248,7 @@ talk to each other; they just share the airtime.
 
 ## Sharing a repeater with MeshCore
 
-The SenseCAP Solar P1, XIAO nRF52840, Heltec V3, T-Beam Supreme, and XIAO
+The SenseCAP Solar P1, XIAO nRF52840, Heltec V3 and V4, T-Beam Supreme, and XIAO
 ESP32S3 can forward MeshCore traffic alongside UMSH traffic, so one repeater can
 serve both networks, assuming both use the same LoRa parameters. It's a setting
 in the app, off by default, with its own list of MeshCore regions. A repeater

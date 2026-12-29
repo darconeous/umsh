@@ -216,7 +216,7 @@ rows = [
   ["Header privacy", "Compact hints; group-based source/destination concealment", "16-byte cleartext header on every packet"],
   ["Typical overhead", "16 to 28 bytes, authentication included", "About 22 bytes for channel traffic, about 42 for direct messages"],
   ["Forward secrecy", "Available", "Not available"],
-  ["Maturity", "Experimental, one app, ten boards", "Mature, huge community, dozens of devices, a rich application layer"],
+  ["Maturity", "Experimental, one app, eleven boards", "Mature, huge community, dozens of devices, a rich application layer"],
 ]
 link = "meshtastic-comparison.html"
 link_text = "Read the full comparison"

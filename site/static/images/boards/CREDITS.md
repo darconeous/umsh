@@ -18,6 +18,7 @@ and feature callouts, which would be misleading on this site.
 | `xiao-nrf52.jpg` | Seeed Studio | [XIAO nRF52840 + Wio-SX1262 Kit](https://www.seeedstudio.com/XIAO-nRF52840-Wio-SX1262-Kit-for-Meshtastic-p-6400.html) |
 | `xiao-esp32s3.jpg` | Seeed Studio | [Wio-SX1262 with XIAO ESP32S3](https://www.seeedstudio.com/Wio-SX1262-with-XIAO-ESP32S3-p-5982.html) |
 | `heltec-v3.png` | Heltec | [WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) |
+| `heltec-v4.png` | Heltec | [WiFi LoRa 32 V4 (R2)](https://heltec.org/project/wifi-lora-32-v4-r2/)—the gallery's [first photo](https://static.heltec.org/media/6902d90379d845708966c8f3139aa860.png), whose screen shows Heltec's own logo |
 | `heltec-v2.png` | Heltec | [WiFi LoRa 32 V2](https://heltec.org/project/wifi-lora-32v2/)—[front product photo](https://heltec.org/wp-content/uploads/2024/07/wifi-lora-32-v2-1.png) |
 | `tbeam-supreme.jpg` | LilyGO | [T-Beam SUPREME](https://lilygo.cc/en-us/products/t-beam-supreme)—the gallery's front-and-back shot, whose radio module reads `SX1262`, so it pictures the variant UMSH supports rather than the LR1121 one |
 | `tlora-pager.png` | LilyGO | Front-facing T-LoRa Pager image supplied by the project maintainer as `tlorapager.png`; original publication source not recorded |
@@ -30,7 +31,8 @@ onto transparent canvases.
 
 The iOS `board-xiao-esp32s3` image set is cut out from the same Seeed Studio
 photograph as `xiao-esp32s3.jpg`, onto a transparent canvas. The iOS
-`board-tdeck` image set is `tdeck.png` fitted onto the same canvas.
+`board-tdeck` and `board-heltec-v4` image sets are `tdeck.png` and
+`heltec-v4.png` fitted onto the same canvas.
 
 ## Hero composite
 

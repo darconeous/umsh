@@ -102,6 +102,13 @@ const WARNINGS = {
   "heltec-v3-bridge": [
     "This image has no Bluetooth. Set it up over USB.",
   ],
+  "heltec-v4": [
+    // The R8 shares the V4's name and shape, but its PSRAM takes over pins
+    // this image drives.
+    "This firmware is not for the V4-R8, which looks the same but is a different board inside. Check your order: if it says R8 or 8 MB of PSRAM, don't flash this.",
+    "Attach the antenna before powering the board: it transmits at up to 29 dBm.",
+    "If this board previously ran different firmware, flashing clears whatever settings that firmware had stored on it.",
+  ],
   "tbeam-supreme": [
     // The Supreme is sold with three different radios behind one product
     // name, and only the SX1262 has a driver here. A board with the wrong
