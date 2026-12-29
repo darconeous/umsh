@@ -1813,6 +1813,13 @@ where
                         continue 'rx;
                     }
                     Either4::Second(tx_req) => {
+                        // A queued frame can be seen before the signal a
+                        // shutdown sends. Only one already begun may hold
+                        // the shutdown up.
+                        if ctl.shutdown_requested() {
+                            ch.complete(&tx_req, Err(TxError::CadTimeout));
+                            continue 'reconfigure;
+                        }
                         // Same RX gate as `runner`: don't tear down an
                         // in-flight reception for the CAD gate.
                         if rx_gate.is_busy(clock.now_ms()) {

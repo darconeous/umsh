@@ -354,3 +354,50 @@ fn lr1110_can_start_a_transmission_after_reenable() {
     assert!(poll(runner.as_mut()).is_pending());
     assert_eq!(chip.borrow().mode, Mode::Transmitting);
 }
+
+#[test]
+fn a_frame_queued_at_shutdown_is_refused() {
+    let chip = Rc::new(RefCell::new(Chip::default()));
+    let (lora, channel, control) = fixture(chip.clone());
+    let mut runner = core::pin::pin!(device_runner(
+        lora,
+        channel,
+        control,
+        16,
+        32,
+        RxStrategy::Continuous,
+        None,
+        StoppedClock,
+    ));
+    control.apply(settings(true));
+    assert!(poll(runner.as_mut()).is_pending());
+    assert!(
+        channel
+            .tx
+            .try_send(umsh_radio_loraphy::TxRequest {
+                id: 7,
+                data: heapless::Vec::from_slice(&[1, 2, 3]).unwrap(),
+                power_dbm: None,
+                cad: umsh_hal::CadPolicy::Skip,
+            })
+            .is_ok()
+    );
+    control.shutdown();
+    assert!(poll(runner.as_mut()).is_pending());
+    assert_eq!(
+        poll(core::pin::pin!(control.wait_shutdown())),
+        Poll::Ready(())
+    );
+    assert!(matches!(
+        poll(core::pin::pin!(channel.tx_done.wait())),
+        Poll::Ready((7, Err(umsh_hal::TxError::CadTimeout)))
+    ));
+    assert_eq!(chip.borrow().mode, Mode::Sleeping);
+    assert!(
+        !chip
+            .borrow()
+            .commands
+            .iter()
+            .any(|c| c.starts_with(&[0x02, 0x0a]))
+    );
+}
