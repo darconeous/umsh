@@ -13,19 +13,31 @@
 //!
 //! Both amplify in both directions, which
 //! [`WithFrontEnd`](umsh_radio_loraphy::front_end::WithFrontEnd) accounts
-//! for with the curves here. The receive amplifier is always on.
+//! for with the curves here. The receive amplifier is on whenever the
+//! SX1262 can receive. In duty-cycled receive the chip sleeps without
+//! telling the MCU, but holds BUSY high until it listens again, so the GPIO
+//! matrix then drives `CSD` with BUSY inverted. That needs neither the CPU
+//! nor a clock, and goes on through light sleep. Both modules start within
+//! microseconds of `CSD`, where their supply takes [`SUPPLY_SETTLE_MS`] and
+//! so stays on.
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use embassy_time::Timer;
 use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull};
-use esp_hal::peripherals::{GPIO2, GPIO5, GPIO7, GPIO46};
+use esp_hal::peripherals::{GPIO, GPIO2, GPIO5, GPIO7, GPIO46};
 use umsh_radio_loraphy::front_end::{FrontEndLevels, TxLevel};
 
 /// The supply regulator takes about 550 µs to start (§4.6).
 const SUPPLY_SETTLE_MS: u64 = 1;
 /// How long GPIO2 is given to follow its pull resistor.
 const DETECT_SETTLE_MS: u64 = 1;
+
+/// One of the five matrix signals that connect an input pin straight to an
+/// output pin (ESP32-S3 TRM 5.5.1).
+const PASS_THROUGH: u16 = 208;
+/// The matrix's output signal for a pin driven by its own level bit.
+const PIN_LEVEL: u16 = 256;
 
 const fn at(chip_dbm: i8, antenna_decidbm: i16) -> TxLevel {
     TxLevel {
@@ -107,6 +119,31 @@ pub struct FrontEnd {
     amplifier: Amplifier,
 }
 
+/// Drive `CSD` with BUSY inverted, or with its own level.
+fn enable_follows_busy(follows: bool) {
+    let gpio = GPIO::regs();
+    let (signal, inverted) = if follows {
+        // Not synchronized to the APB clock, which light sleep stops.
+        gpio.pin(usize::from(crate::LORA_BUSY))
+            .modify(|_, w| unsafe { w.sync1_bypass().bits(0).sync2_bypass().bits(0) });
+        gpio.func_in_sel_cfg(usize::from(PASS_THROUGH))
+            .write(|w| unsafe { w.sel().set_bit().in_sel().bits(crate::LORA_BUSY) });
+        (PASS_THROUGH, true)
+    } else {
+        (PIN_LEVEL, false)
+    };
+    // One write, so `CSD` never passes through a third state.
+    gpio.func_out_sel_cfg(usize::from(crate::FEM_ENABLE))
+        .write(|w| unsafe {
+            w.out_sel()
+                .bits(signal)
+                .inv_sel()
+                .bit(inverted)
+                .oen_sel()
+                .set_bit()
+        });
+}
+
 impl FrontEnd {
     /// Power the module, find out which it is, and leave it off.
     ///
@@ -170,6 +207,7 @@ impl umsh_radio_loraphy::front_end::FrontEnd for FrontEnd {
     }
 
     fn sleep(&mut self) {
+        enable_follows_busy(false);
         let (Amplifier::Gc1109(line) | Amplifier::Kct8103l(line)) = &mut self.amplifier;
         line.set_low();
         self.enable.set_low();
@@ -178,13 +216,20 @@ impl umsh_radio_loraphy::front_end::FrontEnd for FrontEnd {
     }
 
     fn receive(&mut self) {
+        enable_follows_busy(false);
         if let Amplifier::Kct8103l(ctx) = &mut self.amplifier {
             ctx.set_low();
         }
         TRANSMITTING.store(false, Ordering::Release);
     }
 
+    fn receive_duty_cycled(&mut self) {
+        self.receive();
+        enable_follows_busy(true);
+    }
+
     fn transmit(&mut self) {
+        enable_follows_busy(false);
         TRANSMITTING.store(true, Ordering::Release);
         if let Amplifier::Kct8103l(ctx) = &mut self.amplifier {
             ctx.set_high();

@@ -11,7 +11,7 @@ use embedded_hal_async::{
 };
 use lora_phy::{
     LoRa, RxMode,
-    mod_params::{Bandwidth, CodingRate, RadioError, SpreadingFactor},
+    mod_params::{Bandwidth, CodingRate, DutyCycleParams, RadioError, SpreadingFactor},
     mod_traits::{InterfaceVariant, RadioKind},
     sx126x::{self, Sx126x, Sx1262},
 };
@@ -30,6 +30,9 @@ enum Event {
     FrontEndSleeps,
     FrontEndReceives,
     FrontEndTransmits,
+    FrontEndFollows,
+    /// Any command, logged only while the front end follows the chip.
+    SpokenTo,
 }
 
 type Log = Rc<RefCell<Vec<Event>>>;
@@ -47,6 +50,9 @@ impl SpiDevice for Bus {
         if let Some(Operation::Write(command)) = ops.first() {
             if matches!(command[0], 0x14 | 0x15) {
                 answer = MEASURED;
+            }
+            if self.0.borrow().last() == Some(&Event::FrontEndFollows) {
+                self.0.borrow_mut().push(Event::SpokenTo);
             }
             let event = match command[0] {
                 0x82 | 0x94 => Some(Event::Receive),
@@ -122,6 +128,9 @@ impl FrontEnd for Module {
     }
     fn receive(&mut self) {
         self.0.borrow_mut().push(Event::FrontEndReceives);
+    }
+    fn receive_duty_cycled(&mut self) {
+        self.0.borrow_mut().push(Event::FrontEndFollows);
     }
     fn transmit(&mut self) {
         self.0.borrow_mut().push(Event::FrontEndTransmits);
@@ -255,4 +264,62 @@ fn received_levels_are_those_at_the_antenna() {
     let status = ready(kind.get_rx_packet_status()).unwrap();
     assert_eq!(status.rssi, -45 - 23);
     assert_eq!(status.signal_rssi, Some(-45 - 23));
+}
+
+#[test]
+fn it_follows_a_duty_cycled_chip_until_that_is_spoken_to() {
+    let (mut lora, log) = radio();
+    let modulation = lora
+        .create_modulation_params(
+            SpreadingFactor::_10,
+            Bandwidth::_500KHz,
+            CodingRate::_4_5,
+            915_000_000,
+        )
+        .unwrap();
+    let rx_params = lora
+        .create_rx_packet_params(32, false, 255, true, false, &modulation)
+        .unwrap();
+    let duty_cycle = RxMode::DutyCycle(DutyCycleParams {
+        rx_time: 1441,
+        sleep_time: 1319,
+    });
+
+    // Each is something the runner does first to a chip it left listening.
+    let next: [(&str, &dyn Fn(&mut Radio)); 7] = [
+        ("an interrupt", &|lora| {
+            ready(lora.process_irq_event()).unwrap();
+        }),
+        ("clearing interrupts", &|lora| {
+            ready(lora.clear_irq_status()).unwrap();
+        }),
+        ("a level", &|lora| {
+            ready(lora.get_rssi()).unwrap();
+        }),
+        ("standby", &|lora| ready(lora.enter_standby()).unwrap()),
+        ("sleep", &|lora| ready(lora.sleep(false)).unwrap()),
+        ("a restart", &|lora| {
+            ready(lora.prepare_for_rx(RxMode::Continuous, &modulation, &rx_params)).unwrap();
+        }),
+        ("a channel check", &|lora| {
+            ready(lora.prepare_for_cad(&modulation)).unwrap();
+        }),
+    ];
+    for (what, act) in next {
+        ready(lora.prepare_for_rx(duty_cycle, &modulation, &rx_params)).unwrap();
+        log.borrow_mut().clear();
+        ready(lora.start_rx()).unwrap();
+        assert_eq!(
+            log.borrow()[..],
+            [
+                Event::FrontEndReceives,
+                Event::Receive,
+                Event::FrontEndFollows
+            ],
+            "before {what}"
+        );
+        act(&mut lora);
+        assert_eq!(log.borrow()[3], Event::FrontEndReceives, "{what}");
+        assert!(!log.borrow().contains(&Event::SpokenTo), "{what}");
+    }
 }

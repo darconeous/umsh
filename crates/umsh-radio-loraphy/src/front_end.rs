@@ -118,22 +118,35 @@ pub trait FrontEnd {
     /// Connect the chip's receiver to the antenna.
     fn receive(&mut self);
 
+    /// [`receive`](Self::receive), for a chip in duty-cycled receive. Where
+    /// the hardware can follow the chip's sleeps, power the receive
+    /// amplifier only between them, until any other call.
+    fn receive_duty_cycled(&mut self) {
+        self.receive();
+    }
+
     /// Connect the chip's transmitter to the antenna.
     fn transmit(&mut self);
 }
 
 /// A radio chip's driver behind a [`FrontEnd`].
 ///
-/// The front end is powered whenever the chip is not in [`set_sleep`], and
-/// so throughout duty-cycled receive, whose sleeps are the chip's own. It is
-/// set to transmit only from the start of a transmission until the chip
+/// The front end is powered whenever the chip is not in [`set_sleep`]. It
+/// is set to transmit only from the start of a transmission until the chip
 /// next enters standby, receive, or channel activity detection.
+///
+/// In duty-cycled receive the chip sleeps on its own timer, and a front end
+/// that can follows it ([`FrontEnd::receive_duty_cycled`]). It stops doing
+/// so before the chip is next spoken to: from then on the chip is awake, and
+/// what the hardware follows also moves with every command.
 ///
 /// [`set_sleep`]: RadioKind::set_sleep
 pub struct WithFrontEnd<K, F> {
     chip: K,
     front_end: F,
     awake: bool,
+    /// The front end may be following the chip's sleeps.
+    follows_chip: bool,
 }
 
 impl<K, F: FrontEnd> WithFrontEnd<K, F> {
@@ -142,6 +155,15 @@ impl<K, F: FrontEnd> WithFrontEnd<K, F> {
             chip,
             front_end,
             awake: false,
+            follows_chip: false,
+        }
+    }
+
+    /// Before the chip is spoken to.
+    fn stop_following(&mut self) {
+        if self.follows_chip {
+            self.front_end.receive();
+            self.follows_chip = false;
         }
     }
 
@@ -193,16 +215,19 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
     }
 
     async fn reset(&mut self, delay: &mut impl DelayNs) -> Result<(), RadioError> {
+        self.stop_following();
         self.wake().await;
         self.chip.reset(delay).await
     }
 
     async fn ensure_ready(&mut self, mode: RadioMode) -> Result<(), RadioError> {
+        self.stop_following();
         self.wake().await;
         self.chip.ensure_ready(mode).await
     }
 
     async fn set_standby(&mut self) -> Result<(), RadioError> {
+        self.stop_following();
         self.chip.set_standby().await?;
         self.front_end.receive();
         Ok(())
@@ -213,6 +238,7 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
         warm_start_if_possible: bool,
         delay: &mut impl DelayNs,
     ) -> Result<(), RadioError> {
+        self.stop_following();
         self.chip.set_sleep(warm_start_if_possible, delay).await?;
         self.awake = false;
         self.front_end.sleep();
@@ -266,13 +292,20 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
     }
 
     async fn do_tx(&mut self) -> Result<(), RadioError> {
+        self.stop_following();
         self.front_end.transmit();
         self.chip.do_tx().await
     }
 
     async fn do_rx(&mut self, rx_mode: RxMode) -> Result<(), RadioError> {
+        self.stop_following();
         self.front_end.receive();
-        self.chip.do_rx(rx_mode).await
+        self.chip.do_rx(rx_mode).await?;
+        if matches!(rx_mode, RxMode::DutyCycle(_)) {
+            self.follows_chip = true;
+            self.front_end.receive_duty_cycled();
+        }
+        Ok(())
     }
 
     async fn get_rx_payload(
@@ -280,6 +313,7 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
         rx_pkt_params: &PacketParams,
         receiving_buffer: &mut [u8],
     ) -> Result<u8, RadioError> {
+        self.stop_following();
         self.chip
             .get_rx_payload(rx_pkt_params, receiving_buffer)
             .await
@@ -287,6 +321,7 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
 
     /// The levels are at the antenna.
     async fn get_rx_packet_status(&mut self) -> Result<PacketStatus, RadioError> {
+        self.stop_following();
         let status = self.chip.get_rx_packet_status().await?;
         let levels = self.front_end.levels();
         Ok(PacketStatus {
@@ -298,11 +333,13 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
 
     /// At the antenna.
     async fn get_rssi(&mut self) -> Result<i16, RadioError> {
+        self.stop_following();
         let measured = self.chip.get_rssi().await?;
         Ok(self.front_end.levels().at_antenna(measured))
     }
 
     async fn do_cad(&mut self, mdltn_params: &ModulationParams) -> Result<(), RadioError> {
+        self.stop_following();
         self.front_end.receive();
         self.chip.do_cad(mdltn_params).await
     }
@@ -312,6 +349,7 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
     }
 
     async fn set_tx_continuous_wave_mode(&mut self) -> Result<(), RadioError> {
+        self.stop_following();
         self.front_end.transmit();
         self.chip.set_tx_continuous_wave_mode().await
     }
@@ -326,6 +364,7 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
         cad_activity_detected: Option<&mut bool>,
         clear_interrupts: bool,
     ) -> Result<Option<IrqState>, RadioError> {
+        self.stop_following();
         self.chip
             .process_irq_event(radio_mode, cad_activity_detected, clear_interrupts)
             .await
@@ -336,12 +375,14 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
         radio_mode: RadioMode,
         cad_activity_detected: Option<&mut bool>,
     ) -> Result<Option<IrqState>, RadioError> {
+        self.stop_following();
         self.chip
             .get_irq_state(radio_mode, cad_activity_detected)
             .await
     }
 
     async fn clear_irq_status(&mut self) -> Result<(), RadioError> {
+        self.stop_following();
         self.chip.clear_irq_status().await
     }
 }
