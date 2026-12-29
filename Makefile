@@ -13,6 +13,7 @@
 	build-techo flash-techo flash-techo-serial \
 	build-heltec-v3 flash-heltec-v3 \
 	build-heltec-v3-bridge flash-heltec-v3-bridge \
+	build-heltec-v4 flash-heltec-v4 \
 	build-heltec-v2 flash-heltec-v2 \
 	build-tbeam-supreme flash-tbeam-supreme \
 	build-tlora-pager flash-tlora-pager \
@@ -23,7 +24,7 @@
 	esp-toolchain-check espflash-check build-all-firmware \
 	dfu-zip-techo dfu-zip-t1000e dfu-zip-sensecap-solar \
 	dfu-zip-wio-tracker-l1 dfu-zip-xiao-nrf52 \
-	merged-bin-heltec-v3 merged-bin-heltec-v3-bridge \
+	merged-bin-heltec-v3 merged-bin-heltec-v3-bridge merged-bin-heltec-v4 \
 	merged-bin-tbeam-supreme merged-bin-tlora-pager \
 	merged-bin-xiao-esp32s3 \
 	release-artifacts release-stage release-publish release-mirror \
@@ -131,8 +132,8 @@ nrf52-paths:
 # entirely. These are ESP32-S3, which `merged-bin-%` assumes. heltec-v2 is
 # not here—it is a classic ESP32 and has no working image yet.
 # heltec-v3-bridge is a second image for the Heltec V3, not another board.
-RELEASE_BOARDS_ESP32 = heltec-v3 heltec-v3-bridge tbeam-supreme tlora-pager \
-	tdeck xiao-esp32s3
+RELEASE_BOARDS_ESP32 = heltec-v3 heltec-v3-bridge heltec-v4 tbeam-supreme \
+	tlora-pager tdeck xiao-esp32s3
 
 build-techo:
 	cd firmware/techo && cargo build --release $(NRF_CARGO_FLAGS)
@@ -320,8 +321,8 @@ dfu-zip-xiao-nrf52: build-xiao-nrf52
 # `.cargo/config.toml` (target triple + chip-quirk env overrides) is
 # picked up—`-p` from the workspace root picks a wrong target.
 # Flashing goes through the ROM serial bootloader via espflash over the
-# board's USB port (a CP2102 bridge on the Heltecs, the chip's own
-# USB-Serial-JTAG elsewhere)—no UF2/DFU machinery, and the flasher cannot
+# board's USB port (a CP2102 bridge on the Heltec V2 and V3, the
+# chip's own USB-Serial-JTAG elsewhere)—no UF2/DFU machinery, and the flasher cannot
 # be bricked.
 # `flash-*` targets stay attached as a serial monitor after flashing;
 # override port autodetection with: make ... ESPFLASH_PORT=/dev/cu.usbserial-<N>
@@ -428,6 +429,18 @@ build-heltec-v3-bridge: esp-toolchain-check
 flash-heltec-v3-bridge: espflash-check build-heltec-v3-bridge
 	espflash flash --monitor $(ESPFLASH_PORT_ARG) $(ESPFLASH_PARTITIONS) \
 		$(ESP32S3_TARGET_DIR)/firmware-heltec-v3-bridge
+
+# The T-Beam's shape: BLE, Wi-Fi coex, and PSRAM.
+build-heltec-v4: esp-toolchain-check
+	$(ESP_ENV) cd firmware-esp32/firmware/heltec-v4 && cargo build --release $(ESP32_CARGO_FLAGS)
+	$(ESP_ENV) python3 scripts/check_xtensa_stack.py $(ESP32S3_TARGET_DIR)/firmware-heltec-v4 --reserve 20480
+
+# Native USB, with no auto-reset circuit: firmware that is asleep, or that
+# has taken over the USB pins, needs download mode by hand (hold PRG, tap
+# RST, release PRG).
+flash-heltec-v4: espflash-check build-heltec-v4
+	espflash flash --monitor $(ESPFLASH_PORT_ARG) $(ESPFLASH_PARTITIONS) \
+		$(ESP32S3_TARGET_DIR)/firmware-heltec-v4
 
 build-heltec-v2: esp-toolchain-check
 	$(ESP_ENV) cd firmware-esp32/firmware/heltec-v2 && cargo build --release

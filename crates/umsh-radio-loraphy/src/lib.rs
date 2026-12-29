@@ -63,6 +63,7 @@ use umsh_ulcp::profiles::PhyProfile;
 use umsh_ulcp::stats::{Counter, StatsLedger};
 
 pub mod either;
+pub mod front_end;
 pub mod irq_stats;
 pub mod probe;
 pub mod temperature;

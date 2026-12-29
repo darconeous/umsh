@@ -1,7 +1,8 @@
 # firmware-esp32—Espressif (Xtensa) sibling workspace
 
 Firmware and BSPs for Espressif targets: the
-[Heltec WiFi LoRa 32 V3](../docs/hardware/heltec-lora32-v3-hardware.md), the
+[Heltec WiFi LoRa 32 V3](../docs/hardware/heltec-lora32-v3-hardware.md) and
+[V4](../docs/hardware/heltec-lora32-v4-hardware.md), the
 [LILYGO T-Beam Supreme](../docs/hardware/lilygo-t-beam-supreme-hardware.md),
 the [LILYGO T-LoRa Pager](../docs/hardware/lilygo-t-lora-pager-hardware.md),
 and the
@@ -33,6 +34,8 @@ From the repo root, via the Makefile (preferred):
 make build-heltec-v3
 make flash-heltec-v3             # espflash over the CP2102, then monitor
 make flash-heltec-v3-bridge      # the same board as an internet bridge
+make build-heltec-v4
+make flash-heltec-v4             # espflash over native USB, then monitor
 make build-heltec-v2
 make flash-heltec-v2
 make build-tbeam-supreme
@@ -63,6 +66,7 @@ when a copy drifts.
 |---|---|---|
 | `heltec-v3` | Heltec V3 | BLE |
 | `heltec-v3-bridge` | Heltec V3 | Wi-Fi, bridge client |
+| `heltec-v4` | Heltec V4 (not the V4-R8) | BLE, Wi-Fi, bridge client, LAN bearer |
 | `heltec-v2` | Heltec V2 | BLE |
 | `tbeam-supreme` | T-Beam Supreme | BLE, Wi-Fi, bridge client |
 | `tlora-pager` | T-LoRa Pager | BLE, Wi-Fi, bridge client |
@@ -106,6 +110,8 @@ sources test for those capabilities rather than for board names:
 - `power-off-deep-sleep`—a long press powers off into deep sleep, and the
   user button wakes it. Boards with a PMIC power off through it instead.
 - `radio-rxen`—a host-driven RF-switch line beside the radio.
+- `radio-front-end`—a front-end module between the radio and the antenna. TX
+  power and RSSI are the antenna's on such a board (`umsh_radio_loraphy::front_end`).
 - `usb-presence-sof`—USB host presence from the start-of-frame stream, for
   native-USB boards with no VBUS sense.
 
@@ -219,7 +225,7 @@ equivalent fixes.
 
 ### WiFi on ESP32-S3
 
-The normal T-Beam Supreme and XIAO ESP32S3 builds include WiFi and PSRAM. On the Heltec V3,
+The normal T-Beam Supreme, XIAO ESP32S3, and Heltec V4 builds include WiFi and PSRAM. On the Heltec V3,
 WiFi is in the bridge image, and opt-in alongside BLE in the standard one.
 From the repo root:
 
@@ -234,22 +240,22 @@ sampled heap minima, largest free allocation, and a main-stack watermark.
 These measurements do not replace sustained load and radio-task stack testing.
 The build targets reject individual Xtensa frames that exceed the available
 main stack minus a nested-call reserve: 20 KiB on the T-Beam, the XIAO
-ESP32S3, and the Heltec V3 bridge image, 32 KiB on Pager, and 8 KiB on the
-standard Heltec image. These
+ESP32S3, the Heltec V4, and the Heltec V3 bridge image, 32 KiB on Pager, and 8 KiB on the
+standard Heltec V3 image. These
 checks do not replace stack measurements under load.
 
 The Heltec V3 uses internal session storage. Its standard image has a 72 KiB
 internal heap (8 KiB ordinary plus 64 KiB reclaimed from the bootloader), and
-its bridge image a 104 KiB one. The T-Beam and the XIAO ESP32S3 share one
+its bridge image a 104 KiB one. The T-Beam, the XIAO ESP32S3, and the Heltec V4 share one
 sizing: 108 KiB of internal heap without the MeshCore forwarder; with it,
 104 KiB less 4 KiB each for the LAN bearer and `debug-log` (100 KiB in the
 default images). With their default `psram`
-feature, the T-Beam, the Pager, and the XIAO keep the protocol session, the
+feature, the T-Beam, the Pager, the XIAO, and the Heltec V4 keep the protocol session, the
 snapshot buffer, and the device node's MAC in explicit PSRAM storage. The
 XIAO's PSRAM is octal, the others' quad; each BSP names its own
 `PSRAM_MODE`. WiFi
 does not require PSRAM as a feature dependency. Neither WiFi nor PSRAM is
-enabled in the standard Heltec build; WiFi is unsupported on the Heltec V2.
+enabled in the standard Heltec V3 build; WiFi is unsupported on the Heltec V2.
 
 #### Upstream dependency support and remaining work
 

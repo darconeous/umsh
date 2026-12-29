@@ -55,7 +55,7 @@ node-msg = ["umsh-ulcp-runtime/node-msg"]
 ulcp-uart = ["node-msg", "umsh-ulcp-runtime/uart-link"]
 # The LAN bearer: the device node's frames over IP multicast on the
 # station's network, and the DNS-SD record that describes them. The
-# T-Beam Supreme and the XIAO ESP32S3 carry it by default.
+# T-Beam Supreme, the XIAO ESP32S3, and the Heltec V4 carry it by default.
 lan-bearer = [
     "wifi",
     "dep:umsh-lan-bearer",
@@ -95,6 +95,19 @@ board-heltec-v3 = [
     "power-off-deep-sleep",
     # The wired host transport is UART0, paced by XON and XOFF.
     "umsh-ulcp-runtime/uart-link",
+]
+board-heltec-v4 = [
+    "ulcp-i2c",
+    "chip-esp32s3",
+    "radio-sx126x",
+    "radio-front-end",
+    "vext",
+    "display-ssd1306",
+    "battery-adc",
+    "status-led",
+    "power-off-deep-sleep",
+    "usb-presence-sof",
+    "gnss",
 ]
 board-tlora-pager = [
     "chip-esp32s3",
@@ -202,6 +215,10 @@ power-off-deep-sleep = []
 # The RF switch takes a receive-enable line from the MCU; DIO2 still
 # drives the transmit side.
 radio-rxen = []
+# A front-end module, whose supply and control lines the MCU drives, sits
+# between the radio and the antenna. The board's BSP finds out which one is
+# fitted, and accounts for its gain in both directions.
+radio-front-end = []
 # A panel, whichever driver runs it. Without one the board is headless and
 # `ui_headless.rs` stands in for `ui.rs`.
 display = []

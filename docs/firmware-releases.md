@@ -94,6 +94,7 @@ it into a `workflow_dispatch` job is a reasonable follow-on.
 | `xiao-nrf52` | nRF52840 | `.uf2`, `-dfu.zip` |
 | `heltec-v3` | ESP32-S3 | `.bin` (merged, written at `0x0`) |
 | `heltec-v3-bridge` | ESP32-S3 | `.bin` (merged, written at `0x0`; Heltec V3, Wi-Fi and bridge client, no BLE) |
+| `heltec-v4` | ESP32-S3 | `.bin` (merged, written at `0x0`; V4.2 and V4.3, not the V4-R8) |
 | `tbeam-supreme` | ESP32-S3 | `.bin` (merged, written at `0x0`) |
 | `tlora-pager` | ESP32-S3 | `.bin` (merged, written at `0x0`; SX1262 and LR1121) |
 | `tdeck` | ESP32-S3 | `.bin` (merged, written at `0x0`; T-Deck and T-Deck Plus, SX1262 only) |

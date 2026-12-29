@@ -48,6 +48,7 @@
 - [SenseCAP Solar Node P1](hardware/sensecap-solar-p1.md)
 - [Seeed XIAO ESP32S3 + Wio-SX1262](hardware/xiao-esp32s3.md)
 - [Heltec WiFi LoRa 32 V3](hardware/heltec-lora32-v3.md)
+- [Heltec WiFi LoRa 32 V4](hardware/heltec-lora32-v4.md)
 - [LilyGO T-Beam Supreme](hardware/t-beam-supreme.md)
 - [LilyGO T-LoRa Pager](hardware/tlora-pager.md)
 - [LilyGO T-Deck](hardware/t-deck.md)

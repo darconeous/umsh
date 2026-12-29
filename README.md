@@ -164,6 +164,7 @@ The Wireshark integration has its own targets, covered below.
 | Seeed Wio Tracker L1 / L1 Pro | nRF52840 | `make flash-wio-tracker-l1` |
 | Seeed XIAO nRF52840 + Wio-SX1262 | nRF52840 | `make flash-xiao-nrf52` |
 | Heltec WiFi LoRa 32 V3 | ESP32-S3 | `make flash-heltec-v3` |
+| Heltec WiFi LoRa 32 V4 (not the V4-R8) | ESP32-S3 | `make flash-heltec-v4` |
 | LilyGO T-Beam Supreme (SX1262) | ESP32-S3 | `make flash-tbeam-supreme` |
 | Seeed XIAO ESP32S3 + Wio-SX1262 | ESP32-S3 | `make flash-xiao-esp32s3` |
 | LilyGO T-LoRa Pager (SX1262 or LR1121) | ESP32-S3 | `make flash-tlora-pager` |

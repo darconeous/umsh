@@ -1,4 +1,4 @@
-//! ULCP firmware for the ESP32 tracker boards (Heltec LoRa 32 V2/V3,
+//! ULCP firmware for the ESP32 tracker boards (Heltec LoRa 32 V2/V3/V4,
 //! LILYGO T-Beam Supreme and T-LoRa Pager, Seeed XIAO ESP32S3 +
 //! Wio-SX1262), selected by `board-*` features.
 //!
@@ -7,7 +7,7 @@
 //! and T-1000E images run—behind each board's couplings:
 //!
 //! - **Wired transport**: HDLC-framed CRP on the board's serial port—
-//!   UART0 behind a CP2102 bridge on the Heltecs, the native
+//!   UART0 behind a CP2102 bridge on the Heltec V2 and V3, the native
 //!   USB-Serial-JTAG peripheral where `wired-usb-serial-jtag` is on.
 //!   Attachment is lazy: the first valid HDLC frame attaches. Native
 //!   USB detaches when the host goes (VBUS drops, or start-of-frame
@@ -117,6 +117,8 @@ use umsh_bsp_esp32::flash_store;
 use umsh_bsp_heltec_lora32_v2 as board;
 #[cfg(feature = "board-heltec-v3")]
 use umsh_bsp_heltec_lora32_v3 as board;
+#[cfg(feature = "board-heltec-v4")]
+use umsh_bsp_heltec_lora32_v4 as board;
 #[cfg(feature = "board-tbeam-supreme")]
 use umsh_bsp_tbeam_supreme as board;
 #[cfg(feature = "board-tdeck")]
@@ -261,6 +263,9 @@ const MODEL_ID: u16 = umsh_ulcp_runtime::ble_privacy::model::HELTEC_LORA32_V2;
 #[cfg(feature = "board-heltec-v3")]
 #[cfg_attr(not(any(feature = "ble", feature = "communicator")), allow(dead_code))]
 const MODEL_ID: u16 = umsh_ulcp_runtime::ble_privacy::model::HELTEC_LORA32_V3;
+#[cfg(feature = "board-heltec-v4")]
+#[cfg_attr(not(any(feature = "ble", feature = "communicator")), allow(dead_code))]
+const MODEL_ID: u16 = umsh_ulcp_runtime::ble_privacy::model::HELTEC_LORA32_V4;
 #[cfg(feature = "board-tbeam-supreme")]
 #[cfg_attr(not(any(feature = "ble", feature = "communicator")), allow(dead_code))]
 const MODEL_ID: u16 = umsh_ulcp_runtime::ble_privacy::model::LILYGO_T_BEAM_SUPREME;
@@ -372,6 +377,8 @@ const HEARTBEAT_FEED_SECS: u64 = 20;
 const DEFAULT_DEVICE_NAME: &str = "UMSH Heltec V2";
 #[cfg(feature = "board-heltec-v3")]
 const DEFAULT_DEVICE_NAME: &str = "UMSH Heltec V3";
+#[cfg(feature = "board-heltec-v4")]
+const DEFAULT_DEVICE_NAME: &str = "UMSH Heltec V4";
 #[cfg(feature = "board-tbeam-supreme")]
 const DEFAULT_DEVICE_NAME: &str = "UMSH T-Beam";
 #[cfg(feature = "board-tlora-pager")]
@@ -1234,7 +1241,9 @@ async fn battery_task(mut sampler: BatterySampler) {
             },
             Ordering::Release,
         );
-        if requested {
+        // A request that came in during the sample is answered by it: some
+        // boards take long enough that a second one would miss the deadline.
+        if requested || BATTERY_REQUEST.try_take().is_some() {
             BATTERY_REPLY.signal(mv);
         }
         // Announce a level that has moved far enough to be worth a frame.
@@ -2166,13 +2175,16 @@ const BRIDGE_ATTACHMENTS: usize =
 ///
 /// The receiver stays powered down until `PROP_GNSS_ENABLED` says
 /// otherwise, including on a board that has never been configured. It
-/// is never asked for the time: the PCF8563 is this board's clock, so
-/// the receiver's own RTC is not consulted at boot.
+/// is asked for the time at boot only on a board with `gnss-seeks-time`.
 #[cfg(feature = "gnss")]
 #[cfg(feature = "board-tbeam-supreme")]
 type GnssRxPin = esp_hal::peripherals::GPIO9<'static>;
 #[cfg(feature = "board-tbeam-supreme")]
 type GnssTxPin = esp_hal::peripherals::GPIO8<'static>;
+#[cfg(feature = "board-heltec-v4")]
+type GnssRxPin = esp_hal::peripherals::GPIO39<'static>;
+#[cfg(feature = "board-heltec-v4")]
+type GnssTxPin = esp_hal::peripherals::GPIO38<'static>;
 #[cfg(feature = "board-tlora-pager")]
 type GnssRxPin = esp_hal::peripherals::GPIO4<'static>;
 #[cfg(feature = "board-tlora-pager")]
@@ -3483,6 +3495,13 @@ async fn button_task(mut button: Input<'static>) {
 #[cfg(feature = "power-off-deep-sleep")]
 const HEARTBEAT_FEED: Duration = Duration::from_secs(4);
 
+/// How long a shutdown waits for the radio to go to sleep, beyond the time
+/// its driver allows the longest frame at the current settings. Only a
+/// radio that refuses to sleep takes this long, and the board turns off
+/// regardless.
+#[cfg(feature = "power-off-deep-sleep")]
+const RADIO_STOP_SLACK: Duration = Duration::from_secs(10);
+
 /// The RWDT feed, driving the status LED where there is one. Sharing one
 /// task keeps the watchdog tied to something visibly alive: if the LED
 /// stops, the reset follows.
@@ -3529,6 +3548,9 @@ async fn heartbeat_task(
 ///   since it owns both, while the LED flashes its three; a bounded wait
 ///   keeps a wedged panel from stranding a board the user has asked to
 ///   turn off.
+/// - The radio's sleep is waited for, since it finishes a frame it has
+///   begun. Deep sleep sooner would leave the chip awake for as long as
+///   the board is off, and take a front end's supply away under it.
 /// - The wake source is armed only after the button is released.
 ///   Arming it under a still-held button wakes the board immediately
 ///   from the very press that put it to sleep.
@@ -3549,6 +3571,21 @@ async fn shutdown(
     #[cfg(not(feature = "status-led"))]
     ui::farewell(cause).await;
     settle_saved_state().await;
+
+    let frame_ms =
+        umsh_hal::Radio::t_frame_ms(&umsh_radio_loraphy::LoraphyRadio::new(&RADIO_CH, 0));
+    let give_up =
+        Instant::now() + Duration::from_millis(2 * u64::from(frame_ms)) + RADIO_STOP_SLACK;
+    while Instant::now() < give_up {
+        rtc.rwdt.feed();
+        if with_timeout(HEARTBEAT_FEED, DEVICE_CTL.wait_shutdown())
+            .await
+            .is_ok()
+        {
+            break;
+        }
+    }
+    rtc.rwdt.feed();
 
     // `button_task` owns the button for the life of the board.
     // Temporarily duplicate its input to await release; neither handle
@@ -3579,6 +3616,12 @@ async fn shutdown(
     wake.apply_wakeup_config(&esp_hal::gpio::WakeupConfig::default().with_low_power_path(true))
         .expect("the user button is an RTC GPIO");
     wake.listen(Event::LowLevel);
+    // SAFETY: the radio has stopped, or never will, and nothing runs
+    // between this and deep sleep, which ends in a reset.
+    #[cfg(feature = "radio-front-end")]
+    unsafe {
+        board::power::hold_for_deep_sleep();
+    }
     deep_sleep.deep_sleep();
 }
 
@@ -4222,7 +4265,7 @@ async fn main(spawner: Spawner) {
     }
 
     // The status LED, active high.
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let led = Output::new(peripherals.GPIO35, Level::Low, OutputConfig::default());
     #[cfg(feature = "board-heltec-v2")]
     let led = Output::new(peripherals.GPIO25, Level::Low, OutputConfig::default());
@@ -4267,7 +4310,7 @@ async fn main(spawner: Spawner) {
     // V3's ADC1 is independent, and a PMIC board has no ADC at all—
     // its rails came up above, and the battery is read over the PMU
     // bus.
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let mut vext = Vext::new(peripherals.GPIO36);
     #[cfg(feature = "board-heltec-v2")]
     let mut vext = board::vext::init(peripherals.GPIO21);
@@ -4279,7 +4322,7 @@ async fn main(spawner: Spawner) {
     #[cfg(not(feature = "entropy-sar-adc"))]
     let sar_adc_noise = None;
 
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let sampler = BatterySampler::new(peripherals.ADC1, peripherals.GPIO1, peripherals.GPIO37);
     #[cfg(feature = "board-heltec-v2")]
     let sampler = BatterySampler::new(peripherals.ADC2, peripherals.GPIO13, vext);
@@ -4521,7 +4564,7 @@ async fn main(spawner: Spawner) {
     // interface variant's arity are the board's. On a PMIC board the
     // radio's rail (ALDO3) settled during PMU bring-up, so the reset
     // that follows means something.
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let spi = Spi::new(
         peripherals.SPI2,
         SpiConfig::default()
@@ -4570,7 +4613,7 @@ async fn main(spawner: Spawner) {
     .with_miso(peripherals.GPIO8)
     .into_async();
 
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let radio_cs = Output::new(peripherals.GPIO8, Level::High, OutputConfig::default());
     #[cfg(feature = "board-heltec-v2")]
     let radio_cs = Output::new(peripherals.GPIO18, Level::High, OutputConfig::default());
@@ -4589,7 +4632,7 @@ async fn main(spawner: Spawner) {
             .with_mode(Mode::_0),
     );
 
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let radio_reset = Output::new(peripherals.GPIO12, Level::High, OutputConfig::default());
     #[cfg(feature = "board-heltec-v2")]
     let radio_reset = Output::new(peripherals.GPIO14, Level::High, OutputConfig::default());
@@ -4608,7 +4651,7 @@ async fn main(spawner: Spawner) {
     let (radio_dio1, radio_busy) = (peripherals.GPIO45, peripherals.GPIO13);
 
     // SX126x: DIO1 carries the IRQs and BUSY gates every command.
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let (radio_dio1, radio_busy) = (peripherals.GPIO14, peripherals.GPIO13);
     #[cfg(feature = "board-tbeam-supreme")]
     let (radio_dio1, radio_busy) = (peripherals.GPIO1, peripherals.GPIO4);
@@ -4618,6 +4661,13 @@ async fn main(spawner: Spawner) {
     // driver first enters receive.
     #[cfg(feature = "board-xiao-esp32s3")]
     let radio_rx_enable = Output::new(peripherals.GPIO38, Level::Low, OutputConfig::default());
+    #[cfg(feature = "board-heltec-v4")]
+    let radio_front_end = board::front_end::Pins {
+        power: peripherals.GPIO7,
+        enable: peripherals.GPIO2,
+        kct8103l_ctx: peripherals.GPIO5,
+        gc1109_cps: peripherals.GPIO46,
+    };
     #[cfg(feature = "radio-sx126x")]
     let (radio_dio1, radio_busy) = (
         Input::new(radio_dio1, InputConfig::default().with_pull(Pull::None)),
@@ -4650,6 +4700,8 @@ async fn main(spawner: Spawner) {
                 radio_busy,
                 #[cfg(feature = "radio-rxen")]
                 radio_rx_enable,
+                #[cfg(feature = "radio-front-end")]
+                radio_front_end,
             )
             .await;
             #[cfg(feature = "radio-sx127x")]
@@ -4743,7 +4795,7 @@ async fn main(spawner: Spawner) {
     vext.enable().await;
 
     // Construct shared buses before the session can accept host requests.
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let i2c = I2c::new(
         peripherals.I2C0,
         I2cConfig::default().with_frequency(Rate::from_khz(400)),
@@ -4937,6 +4989,19 @@ async fn main(spawner: Spawner) {
         );
     }
 
+    // The connector is empty unless someone fits a receiver. One that is
+    // missing is only a silent UART, and the pump waits on it alone.
+    #[cfg(feature = "board-heltec-v4")]
+    spawner.spawn(
+        gnss_task(
+            peripherals.UART1,
+            peripherals.GPIO39,
+            peripherals.GPIO38,
+            board::gnss::Gnss::new(peripherals.GPIO34, peripherals.GPIO40, peripherals.GPIO42),
+        )
+        .unwrap(),
+    );
+
     #[cfg(feature = "board-tlora-pager")]
     {
         spawner.spawn(
@@ -4995,7 +5060,7 @@ async fn main(spawner: Spawner) {
     // lapses and drops the rail entirely on the way into deep sleep. On
     // a PMIC board the panel's rail came up with the sensor rails and
     // drops in the shutdown path.
-    #[cfg(feature = "board-heltec-v3")]
+    #[cfg(any(feature = "board-heltec-v3", feature = "board-heltec-v4"))]
     let mut oled_reset = Output::new(peripherals.GPIO21, Level::High, OutputConfig::default());
     #[cfg(feature = "board-heltec-v2")]
     let mut oled_reset = Output::new(peripherals.GPIO16, Level::High, OutputConfig::default());

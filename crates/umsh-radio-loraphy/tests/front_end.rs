@@ -1,0 +1,258 @@
+//! A chip behind a front end, through lora-phy's own driver.
+use core::{
+    future::Future,
+    task::{Context, Poll, Waker},
+};
+use std::{cell::RefCell, rc::Rc};
+
+use embedded_hal_async::{
+    delay::DelayNs,
+    spi::{ErrorKind, ErrorType, Operation, SpiDevice},
+};
+use lora_phy::{
+    LoRa, RxMode,
+    mod_params::{Bandwidth, CodingRate, RadioError, SpreadingFactor},
+    mod_traits::{InterfaceVariant, RadioKind},
+    sx126x::{self, Sx126x, Sx1262},
+};
+use umsh_radio_loraphy::front_end::{FrontEnd, FrontEndLevels, TxLevel, WithFrontEnd};
+
+/// What reached the chip and the front end, in order. Of the chip's
+/// commands, only those that decide what the antenna sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Event {
+    Sleep,
+    Receive,
+    Transmit,
+    ChannelActivity,
+    TxPower(i8),
+    FrontEndWakes,
+    FrontEndSleeps,
+    FrontEndReceives,
+    FrontEndTransmits,
+}
+
+type Log = Rc<RefCell<Vec<Event>>>;
+
+/// The level the chip measures: −45 dBm.
+const MEASURED: u8 = 90;
+
+struct Bus(Log);
+impl ErrorType for Bus {
+    type Error = ErrorKind;
+}
+impl SpiDevice for Bus {
+    async fn transaction(&mut self, ops: &mut [Operation<'_, u8>]) -> Result<(), Self::Error> {
+        let mut answer = 0;
+        if let Some(Operation::Write(command)) = ops.first() {
+            if matches!(command[0], 0x14 | 0x15) {
+                answer = MEASURED;
+            }
+            let event = match command[0] {
+                0x82 | 0x94 => Some(Event::Receive),
+                0x83 => Some(Event::Transmit),
+                0x84 => Some(Event::Sleep),
+                0x8e => Some(Event::TxPower(command[1] as i8)),
+                0xc5 => Some(Event::ChannelActivity),
+                _ => None,
+            };
+            self.0.borrow_mut().extend(event);
+        }
+        // The status byte is zero, and what was asked for comes last.
+        for op in ops.iter_mut().rev() {
+            if let Operation::Read(bytes) = op {
+                bytes.fill(core::mem::take(&mut answer));
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Pins;
+impl InterfaceVariant for Pins {
+    async fn reset(&mut self, _: &mut impl DelayNs) -> Result<(), RadioError> {
+        Ok(())
+    }
+    async fn wait_on_busy(&mut self) -> Result<(), RadioError> {
+        Ok(())
+    }
+    async fn await_irq(&mut self) -> Result<(), RadioError> {
+        core::future::pending().await
+    }
+    async fn enable_rf_switch_rx(&mut self) -> Result<(), RadioError> {
+        Ok(())
+    }
+    async fn enable_rf_switch_tx(&mut self) -> Result<(), RadioError> {
+        Ok(())
+    }
+    async fn disable_rf_switch(&mut self) -> Result<(), RadioError> {
+        Ok(())
+    }
+}
+
+struct Delay;
+impl DelayNs for Delay {
+    async fn delay_ns(&mut self, _: u32) {}
+}
+
+const LEVELS: FrontEndLevels = FrontEndLevels::new(
+    &[
+        TxLevel {
+            chip_dbm: -9,
+            antenna_decidbm: 43,
+        },
+        TxLevel {
+            chip_dbm: 22,
+            antenna_decidbm: 290,
+        },
+    ],
+    23,
+);
+
+struct Module(Log);
+impl FrontEnd for Module {
+    fn levels(&self) -> &FrontEndLevels {
+        &LEVELS
+    }
+    async fn wake(&mut self) {
+        self.0.borrow_mut().push(Event::FrontEndWakes);
+    }
+    fn sleep(&mut self) {
+        self.0.borrow_mut().push(Event::FrontEndSleeps);
+    }
+    fn receive(&mut self) {
+        self.0.borrow_mut().push(Event::FrontEndReceives);
+    }
+    fn transmit(&mut self) {
+        self.0.borrow_mut().push(Event::FrontEndTransmits);
+    }
+}
+
+fn ready<F: Future>(future: F) -> F::Output {
+    let Poll::Ready(output) = core::pin::pin!(future).poll(&mut Context::from_waker(Waker::noop()))
+    else {
+        panic!("nothing here waits");
+    };
+    output
+}
+
+type Radio = LoRa<WithFrontEnd<Sx126x<Bus, Pins, Sx1262>, Module>, Delay>;
+
+fn radio() -> (Radio, Log) {
+    let log = Log::default();
+    let chip = Sx126x::new(
+        Bus(log.clone()),
+        Pins,
+        sx126x::Config {
+            chip: Sx1262,
+            tcxo_ctrl: Some(sx126x::TcxoCtrlVoltage::Ctrl1V8),
+            use_dcdc: true,
+            rx_boost: true,
+        },
+    );
+    let kind = WithFrontEnd::new(chip, Module(log.clone()));
+    (ready(LoRa::new(kind, false, Delay)).unwrap(), log)
+}
+
+fn position(events: &[Event], event: Event) -> usize {
+    events
+        .iter()
+        .position(|&e| e == event)
+        .unwrap_or_else(|| panic!("no {event:?} in {events:?}"))
+}
+
+/// What the front end was last set to before `event` reached the chip.
+fn set_to_at(events: &[Event], event: Event) -> Event {
+    *events[..position(events, event)]
+        .iter()
+        .rfind(|e| matches!(e, Event::FrontEndReceives | Event::FrontEndTransmits))
+        .expect("the front end was set")
+}
+
+#[test]
+fn the_front_end_wakes_before_the_chip_is_touched_and_once() {
+    let (mut lora, log) = radio();
+    assert_eq!(log.borrow()[0], Event::FrontEndWakes);
+    ready(lora.enter_standby()).unwrap();
+    let wakes = |log: &Log| {
+        let log = log.borrow();
+        log.iter().filter(|&&e| e == Event::FrontEndWakes).count()
+    };
+    assert_eq!(wakes(&log), 1);
+
+    log.borrow_mut().clear();
+    ready(lora.sleep(false)).unwrap();
+    assert_eq!(*log.borrow(), [Event::Sleep, Event::FrontEndSleeps]);
+
+    log.borrow_mut().clear();
+    ready(lora.enter_standby()).unwrap();
+    assert_eq!(log.borrow()[0], Event::FrontEndWakes);
+    assert_eq!(wakes(&log), 1);
+}
+
+#[test]
+fn it_is_set_for_each_direction_before_the_chip_starts() {
+    let (mut lora, log) = radio();
+    let modulation = lora
+        .create_modulation_params(
+            SpreadingFactor::_7,
+            Bandwidth::_62KHz,
+            CodingRate::_4_5,
+            915_000_000,
+        )
+        .unwrap();
+    let mut tx_params = lora
+        .create_tx_packet_params(16, false, true, false, &modulation)
+        .unwrap();
+    let rx_params = lora
+        .create_rx_packet_params(16, false, 255, true, false, &modulation)
+        .unwrap();
+
+    log.borrow_mut().clear();
+    ready(lora.prepare_for_tx(&modulation, &mut tx_params, 29, &[1, 2, 3])).unwrap();
+    // The transmission itself waits for an interrupt that never comes.
+    {
+        let tx = core::pin::pin!(lora.tx());
+        assert!(
+            tx.poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+    }
+    assert_eq!(
+        set_to_at(&log.borrow(), Event::Transmit),
+        Event::FrontEndTransmits
+    );
+    position(&log.borrow(), Event::TxPower(22));
+
+    log.borrow_mut().clear();
+    ready(lora.prepare_for_rx(RxMode::Continuous, &modulation, &rx_params)).unwrap();
+    ready(lora.start_rx()).unwrap();
+    assert_eq!(
+        set_to_at(&log.borrow(), Event::Receive),
+        Event::FrontEndReceives
+    );
+
+    log.borrow_mut().clear();
+    ready(lora.prepare_for_cad(&modulation)).unwrap();
+    {
+        let cad = core::pin::pin!(lora.cad(&modulation));
+        assert!(
+            cad.poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+    }
+    assert_eq!(
+        set_to_at(&log.borrow(), Event::ChannelActivity),
+        Event::FrontEndReceives
+    );
+}
+
+#[test]
+fn received_levels_are_those_at_the_antenna() {
+    let (mut lora, _log) = radio();
+    let kind = lora.radio_kind_mut();
+    assert_eq!(ready(kind.get_rssi()).unwrap(), -45 - 23);
+    let status = ready(kind.get_rx_packet_status()).unwrap();
+    assert_eq!(status.rssi, -45 - 23);
+    assert_eq!(status.signal_rssi, Some(-45 - 23));
+}

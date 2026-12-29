@@ -1780,6 +1780,65 @@ dependencies = [
 ]
 
 [[package]]
+name = "firmware-heltec-v4"
+version = "0.1.0"
+dependencies = [
+ "bt-hci",
+ "edge-mdns",
+ "embassy-embedded-hal 0.6.0",
+ "embassy-executor",
+ "embassy-futures",
+ "embassy-net",
+ "embassy-sync 0.8.0",
+ "embassy-time",
+ "embedded-fatfs",
+ "embedded-graphics",
+ "embedded-hal-bus",
+ "embedded-io-async 0.7.0",
+ "embedded-tls",
+ "esp-alloc",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-phy",
+ "esp-println",
+ "esp-radio",
+ "esp-rtos",
+ "esp-storage",
+ "esp-wifi-sys-esp32s3",
+ "heapless 0.8.0",
+ "heapless 0.9.3",
+ "lora-phy",
+ "rand 0.10.2",
+ "rand_chacha",
+ "rand_core 0.6.4",
+ "static_cell",
+ "trouble-host",
+ "umsh-bridge-client",
+ "umsh-bsp-esp32",
+ "umsh-bsp-heltec-lora32-v4",
+ "umsh-communicator",
+ "umsh-core",
+ "umsh-crypto",
+ "umsh-gnss",
+ "umsh-hal",
+ "umsh-journal-store",
+ "umsh-lan-bearer",
+ "umsh-mac",
+ "umsh-map-tiles",
+ "umsh-node",
+ "umsh-radio-loraphy",
+ "umsh-splash",
+ "umsh-sync",
+ "umsh-ulcp",
+ "umsh-ulcp-admin",
+ "umsh-ulcp-device",
+ "umsh-ulcp-runtime",
+ "umsh-ux-communicator",
+ "umsh-ux-display-tracker",
+ "umsh-ux-tracker",
+]
+
+[[package]]
 name = "firmware-tbeam-supreme"
 version = "0.1.0"
 dependencies = [
@@ -3783,6 +3842,26 @@ dependencies = [
  "umsh-crypto",
  "umsh-hal",
  "umsh-mac",
+ "umsh-radio-loraphy",
+ "umsh-ulcp",
+ "umsh-ulcp-device",
+ "umsh-ulcp-runtime",
+]
+
+[[package]]
+name = "umsh-bsp-heltec-lora32-v4"
+version = "0.1.0"
+dependencies = [
+ "embassy-embedded-hal 0.6.0",
+ "embassy-sync 0.8.0",
+ "embassy-time",
+ "embedded-hal-bus",
+ "esp-hal",
+ "lora-phy",
+ "nb 1.1.0",
+ "ssd1306",
+ "umsh-bsp-esp32",
+ "umsh-gnss",
  "umsh-radio-loraphy",
  "umsh-ulcp",
  "umsh-ulcp-device",

@@ -112,6 +112,25 @@ RELEASE_BOARDS = {
             "partition_table": "partitions-umsh.csv",
         },
     },
+    "heltec-v4": {
+        "chip": "esp32s3",
+        "elf": "firmware-heltec-v4",
+        "name": "Heltec WiFi LoRa 32 V4",
+        # One image for both front ends: it finds out which at boot and
+        # reports it. The V4-R8 is another board, and runs neither.
+        "models": [
+            "Heltec WiFi LoRa 32 V4 KCT8103L",
+            "Heltec WiFi LoRa 32 V4 GC1109",
+        ],
+        "flash_methods": ["esp-serial"],
+        "esp": {
+            # 16 MiB fitted; the shared 4 MB layout, as on the T-Beam.
+            "chip": "esp32s3",
+            "offset": "0x0",
+            "flash_size": "4MB",
+            "partition_table": "partitions-umsh.csv",
+        },
+    },
     "tbeam-supreme": {
         "chip": "esp32s3",
         "elf": "firmware-tbeam-supreme",

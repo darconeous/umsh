@@ -476,6 +476,7 @@ jobs:
             build-heltec-v3,
             build-heltec-v3-bridge,
             build-heltec-v2,
+            build-heltec-v4,
             build-tbeam-supreme,
             build-tlora-pager,
             build-xiao-esp32s3,

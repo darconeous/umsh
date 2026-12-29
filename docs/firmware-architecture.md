@@ -47,6 +47,7 @@ Heltec V3's entry, not a board of its own.
 | Wio Tracker L1 | nRF52840 | `wio-tracker-l1` | BLE, USB-CDC | 476/136 KiB (756/256) | bringup complete, hw validation open |
 | Heltec V3 | ESP32-S3 | `heltec-v3` | BLE, UART | 1298/216 KiB (3008/512) | hardware-accepted |
 | Heltec V3 | ESP32-S3 | `heltec-v3-bridge` | UART, Wi-Fi | 1599/270 KiB (3008/512) | bridge verified on hardware; qualification open |
+| Heltec V4 | ESP32-S3 | `heltec-v4` | BLE, native USB, Wi-Fi | 1713 KiB flash (of 3008); quad PSRAM | runs on a V4.3; V4.2 unrun |
 | Heltec V2 | ESP32 | `heltec-v2` | BLE, UART | 1260/191 KiB (3008/see below) | bringup complete, hw validation open |
 | T-LoRa Pager | ESP32-S3 | `tlora-pager` | BLE, native USB, Wi-Fi | 4 MiB image layout; PSRAM | hardware qualification in progress |
 | T-Deck / T-Deck Plus | ESP32-S3 | `tdeck` | BLE, native USB, Wi-Fi | 16 MiB image layout; octal PSRAM | hardware-accepted |
@@ -163,7 +164,7 @@ firmware/
 
 The Espressif images do not share the nRF52840 sources—`firmware-esp32/`
 carries its own shipping sources in `firmware/esp32-tracker/src/`, shared
-by the Heltec V2 and V3 board packages the same way the nRF boards share
+by every ESP32 board package the same way the nRF boards share
 `nrf52-tracker/src/` (thin manifests selecting a `board-*` feature). The
 two families share `umsh-ulcp-runtime`, the BSP/UX crates, and the
 protocol crates; the boot, transport, and peripheral wiring is

@@ -1,6 +1,6 @@
 ---
 name: flashing
-description: Flash UMSH firmware to a board. Per-board `make flash-*` targets, DFU entry, UF2 drive names and family IDs, app base addresses, and the flash-layout gotchas for T-Echo, T1000-E, Wio Tracker L1, SenseCAP Solar P1, XIAO nRF52840, Heltec V3, Heltec V2, T-Beam Supreme, T-LoRa Pager, and XIAO ESP32S3.
+description: Flash UMSH firmware to a board. Per-board `make flash-*` targets, DFU entry, UF2 drive names and family IDs, app base addresses, and the flash-layout gotchas for T-Echo, T1000-E, Wio Tracker L1, SenseCAP Solar P1, XIAO nRF52840, Heltec V3, Heltec V4, Heltec V2, T-Beam Supreme, T-LoRa Pager, and XIAO ESP32S3.
 ---
 
 # Flashing UMSH firmware
@@ -39,6 +39,7 @@ cannot be bricked, stays attached as monitor.
 
 - `make flash-heltec-v3` (override `ESPFLASH_PORT=...`)
 - `make flash-heltec-v3-bridge`—the Heltec V3's second image: Wi-Fi and the bridge client, no BLE. Same board, same journals.
+- `make flash-heltec-v4` (V4.2 and V4.3, **not the V4-R8**)—native USB-Serial-JTAG (`303a:1001`), no bridge chip and no auto-reset circuit: if the running firmware is asleep or has taken over the USB pins, hold PRG, tap RST, release PRG, then flash. Never run it without an antenna: it transmits up to 29 dBm
 - `make flash-heltec-v2` (classic ESP32; same CP2102 flow, `--chip esp32`)
 - `make flash-tbeam-supreme`—native USB-Serial-JTAG (`303a:1001`), no bridge chip; espflash resets it into the ROM bootloader on its own
 - `make flash-tlora-pager`—native USB like the T-Beam; restarts by watchdog after the write instead of staying attached as a monitor
