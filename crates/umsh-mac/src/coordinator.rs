@@ -409,6 +409,12 @@ struct AckedSend {
 /// (UEP-0016 § Answering a Request); past that, a duplicate gets a MAC ack.
 const DUPLICATE_REPORT_INTERVAL_T_FRAMES: u64 = 10;
 
+/// Longest random delay, in maximum-frame times, before a direct send goes
+/// out again. Twice a forwarding retry's: two senders that cannot hear each
+/// other and whose frames collided both resend, and the wider range makes a
+/// second collision less likely.
+const DIRECT_RESEND_JITTER_T_FRAMES: u32 = 2;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ResolvedMulticastSource {
     peer_id: Option<PeerId>,
@@ -3916,8 +3922,14 @@ impl<
             );
         }
         if let (Some(identity_id), Some(receipt)) = (identity_id, receipt) {
-            self.note_transmitted_tracked(identity_id, receipt, queued.frame.as_slice());
-            if Self::frame_solicits_repeat(queued.frame.as_slice()) {
+            let solicits_repeat = Self::frame_solicits_repeat(queued.frame.as_slice());
+            self.note_transmitted_tracked(
+                identity_id,
+                receipt,
+                queued.frame.as_slice(),
+                solicits_repeat,
+            );
+            if solicits_repeat {
                 let now_ms = self.clock.now_ms();
                 self.echo_watches
                     .arm(identity_id, receipt, queued.frame.as_slice(), now_ms);
@@ -4318,7 +4330,7 @@ impl<
 
         for slot in self.identities.iter().filter_map(|s| s.as_ref()) {
             for (_, pending) in slot.pending_acks.iter() {
-                if !matches!(pending.state, crate::AckState::Queued { .. }) {
+                if !matches!(pending.state, crate::AckState::Queued) {
                     earliest = Some(earliest.map_or(pending.ack_deadline_ms, |e: u64| {
                         e.min(pending.ack_deadline_ms)
                     }));
@@ -4327,7 +4339,7 @@ impl<
                 // still queue a retry. With the retry budget spent it would
                 // report a moment that services nothing, and a deadline in
                 // the past that never clears pins the caller's timer loop.
-                if let crate::AckState::AwaitingForward {
+                if let crate::AckState::AwaitingConfirmation {
                     confirm_deadline_ms,
                 } = pending.state
                     && pending.retries < pending.max_retries
@@ -5818,7 +5830,7 @@ impl<
                     // The transmit path leaves a frame queued until the radio
                     // answers, cancelled or not, so a `Queued` entry with
                     // nothing queued has lost its frame.
-                    if matches!(pending.state, crate::AckState::Queued { .. }) {
+                    if matches!(pending.state, crate::AckState::Queued) {
                         if !self.tx_queue.contains_matching(|entry| {
                             entry.receipt == Some(*receipt)
                                 && entry.identity_id == Some(identity_id)
@@ -5869,7 +5881,8 @@ impl<
                         // starts no candidate.
                         let unheard_first_hop = matches!(
                             pending.state,
-                            crate::AckState::AwaitingForward { .. } | crate::AckState::RetryQueued
+                            crate::AckState::AwaitingConfirmation { .. }
+                                | crate::AckState::RetryQueued
                         )
                         .then(|| pending.resend.source_route.as_ref()?.first().copied())
                         .flatten();
@@ -5919,14 +5932,19 @@ impl<
                         continue;
                     }
 
-                    if let crate::AckState::AwaitingForward {
+                    if let crate::AckState::AwaitingConfirmation {
                         confirm_deadline_ms,
                     } = pending.state
                         && now_ms >= confirm_deadline_ms
                         && pending.retries < pending.max_retries
                     {
                         pending.retries = pending.retries.saturating_add(1);
-                        let backoff_cap_ms = t_frame_ms;
+                        let backoff_cap_ms =
+                            if Self::frame_solicits_repeat(pending.resend.frame.as_slice()) {
+                                t_frame_ms
+                            } else {
+                                t_frame_ms.saturating_mul(DIRECT_RESEND_JITTER_T_FRAMES)
+                            };
                         let backoff_ms = if backoff_cap_ms == 0 {
                             0
                         } else {
@@ -5968,7 +5986,7 @@ impl<
                                 .and_then(|slot| slot.pending_ack_mut(&receipt))
                             {
                                 pending.retries = pending.retries.saturating_sub(1);
-                                pending.state = crate::AckState::AwaitingForward {
+                                pending.state = crate::AckState::AwaitingConfirmation {
                                     confirm_deadline_ms: deferred_ms,
                                 };
                             }
@@ -6033,6 +6051,8 @@ impl<
                             None => None,
                         };
                         if let Some(rewritten) = rewritten {
+                            let max_retries =
+                                Self::retransmission_budget(rewritten.frame.as_slice());
                             let rewritten_key = Self::confirmation_key(rewritten.frame.as_slice());
                             // The rewritten attempt crosses repeaters, so it
                             // earns the forwarded window. It is armed here, from the
@@ -6078,6 +6098,7 @@ impl<
                             // whose failure suppresses the peer's candidates.
                             pending.candidate_route = !flooded;
                             pending.retries = 0;
+                            pending.max_retries = max_retries;
                             pending.ack_deadline_ms = retry_deadline_ms;
                             pending.state = crate::AckState::RetryQueued;
                             // The rebuilt frame is a distinct forwarding
@@ -6292,7 +6313,7 @@ impl<
             .filter(|(_, pending)| {
                 !pending.expects_ack()
                     && pending.peer == *peer
-                    && !matches!(pending.state, crate::AckState::Queued { .. })
+                    && !matches!(pending.state, crate::AckState::Queued)
                     && Self::is_mac_ack_for(pending.resend.frame.as_slice(), ack_mic)
             })
             .map(|(receipt, _)| *receipt)
@@ -6431,6 +6452,16 @@ impl<
             .and_then(|options| options.source_route)
             .map(|range| !range.is_empty())
             .unwrap_or(false)
+    }
+
+    /// How many times an acknowledged send whose frame is `frame` is sent
+    /// again before its acknowledgment is given up on.
+    fn retransmission_budget(frame: &[u8]) -> u8 {
+        if Self::frame_solicits_repeat(frame) {
+            crate::MAX_FORWARD_RETRIES
+        } else {
+            crate::MAX_DIRECT_RESENDS
+        }
     }
 
     /// Optional forwarding permission alone is not a reason to retransmit a
@@ -10610,11 +10641,16 @@ impl<
     /// air. Receipts are numbered per identity, so the send is found by
     /// both: a session identity's receipts restart where its parent's
     /// already run.
+    ///
+    /// `solicits_repeat` says whether `frame` asks anyone to carry it onward
+    /// ([`frame_solicits_repeat`](Self::frame_solicits_repeat)). One that
+    /// does not has no repeat to listen for, only its acknowledgment.
     fn note_transmitted_tracked(
         &mut self,
         identity_id: LocalIdentityId,
         receipt: SendReceipt,
         frame: &[u8],
+        solicits_repeat: bool,
     ) {
         let sent_ms = self.clock.now_ms();
         let direct_ack_deadline_ms = sent_ms.saturating_add(self.direct_ack_timeout_ms());
@@ -10622,7 +10658,9 @@ impl<
             .saturating_add(self.forwarded_ack_timeout_ms(Self::allowed_forward_count(frame)));
         let confirm_timeout_ms = self.forward_confirm_timeout_ms();
         let retry_period_ms = self.forward_retry_period_ms();
-        let confirm_key = Self::confirmation_key(frame);
+        let confirm_key = solicits_repeat
+            .then(|| Self::confirmation_key(frame))
+            .flatten();
 
         let post_tx_listen = {
             let Some(pending) = self
@@ -10632,17 +10670,12 @@ impl<
                 return;
             };
 
-            let needs_forward_confirmation = match pending.state {
-                crate::AckState::Queued {
-                    needs_forward_confirmation,
-                } => {
-                    // Only a send's first transmission leaves `Queued`.
-                    pending.sent_ms = sent_ms;
-                    needs_forward_confirmation
-                }
-                crate::AckState::RetryQueued => true,
+            match pending.state {
+                // Only a send's first transmission leaves `Queued`.
+                crate::AckState::Queued => pending.sent_ms = sent_ms,
+                crate::AckState::RetryQueued => {}
                 _ => return,
-            };
+            }
 
             pending.confirm_key = confirm_key.clone();
             // Zero means the send has never aired and its window is still to
@@ -10650,7 +10683,7 @@ impl<
             // to survive the wait in the queue—and keeps the deadline it was
             // scheduled with.
             if pending.ack_deadline_ms == 0 {
-                pending.ack_deadline_ms = match (pending.completion, needs_forward_confirmation) {
+                pending.ack_deadline_ms = match (pending.completion, solicits_repeat) {
                     (CompletionSignal::RepeatOnly, _) => {
                         sent_ms.saturating_add(Self::repeat_confirm_timeout_ms(
                             confirm_timeout_ms,
@@ -10663,32 +10696,25 @@ impl<
                 };
             }
 
-            if needs_forward_confirmation {
-                let deadline_ms = sent_ms.saturating_add(confirm_timeout_ms);
-                pending.state = crate::AckState::AwaitingForward {
-                    confirm_deadline_ms: deadline_ms,
-                };
-                // The dedicated listen window—which holds all other
-                // transmissions back for the whole confirmation wait—is
-                // reserved for sends with an ACK on the line. A repeat-only
-                // send is best-effort by construction; the pending entry
-                // matches an overheard repeat whenever the radio hears one,
-                // and stalling unrelated traffic for seconds is a price
-                // best-effort delivery does not get to charge.
-                if pending.expects_ack() {
-                    confirm_key.map(|confirm_key| PostTxListen {
-                        identity_id,
-                        receipt,
-                        confirm_key,
-                        deadline_ms,
-                    })
-                } else {
-                    None
-                }
-            } else {
-                pending.state = crate::AckState::AwaitingAck;
-                None
-            }
+            let deadline_ms = sent_ms.saturating_add(confirm_timeout_ms);
+            pending.state = crate::AckState::AwaitingConfirmation {
+                confirm_deadline_ms: deadline_ms,
+            };
+            // The dedicated listen window—which holds all other
+            // transmissions back for the whole confirmation wait—is
+            // reserved for sends with a repeat to listen for and an ACK on
+            // the line. A repeat-only send is best-effort by construction;
+            // the pending entry matches an overheard repeat whenever the
+            // radio hears one, and stalling unrelated traffic for seconds is
+            // a price best-effort delivery does not get to charge.
+            confirm_key
+                .filter(|_| pending.expects_ack())
+                .map(|confirm_key| PostTxListen {
+                    identity_id,
+                    receipt,
+                    confirm_key,
+                    deadline_ms,
+                })
         };
 
         self.post_tx_listen = post_tx_listen;
@@ -10818,6 +10844,9 @@ impl<
         )
     }
 
+    /// How long an ACK-requested send that solicits no forwarding waits
+    /// before the ACK is declared lost: long enough for its one
+    /// retransmission to go out late, on a busy channel, and be answered.
     fn direct_ack_timeout_ms(&self) -> u64 {
         u64::from(self.radio.t_frame_ms()).saturating_mul(10)
     }
@@ -11067,7 +11096,7 @@ impl<
                 ours = true;
                 if !matches!(
                     pending.state,
-                    crate::AckState::AwaitingForward { .. } | crate::AckState::RetryQueued
+                    crate::AckState::AwaitingConfirmation { .. } | crate::AckState::RetryQueued
                 ) {
                     continue;
                 }

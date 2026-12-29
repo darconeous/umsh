@@ -130,17 +130,23 @@ fn an_unacknowledged_send_holds_nothing_back() {
 }
 
 /// With nothing waiting to be sent, the end of the wait is no reason to
-/// wake.
+/// wake. The resend's is the first.
 #[test]
 fn the_wait_alone_wakes_nothing() {
     let (mac, local_id, receipts) = send_burst(1);
-    let ack_deadline_ms = mac
+    let state = mac
         .identity(local_id)
         .unwrap()
         .pending_ack(&receipts[0])
         .unwrap()
-        .ack_deadline_ms;
-    assert_eq!(mac.earliest_deadline_ms(), Some(ack_deadline_ms));
+        .state;
+    let crate::AckState::AwaitingConfirmation {
+        confirm_deadline_ms,
+    } = state
+    else {
+        panic!("{state:?}");
+    };
+    assert_eq!(mac.earliest_deadline_ms(), Some(confirm_deadline_ms));
 }
 
 /// A send that may flood more than one hop holds nothing back.

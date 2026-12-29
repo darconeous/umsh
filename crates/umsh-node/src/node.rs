@@ -197,10 +197,11 @@ pub struct PongMetadata {
     /// unanswered.
     pub total_ms: u64,
     /// How many times this node sent the ping before the answer came, every
-    /// kind of retry counted. More than one means a frame was lost on the
-    /// way out or back, or the answer was late. `None` when the caller
-    /// matched the answer itself, as for an Echo Response, and nothing
-    /// counted.
+    /// kind of retry counted. For a ping that solicits no forwarding, more
+    /// than one means a frame was lost on the way out or back, or the
+    /// answer was late; any other is also sent again when no repeater is
+    /// heard carrying it onward. `None` when the caller matched the answer
+    /// itself, as for an Echo Response, and nothing counted.
     pub transmissions: Option<u8>,
     /// Radio links the answer crossed, counting the final one into this
     /// node: a direct answer is one hop. `None` when the answer was

@@ -80,7 +80,7 @@ fn direct_ack_requested_exchange_stops_at_exactly_two_frames() {
                     .identity(scenario.identity_ids[0])
                     .unwrap()
                     .pending_ack(&receipt)
-                && let AckState::AwaitingForward {
+                && let AckState::AwaitingConfirmation {
                     confirm_deadline_ms,
                 } = pending.state
             {

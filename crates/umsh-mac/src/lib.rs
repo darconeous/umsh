@@ -203,6 +203,11 @@ pub(crate) const MAX_SOURCE_ROUTE_HINTS: usize = 15;
 pub(crate) const MAX_RESEND_FRAME_LEN: usize = 256;
 pub(crate) const DEFAULT_DUP_CACHE_SIZE: usize = 64;
 pub(crate) const MAX_FORWARD_RETRIES: u8 = 3;
+/// Times a send that solicits no forwarding is sent again while its
+/// acknowledgment is awaited ([Forwarding Confirmation][spec]).
+///
+/// [spec]: https://darconeous.github.io/umsh/docs/protocol/repeater-operation.html#forwarding-confirmation
+pub(crate) const MAX_DIRECT_RESENDS: u8 = 1;
 /// Retries a routed MAC ack gets when no repeat of it is overheard.
 ///
 /// One retry recovers an ack the repeater missed: the repeater has no

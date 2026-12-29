@@ -61,7 +61,7 @@ fn a_retry_that_finds_the_queue_full_is_deferred_not_lost() {
         .pending_ack_mut(&receipt)
         .unwrap();
     pending.ack_deadline_ms = u64::MAX;
-    pending.state = AckState::AwaitingForward {
+    pending.state = AckState::AwaitingConfirmation {
         confirm_deadline_ms: 0,
     };
     fill_queue(&mut mac);
@@ -78,7 +78,7 @@ fn a_retry_that_finds_the_queue_full_is_deferred_not_lost() {
     let now_ms = mac.clock().now_ms();
     assert!(matches!(
         pending.state,
-        AckState::AwaitingForward { confirm_deadline_ms } if confirm_deadline_ms > now_ms
+        AckState::AwaitingConfirmation { confirm_deadline_ms } if confirm_deadline_ms > now_ms
     ));
 
     // Room again, and the deferral has run out: the retry goes in.
@@ -171,7 +171,7 @@ fn a_cancelled_transmit_keeps_the_retry_ladder() {
         .pending_ack(&receipt)
         .unwrap();
     assert_eq!(pending.retries, 0);
-    let AckState::AwaitingForward {
+    let AckState::AwaitingConfirmation {
         confirm_deadline_ms,
     } = pending.state
     else {

@@ -7,7 +7,7 @@ use umsh_core::{
 use umsh_hal::Snr;
 
 use crate::{
-    CapacityError, LocalIdentityId, MAX_FORWARD_RETRIES, MAX_RESEND_FRAME_LEN,
+    CapacityError, LocalIdentityId, MAX_DIRECT_RESENDS, MAX_FORWARD_RETRIES, MAX_RESEND_FRAME_LEN,
     MAX_SOURCE_ROUTE_HINTS, RxAcceptance, cache::DupCacheKey,
 };
 
@@ -304,39 +304,41 @@ impl SendOptions {
     }
 }
 
-/// Tracks which phase of the two-stage ACK lifecycle a pending transmission is in.
+/// Tracks which phase of its lifecycle a pending transmission is in.
 ///
-/// UMSH ACK-requested sends go through several waiting phases before the
+/// A tracked send goes through several waiting phases before the
 /// coordinator either confirms delivery or gives up:
 ///
 /// 1. **`Queued`**—the send has been accepted by the coordinator but has not yet gone
 ///    on-air. Deadlines do not begin running until the first successful transmit.
 ///
-/// 2. **`AwaitingForward`**—after a forwarded send is transmitted, the coordinator
-///    listens to see if the frame is re-broadcast by a repeater within
-///    `confirm_deadline_ms`. Because LoRa links are half-duplex, the sender may not be in
-///    direct range of the destination but *can* hear the repeater that retransmitted the
-///    frame, providing an early, cheap confirmation that the packet made it to the next
-///    hop.
+/// 2. **`AwaitingConfirmation`**—the frame has aired, and is sent again unless
+///    something shows by `confirm_deadline_ms` that it got through. A frame that
+///    solicits forwarding is confirmed by a repeater heard carrying it onward: LoRa
+///    links are half-duplex, so the sender may not be in direct range of the
+///    destination but *can* hear the repeater, which is an early, cheap sign that the
+///    packet made it to the next hop. Nobody carries a direct frame onward, so only its
+///    acknowledgment confirms it; the deadline is then the earliest at which a
+///    destination whose acknowledgment was lost would acknowledge again.
 ///
-/// 3. **`RetryQueued`**—the forwarding-confirmation timer expired, so the coordinator
-///    scheduled a retransmission after jittered retry backoff. No forwarding-confirmation
-///    timer runs in this state; a new one is armed only after the retransmission actually
-///    goes on-air.
+/// 3. **`RetryQueued`**—the confirmation timer expired, so the coordinator scheduled a
+///    retransmission after jittered retry backoff. No confirmation timer runs in this
+///    state; a new one is armed only after the retransmission actually goes on-air.
 ///
-/// 4. **`AwaitingAck`**—the coordinator waits for the destination to return a MAC ACK
-///    packet containing the correct ACK tag (a CMAC-derived value only the destination can
-///    compute after successfully decrypting the original frame). The absolute deadline is
-///    `PendingAck::ack_deadline_ms`; expiry means the send failed.
+/// 4. **`AwaitingAck`**—a repeater was heard carrying the frame, and the coordinator
+///    waits for the destination to return a MAC ACK packet containing the correct ACK
+///    tag (a CMAC-derived value only the destination can compute after successfully
+///    decrypting the original frame).
 ///
-/// Nodes in direct radio range of the destination skip `AwaitingForward` entirely and move
-/// from `Queued` straight to `AwaitingAck` after the first successful transmit.
+/// The acknowledgment may arrive in any phase after the first and completes the send.
+/// From the first transmission on, `PendingAck::ack_deadline_ms` bounds the wait for
+/// it, retransmissions included; expiry means the attempt failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AckState {
     /// Accepted for transmission but not yet sent.
-    Queued { needs_forward_confirmation: bool },
-    /// Waiting to overhear forwarding confirmation from the next hop.
-    AwaitingForward { confirm_deadline_ms: u64 },
+    Queued,
+    /// Waiting for a sign that the frame got through before sending it again.
+    AwaitingConfirmation { confirm_deadline_ms: u64 },
     /// Retransmission is queued with a retry backoff delay.
     RetryQueued,
     /// Waiting for the final destination's transport ACK.
@@ -446,9 +448,10 @@ pub enum CompletionSignal {
 ///   `max_retries`.
 /// - **`max_retries`**—the retransmission budget,
 ///   [`MAX_FORWARD_RETRIES`](crate::MAX_FORWARD_RETRIES) unless narrowed with
-///   [`PendingAck::with_max_retries`].
-/// - **`state`**—current position in the [`AckState`] lifecycle (forwarding confirmation
-///   wait or final-ACK wait).
+///   [`PendingAck::with_max_retries`], or
+///   [`MAX_DIRECT_RESENDS`](crate::MAX_DIRECT_RESENDS) for a direct send.
+/// - **`state`**—current position in the [`AckState`] lifecycle (confirmation wait or
+///   final-ACK wait).
 ///
 /// Use [`PendingAck::direct`] for sends to nodes in direct radio range,
 /// [`PendingAck::forwarded`] when routing through a repeater, or
@@ -486,7 +489,8 @@ pub struct PendingAck<const FRAME: usize = MAX_RESEND_FRAME_LEN> {
     pub completion: CompletionSignal,
     /// Routing identity of the transmitted frame, recorded at transmit time so
     /// an overheard repeat can be matched against this entry even after the
-    /// post-transmit listen window has lapsed.
+    /// post-transmit listen window has lapsed. `None` for a frame that
+    /// solicits no forwarding, which nobody is asked to repeat.
     pub confirm_key: Option<DupCacheKey>,
     /// Cached-route revision used by this attempt, or zero if no cached
     /// assumption was used. Consumed when that attempt enters route recovery.
@@ -554,10 +558,8 @@ impl<const FRAME: usize> PendingAck<FRAME> {
             sent_ms: 0,
             ack_deadline_ms: 0,
             retries: 0,
-            max_retries: MAX_FORWARD_RETRIES,
-            state: AckState::Queued {
-                needs_forward_confirmation: false,
-            },
+            max_retries: MAX_DIRECT_RESENDS,
+            state: AckState::Queued,
             completion: CompletionSignal::Ack,
             confirm_key: None,
             cached_route_revision: 0,
@@ -584,9 +586,7 @@ impl<const FRAME: usize> PendingAck<FRAME> {
             ack_deadline_ms: 0,
             retries: 0,
             max_retries: MAX_FORWARD_RETRIES,
-            state: AckState::Queued {
-                needs_forward_confirmation: true,
-            },
+            state: AckState::Queued,
             completion: CompletionSignal::Ack,
             confirm_key: None,
             cached_route_revision: 0,
@@ -614,9 +614,7 @@ impl<const FRAME: usize> PendingAck<FRAME> {
             ack_deadline_ms: 0,
             retries: 0,
             max_retries: MAX_FORWARD_RETRIES,
-            state: AckState::Queued {
-                needs_forward_confirmation: true,
-            },
+            state: AckState::Queued,
             completion: CompletionSignal::RepeatOnly,
             confirm_key: None,
             cached_route_revision: 0,

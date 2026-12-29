@@ -6,6 +6,7 @@ mod amateur_radio;
 mod bearer;
 #[cfg(feature = "software-crypto")]
 mod colliding_groups;
+mod direct_resend;
 #[cfg(feature = "software-crypto")]
 mod emergency_priority;
 mod forward_confirmation;
@@ -940,28 +941,20 @@ fn send_options_copy_source_route_and_reject_oversize_routes() {
 }
 
 #[test]
-fn direct_ack_requested_starts_awaiting_ack() {
+fn a_direct_send_starts_with_one_resend() {
     let resend: ResendRecord = ResendRecord::try_new(b"hello", None).unwrap();
     let pending = PendingAck::direct([0xAA; 16], test_pubkey(0x11), resend);
-    assert_eq!(
-        pending.state,
-        AckState::Queued {
-            needs_forward_confirmation: false
-        }
-    );
+    assert_eq!(pending.state, AckState::Queued);
+    assert_eq!(pending.max_retries, crate::MAX_DIRECT_RESENDS);
 }
 
 #[test]
-fn forwarded_ack_requested_starts_awaiting_forward() {
+fn a_forwarded_send_starts_with_the_whole_ladder() {
     let resend: ResendRecord =
         ResendRecord::try_new(b"hello", Some(&[RepeaterHint([1, 2])])).unwrap();
     let pending = PendingAck::forwarded([0xBB; 16], test_pubkey(0x22), resend);
-    assert_eq!(
-        pending.state,
-        AckState::Queued {
-            needs_forward_confirmation: true
-        }
-    );
+    assert_eq!(pending.state, AckState::Queued);
+    assert_eq!(pending.max_retries, crate::MAX_FORWARD_RETRIES);
 }
 
 #[test]
@@ -1492,7 +1485,10 @@ fn sends_sharing_a_receipt_across_identities_each_await_their_ack() {
             .unwrap()
             .pending_ack(&parent_receipt)
             .map(|pending| pending.state);
-        assert_eq!(state, Some(AckState::AwaitingAck), "{id:?}");
+        assert!(
+            matches!(state, Some(AckState::AwaitingConfirmation { .. })),
+            "{id:?}: {state:?}"
+        );
     }
     let mut abandoned = false;
     mac.service_pending_ack_timeouts(|_, event| {
@@ -3292,7 +3288,10 @@ fn routed_mac_ack_retries_until_its_repeat_is_heard() {
         .expect("routed ack is tracked");
     let receipt = *receipt;
     assert!(!pending.expects_ack());
-    assert!(matches!(pending.state, AckState::AwaitingForward { .. }));
+    assert!(matches!(
+        pending.state,
+        AckState::AwaitingConfirmation { .. }
+    ));
     let ack_frame: std::vec::Vec<u8> = pending.resend.frame.to_vec();
 
     // Nothing repeats it: past the confirmation window (but short of the
@@ -3364,10 +3363,10 @@ fn routed_mac_ack_retries_once_then_goes_quiet() {
         .pending_ack(&receipt)
         .map(|pending| pending.state)
     {
-        Some(AckState::AwaitingForward {
+        Some(AckState::AwaitingConfirmation {
             confirm_deadline_ms,
         }) => confirm_deadline_ms,
-        other => panic!("expected AwaitingForward, got {other:?}"),
+        other => panic!("expected AwaitingConfirmation, got {other:?}"),
     };
 
     // The one retry.
@@ -4063,7 +4062,7 @@ fn a_send_and_its_retries_go_out_at_the_power_it_asked_for() {
         .pending_ack_mut(&receipt)
         .unwrap();
     pending.ack_deadline_ms = u64::MAX;
-    pending.state = AckState::AwaitingForward {
+    pending.state = AckState::AwaitingConfirmation {
         confirm_deadline_ms: 0,
     };
     mac.service_pending_ack_timeouts(|_, _| {});
@@ -11211,7 +11210,7 @@ fn poll_cycle_holds_application_tx_while_forward_listen_is_active() {
             .pending_ack(&receipt)
             .unwrap()
             .state,
-        AckState::AwaitingForward { .. }
+        AckState::AwaitingConfirmation { .. }
     ));
 }
 
@@ -13368,7 +13367,7 @@ fn service_pending_ack_timeouts_requeues_forwarded_retry() {
         .pending_ack_mut(&receipt)
         .unwrap();
     pending.ack_deadline_ms = 999_999;
-    pending.state = AckState::AwaitingForward {
+    pending.state = AckState::AwaitingConfirmation {
         confirm_deadline_ms: 0,
     };
 
@@ -13952,7 +13951,7 @@ fn queued_retry_does_not_rearm_forward_confirmation_before_retransmit() {
         .pending_ack_mut(&receipt)
         .unwrap();
     pending.ack_deadline_ms = 999_999;
-    pending.state = AckState::AwaitingForward {
+    pending.state = AckState::AwaitingConfirmation {
         confirm_deadline_ms: 0,
     };
 
@@ -14456,10 +14455,10 @@ fn non_ack_unicast_with_hops_retries_until_the_ladder_ends() {
             .unwrap()
             .state
         {
-            AckState::AwaitingForward {
+            AckState::AwaitingConfirmation {
                 confirm_deadline_ms,
             } => confirm_deadline_ms,
-            other => panic!("expected AwaitingForward, got {other:?}"),
+            other => panic!("expected AwaitingConfirmation, got {other:?}"),
         };
         mac.clock()
             .advance_ms(confirm_deadline_ms.saturating_sub(mac.clock().now_ms()));
@@ -15058,10 +15057,10 @@ fn late_repeat_withdraws_a_queued_retry() {
         .unwrap()
         .state
     {
-        AckState::AwaitingForward {
+        AckState::AwaitingConfirmation {
             confirm_deadline_ms,
         } => confirm_deadline_ms,
-        other => panic!("expected AwaitingForward, got {other:?}"),
+        other => panic!("expected AwaitingConfirmation, got {other:?}"),
     };
     mac.clock()
         .advance_ms(confirm_deadline_ms.saturating_sub(mac.clock().now_ms()));
@@ -15117,10 +15116,10 @@ fn late_repeat_moves_an_ack_requested_send_to_awaiting_ack() {
         .unwrap()
         .state
     {
-        AckState::AwaitingForward {
+        AckState::AwaitingConfirmation {
             confirm_deadline_ms,
         } => confirm_deadline_ms,
-        other => panic!("expected AwaitingForward, got {other:?}"),
+        other => panic!("expected AwaitingConfirmation, got {other:?}"),
     };
     mac.clock()
         .advance_ms(confirm_deadline_ms.saturating_sub(mac.clock().now_ms()));
@@ -15174,10 +15173,10 @@ fn complete_ack_withdraws_a_queued_retry() {
         .unwrap()
         .state
     {
-        AckState::AwaitingForward {
+        AckState::AwaitingConfirmation {
             confirm_deadline_ms,
         } => confirm_deadline_ms,
-        other => panic!("expected AwaitingForward, got {other:?}"),
+        other => panic!("expected AwaitingConfirmation, got {other:?}"),
     };
     mac.clock()
         .advance_ms(confirm_deadline_ms.saturating_sub(mac.clock().now_ms()));
