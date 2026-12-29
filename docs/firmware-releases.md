@@ -83,6 +83,28 @@ Releases are cut **locally, not in CI**: this is where the Xtensa toolchain
 for the merged ESP32 image lives, and CI does not build `xiao-nrf52`. Moving
 it into a `workflow_dispatch` job is a reasonable follow-on.
 
+### One board between releases
+
+A board the current release does not ship can be published on its own:
+
+```bash
+make one-off-artifacts BOARD=heltec-v4
+#   ... verify on hardware, push the commit ...
+make one-off-mirror BOARD=heltec-v4
+make gh-pages-site
+git push origin gh-pages
+```
+
+The mirror holds only firmware. `gh-pages-site` is what puts a new board in the
+flasher's list, and can be skipped if the live site already has it.
+
+This is for ESP32 boards only. The build is of `HEAD`, named as `git describe`
+names it (`2026.12.28-4-g1a2b3c4d5`), and it is not on GitHub Releases. The image
+goes to `/firmware/one-off/`, and the top-level `manifest.json` gains an entry for
+the board, with a `release` of its own that the flasher shows in place of the
+release's. The versions' own manifests are untouched. The next `release-mirror`
+writes a manifest from the new release and deletes `/firmware/one-off/`.
+
 ## Artifacts
 
 | Image | Chip | Artifacts |
@@ -173,8 +195,9 @@ same-origin into the `gh-pages` tree, whose ownership map reserves
 
 | URL | Changes |
 |---|---|
-| `/firmware/manifest.json` | every release—a copy of the current version's manifest |
+| `/firmware/manifest.json` | every release—a copy of the current version's manifest, plus any one-off |
 | `/firmware/releases.json` | every release—the mirrored versions, newest first |
+| `/firmware/one-off/umsh-<board>-<version>.bin` | removed by the next release |
 | `/firmware/<version>/manifest.json` | never, once written |
 | `/firmware/<version>/umsh-<board>-<version>-dfu.zip` | never |
 | `/firmware/<version>/umsh-<board>-<version>.bin` | never |
@@ -205,6 +228,10 @@ and for each file a size, a SHA-256, a `url`, and a `path`. An image that
 detects its radio at boot lists one model per radio: the T-LoRa Pager reports
 `LILYGO T-LoRa Pager SX1262` or `LILYGO T-LoRa Pager LR1121`. Two images of
 one board list the same `models`; the id is what tells them apart.
+
+A board published between releases also has a `release` of its own, with
+`version`, `date`, and `commit`. It overrides the manifest's for that board, and
+its files have a null `url`, since they are not on GitHub Releases.
 
 `path` is the same-origin mirror location, and is `null` for anything not
 mirrored. A flasher reads that as "offer this as a download, do not try to

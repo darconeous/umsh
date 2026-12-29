@@ -52,6 +52,14 @@ export function manifestBoard(manifest, boardId) {
   return manifest?.boards?.find((board) => board.id === boardId) ?? null;
 }
 
+/**
+ * The version and date of a board's firmware: the release's, unless the board
+ * was published on its own between releases and carries its own.
+ */
+export function boardRelease(manifest, boardEntry) {
+  return boardEntry?.release ?? manifest?.release ?? null;
+}
+
 export function fileByRole(boardEntry, role) {
   return boardEntry?.files?.find((file) => file.role === role) ?? null;
 }

@@ -18,6 +18,7 @@ import { NrfDfu, parseDfuPackage, DfuPackageError } from "./nrf-dfu.js";
 import { flashEsp, EspPortChangedError, isUsbSerialJtag, ESPRESSIF_PORT_FILTERS } from "./esp-flash.js";
 import {
   fetchLatestManifest,
+  boardRelease,
   manifestBoard,
   flashableFile,
   fileByRole,
@@ -157,8 +158,9 @@ function renderFirmwareStep() {
 
   if (file) {
     const megabytes = (file.size / 1024 / 1024).toFixed(1);
+    const release = boardRelease(state.manifest, entry);
     elements["flasher-release-meta"].textContent =
-      `version ${state.manifest.release.version}, released ${state.manifest.release.date} · ${megabytes} MB`;
+      `version ${release.version}, released ${release.date} · ${megabytes} MB`;
     latestInput.disabled = false;
     // A board switched to before the manifest arrived, or one that has no
     // published build, leaves the choice on "custom"; put it back.

@@ -292,6 +292,103 @@ def version_key(version: str):
     return (1, version)
 
 
+def write_json(path: str, value) -> None:
+    with open(path, "w") as fh:
+        json.dump(value, fh, indent=2)
+        fh.write("\n")
+
+
+# Where the mirror keeps a board published between releases. It holds no
+# manifest of its own, so `index_mirror` never takes it for a version.
+ONE_OFF = "one-off"
+
+
+def stage_one_off(board_id: str, version: str, directory: str) -> int:
+    """Describe one board's build in `<directory>/one-off.json`.
+
+    The entry is the one a release would list, plus a `release` of its own,
+    since the manifest it joins names another version for every other board.
+    It has no `url`: nothing is attached to a GitHub Release.
+    """
+    spec = RELEASE_BOARDS.get(board_id)
+    if spec is None or "esp-serial" not in spec.get("flash_methods", []):
+        print(f"release.py: {board_id} is not a released ESP32 board",
+              file=sys.stderr)
+        return 1
+    try:
+        entry = board_entry(board_id, spec, version, directory)
+    except FileNotFoundError as missing:
+        print(f"release.py: missing artifact: {missing}", file=sys.stderr)
+        return 1
+    for entry_file in entry["files"]:
+        entry_file["url"] = None
+        entry_file["path"] = f"/firmware/{ONE_OFF}/{entry_file['name']}"
+    entry["release"] = {
+        "version": version,
+        "date": git("log", "-1", "--format=%cs", "HEAD") or "",
+        "commit": git("rev-parse", "HEAD") or "",
+    }
+    path = os.path.join(directory, "one-off.json")
+    write_json(path, entry)
+    print(f"release.py: wrote {path}")
+    return 0
+
+
+def add_one_off(board_id: str, root: str, directory: str) -> int:
+    """Add a staged one-off to the mirror's current manifest.
+
+    Only the top-level `manifest.json` changes; a version's own never does.
+    A board the current release already ships is refused, since a visitor
+    would be given the one-off in place of the release.
+    """
+    manifest_path = os.path.join(root, "manifest.json")
+    try:
+        with open(os.path.join(directory, "one-off.json")) as fh:
+            entry = json.load(fh)
+        with open(manifest_path) as fh:
+            manifest = json.load(fh)
+    except FileNotFoundError as missing:
+        print(f"release.py: {missing}", file=sys.stderr)
+        return 1
+
+    if entry["id"] != board_id:
+        print(f"release.py: {directory} holds {entry['id']}, not {board_id}",
+              file=sys.stderr)
+        return 1
+
+    current = {board["id"]: board for board in manifest["boards"]}
+    previous = current.get(entry["id"])
+    if previous is not None and "release" not in previous:
+        print(f"release.py: {manifest['release']['version']} already ships "
+              f"{entry['id']}", file=sys.stderr)
+        return 1
+
+    target = os.path.join(root, ONE_OFF)
+    os.makedirs(target, exist_ok=True)
+    for entry_file in entry["files"]:
+        source = os.path.join(directory, entry_file["name"])
+        if sha256_of(source) != entry_file["sha256"]:
+            print(f"release.py: {source} is not the file that was staged",
+                  file=sys.stderr)
+            return 1
+        shutil.copyfile(source, os.path.join(target, entry_file["name"]))
+
+    current[entry["id"]] = entry
+    manifest["boards"] = list(current.values())
+    write_json(manifest_path, manifest)
+
+    # Another build of this board may have been published before this one.
+    kept = {entry_file["name"] for entry_file in entry["files"]}
+    for entry_file in (previous or {}).get("files", []):
+        stale = os.path.join(target, entry_file["name"])
+        if entry_file["name"] not in kept and os.path.exists(stale):
+            os.remove(stale)
+
+    print(f"release.py: {entry['id']} {entry['release']['version']} added "
+          f"to {manifest['release']['version']}")
+    return 0
+
+
 def index_mirror(root: str, keep: int) -> int:
     """Rebuild `releases.json`, refresh `manifest.json`, prune old versions.
 
@@ -332,9 +429,7 @@ def index_mirror(root: str, keep: int) -> int:
         print(f"release.py: pruned {victim} (kept {keep})")
     releases = releases[:keep]
 
-    with open(os.path.join(root, "releases.json"), "w") as fh:
-        json.dump(releases, fh, indent=2)
-        fh.write("\n")
+    write_json(os.path.join(root, "releases.json"), releases)
 
     # The flasher's one-fetch entry point: a copy of the newest release's
     # manifest, so the common case needs no indirection through the index.
@@ -343,6 +438,8 @@ def index_mirror(root: str, keep: int) -> int:
         os.path.join(root, current, "manifest.json"),
         os.path.join(root, "manifest.json"),
     )
+    # The release ships every board, so nothing names these any more.
+    shutil.rmtree(os.path.join(root, ONE_OFF), ignore_errors=True)
     print(f"release.py: mirror indexed, current = {current}, "
           f"{len(releases)} version(s) published")
     return 0
@@ -369,8 +466,18 @@ def main(argv: list[str]) -> int:
                              "manifest.json under PATH, pruning old versions")
     parser.add_argument("--keep", type=int, default=3, metavar="N",
                         help="versions to keep with --index-mirror (default: 3)")
+    parser.add_argument("--one-off", metavar="BOARD",
+                        help="instead of a release, describe one ESP32 "
+                             "board's build, staged under --dir as --version")
+    parser.add_argument("--add-one-off", metavar="PATH",
+                        help="add the --one-off board staged under --dir to "
+                             "the published mirror under PATH")
     args = parser.parse_args(argv)
 
+    if args.add_one_off:
+        if not args.dir or not args.one_off:
+            parser.error("--add-one-off needs --one-off and --dir")
+        return add_one_off(args.one_off, args.add_one_off, args.dir)
     if args.index_mirror:
         return index_mirror(args.index_mirror, args.keep)
     if not args.version:
@@ -386,6 +493,9 @@ def main(argv: list[str]) -> int:
         print("release.py: run `make release-artifacts VERSION=…` first",
               file=sys.stderr)
         return 1
+
+    if args.one_off:
+        return stage_one_off(args.one_off, version, directory)
 
     download = f"https://github.com/{args.repo}/releases/download/{tag}"
 
@@ -429,9 +539,7 @@ def main(argv: list[str]) -> int:
     }
 
     manifest_path = os.path.join(directory, "manifest.json")
-    with open(manifest_path, "w") as fh:
-        json.dump(manifest, fh, indent=2)
-        fh.write("\n")
+    write_json(manifest_path, manifest)
     print(f"release.py: wrote {manifest_path}")
 
     # `shasum -c SHA256SUMS` format: digest, two spaces, name. Sorted so a

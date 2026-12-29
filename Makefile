@@ -28,6 +28,7 @@
 	merged-bin-tbeam-supreme merged-bin-tlora-pager \
 	merged-bin-xiao-esp32s3 \
 	release-artifacts release-stage release-publish release-mirror \
+	one-off-artifacts one-off-mirror \
 	ios-mobile-core ios-strings ios-archive ios-upload \
 	android-mobile-core android-debug android-release android-bundle android-sign-bundle android-upload-keys android-ykcs11-cfg android-test \
 	android-install android-avd android-emulator android-connected-test android-notification-ask-test android-shots android-bridge android-bridge-config \
@@ -679,6 +680,53 @@ release-mirror:
 		$(GH_PAGES_WT)/firmware/$(FW_VERSION)/
 	scripts/release.py --index-mirror $(GH_PAGES_WT)/firmware --keep $(MIRROR_KEEP)
 	$(call gh-pages-commit,firmware: mirror $(RELEASE_TAG))
+
+# One ESP32 board published between releases, for one the current release
+# does not ship:
+#
+#     make one-off-artifacts BOARD=heltec-v4
+#     ... bench-verify the staged image, and push the commit it names ...
+#     make one-off-mirror BOARD=heltec-v4
+#     make gh-pages-site                    # if the live site lacks the board
+#     git push origin gh-pages
+#
+# The build is HEAD's, named as `git describe` names it. The flasher offers
+# it beside the release's boards, and the next `release-mirror` removes it.
+ONE_OFF_TAG = $(shell git describe --tags --match 'fw-*')
+ONE_OFF_DIR = target/firmware-release/$(patsubst fw-%,%,$(ONE_OFF_TAG))
+
+define require-one-off-board
+	@test -n "$(filter $(BOARD),$(RELEASE_BOARDS_ESP32))" || { \
+		echo "BOARD must be one of: $(RELEASE_BOARDS_ESP32)"; exit 1; }
+	@test -z "$$(git status --porcelain)" || { \
+		echo "working tree is dirty; commit before publishing a build"; \
+		exit 1; }
+	@# On a tag this would clear and reuse the release's own staging directory.
+	@! git describe --tags --exact-match --match 'fw-*' >/dev/null 2>&1 || { \
+		echo "HEAD is a release; use release-artifacts"; exit 1; }
+endef
+
+one-off-artifacts:
+	$(require-one-off-board)
+	rm -rf $(ONE_OFF_DIR)
+	$(MAKE) merged-bin-$(BOARD) VERSION=$(ONE_OFF_TAG) UMSH_FW_VERSION=$(ONE_OFF_TAG)
+	scripts/release.py --one-off $(BOARD) \
+		--version $(patsubst fw-%,%,$(ONE_OFF_TAG)) --dir $(ONE_OFF_DIR)
+	@echo
+	@echo "Staged in $(ONE_OFF_DIR). Verify on hardware before publishing."
+
+one-off-mirror:
+	$(require-one-off-board)
+	@test -f $(ONE_OFF_DIR)/one-off.json || { \
+		echo "nothing staged for HEAD; run: make one-off-artifacts BOARD=$(BOARD)"; \
+		exit 1; }
+	@git branch -r --contains HEAD | grep -q . || { \
+		echo "push HEAD first: the published build names this commit"; exit 1; }
+	$(gh-pages-open)
+	scripts/release.py --one-off $(BOARD) \
+		--add-one-off $(GH_PAGES_WT)/firmware --dir $(ONE_OFF_DIR) || { \
+		git worktree remove $(GH_PAGES_WT); exit 1; }
+	$(call gh-pages-commit,firmware: $(BOARD) $(ONE_OFF_TAG) between releases)
 
 
 # ─── iOS app (apps/ios) ──────────────────────────────────────────────────────
