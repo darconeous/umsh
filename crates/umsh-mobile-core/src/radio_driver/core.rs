@@ -4,9 +4,9 @@
 //! with an explicit clock.
 //!
 //! Callers waiting on an operation hold the receiving end of a oneshot;
-//! the core resolves the sending end. Everything else it wants done—link
-//! calls, mesh session calls, publications—it returns as [`Effect`]s, in
-//! the order they must happen.
+//! the core decides what each is told. What it wants done—link calls, mesh
+//! session calls, publications—it returns as [`Effect`]s, in the order they
+//! must happen, with the callers' [`Answers`] to deliver after them.
 //!
 //! The ULCP session runs one control exchange at a time, and a mesh frame
 //! in flight counts as outstanding. So callers' exchanges queue here, and
@@ -257,20 +257,20 @@ impl Exchange {
     }
 
     /// Answer every caller with `error`.
-    fn fail(self, error: MobileRadioError) {
+    fn fail(self, error: MobileRadioError, answers: &mut Answers) {
         match self {
             Self::Refresh { waiters, .. } => {
                 for waiter in waiters {
-                    let _ = waiter.send(Err(error.clone()));
+                    answers.push(waiter, Err(error.clone()));
                 }
             }
             Self::Configure { reply, .. }
             | Self::DeviceTable { reply, .. }
             | Self::Claim { reply } => {
-                let _ = reply.send(Err(error));
+                answers.push(reply, Err(error));
             }
             Self::LocalManagement { reply, .. } => {
-                let _ = reply.send(Err(error));
+                answers.push(reply, Err(error));
             }
         }
     }
@@ -279,6 +279,36 @@ impl Exchange {
 struct QueuedExchange {
     exchange: Exchange,
     queued_at_ms: u64,
+}
+
+/// What one event or deadline came to.
+#[must_use]
+pub(crate) struct Round {
+    pub(crate) effects: Vec<Effect>,
+    /// To be delivered once the effects are carried out and the state is
+    /// published: a caller that reads the driver's state on being answered
+    /// finds what the answer speaks of.
+    pub(crate) answers: Answers,
+}
+
+/// Callers' outcomes, waiting to be delivered.
+#[derive(Default)]
+pub(crate) struct Answers(Vec<Box<dyn FnOnce() + Send>>);
+
+impl Answers {
+    /// Answer `reply` with `outcome` when the round ends.
+    pub(crate) fn push<T: Send + 'static>(&mut self, reply: oneshot::Sender<T>, outcome: T) {
+        self.0.push(Box::new(move || {
+            let _ = reply.send(outcome);
+        }));
+    }
+
+    /// Answer everyone, in the order their outcomes were decided.
+    pub(crate) fn deliver(self) {
+        for answer in self.0 {
+            answer();
+        }
+    }
 }
 
 /// What the core wants done, in order.
@@ -578,6 +608,8 @@ pub(crate) struct DriverCore {
 
     deferred: VecDeque<Deferred>,
     effects: Vec<Effect>,
+    /// What this round's callers are to be told.
+    answers: Answers,
 }
 
 impl DriverCore {
@@ -637,6 +669,7 @@ impl DriverCore {
             frame_time_ms: None,
             deferred: VecDeque::new(),
             effects: Vec::new(),
+            answers: Answers::default(),
         }
     }
 
@@ -655,7 +688,7 @@ impl DriverCore {
     }
 
     /// Act on one event.
-    pub(crate) fn handle(&mut self, event: Event, now: Now) -> Vec<Effect> {
+    pub(crate) fn handle(&mut self, event: Event, now: Now) -> Round {
         match event {
             Event::Transport(report) => self.transport_changed(report, now),
             Event::LinkReady { bound_radio } => self.link_ready(bound_radio, now),
@@ -682,7 +715,7 @@ impl DriverCore {
     }
 
     /// Act on every deadline that has passed by `now`.
-    pub(crate) fn tick(&mut self, now: Now) -> Vec<Effect> {
+    pub(crate) fn tick(&mut self, now: Now) -> Round {
         let at = now.monotonic_ms;
         // First, so an exchange that has waited its limit is answered as
         // such rather than started by whatever else this tick frees.
@@ -747,8 +780,8 @@ impl DriverCore {
     }
 
     /// Run deferred work, pass the radio between exchanges and the mesh,
-    /// publish the state if it changed, and hand over the effects.
-    fn finish(&mut self, now: Now) -> Vec<Effect> {
+    /// publish the state if it changed, and hand over the round.
+    fn finish(&mut self, now: Now) -> Round {
         loop {
             while let Some(work) = self.deferred.pop_front() {
                 self.run_deferred(work, now);
@@ -762,7 +795,10 @@ impl DriverCore {
             self.effects
                 .push(Effect::State(Box::new(self.state.clone())));
         }
-        std::mem::take(&mut self.effects)
+        Round {
+            effects: std::mem::take(&mut self.effects),
+            answers: std::mem::take(&mut self.answers),
+        }
     }
 
     /// Where this driver's log lines go: the companion link's, or an
@@ -865,7 +901,9 @@ impl DriverCore {
             .exchanges
             .pop_front_if(|queued| queued.queued_at_ms + QUEUED_EXCHANGE_TIMEOUT_MS <= at)
         {
-            queued.exchange.fail(MobileRadioError::TimedOut);
+            queued
+                .exchange
+                .fail(MobileRadioError::TimedOut, &mut self.answers);
             // The frames it held back get their turn.
             self.mesh_turn_owed = true;
         }
@@ -874,7 +912,7 @@ impl DriverCore {
     /// Fail every queued exchange's callers.
     fn fail_queued_exchanges(&mut self, error: &MobileRadioError) {
         for queued in self.exchanges.drain(..) {
-            queued.exchange.fail(error.clone());
+            queued.exchange.fail(error.clone(), &mut self.answers);
         }
     }
 
@@ -965,9 +1003,12 @@ impl DriverCore {
     /// whatever the state says went wrong.
     fn fail_attach_waiters(&mut self) {
         for reply in self.attach_waiters.drain(..) {
-            let _ = reply.send(Err(MobileRadioError::LinkFailed {
-                problem: self.state.problem.clone(),
-            }));
+            self.answers.push(
+                reply,
+                Err(MobileRadioError::LinkFailed {
+                    problem: self.state.problem.clone(),
+                }),
+            );
         }
     }
 
@@ -1600,10 +1641,13 @@ impl DriverCore {
                 })
             };
             for reply in self.attach_waiters.drain(..) {
-                let _ = reply.send(match &rejection {
-                    Some(error) => Err(error.clone()),
-                    None => Ok(self.state.clone()),
-                });
+                self.answers.push(
+                    reply,
+                    match &rejection {
+                        Some(error) => Err(error.clone()),
+                        None => Ok(self.state.clone()),
+                    },
+                );
             }
         }
         let refusal = self.exchange_refusal.take();
@@ -1615,11 +1659,11 @@ impl DriverCore {
             self.finish_refresh(rejection.clone().map_or(Ok(()), Err));
         }
         if let Some(reply) = self.configuration.take() {
-            let _ = reply.send(rejection.map_or(Ok(()), Err));
+            self.answers.push(reply, rejection.map_or(Ok(()), Err));
         }
         if let Some(reply) = self.device_table.take() {
             let outcome = device_table_outcome(refusal.as_ref(), self.administrative).or(mismatch);
-            let _ = reply.send(outcome.map_or(Ok(()), Err));
+            self.answers.push(reply, outcome.map_or(Ok(()), Err));
         }
     }
 
@@ -1994,11 +2038,12 @@ impl DriverCore {
                 reply,
             } => {
                 if !self.link_up {
-                    let _ = reply.send(Err(MobileRadioError::RadioUnavailable));
+                    self.answers
+                        .push(reply, Err(MobileRadioError::RadioUnavailable));
                     return;
                 }
                 if let Err(error) = self.call_aside(call, now) {
-                    let _ = reply.send(Err(error.for_caller()));
+                    self.answers.push(reply, Err(error.for_caller()));
                     return;
                 }
                 // After the update, which may announce the attach again:
@@ -2007,7 +2052,7 @@ impl DriverCore {
                 if abandon_binding {
                     self.effects.push(Effect::AbandonBinding);
                 }
-                let _ = reply.send(Ok(()));
+                self.answers.push(reply, Ok(()));
             }
         }
     }
@@ -2016,11 +2061,14 @@ impl DriverCore {
     /// stopped trying; otherwise wait through whatever it is doing.
     fn await_attach(&mut self, reply: Reply<MobileRadioStateRecord>) {
         if self.link_up && self.attach_settled {
-            let _ = reply.send(Ok(self.state.clone()));
+            self.answers.push(reply, Ok(self.state.clone()));
         } else if !self.link_up && Self::rests(self.state.phase) {
-            let _ = reply.send(Err(MobileRadioError::LinkFailed {
-                problem: self.state.problem.clone(),
-            }));
+            self.answers.push(
+                reply,
+                Err(MobileRadioError::LinkFailed {
+                    problem: self.state.problem.clone(),
+                }),
+            );
         } else {
             self.attach_waiters.push(reply);
         }
@@ -2084,7 +2132,7 @@ impl DriverCore {
     /// its turn comes (`take_turns`), at once if nothing is in the way.
     fn enqueue(&mut self, exchange: Exchange, now: Now) {
         if let Err(error) = self.precondition(&exchange) {
-            exchange.fail(error);
+            exchange.fail(error, &mut self.answers);
             return;
         }
         if self.exchanges.len() >= MAXIMUM_QUEUED_EXCHANGES {
@@ -2092,7 +2140,7 @@ impl DriverCore {
                 Level::Warn,
                 format_args!("exchange refused: {MAXIMUM_QUEUED_EXCHANGES} already waiting"),
             );
-            exchange.fail(MobileRadioError::OperationInProgress);
+            exchange.fail(MobileRadioError::OperationInProgress, &mut self.answers);
             return;
         }
         self.exchanges.push_back(QueuedExchange {
@@ -2152,7 +2200,7 @@ impl DriverCore {
                 Level::Warn,
                 format_args!("queued exchange no longer possible: {error}"),
             );
-            exchange.fail(error);
+            exchange.fail(error, &mut self.answers);
             return;
         }
         match exchange {
@@ -2172,7 +2220,7 @@ impl DriverCore {
                 if let Err(error) = self.call_for_exchange(call, now)
                     && let Some(reply) = self.configuration.take()
                 {
-                    let _ = reply.send(Err(error.for_caller()));
+                    self.answers.push(reply, Err(error.for_caller()));
                 }
             }
             // Resolved by the update that carries its outcome.
@@ -2181,7 +2229,7 @@ impl DriverCore {
                 if let Err(error) = self.call_for_exchange(call, now)
                     && let Some(reply) = self.device_table.take()
                 {
-                    let _ = reply.send(Err(error.for_caller()));
+                    self.answers.push(reply, Err(error.for_caller()));
                 }
             }
             Exchange::LocalManagement { dfu, call, reply } => {
@@ -2195,7 +2243,8 @@ impl DriverCore {
             // through its control transactions, so nothing queued starts
             // until it has settled.
             Exchange::Claim { reply } => {
-                let _ = reply.send(self.claim(now));
+                let outcome = self.claim(now);
+                self.answers.push(reply, outcome);
             }
         }
     }
@@ -2269,7 +2318,7 @@ impl DriverCore {
             return;
         }
         if !self.link_up || self.state.host != UlcpHostOwnership::Ours {
-            let _ = reply.send(());
+            self.answers.push(reply, ());
             return;
         }
         self.finish_pending_operations();
@@ -2295,7 +2344,8 @@ impl DriverCore {
     fn finish_refresh(&mut self, outcome: Result<(), MobileRadioError>) {
         self.running_refresh = None;
         for reply in self.refresh_waiters.drain(..) {
-            let _ = reply.send(outcome.clone().map(|()| self.state.clone()));
+            self.answers
+                .push(reply, outcome.clone().map(|()| self.state.clone()));
         }
     }
 
@@ -2313,7 +2363,7 @@ impl DriverCore {
         {
             self.effects.push(Effect::DidEnterDfu);
         }
-        let _ = management.reply.send(outcome);
+        self.answers.push(management.reply, outcome);
     }
 
     /// End the wait for a release. `confirmed` is the radio saying it no
@@ -2326,7 +2376,7 @@ impl DriverCore {
             self.effects.push(Effect::HostReleased(key));
         }
         for waiter in release.waiters {
-            let _ = waiter.send(());
+            self.answers.push(waiter, ());
         }
     }
 
@@ -2339,10 +2389,10 @@ impl DriverCore {
             self.finish_refresh(Err(MobileRadioError::TimedOut));
         }
         if let Some(reply) = self.configuration.take() {
-            let _ = reply.send(Err(MobileRadioError::TimedOut));
+            self.answers.push(reply, Err(MobileRadioError::TimedOut));
         }
         if let Some(reply) = self.device_table.take() {
-            let _ = reply.send(Err(MobileRadioError::TimedOut));
+            self.answers.push(reply, Err(MobileRadioError::TimedOut));
         }
         self.finish_local_management(Err(MobileRadioError::TimedOut));
     }
@@ -2362,10 +2412,12 @@ impl DriverCore {
             self.finish_refresh(Err(MobileRadioError::RadioUnavailable));
         }
         if let Some(reply) = self.configuration.take() {
-            let _ = reply.send(Err(MobileRadioError::RadioUnavailable));
+            self.answers
+                .push(reply, Err(MobileRadioError::RadioUnavailable));
         }
         if let Some(reply) = self.device_table.take() {
-            let _ = reply.send(Err(MobileRadioError::RadioUnavailable));
+            self.answers
+                .push(reply, Err(MobileRadioError::RadioUnavailable));
         }
         self.finish_local_management(Err(MobileRadioError::RadioUnavailable));
         self.fail_queued_exchanges(&MobileRadioError::RadioUnavailable);

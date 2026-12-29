@@ -232,9 +232,10 @@ abstract class AdministeredDriverSession(
             AppLog.w(TAG, "admin: not attached: $failure")
             throw AdminFailureException(failure)
         }
-        // The driver answers before it publishes, so the session is settled
-        // on the executor, in order with its drain: one that ended in the
-        // meantime (the budget ran out, the link went) did not attach.
+        // The answer and the drain of what the driver published come on
+        // different threads, so the session is settled on the executor, in
+        // order with its drain: one that ended in the meantime (the budget
+        // ran out, the link went) did not attach.
         var settled: AdministeredDevice? = null
         var ended: AdminSessionEnd? = null
         executor.run {

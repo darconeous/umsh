@@ -11,7 +11,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::oneshot;
 
-use super::core::{Command, DriverCore, Effect, Event, Now, RefreshKind, Reply, SessionCall};
+use super::core::{
+    Command, DriverCore, Effect, Event, Now, RefreshKind, Reply, Round, SessionCall,
+};
 use super::{
     MobileRadioDriverUpdateRecord, MobileRadioError, MobileRadioProblem, MobileRadioStateRecord,
     MobileRadioTransportStateRecord,
@@ -865,8 +867,8 @@ impl Runner {
                     match inputs.recv_timeout(Duration::from_millis(wait)) {
                         Ok(input) => input,
                         Err(std_mpsc::RecvTimeoutError::Timeout) => {
-                            let effects = self.core.tick(self.now());
-                            self.execute(effects);
+                            let round = self.core.tick(self.now());
+                            self.execute(round);
                             continue;
                         }
                         Err(std_mpsc::RecvTimeoutError::Disconnected) => break,
@@ -875,8 +877,8 @@ impl Runner {
             };
             match input {
                 Input::Event(event) => {
-                    let effects = self.core.handle(event, self.now());
-                    self.execute(effects);
+                    let round = self.core.handle(event, self.now());
+                    self.execute(round);
                 }
                 Input::MeshOutboundReady => {
                     let frames = self
@@ -885,8 +887,8 @@ impl Runner {
                         .map(|session| session.take_outbound_frames())
                         .unwrap_or_default();
                     if !frames.is_empty() {
-                        let effects = self.core.handle(Event::MeshOutbound(frames), self.now());
-                        self.execute(effects);
+                        let round = self.core.handle(Event::MeshOutbound(frames), self.now());
+                        self.execute(round);
                     }
                 }
                 Input::UseMeshSession { session, done } => {
@@ -904,16 +906,16 @@ impl Runner {
     fn use_mesh_session(&mut self, session: Option<Arc<MobileMeshSession>>) {
         if self.mesh_session.is_some() {
             // What the core fails for the old session reaches the old one.
-            let effects = self.core.handle(Event::MeshSessionLeaving, self.now());
-            self.execute(effects);
+            let round = self.core.handle(Event::MeshSessionLeaving, self.now());
+            self.execute(round);
             if let Some(old) = self.mesh_session.take() {
                 old.stop_routing_outbound_to(&self.outbound_wake);
             }
         }
         self.mesh_session = session;
         if let Some(session) = self.mesh_session.clone() {
-            let effects = self.core.handle(Event::MeshSessionArrived, self.now());
-            self.execute(effects);
+            let round = self.core.handle(Event::MeshSessionArrived, self.now());
+            self.execute(round);
             session.route_outbound_to(self.outbound_wake.clone());
         }
     }
@@ -931,11 +933,12 @@ impl Runner {
 
     /// Carry out effects in order. Link and mesh calls are made as they
     /// come; what is for the platform is gathered and published once, so a
-    /// round of effects wakes the listener once.
-    fn execute(&mut self, effects: Vec<Effect>) {
+    /// round of effects wakes the listener once. Callers are answered last,
+    /// so one that reads the state on its answer finds it published.
+    fn execute(&mut self, round: Round) {
         let mut batch = MobileRadioDriverUpdateRecord::default();
         let mut states = Vec::new();
-        for effect in effects {
+        for effect in round.effects {
             match effect {
                 Effect::Send {
                     frame,
@@ -990,5 +993,56 @@ impl Runner {
         if batch != MobileRadioDriverUpdateRecord::default() {
             self.shared.publish(batch, states);
         }
+        round.answers.deliver();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::MobileRadioPhase;
+    use super::super::core::Answers;
+    use super::*;
+    use crate::test_support::DeviceLink;
+
+    /// A caller answered before the state is published would read the one
+    /// before it. The publish is held up, and the answer waits for it.
+    #[test]
+    fn a_caller_is_answered_after_the_state_is_published() {
+        let core = DriverCore::new(MobileUlcpSession::new());
+        let shared = Arc::new(Shared {
+            state: Mutex::new(core.state().clone()),
+            update: Mutex::default(),
+            wake: WakeSignal::new(),
+            core: Mutex::new(None),
+        });
+        let (inputs, _outbound) = std_mpsc::channel();
+        let mut runner = Runner {
+            core,
+            link: DeviceLink::new(),
+            mesh_session: None,
+            outbound_wake: Arc::new(OutboundWake(inputs)),
+            shared: shared.clone(),
+            epoch: Instant::now(),
+        };
+        let attached = MobileRadioStateRecord {
+            phase: MobileRadioPhase::Attached,
+            ..MobileRadioStateRecord::idle()
+        };
+        let (reply, mut outcome) = oneshot::channel();
+        let mut answers = Answers::default();
+        answers.push(reply, ());
+        let round = Round {
+            effects: vec![Effect::State(Box::new(attached.clone()))],
+            answers,
+        };
+
+        let publishing = shared.state.lock().unwrap();
+        let running = std::thread::spawn(move || runner.execute(round));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(outcome.try_recv().is_err(), "answered before the publish");
+        drop(publishing);
+        running.join().unwrap();
+        assert_eq!(outcome.try_recv(), Ok(()));
+        assert_eq!(*shared.state.lock().unwrap(), attached);
     }
 }

@@ -11,6 +11,7 @@ use super::core::{
     BUSY_ANSWERS_SHOWN, Command, DriverCore, Effect, Event, FATAL_FAULT_BUDGET_REFILL_MS,
     HOST_RELEASE_TIMEOUT_MS, MAXIMUM_FRAMES_AWAITING_MESH_SESSION, MAXIMUM_QUEUED_EXCHANGES,
     MESH_FRAME_LIFETIME_MS, Now, QUEUED_EXCHANGE_TIMEOUT_MS, RAW_TRANSMIT_TIMEOUT_MS, RefreshKind,
+    Round,
 };
 use super::{
     MobileRadioError, MobileRadioPhase, MobileRadioProblem, MobileRadioStateRecord,
@@ -100,8 +101,8 @@ impl Bench {
     }
 
     fn handle(&mut self, event: Event) {
-        let effects = self.core.handle(event, self.now());
-        self.carry(effects);
+        let round = self.core.handle(event, self.now());
+        self.carry(round);
     }
 
     fn report(&mut self, phase: MobileRadioTransportPhase) {
@@ -136,16 +137,17 @@ impl Bench {
             && deadline <= until
         {
             self.clock_ms = self.clock_ms.max(deadline);
-            let effects = self.core.tick(self.now());
-            self.carry(effects);
+            let round = self.core.tick(self.now());
+            self.carry(round);
         }
         self.clock_ms = until;
     }
 
     /// Carry out effects: frames go to the device, the rest are recorded,
     /// and whatever the device answers comes back, until both are quiet.
-    fn carry(&mut self, effects: Vec<Effect>) {
-        let mut batch = effects;
+    fn carry(&mut self, round: Round) {
+        let mut batch = round.effects;
+        round.answers.deliver();
         loop {
             for effect in batch.drain(..) {
                 match effect {
@@ -174,7 +176,9 @@ impl Bench {
                 return;
             }
             for frame in answers {
-                batch.extend(self.core.handle(Event::LinkReceived(frame), self.now()));
+                let round = self.core.handle(Event::LinkReceived(frame), self.now());
+                batch.extend(round.effects);
+                round.answers.deliver();
             }
         }
     }
@@ -183,8 +187,8 @@ impl Bench {
     fn deliver(&mut self) {
         let answers = self.take_answers();
         for frame in answers {
-            let effects = self.core.handle(Event::LinkReceived(frame), self.now());
-            self.carry(effects);
+            let round = self.core.handle(Event::LinkReceived(frame), self.now());
+            self.carry(round);
         }
     }
 
