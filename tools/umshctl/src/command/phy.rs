@@ -9,6 +9,7 @@ use umsh::ulcp::{FrameLink, UlcpDevice, UlcpError};
 use umsh::ulcp_wire::Status;
 use umsh::ulcp_wire::ids::prop;
 
+use super::values::RxGainArg;
 use super::{decode_u32, persist};
 use crate::App;
 use crate::output::field;
@@ -45,6 +46,14 @@ pub enum PhyOp {
     Power {
         #[arg(value_name = "DBM", allow_hyphen_values = true)]
         dbm: i8,
+    },
+    /// Set the receive gain in dB, or return it to the device's default.
+    ///
+    /// The device selects its highest setting that does not exceed the
+    /// value, or its lowest if they all do.
+    RxGain {
+        #[arg(value_name = "DB|default", allow_hyphen_values = true)]
+        db: RxGainArg,
     },
     /// Let the radio sleep between short listening windows.
     DutyCycledRx {
@@ -89,6 +98,10 @@ pub async fn run(app: &mut App, op: Option<PhyOp>) -> Result<()> {
             let dbm = echoed.first().copied().map_or(dbm, |byte| byte as i8);
             println!("phy TX {dbm} dBm");
         }
+        PhyOp::RxGain { db } => match set_rx_gain(device, db.0).await? {
+            Some(db) => println!("phy RX gain {db} dB"),
+            None => println!("phy RX gain default"),
+        },
         PhyOp::DutyCycledRx { state } => {
             let on = matches!(state, Switch::On);
             let echoed = device
@@ -106,6 +119,18 @@ async fn set_enabled<L: FrameLink>(device: &mut UlcpDevice<L>, on: bool) -> Resu
     let on = echoed.first().copied().unwrap_or(on as u8) != 0;
     println!("phy {}", if on { "enabled" } else { "disabled" });
     Ok(())
+}
+
+/// Ask for a receive gain, or with `None` for the device's default, and
+/// return the setting it selected.
+async fn set_rx_gain<L: FrameLink>(
+    device: &mut UlcpDevice<L>,
+    db: Option<i8>,
+) -> Result<Option<i8>> {
+    // An empty write is what returns the gain to the default.
+    let value = db.map(|db| db as u8);
+    let echoed = device.set_prop(prop::PHY_RX_GAIN, value.as_slice()).await?;
+    Ok(echoed.first().map(|&byte| byte as i8).or(db))
 }
 
 /// What `phy` reports and `capture` narrates, asked for together.
@@ -174,4 +199,56 @@ fn rf_parts_of(answers: &[Result<Vec<u8>, Status>]) -> Vec<String> {
         parts.push(format!("TX {} dBm", power as i8));
     }
     parts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+    use umsh::ulcp::SerialFrameLink;
+    use umsh_ulcp_simdev::{DutyLedger, SimulatedDevice, full_config};
+
+    /// A simulated radio with the settings 0, 3, 23, and 26 dB, 23 the
+    /// default.
+    async fn simulated_radio(mut pipe: DuplexStream) {
+        let duty = Box::leak(Box::new(DutyLedger::new()));
+        let mut device = SimulatedDevice::new(full_config(duty, None));
+        device.attach();
+        let mut chunk = [0u8; 256];
+        while let Ok(len @ 1..) = pipe.read(&mut chunk).await {
+            device.ingest(&chunk[..len], 1_000).unwrap();
+            while let Some(wire) = device.take_outbound() {
+                pipe.write_all(&wire).await.unwrap();
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_receive_gain_reads_back_as_the_setting_selected() {
+        let (host, pipe) = tokio::io::duplex(1024);
+        let exchange = async {
+            let link = SerialFrameLink::new(host);
+            let mut device =
+                UlcpDevice::attach_administrative(link, crate::connection::attach_config())
+                    .await
+                    .unwrap();
+            for (asked, selected) in [
+                (Some(25), 23),
+                (Some(-9), 0),
+                (Some(3), 3),
+                (Some(127), 26),
+                (None, 23),
+            ] {
+                assert_eq!(
+                    set_rx_gain(&mut device, asked).await.unwrap(),
+                    Some(selected),
+                    "{asked:?}"
+                );
+            }
+        };
+        tokio::select! {
+            () = simulated_radio(pipe) => panic!("the radio hung up"),
+            () = exchange => {}
+        }
+    }
 }

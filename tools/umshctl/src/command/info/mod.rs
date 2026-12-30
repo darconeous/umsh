@@ -543,6 +543,8 @@ mod tests {
             (prop::PHY_ENABLED, &[1]),
             (prop::PHY_FREQ, &906_875u32.to_le_bytes()),
             (prop::PHY_TX_POWER, &[0xF7]),
+            (prop::PHY_RX_GAIN, &[23]),
+            (prop::PHY_RX_GAINS, &[0xFE, 3, 23, 26]),
             (prop::PHY_LORA_BW, &250_000u32.to_le_bytes()),
             (prop::PHY_LORA_SF, &[11]),
             (prop::PHY_LORA_CR, &[5]),
@@ -556,6 +558,27 @@ mod tests {
         );
         // Negative transmit powers are real, and read as signed.
         assert_eq!(value(&lines, "tx power").as_deref(), Some("-9 dBm"));
+        assert_eq!(
+            value(&lines, "rx gain").as_deref(),
+            Some("23 dB (of -2, 3, 23, 26)")
+        );
+        let env = (topic("radio").unwrap().env)(&set, &ctx);
+        assert_eq!(value(&env, "RX_GAIN_DB").as_deref(), Some("23"));
+        assert_eq!(value(&env, "RX_GAINS_DB").as_deref(), Some("-2 3 23 26"));
+    }
+
+    /// A device with no gain to choose refuses both properties.
+    #[test]
+    fn a_radio_without_a_gain_setting_shows_none() {
+        let ctx = context(&[cap::PHY_LORA]);
+        let mut set = props_of(&[(prop::PHY_TX_POWER, &[14])]);
+        for key in [prop::PHY_RX_GAIN, prop::PHY_RX_GAINS] {
+            set.insert(key, Err(umsh::ulcp_wire::Status::PROP_NOT_FOUND));
+        }
+        let lines = (topic("radio").unwrap().render)(&set, &ctx);
+        assert_eq!(value(&lines, "rx gain"), None);
+        let env = (topic("radio").unwrap().env)(&set, &ctx);
+        assert!(!env.iter().any(|(name, _)| name.starts_with("RX_GAIN")));
     }
 
     /// The gates below an off repeater do nothing, and printing them

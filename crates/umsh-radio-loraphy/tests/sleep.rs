@@ -180,6 +180,7 @@ fn settings(enabled: bool) -> DeviceSettings {
         cr: CodingRate::_4_5,
         power_dbm: 22,
         duty_cycled_rx: false,
+        rx_gain_db: None,
     }
 }
 

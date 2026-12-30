@@ -706,6 +706,25 @@ mod tests {
     }
 
     #[test]
+    fn a_receive_gain_is_a_number_or_the_default() {
+        use command::phy::PhyOp;
+        use command::values::RxGainArg;
+        for (text, expected) in [("23", Some(23)), ("-2", Some(-2)), ("default", None)] {
+            assert!(
+                matches!(
+                    parse(&["phy", "rx-gain", text]).unwrap().command,
+                    Some(Command::Phy {
+                        op: Some(PhyOp::RxGain { db: RxGainArg(db) })
+                    }) if db == expected
+                ),
+                "{text}"
+            );
+        }
+        assert!(parse(&["phy", "rx-gain", "128"]).is_err());
+        assert!(parse(&["phy", "rx-gain"]).is_err());
+    }
+
+    #[test]
     fn repeater_gates_accept_negative_values_and_none() {
         use command::repeater::RepeaterOp;
         assert!(matches!(

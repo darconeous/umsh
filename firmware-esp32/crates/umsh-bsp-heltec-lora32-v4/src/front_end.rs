@@ -13,8 +13,9 @@
 //!
 //! Both amplify in both directions, which
 //! [`WithFrontEnd`](umsh_radio_loraphy::front_end::WithFrontEnd) accounts
-//! for with the curves here. The receive amplifier is on whenever the
-//! SX1262 can receive. In duty-cycled receive the chip sleeps without
+//! for with the levels here. The receive amplifier is on whenever the
+//! SX1262 can receive, unless a KCT8103L is told to bypass it. In
+//! duty-cycled receive the chip sleeps without
 //! telling the MCU, but holds BUSY high until it listens again, so the GPIO
 //! matrix then drives `CSD` with BUSY inverted. That needs neither the CPU
 //! nor a clock, and goes on through light sleep. Both modules start within
@@ -26,7 +27,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_time::Timer;
 use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull};
 use esp_hal::peripherals::{GPIO, GPIO2, GPIO5, GPIO7, GPIO46};
-use umsh_radio_loraphy::front_end::{FrontEndLevels, TxLevel};
+use umsh_radio_loraphy::front_end::{FrontEndLevels, RxStep, TxLevel};
 
 /// The supply regulator takes about 550 µs to start (§4.6).
 const SUPPLY_SETTLE_MS: u64 = 1;
@@ -48,6 +49,9 @@ const fn at(chip_dbm: i8, antenna_decidbm: i16) -> TxLevel {
 
 /// Heltec's measurements at the connector (§5.5): the average of two
 /// boards at 868 and 915 MHz.
+///
+/// The receive gain is the difference others measured between amplifier and
+/// bypass (§5.7). What the bypass itself loses is not known.
 pub const KCT8103L_LEVELS: FrontEndLevels = FrontEndLevels::new(
     &[
         at(-9, 43),
@@ -62,13 +66,15 @@ pub const KCT8103L_LEVELS: FrontEndLevels = FrontEndLevels::new(
         at(20, 289),
         at(22, 290),
     ],
-    23,
+    &[RxStep::new(0), RxStep::new(23)],
 );
 
 /// Heltec's measurements (§5.5), at whichever of 868 and 915 MHz is the
 /// stronger. The curve stops at 20: 22 drives the module at its absolute
 /// maximum. The bottom point is not measured; it extends the slope between
 /// the two above it.
+///
+/// The receive gain is the datasheet's.
 pub const GC1109_LEVELS: FrontEndLevels = FrontEndLevels::new(
     &[
         at(-9, 32),
@@ -82,7 +88,7 @@ pub const GC1109_LEVELS: FrontEndLevels = FrontEndLevels::new(
         at(18, 279),
         at(20, 286),
     ],
-    17,
+    &[RxStep::new(17)],
 );
 
 /// Which module is fitted.
@@ -215,16 +221,16 @@ impl umsh_radio_loraphy::front_end::FrontEnd for FrontEnd {
         TRANSMITTING.store(false, Ordering::Release);
     }
 
-    fn receive(&mut self) {
+    fn receive(&mut self, step: RxStep) {
         enable_follows_busy(false);
         if let Amplifier::Kct8103l(ctx) = &mut self.amplifier {
-            ctx.set_low();
+            ctx.set_level((step.gain_db == 0).into());
         }
         TRANSMITTING.store(false, Ordering::Release);
     }
 
-    fn receive_duty_cycled(&mut self) {
-        self.receive();
+    fn receive_duty_cycled(&mut self, step: RxStep) {
+        self.receive(step);
         enable_follows_busy(true);
     }
 

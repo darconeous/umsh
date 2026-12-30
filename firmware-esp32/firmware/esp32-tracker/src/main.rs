@@ -405,8 +405,12 @@ static RADIO_PROFILE: OnceLock<umsh_radio_loraphy::RadioProfile> = OnceLock::new
 #[cfg(not(feature = "board-tlora-pager"))]
 const ABSENT_RADIO_PROFILE: umsh_radio_loraphy::RadioProfile = board_radio::PROFILE;
 #[cfg(feature = "board-tlora-pager")]
-const ABSENT_RADIO_PROFILE: umsh_radio_loraphy::RadioProfile =
-    umsh_radio_loraphy::RadioProfile::sx1262(board::MODEL_SX1262);
+const ABSENT_RADIO_PROFILE: umsh_radio_loraphy::RadioProfile = umsh_radio_loraphy::RadioProfile {
+    // Both radios' settings, so that a gain chosen for either comes back
+    // from the saved state as it was, and is not saved again as another.
+    rx_gains: umsh_ulcp::rx_gain::RxGains::new(&[0, 2, 3], 3),
+    ..umsh_radio_loraphy::RadioProfile::sx1262(board::MODEL_SX1262)
+};
 
 fn radio_profile() -> &'static umsh_radio_loraphy::RadioProfile {
     RADIO_PROFILE
@@ -459,6 +463,7 @@ fn session_config(boot: BootRecord) -> SessionConfig {
         sync_word: umsh_ulcp::profiles::DEFAULT.sync_word,
         min_tx_power_dbm: radio.min_tx_power_dbm,
         max_tx_power_dbm: radio.max_tx_power_dbm,
+        rx_gains: radio.rx_gains,
         freq_khz_min: radio.freq_khz_min,
         freq_khz_max: radio.freq_khz_max,
         // Post-reset defaults: the vetted default profile, with the PHY
@@ -472,6 +477,7 @@ fn session_config(boot: BootRecord) -> SessionConfig {
             tx_power_dbm: umsh_ulcp::profiles::DEFAULT_TX_POWER_DBM
                 .clamp(radio.min_tx_power_dbm, radio.max_tx_power_dbm),
             duty_cycled_rx: radio.duty_cycle.is_some(),
+            rx_gain_db: None,
         },
         default_duty_limit: umsh_ulcp::profiles::DEFAULT.duty_limit,
         duty: &DUTY_LEDGER,

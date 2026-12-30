@@ -186,6 +186,9 @@ pub fn format_value(key: u32, value: &[u8]) -> String {
             Err(_) => malformed(value),
         };
     }
+    if key == prop::PHY_RX_GAINS && !value.is_empty() {
+        return super::info::topics::rx_gains(value, ", ");
+    }
     if key == prop::BATTERY_GAUGE_TELEMETRY {
         return umsh::ulcp_wire::battery_gauge_telemetry::Telemetry::decode(value)
             .map(|v| v.to_string())
@@ -541,6 +544,11 @@ mod tests {
             "906875 kHz"
         );
         assert_eq!(format_value(prop::PHY_TX_POWER, &[0xF7]), "-9");
+        assert_eq!(format_value(prop::PHY_RX_GAIN, &[23]), "23");
+        assert_eq!(
+            format_value(prop::PHY_RX_GAINS, &[0xFE, 3, 23, 26]),
+            "-2, 3, 23, 26"
+        );
         assert_eq!(format_value(prop::DEV_NAME, b"T-Echo\0"), "\"T-Echo\"");
         assert_eq!(
             format_value(prop::DEV_KEY, &[0xC4; 32]),

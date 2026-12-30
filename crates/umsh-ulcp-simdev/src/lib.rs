@@ -50,7 +50,7 @@ use soft::{DeviceSession, SoftDevice, SoftPlatform};
 
 pub use umsh_ulcp_device::{
     AlertConfig, BatteryFields, DutyLedger, GnssConfig, IpConfig, LanBearerRole, RadioRxInfo,
-    RadioSettings, SessionConfig, TimeConfig, WifiConfig,
+    RadioSettings, RxGains, SessionConfig, TimeConfig, WifiConfig,
 };
 
 /// A configuration offering everything [`SimulatedPlatform`] can serve.
@@ -72,6 +72,7 @@ pub fn full_config(
         sync_word: 0x1424,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::new(&[0, 3, 23, 26], 23),
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -82,6 +83,7 @@ pub fn full_config(
             cr_denom: 5,
             tx_power_dbm: 14,
             duty_cycled_rx: true,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         duty,

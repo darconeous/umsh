@@ -97,6 +97,9 @@ Some properties are neither always required nor capability-gated:
   message that survives the restart **SHOULD** implement it.
 * `PROP_PHY_DUTY_CYCLED_RX` (45). A device whose radio can sleep between
   listening windows **SHOULD** implement it.
+* `PROP_PHY_RX_GAIN` (46) and `PROP_PHY_RX_GAINS` (4823). A device whose
+  receive gain can be changed **SHOULD** implement them. A device **MUST**
+  implement both or neither.
 * The settings of the device's own interface: its screen
   (`PROP_DISPLAY_BRIGHTNESS`, `PROP_DISPLAY_TIMEOUT`), its keyboard
   (`PROP_KEYBOARD_LIGHT`, `PROP_KEYBOARD_AIDS`, `PROP_SETUP_COMPLETE`) and

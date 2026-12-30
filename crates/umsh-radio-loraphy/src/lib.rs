@@ -60,15 +60,18 @@ pub use umsh_hal::{CadPolicy, TxError};
 /// only on this one can name a profile without a manifest entry.
 pub use umsh_ulcp::profiles;
 use umsh_ulcp::profiles::PhyProfile;
+use umsh_ulcp::rx_gain::RxGains;
 use umsh_ulcp::stats::{Counter, StatsLedger};
 
 pub mod either;
 pub mod front_end;
 pub mod irq_stats;
 pub mod probe;
+pub mod rx_gain;
 pub mod temperature;
 pub use either::EitherRadioKind;
 use irq_stats::{RX_IRQ_STATS, RxIrq, RxIrqTracker};
+pub use rx_gain::RxGain;
 use temperature::{NoTemperature, TemperatureSensor};
 
 /// The preamble length an SX126x or LR11xx receiver is configured for: the
@@ -100,6 +103,9 @@ pub struct RadioProfile {
     pub rx_preamble_symbols: u16,
     /// How the chip behaves in duty-cycled RX, or `None` if it cannot.
     pub duty_cycle: Option<DutyCycleTiming>,
+    /// `PROP_PHY_RX_GAINS`, and which of them the board starts with. The
+    /// radio's [`RxGain`] has to have the same settings.
+    pub rx_gains: RxGains,
 }
 
 impl RadioProfile {
@@ -113,6 +119,7 @@ impl RadioProfile {
             freq_khz_max: 960_000,
             rx_preamble_symbols: RX_PREAMBLE_SYMBOLS,
             duty_cycle: Some(DutyCycleTiming::SX126X),
+            rx_gains: boosted(rx_gain::SX126X_SETTINGS),
         }
     }
 
@@ -139,8 +146,15 @@ impl RadioProfile {
             freq_khz_max: 960_000,
             rx_preamble_symbols: RX_PREAMBLE_SYMBOLS,
             duty_cycle: Some(DutyCycleTiming::LR11XX),
+            rx_gains: boosted(rx_gain::LR11XX_SETTINGS),
         }
     }
+}
+
+/// The gains of a chip with nothing ahead of it, which starts with its
+/// highest.
+pub const fn boosted(settings: &'static [i8]) -> RxGains {
+    RxGains::new(settings, settings[settings.len() - 1])
 }
 
 /// Tally a reception the demodulator rejected on CRC.
@@ -1064,6 +1078,8 @@ pub struct DeviceSettings {
     /// Duty-cycle RX, on a chip whose runner was given the means to. RX is
     /// still continuous for a while after traffic; see [`RxStrategy`].
     pub duty_cycled_rx: bool,
+    /// The receive gain to use, or `None` to leave it as it is.
+    pub rx_gain_db: Option<i8>,
 }
 
 /// Control handle for [`device_runner`]: latest-wins settings updates and
@@ -1126,6 +1142,7 @@ impl<M: RawMutex> DeviceControl<M> {
             cr: CodingRate::_4_5,
             power_dbm: 0,
             duty_cycled_rx: false,
+            rx_gain_db: None,
         });
     }
 
@@ -1507,7 +1524,7 @@ pub async fn device_runner<RK, DLY, M, C, const RX: usize, const TX: usize>(
     clock: C,
 ) -> !
 where
-    RK: RadioKind,
+    RK: RadioKind + RxGain,
     DLY: embedded_hal_async::delay::DelayNs,
     M: RawMutex,
     C: Clock,
@@ -1540,7 +1557,7 @@ pub async fn device_runner_with_temperature<RK, DLY, M, C, T, const RX: usize, c
     mut temperature: T,
 ) -> !
 where
-    RK: RadioKind,
+    RK: RadioKind + RxGain,
     DLY: embedded_hal_async::delay::DelayNs,
     M: RawMutex,
     C: Clock,
@@ -1637,6 +1654,12 @@ where
                 }
             }
         };
+
+        // Here and nowhere else: RX restarts below before anything more is
+        // read from the chip, so no reading is taken for another gain's.
+        if let Some(db) = active.rx_gain_db {
+            lora.radio_kind_mut().set_rx_gain(db);
+        }
 
         // Build params for the active settings. The session validates
         // values before applying, so failures here indicate a

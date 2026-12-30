@@ -10,7 +10,7 @@ use umsh_ulcp_admin::{
     PortFrame, Refusal, WriteOutcome,
 };
 use umsh_ulcp_simdev::{
-    AlertConfig, BatteryFields, DutyLedger, GnssConfig, RadioSettings, SessionConfig,
+    AlertConfig, BatteryFields, DutyLedger, GnssConfig, RadioSettings, RxGains, SessionConfig,
     SimulatedDevice, TimeConfig,
 };
 
@@ -26,6 +26,7 @@ fn config() -> SessionConfig {
         sync_word: 0x1424,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::NONE,
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -36,6 +37,7 @@ fn config() -> SessionConfig {
             cr_denom: 5,
             tx_power_dbm: 14,
             duty_cycled_rx: false,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         duty: Box::leak(Box::new(DutyLedger::new())),

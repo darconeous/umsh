@@ -64,6 +64,7 @@ Id   | Mnemonic                                                                 
 43   | [`PROP_PHY_LORA_SW`](ulcp-radio.md#prop-phy-lora-sw)                                  | Get, Set                   | `CAP_PHY_LORA`
 44   | [`PROP_PHY_T_FRAME`](ulcp-radio.md#prop-phy-t-frame)                                  | Get                        | —
 45   | [`PROP_PHY_DUTY_CYCLED_RX`](ulcp-radio.md#prop-phy-duty-cycled-rx)                    | Get, Set                   | —
+46   | [`PROP_PHY_RX_GAIN`](ulcp-radio.md#prop-phy-rx-gain)                                  | Get, Set                   | —
 48   | [`PROP_MAC_PROMISCUOUS`](ulcp-host.md#prop-mac-promiscuous)                           | Get, Set                   | `CAP_HOST_FILTER`
 49   | [`PROP_SAVED`](ulcp-saved-state.md#prop-saved)                                        | Get                        | `CAP_SAVE`
 50   | [`PROP_MAC_BACKHAUL`](ulcp-host.md#prop-mac-backhaul)                                 | Get, Set                   | `CAP_MAC_BACKHAUL`
@@ -114,6 +115,7 @@ Id   | Mnemonic                                                                 
 4820 | [`PROP_PHY_DUTY_NOW`](ulcp-radio.md#prop-phy-duty-now)                                | Get                        | `CAP_PHY_DUTY_LIMIT`
 4821 | [`PROP_PHY_RX_DUTY`](ulcp-radio.md#prop-phy-rx-duty)                                  | Get                        | `CAP_STATS`, `CAP_REPEATER`
 4822 | [`PROP_PHY_DUTY_LIMIT`](ulcp-radio.md#prop-phy-duty-limit)                            | Get, Set                   | `CAP_PHY_DUTY_LIMIT`
+4823 | [`PROP_PHY_RX_GAINS`](ulcp-radio.md#prop-phy-rx-gains)                                | Get                        | —
 4832 | [`PROP_STAT_TX_PACKETS`](ulcp-radio.md#prop-stat-tx-packets)                          | Get, Set                   | `CAP_STATS`
 4833 | [`PROP_STAT_TX_CHANNEL_BUSY`](ulcp-radio.md#prop-stat-tx-channel-busy)                | Get, Set                   | `CAP_STATS`
 4834 | [`PROP_STAT_RX_PACKETS`](ulcp-radio.md#prop-stat-rx-packets)                          | Get, Set                   | `CAP_STATS`

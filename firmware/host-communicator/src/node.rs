@@ -4,7 +4,7 @@
 
 use umsh_communicator::{Clock, CommunicatorNode, FlashMapStore};
 use umsh_ulcp::profiles;
-use umsh_ulcp_device::{LanBearerRole, RadioSettings, SessionConfig, TimeConfig};
+use umsh_ulcp_device::{LanBearerRole, RadioSettings, RxGains, SessionConfig, TimeConfig};
 use umsh_ux_communicator::board::Board;
 use umsh_ux_communicator::model::{ClockSource, Node as _, State};
 
@@ -58,6 +58,7 @@ pub fn config(name: &'static str) -> SessionConfig {
         sync_word: profiles::DEFAULT.sync_word,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::NONE,
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -68,6 +69,7 @@ pub fn config(name: &'static str) -> SessionConfig {
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
             duty_cycled_rx: false,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         duty: &DUTY,

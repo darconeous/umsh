@@ -103,6 +103,9 @@ pub mod prop {
     /// Whether the radio sleeps between short listening windows
     /// (`PROP_PHY_DUTY_CYCLED_RX`). Always false on one that cannot.
     pub const PHY_DUTY_CYCLED_RX: u32 = 45;
+    /// Receive gain in dB (`PROP_PHY_RX_GAIN`): one of the settings in
+    /// [`PHY_RX_GAINS`]. Written empty, back to the device's default.
+    pub const PHY_RX_GAIN: u32 = 46;
     /// Deliver all received frames, bypassing host receive filtering
     /// (`PROP_MAC_PROMISCUOUS`). Session-scoped.
     pub const MAC_PROMISCUOUS: u32 = 48;
@@ -298,6 +301,9 @@ pub mod prop {
     pub const PHY_RX_DUTY: u32 = 4821;
     /// Duty-cycle limit (`PROP_PHY_DUTY_LIMIT`).
     pub const PHY_DUTY_LIMIT: u32 = 4822;
+    /// The receive-gain settings the device has, in dB, ascending
+    /// (`PROP_PHY_RX_GAINS`). Read-only; see [`rx_gain`](crate::rx_gain).
+    pub const PHY_RX_GAINS: u32 = 4823;
     /// Frames that reached the air (`PROP_STAT_TX_PACKETS`)—`UINT32_LE`,
     /// counted for every client of the radio, the attached host included.
     /// Requires `CAP_STATS`. See [`crate::stats`] for what the counters
@@ -1281,6 +1287,7 @@ mod tests {
             prop::PHY_FREQ,
             prop::PHY_TX_POWER,
             prop::PHY_DUTY_CYCLED_RX,
+            prop::PHY_RX_GAIN,
             prop::PHY_DUTY_LIMIT,
             prop::DEV_NAME,
             prop::DEV_PRIVATE_KEY,

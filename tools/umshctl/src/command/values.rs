@@ -364,6 +364,23 @@ impl FromStr for MinSnrArg {
     }
 }
 
+/// A receive gain in dB, or `default` for the device's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RxGainArg(pub Option<i8>);
+
+impl FromStr for RxGainArg {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        if text.eq_ignore_ascii_case("default") {
+            return Ok(Self(None));
+        }
+        text.parse::<i8>()
+            .map(|db| Self(Some(db)))
+            .map_err(|_| format!("expected dB or `default`, got {text:?}"))
+    }
+}
+
 /// A 16-bit value written in decimal or hex (`0x1424`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HexU16Arg(pub u16);

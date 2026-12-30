@@ -15,6 +15,8 @@ use lora_phy::{
     mod_traits::{IrqState, RadioKind},
 };
 
+use crate::rx_gain::RxGain;
+
 /// Whichever of two drivers the board found a chip for.
 pub enum EitherRadioKind<A, B> {
     A(A),
@@ -35,6 +37,12 @@ macro_rules! forward {
             EitherRadioKind::B(radio) => radio.$method($($arg),*),
         }
     };
+}
+
+impl<A: RxGain, B: RxGain> RxGain for EitherRadioKind<A, B> {
+    fn set_rx_gain(&mut self, requested_db: i8) {
+        forward!(self.set_rx_gain(requested_db))
+    }
 }
 
 impl<A: RadioKind, B: RadioKind> RadioKind for EitherRadioKind<A, B> {

@@ -41,6 +41,8 @@ enum Family {
 struct Chip {
     family: Family,
     mode: Mode,
+    /// The last gain setting written: a register, or a command's argument.
+    gain: Option<u8>,
 }
 
 struct Bus(Rc<RefCell<Chip>>);
@@ -58,6 +60,7 @@ impl SpiDevice for Bus {
                         0x82 => chip.mode = Mode::Receiving,
                         0x83 => chip.mode = Mode::Transmitting,
                         0x84 => chip.mode = Mode::Sleeping,
+                        0x0d if command[1..3] == [0x08, 0xac] => chip.gain = Some(command[3]),
                         // Any command wakes a sleeping SX126x.
                         _ if chip.mode == Mode::Sleeping => chip.mode = Mode::Standby,
                         _ => (),
@@ -75,6 +78,7 @@ impl SpiDevice for Bus {
                         Some([0x01, 0x1c]) => chip.mode = Mode::Standby,
                         Some([0x02, 0x09]) => chip.mode = Mode::Receiving,
                         Some([0x02, 0x0a]) => chip.mode = Mode::Transmitting,
+                        Some([0x02, 0x27]) => chip.gain = Some(command[2]),
                         _ => (),
                     }
                 }
@@ -167,6 +171,7 @@ fn either_chip_boots_receives_and_transmits() {
         let chip = Rc::new(RefCell::new(Chip {
             family,
             mode: Mode::Standby,
+            gain: None,
         }));
         let Poll::Ready(Ok(lora)) = poll(core::pin::pin!(LoRa::new(kind(&chip), false, Delay)))
         else {
@@ -191,7 +196,7 @@ fn either_chip_boots_receives_and_transmits() {
             Mode::Sleeping,
             "{family:?}: disabled at boot"
         );
-        control.apply(DeviceSettings {
+        let settings = DeviceSettings {
             enabled: true,
             freq_hz: 917_500_000,
             sf: SpreadingFactor::_7,
@@ -199,7 +204,25 @@ fn either_chip_boots_receives_and_transmits() {
             cr: CodingRate::_4_8,
             power_dbm: 22,
             duty_cycled_rx: false,
-        });
+            rx_gain_db: None,
+        };
+        let (boost_db, normal, boosted) = match family {
+            Family::Sx126x => (3, 0x94, 0x96),
+            Family::Lr11xx => (2, 0, 1),
+        };
+        for (gain, written) in [
+            (Some(0), normal),
+            (Some(boost_db), boosted),
+            (Some(boost_db - 1), normal),
+        ] {
+            control.apply(DeviceSettings {
+                rx_gain_db: gain,
+                ..settings
+            });
+            assert!(poll(runner.as_mut()).is_pending());
+            assert_eq!(chip.borrow().gain, Some(written), "{family:?} {gain:?}");
+        }
+        control.apply(settings);
         assert!(poll(runner.as_mut()).is_pending());
         assert_eq!(chip.borrow().mode, Mode::Receiving, "{family:?}");
         assert!(

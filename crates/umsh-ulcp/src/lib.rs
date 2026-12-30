@@ -44,6 +44,7 @@ pub mod node_msg;
 pub mod profiles;
 pub mod pui;
 pub mod reply;
+pub mod rx_gain;
 pub mod sint;
 pub mod stats;
 pub mod status;

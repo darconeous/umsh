@@ -25,7 +25,7 @@ use esp_hal::spi::master::Spi;
 use lora_phy::LoRa;
 use lora_phy::mod_params::RadioError;
 use lora_phy::sx127x::{Config, Sx127x, Sx1276};
-use umsh_radio_loraphy::RadioProfile;
+use umsh_radio_loraphy::{RadioProfile, boosted, rx_gain::SX1276_SETTINGS};
 
 /// The radio's SPI device: the shared bus is exclusively the radio's on
 /// this board, with NSS as the managed CS pin.
@@ -57,6 +57,7 @@ pub const PROFILE: RadioProfile = RadioProfile {
     freq_khz_max: 1_020_000,
     rx_preamble_symbols: 8,
     duty_cycle: None,
+    rx_gains: boosted(SX1276_SETTINGS),
 };
 
 /// `RegVersion` value for the SX1276 silicon on this board.

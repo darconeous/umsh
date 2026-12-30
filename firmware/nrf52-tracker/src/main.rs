@@ -551,6 +551,7 @@ mod firmware {
             sync_word: umsh_ulcp::profiles::DEFAULT.sync_word,
             min_tx_power_dbm: RADIO_PROFILE.min_tx_power_dbm,
             max_tx_power_dbm: RADIO_PROFILE.max_tx_power_dbm,
+            rx_gains: RADIO_PROFILE.rx_gains,
             freq_khz_min: RADIO_PROFILE.freq_khz_min,
             freq_khz_max: RADIO_PROFILE.freq_khz_max,
             // Post-reset defaults: the vetted default profile, with the
@@ -563,6 +564,7 @@ mod firmware {
                 cr_denom: umsh_ulcp::profiles::DEFAULT.cr_denom,
                 tx_power_dbm: umsh_ulcp::profiles::DEFAULT_TX_POWER_DBM,
                 duty_cycled_rx: RADIO_PROFILE.duty_cycle.is_some(),
+                rx_gain_db: None,
             },
             default_duty_limit: umsh_ulcp::profiles::DEFAULT.duty_limit,
             duty: &DUTY_LEDGER,

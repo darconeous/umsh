@@ -220,6 +220,7 @@ fn settings(enabled: bool) -> DeviceSettings {
         cr: CodingRate::_4_8,
         power_dbm: 22,
         duty_cycled_rx: false,
+        rx_gain_db: None,
     }
 }
 fn fixture(
@@ -268,6 +269,47 @@ fn lr1110_reaches_rx_after_boot_settings_arrive() {
     control.apply(settings(true));
     assert!(poll(runner.as_mut()).is_pending());
     assert_eq!(chip.borrow().mode, Mode::Receiving);
+}
+
+/// The runner's gain replaces the one the chip was made with, and outlasts
+/// the reset that ends a cold sleep.
+#[test]
+fn lr1110_receives_with_the_gain_it_is_given() {
+    let chip = Rc::new(RefCell::new(Chip::default()));
+    let (lora, channel, control) = fixture(chip.clone());
+    let mut runner = core::pin::pin!(device_runner(
+        lora,
+        channel,
+        control,
+        16,
+        32,
+        RxStrategy::Continuous,
+        None,
+        StoppedClock,
+    ));
+    for (enabled, gain, boosted) in [
+        (true, None, &[1][..]),
+        (true, Some(0), &[0]),
+        (false, Some(0), &[]),
+        (true, Some(0), &[0]),
+        (true, Some(1), &[0]),
+        (true, Some(2), &[1]),
+    ] {
+        chip.borrow_mut().commands.clear();
+        control.apply(DeviceSettings {
+            rx_gain_db: gain,
+            ..settings(enabled)
+        });
+        assert!(poll(runner.as_mut()).is_pending());
+        let sent: Vec<u8> = chip
+            .borrow()
+            .commands
+            .iter()
+            .filter(|c| c.starts_with(&[0x02, 0x27]))
+            .map(|c| c[2])
+            .collect();
+        assert_eq!(sent, boosted, "{enabled} {gain:?}");
+    }
 }
 
 #[test]

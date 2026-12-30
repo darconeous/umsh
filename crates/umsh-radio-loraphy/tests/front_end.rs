@@ -15,7 +15,10 @@ use lora_phy::{
     mod_traits::{InterfaceVariant, RadioKind},
     sx126x::{self, Sx126x, Sx1262},
 };
-use umsh_radio_loraphy::front_end::{FrontEnd, FrontEndLevels, TxLevel, WithFrontEnd};
+use umsh_radio_loraphy::{
+    RxGain,
+    front_end::{FrontEnd, FrontEndLevels, RxStep, TxLevel, WithFrontEnd},
+};
 
 /// What reached the chip and the front end, in order. Of the chip's
 /// commands, only those that decide what the antenna sees.
@@ -28,9 +31,12 @@ enum Event {
     TxPower(i8),
     FrontEndWakes,
     FrontEndSleeps,
-    FrontEndReceives,
+    /// By the step with this gain.
+    FrontEndReceives(i8),
     FrontEndTransmits,
-    FrontEndFollows,
+    FrontEndFollows(i8),
+    /// The chip's receive gain register.
+    ChipGain(u8),
     /// Any command, logged only while the front end follows the chip.
     SpokenTo,
 }
@@ -51,7 +57,7 @@ impl SpiDevice for Bus {
             if matches!(command[0], 0x14 | 0x15) {
                 answer = MEASURED;
             }
-            if self.0.borrow().last() == Some(&Event::FrontEndFollows) {
+            if matches!(self.0.borrow().last(), Some(Event::FrontEndFollows(_))) {
                 self.0.borrow_mut().push(Event::SpokenTo);
             }
             let event = match command[0] {
@@ -60,6 +66,7 @@ impl SpiDevice for Bus {
                 0x84 => Some(Event::Sleep),
                 0x8e => Some(Event::TxPower(command[1] as i8)),
                 0xc5 => Some(Event::ChannelActivity),
+                0x0d if command[1..3] == [0x08, 0xac] => Some(Event::ChipGain(command[3])),
                 _ => None,
             };
             self.0.borrow_mut().extend(event);
@@ -112,7 +119,7 @@ const LEVELS: FrontEndLevels = FrontEndLevels::new(
             antenna_decidbm: 290,
         },
     ],
-    23,
+    &[RxStep::new(0), RxStep::new(23)],
 );
 
 struct Module(Log);
@@ -126,11 +133,13 @@ impl FrontEnd for Module {
     fn sleep(&mut self) {
         self.0.borrow_mut().push(Event::FrontEndSleeps);
     }
-    fn receive(&mut self) {
-        self.0.borrow_mut().push(Event::FrontEndReceives);
+    fn receive(&mut self, step: RxStep) {
+        let event = Event::FrontEndReceives(step.gain_db);
+        self.0.borrow_mut().push(event);
     }
-    fn receive_duty_cycled(&mut self) {
-        self.0.borrow_mut().push(Event::FrontEndFollows);
+    fn receive_duty_cycled(&mut self, step: RxStep) {
+        let event = Event::FrontEndFollows(step.gain_db);
+        self.0.borrow_mut().push(event);
     }
     fn transmit(&mut self) {
         self.0.borrow_mut().push(Event::FrontEndTransmits);
@@ -174,7 +183,7 @@ fn position(events: &[Event], event: Event) -> usize {
 fn set_to_at(events: &[Event], event: Event) -> Event {
     *events[..position(events, event)]
         .iter()
-        .rfind(|e| matches!(e, Event::FrontEndReceives | Event::FrontEndTransmits))
+        .rfind(|e| matches!(e, Event::FrontEndReceives(_) | Event::FrontEndTransmits))
         .expect("the front end was set")
 }
 
@@ -238,7 +247,7 @@ fn it_is_set_for_each_direction_before_the_chip_starts() {
     ready(lora.start_rx()).unwrap();
     assert_eq!(
         set_to_at(&log.borrow(), Event::Receive),
-        Event::FrontEndReceives
+        Event::FrontEndReceives(23)
     );
 
     log.borrow_mut().clear();
@@ -252,7 +261,7 @@ fn it_is_set_for_each_direction_before_the_chip_starts() {
     }
     assert_eq!(
         set_to_at(&log.borrow(), Event::ChannelActivity),
-        Event::FrontEndReceives
+        Event::FrontEndReceives(23)
     );
 }
 
@@ -264,6 +273,82 @@ fn received_levels_are_those_at_the_antenna() {
     let status = ready(kind.get_rx_packet_status()).unwrap();
     assert_eq!(status.rssi, -45 - 23);
     assert_eq!(status.signal_rssi, Some(-45 - 23));
+
+    kind.set_rx_gain(3);
+    assert_eq!(ready(kind.get_rssi()).unwrap(), -45);
+    assert_eq!(ready(kind.get_rx_packet_status()).unwrap().rssi, -45);
+    kind.set_rx_gain(26);
+    assert_eq!(ready(kind.get_rssi()).unwrap(), -45 - 23);
+}
+
+#[test]
+fn a_gain_holds_for_every_way_of_receiving_and_not_for_transmitting() {
+    let (mut lora, log) = radio();
+    let modulation = lora
+        .create_modulation_params(
+            SpreadingFactor::_10,
+            Bandwidth::_500KHz,
+            CodingRate::_4_5,
+            915_000_000,
+        )
+        .unwrap();
+    let mut tx_params = lora
+        .create_tx_packet_params(16, false, true, false, &modulation)
+        .unwrap();
+    let rx_params = lora
+        .create_rx_packet_params(32, false, 255, true, false, &modulation)
+        .unwrap();
+    let duty_cycle = RxMode::DutyCycle(DutyCycleParams {
+        rx_time: 1441,
+        sleep_time: 1319,
+    });
+
+    for (gain, step, chip) in [(26, 23, 0x96), (23, 23, 0x94), (3, 0, 0x96), (0, 0, 0x94)] {
+        log.borrow_mut().clear();
+        lora.radio_kind_mut().set_rx_gain(gain);
+        assert!(log.borrow().is_empty(), "the chip may be asleep");
+
+        for mode in [RxMode::Continuous, duty_cycle] {
+            ready(lora.prepare_for_rx(mode, &modulation, &rx_params)).unwrap();
+            ready(lora.start_rx()).unwrap();
+        }
+        ready(lora.prepare_for_cad(&modulation)).unwrap();
+        {
+            let cad = core::pin::pin!(lora.cad(&modulation));
+            assert!(
+                cad.poll(&mut Context::from_waker(Waker::noop()))
+                    .is_pending()
+            );
+        }
+        let log = log.borrow();
+        position(&log, Event::FrontEndFollows(step));
+        for event in log.iter() {
+            match *event {
+                Event::FrontEndReceives(used) | Event::FrontEndFollows(used) => {
+                    assert_eq!(used, step, "{gain} dB")
+                }
+                Event::ChipGain(used) => assert_eq!(used, chip, "{gain} dB"),
+                _ => (),
+            }
+        }
+        // Continuous, duty-cycled, and the channel check.
+        let written = log.iter().filter(|e| matches!(e, Event::ChipGain(_)));
+        assert_eq!(written.count(), 3, "{gain} dB");
+    }
+
+    log.borrow_mut().clear();
+    ready(lora.prepare_for_tx(&modulation, &mut tx_params, 29, &[1])).unwrap();
+    {
+        let tx = core::pin::pin!(lora.tx());
+        assert!(
+            tx.poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+    }
+    assert_eq!(
+        set_to_at(&log.borrow(), Event::Transmit),
+        Event::FrontEndTransmits
+    );
 }
 
 #[test]
@@ -312,14 +397,15 @@ fn it_follows_a_duty_cycled_chip_until_that_is_spoken_to() {
         assert_eq!(
             log.borrow()[..],
             [
-                Event::FrontEndReceives,
+                Event::FrontEndReceives(23),
+                Event::ChipGain(0x96),
                 Event::Receive,
-                Event::FrontEndFollows
+                Event::FrontEndFollows(23)
             ],
             "before {what}"
         );
         act(&mut lora);
-        assert_eq!(log.borrow()[3], Event::FrontEndReceives, "{what}");
+        assert_eq!(log.borrow()[4], Event::FrontEndReceives(23), "{what}");
         assert!(!log.borrow().contains(&Event::SpokenTo), "{what}");
     }
 }

@@ -36,8 +36,8 @@ use umsh::ulcp_wire::ids::prop;
 use umsh::ulcp_wire::{Cmd, Frame, MultiEntries, Status, frame, pui};
 use umsh_sync::AsyncRefCell;
 use umsh_ulcp_device::{
-    AlertConfig, BatteryFields, DutyLedger, Effect, GnssConfig, MULTI_MAX, RadioSettings, Session,
-    SessionConfig, TimeConfig,
+    AlertConfig, BatteryFields, DutyLedger, Effect, GnssConfig, MULTI_MAX, RadioSettings, RxGains,
+    Session, SessionConfig, TimeConfig,
 };
 
 /// What one Node Management payload carries, matching the ceiling the nRF
@@ -98,6 +98,7 @@ impl DeviceSide {
             sync_word: 0x1424,
             min_tx_power_dbm: -9,
             max_tx_power_dbm: 22,
+            rx_gains: RxGains::NONE,
             freq_khz_min: 150_000,
             freq_khz_max: 960_000,
             defaults: RadioSettings {
@@ -108,6 +109,7 @@ impl DeviceSide {
                 cr_denom: 5,
                 tx_power_dbm: 14,
                 duty_cycled_rx: false,
+                rx_gain_db: None,
             },
             default_duty_limit: 0xFFFF,
             duty: Box::leak(Box::new(DutyLedger::new())),

@@ -19,8 +19,8 @@ use esp_hal::spi::master::Spi;
 use lora_phy::LoRa;
 use lora_phy::mod_params::RadioError;
 use lora_phy::sx126x::{Config, Sx126x, Sx1262, TcxoCtrlVoltage};
-use umsh_radio_loraphy::RadioProfile;
 use umsh_radio_loraphy::front_end::{FrontEndLevels, WithFrontEnd};
+use umsh_radio_loraphy::{RadioProfile, rx_gain::SX126X_SETTINGS};
 
 use crate::front_end::{FrontEnd, GC1109_LEVELS, KCT8103L_LEVELS, Module, Pins};
 
@@ -41,15 +41,33 @@ pub type Radio = LoRa<RadioKind, Delay>;
 
 /// The host-visible model and limits of a V4.3, and of a board whose radio
 /// did not come up.
-pub const PROFILE: RadioProfile = profile("Heltec WiFi LoRa 32 V4 KCT8103L", &KCT8103L_LEVELS);
+pub const PROFILE: RadioProfile = profile(
+    "Heltec WiFi LoRa 32 V4 KCT8103L",
+    &KCT8103L_LEVELS,
+    &[0, 3, 23, 26],
+    23,
+);
 
 /// The host-visible model and limits of a V4.2.
-pub const PROFILE_GC1109: RadioProfile = profile("Heltec WiFi LoRa 32 V4 GC1109", &GC1109_LEVELS);
+pub const PROFILE_GC1109: RadioProfile = profile(
+    "Heltec WiFi LoRa 32 V4 GC1109",
+    &GC1109_LEVELS,
+    &[17, 20],
+    17,
+);
 
-const fn profile(model: &'static str, levels: &FrontEndLevels) -> RadioProfile {
+/// `rx_default_db` has the amplifier on and the chip's boost off: behind the
+/// amplifier the boost costs current for a few tenths of a dB.
+const fn profile(
+    model: &'static str,
+    levels: &FrontEndLevels,
+    rx_gains: &'static [i8],
+    rx_default_db: i8,
+) -> RadioProfile {
     RadioProfile {
         min_tx_power_dbm: levels.min_antenna_dbm(),
         max_tx_power_dbm: levels.max_antenna_dbm(),
+        rx_gains: levels.rx_gains(SX126X_SETTINGS, rx_gains, rx_default_db),
         ..RadioProfile::sx1262(model)
     }
 }

@@ -130,7 +130,7 @@ A hop taken by a repeater matching a source-route hint is a source-routed hop an
 : The public half of an asymmetric keypair, which can be freely shared. In UMSH, a node's Ed25519 public key *is* its address. Address hints are derived from it.
 
 **RSSI (Received Signal Strength Indicator)**
-: A measurement of received radio signal power, expressed in dBm (negative values; higher is stronger).
+: The signal level measured at the receiver's antenna port, in dBm (negative values; higher is stronger). A packet's RSSI is the level measured while that packet was arriving.
 
 **Repeater**
 : A node that forwards packets to extend the effective range of the mesh. Repeaters participate in flood routing and source routing but do not generate or consume application payloads for the packets they forward. See [Repeater Operation](repeater-operation.md).

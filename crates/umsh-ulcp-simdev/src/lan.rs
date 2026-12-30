@@ -37,7 +37,7 @@ use umsh_ulcp_device::{QueuedNotice, TxOutcome};
 
 use crate::driven::{self, Heard, Medium};
 use crate::soft::{SoftDevice, SoftPlatform};
-use crate::{DutyLedger, RadioRxInfo, RadioSettings, SessionConfig};
+use crate::{DutyLedger, RadioRxInfo, RadioSettings, RxGains, SessionConfig};
 
 /// The shape of a virtual radio, reporting itself as `dev_version`.
 ///
@@ -63,6 +63,7 @@ pub fn session_config(dev_version: &'static str) -> SessionConfig {
         sync_word: profiles::DEFAULT.sync_word,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::NONE,
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -73,6 +74,7 @@ pub fn session_config(dev_version: &'static str) -> SessionConfig {
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
             duty_cycled_rx: false,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         duty: Box::leak(Box::new(DutyLedger::new())),

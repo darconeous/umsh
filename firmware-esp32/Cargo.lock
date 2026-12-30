@@ -2526,12 +2526,12 @@ dependencies = [
 [[package]]
 name = "lora-modulation"
 version = "0.1.5"
-source = "git+https://github.com/darconeous/lora-rs.git?rev=399dc8cfe2435fa884dc20ff67ce1b5f1c060b1e#399dc8cfe2435fa884dc20ff67ce1b5f1c060b1e"
+source = "git+https://github.com/darconeous/lora-rs.git?rev=7c9dcb105505fcabca9f350e88e1a5bf38f965ca#7c9dcb105505fcabca9f350e88e1a5bf38f965ca"
 
 [[package]]
 name = "lora-phy"
 version = "3.0.2-alpha"
-source = "git+https://github.com/darconeous/lora-rs.git?rev=399dc8cfe2435fa884dc20ff67ce1b5f1c060b1e#399dc8cfe2435fa884dc20ff67ce1b5f1c060b1e"
+source = "git+https://github.com/darconeous/lora-rs.git?rev=7c9dcb105505fcabca9f350e88e1a5bf38f965ca#7c9dcb105505fcabca9f350e88e1a5bf38f965ca"
 dependencies = [
  "document-features",
  "embedded-hal 1.0.0",

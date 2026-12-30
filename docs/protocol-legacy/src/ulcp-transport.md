@@ -172,7 +172,8 @@ period at the device: the host observes the quiet periods of its own packets.
 The `Recv` metadata is the following fields in order:
 
 * `RX_RSSI` (`u8`): This is the negative RSSI that this packet was received
-  with. So if the RSSI was -91, the value of this field would be 91.
+  with, at the antenna port whatever the receive gain. So if the RSSI was -91,
+  the value of this field would be 91.
   * If `0xFF`, no RSSI is supported.
 * `RX_LQI` (`u8`): This is the link-quality indicator, which is a metric of
   link quality between 1 and 255 with 1 being the worst possible quality that

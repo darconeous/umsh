@@ -30,8 +30,8 @@ use umsh_ulcp::items::{Filter, PeerKeyEntry};
 use umsh_ulcp::meta::{BufferedRxMeta, RX_FLAG_ACKED, RX_FLAG_BUFFERED};
 use umsh_ulcp::{Announcement, AnnouncementKind, Status};
 use umsh_ulcp_device::{
-    AnnounceRequest, Effect, IdentitySource, IpConfig, RadioRxInfo, RadioSettings, SNAPSHOT_MAX,
-    SessionConfig, TxOutcome, WifiConfig,
+    AnnounceRequest, Effect, IdentitySource, IpConfig, RadioRxInfo, RadioSettings, RxGains,
+    SNAPSHOT_MAX, SessionConfig, TxOutcome, WifiConfig,
 };
 
 type Session = umsh_ulcp_device::Session<SoftwareAes, SoftwareSha256>;
@@ -61,6 +61,7 @@ fn session_config() -> SessionConfig {
         sync_word: 0x1424,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::NONE,
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -71,6 +72,7 @@ fn session_config() -> SessionConfig {
             cr_denom: 5,
             tx_power_dbm: 14,
             duty_cycled_rx: false,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         // One leaked ledger per simulated device: sessions in parallel

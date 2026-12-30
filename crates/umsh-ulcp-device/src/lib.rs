@@ -59,7 +59,7 @@ pub use session::{
     MAX_REPEATER_REGIONS, MAX_RX_FILTERS, MAX_TEMPERATURE_SENSORS, MESHCORE_REGION_NAME_MAX_LEN,
     MULTI_MAX, NETWORK_TABLE_MAX, NODE_MSG_PAYLOAD_MAX, NODE_MSG_SENDS, NodeMsgConfig,
     PRIVATE_KEY_LEN, QueuedClass, QueuedNotice, REGION_STRING_MAX_LEN, RadioRxInfo, RadioSettings,
-    SHORT_GROUP_ID_LEN, SNAPSHOT_MAX, SavedStatus, Session, SessionConfig, SnapshotError,
+    RxGains, SHORT_GROUP_ID_LEN, SNAPSHOT_MAX, SavedStatus, Session, SessionConfig, SnapshotError,
     TEMPERATURE_NAMES_MAX, TimeConfig, TxOutcome, TxPower, UartLinks, assert_i2c_tables_fit,
     is_saved,
 };

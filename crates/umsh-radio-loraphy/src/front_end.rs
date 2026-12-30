@@ -19,6 +19,9 @@ use lora_phy::{
     },
     mod_traits::{IrqState, RadioKind},
 };
+use umsh_ulcp::rx_gain::{self, RxGains};
+
+use crate::rx_gain::RxGain;
 
 /// One point of a front end's transmit curve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,18 +32,44 @@ pub struct TxLevel {
     pub antenna_decidbm: i16,
 }
 
+/// One setting of a front end's receive path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RxStep {
+    /// Its nominal gain in dB: 0 for an amplifier bypassed.
+    pub gain_db: i8,
+    /// How much higher the chip measures a level than it is at the antenna,
+    /// in dB.
+    pub measures_high_db: i8,
+}
+
+impl RxStep {
+    /// A step whose gain is all there is to correct for.
+    pub const fn new(gain_db: i8) -> Self {
+        Self {
+            gain_db,
+            measures_high_db: gain_db,
+        }
+    }
+
+    /// A level the chip measured, as it was at the antenna.
+    const fn at_antenna(&self, measured_dbm: i16) -> i16 {
+        measured_dbm.saturating_sub(self.measures_high_db as i16)
+    }
+}
+
 /// What a front end does to levels in each direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrontEndLevels {
     tx: &'static [TxLevel],
-    rx_gain_db: i16,
+    rx: &'static [RxStep],
 }
 
 impl FrontEndLevels {
     /// `tx` is the measured transmit curve, rising in both columns;
-    /// `rx_gain_db` is what the receive amplifier adds.
-    pub const fn new(tx: &'static [TxLevel], rx_gain_db: i16) -> Self {
+    /// `rx` is the settings of the receive path, by rising gain.
+    pub const fn new(tx: &'static [TxLevel], rx: &'static [RxStep]) -> Self {
         assert!(!tx.is_empty(), "a transmit curve needs a point");
+        assert!(!rx.is_empty(), "a receive path needs a setting");
         let mut i = 1;
         while i < tx.len() {
             assert!(
@@ -50,7 +79,43 @@ impl FrontEndLevels {
             );
             i += 1;
         }
-        Self { tx, rx_gain_db }
+        let mut i = 1;
+        while i < rx.len() {
+            assert!(rx[i - 1].gain_db < rx[i].gain_db, "receive gains rise");
+            i += 1;
+        }
+        Self { tx, rx }
+    }
+
+    /// The receive gains of a board with this front end ahead of a chip with
+    /// the settings `chip`. `all` has to be every sum of the two, and in
+    /// ascending order, which is what [`WithFrontEnd`] can be set to.
+    pub const fn rx_gains(&self, chip: &[i8], all: &'static [i8], default_db: i8) -> RxGains {
+        assert!(
+            all.len() == self.rx.len() * chip.len(),
+            "every step has every one of the chip's settings"
+        );
+        let mut i = 0;
+        while i < all.len() {
+            assert!(
+                all[i] == self.rx[i / chip.len()].gain_db + chip[i % chip.len()],
+                "a gain is a step and a setting of the chip's"
+            );
+            i += 1;
+        }
+        RxGains::new(all, default_db)
+    }
+
+    /// The highest step that adds no more than `requested_db`, or the
+    /// lowest.
+    fn rx_step(&self, requested_db: i8) -> RxStep {
+        let gains = self.rx.iter().map(|step| step.gain_db);
+        let chosen = rx_gain::choose(gains, requested_db);
+        self.rx
+            .iter()
+            .find(|step| Some(step.gain_db) == chosen)
+            .copied()
+            .unwrap_or(self.rx[0])
     }
 
     /// The least antenna power worth offering, in whole dBm: the bottom of
@@ -92,11 +157,6 @@ impl FrontEndLevels {
         let along = chip_dbm as i32 - low.chip_dbm as i32;
         low.antenna_decidbm as i32 + (rise * along + run - 1) / run
     }
-
-    /// A level the chip measured, as it was at the antenna.
-    const fn at_antenna(&self, measured_dbm: i16) -> i16 {
-        measured_dbm.saturating_sub(self.rx_gain_db)
-    }
 }
 
 const fn ceil_dbm(decidbm: i16) -> i8 {
@@ -115,14 +175,15 @@ pub trait FrontEnd {
     /// Power it down. The chip is asleep.
     fn sleep(&mut self);
 
-    /// Connect the chip's receiver to the antenna.
-    fn receive(&mut self);
+    /// Connect the chip's receiver to the antenna, by one of the steps in
+    /// [`levels`](Self::levels).
+    fn receive(&mut self, step: RxStep);
 
     /// [`receive`](Self::receive), for a chip in duty-cycled receive. Where
     /// the hardware can follow the chip's sleeps, power the receive
     /// amplifier only between them, until any other call.
-    fn receive_duty_cycled(&mut self) {
-        self.receive();
+    fn receive_duty_cycled(&mut self, step: RxStep) {
+        self.receive(step);
     }
 
     /// Connect the chip's transmitter to the antenna.
@@ -144,6 +205,8 @@ pub trait FrontEnd {
 pub struct WithFrontEnd<K, F> {
     chip: K,
     front_end: F,
+    /// The receive path in use.
+    rx_step: RxStep,
     awake: bool,
     /// The front end may be following the chip's sleeps.
     follows_chip: bool,
@@ -151,9 +214,11 @@ pub struct WithFrontEnd<K, F> {
 
 impl<K, F: FrontEnd> WithFrontEnd<K, F> {
     pub fn new(chip: K, front_end: F) -> Self {
+        let rx_step = front_end.levels().rx_step(i8::MAX);
         Self {
             chip,
             front_end,
+            rx_step,
             awake: false,
             follows_chip: false,
         }
@@ -162,7 +227,7 @@ impl<K, F: FrontEnd> WithFrontEnd<K, F> {
     /// Before the chip is spoken to.
     fn stop_following(&mut self) {
         if self.follows_chip {
-            self.front_end.receive();
+            self.front_end.receive(self.rx_step);
             self.follows_chip = false;
         }
     }
@@ -172,6 +237,15 @@ impl<K, F: FrontEnd> WithFrontEnd<K, F> {
             self.front_end.wake().await;
             self.awake = true;
         }
+    }
+}
+
+impl<K: RxGain, F: FrontEnd> RxGain for WithFrontEnd<K, F> {
+    /// The front end's gain first, and from the chip what that leaves.
+    fn set_rx_gain(&mut self, requested_db: i8) {
+        self.rx_step = self.front_end.levels().rx_step(requested_db);
+        self.chip
+            .set_rx_gain(requested_db.saturating_sub(self.rx_step.gain_db));
     }
 }
 
@@ -229,7 +303,7 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
     async fn set_standby(&mut self) -> Result<(), RadioError> {
         self.stop_following();
         self.chip.set_standby().await?;
-        self.front_end.receive();
+        self.front_end.receive(self.rx_step);
         Ok(())
     }
 
@@ -299,11 +373,11 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
 
     async fn do_rx(&mut self, rx_mode: RxMode) -> Result<(), RadioError> {
         self.stop_following();
-        self.front_end.receive();
+        self.front_end.receive(self.rx_step);
         self.chip.do_rx(rx_mode).await?;
         if matches!(rx_mode, RxMode::DutyCycle(_)) {
             self.follows_chip = true;
-            self.front_end.receive_duty_cycled();
+            self.front_end.receive_duty_cycled(self.rx_step);
         }
         Ok(())
     }
@@ -323,10 +397,10 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
     async fn get_rx_packet_status(&mut self) -> Result<PacketStatus, RadioError> {
         self.stop_following();
         let status = self.chip.get_rx_packet_status().await?;
-        let levels = self.front_end.levels();
+        let step = self.rx_step;
         Ok(PacketStatus {
-            rssi: levels.at_antenna(status.rssi),
-            signal_rssi: status.signal_rssi.map(|rssi| levels.at_antenna(rssi)),
+            rssi: step.at_antenna(status.rssi),
+            signal_rssi: status.signal_rssi.map(|rssi| step.at_antenna(rssi)),
             ..status
         })
     }
@@ -335,12 +409,12 @@ impl<K: RadioKind, F: FrontEnd> RadioKind for WithFrontEnd<K, F> {
     async fn get_rssi(&mut self) -> Result<i16, RadioError> {
         self.stop_following();
         let measured = self.chip.get_rssi().await?;
-        Ok(self.front_end.levels().at_antenna(measured))
+        Ok(self.rx_step.at_antenna(measured))
     }
 
     async fn do_cad(&mut self, mdltn_params: &ModulationParams) -> Result<(), RadioError> {
         self.stop_following();
-        self.front_end.receive();
+        self.front_end.receive(self.rx_step);
         self.chip.do_cad(mdltn_params).await
     }
 
@@ -398,14 +472,16 @@ mod tests {
         }
     }
 
+    const RX: &[RxStep] = &[RxStep::new(0), RxStep::new(23)];
+
     const LEVELS: FrontEndLevels =
-        FrontEndLevels::new(&[at(-9, 43), at(1, 140), at(5, 178), at(22, 290)], 23);
+        FrontEndLevels::new(&[at(-9, 43), at(1, 140), at(5, 178), at(22, 290)], RX);
 
     #[test]
     fn limits_round_up_to_whole_dbm() {
         assert_eq!(LEVELS.min_antenna_dbm(), 5);
         assert_eq!(LEVELS.max_antenna_dbm(), 29);
-        const BELOW_ZERO: FrontEndLevels = FrontEndLevels::new(&[at(-9, -43), at(0, 281)], 0);
+        const BELOW_ZERO: FrontEndLevels = FrontEndLevels::new(&[at(-9, -43), at(0, 281)], RX);
         assert_eq!(BELOW_ZERO.min_antenna_dbm(), -4);
         assert_eq!(BELOW_ZERO.max_antenna_dbm(), 29);
     }
@@ -429,13 +505,52 @@ mod tests {
         assert_eq!(LEVELS.chip_dbm(i32::MIN), -9);
         assert_eq!(LEVELS.chip_dbm(0), -9);
         assert_eq!(LEVELS.chip_dbm(i32::MAX), 22);
-        const ONE_POINT: FrontEndLevels = FrontEndLevels::new(&[at(3, 100)], 0);
+        const ONE_POINT: FrontEndLevels = FrontEndLevels::new(&[at(3, 100)], RX);
         assert_eq!(ONE_POINT.chip_dbm(30), 3);
     }
 
     #[test]
     fn measured_levels_lose_the_amplifier() {
-        assert_eq!(LEVELS.at_antenna(-90), -113);
-        assert_eq!(LEVELS.at_antenna(i16::MIN), i16::MIN);
+        assert_eq!(LEVELS.rx_step(23).at_antenna(-90), -113);
+        assert_eq!(LEVELS.rx_step(23).at_antenna(i16::MIN), i16::MIN);
+        assert_eq!(LEVELS.rx_step(22).at_antenna(-90), -90);
+    }
+
+    /// The runner is given one of the board's gains, but any request has to
+    /// come to the same thing here as it does for the session.
+    #[test]
+    fn a_step_and_the_chip_make_up_the_gain_the_session_chose() {
+        struct Chip(i8);
+        impl RxGain for Chip {
+            fn set_rx_gain(&mut self, requested_db: i8) {
+                self.0 = rx_gain::choose([0, 3], requested_db).unwrap();
+            }
+        }
+        struct Module(&'static FrontEndLevels);
+        impl FrontEnd for Module {
+            fn levels(&self) -> &FrontEndLevels {
+                self.0
+            }
+            async fn wake(&mut self) {}
+            fn sleep(&mut self) {}
+            fn receive(&mut self, _: RxStep) {}
+            fn transmit(&mut self) {}
+        }
+
+        const FIXED: FrontEndLevels = FrontEndLevels::new(&[at(3, 100)], &[RxStep::new(17)]);
+        const CHIP: &[i8] = &[0, 3];
+        const BYPASSED: RxGains = LEVELS.rx_gains(CHIP, &[0, 3, 23, 26], 23);
+        const ALWAYS: RxGains = FIXED.rx_gains(CHIP, &[17, 20], 17);
+        for (levels, gains) in [(&LEVELS, BYPASSED), (&FIXED, ALWAYS)] {
+            let mut radio = WithFrontEnd::new(Chip(3), Module(levels));
+            for requested in i8::MIN..=i8::MAX {
+                radio.set_rx_gain(requested);
+                assert_eq!(
+                    Some(radio.rx_step.gain_db + radio.chip.0),
+                    gains.choose(requested),
+                    "{requested}"
+                );
+            }
+        }
     }
 }

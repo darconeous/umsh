@@ -38,9 +38,11 @@ Id   | Mnemonic              | Commands | Description
 43   | `PROP_PHY_LORA_SW`    | Get, Set | LoRa sync word (16-bit style)
 44   | `PROP_PHY_T_FRAME`    | Get      | Maximum frame airtime in milliseconds
 45   | `PROP_PHY_DUTY_CYCLED_RX` | Get, Set | Sleep between listening windows
+46   | `PROP_PHY_RX_GAIN`    | Get, Set | Receive gain in dB
 4820 | `PROP_PHY_DUTY_NOW`   | Get      | Current duty usage
 4821 | `PROP_PHY_RX_DUTY`    | Get      | Share of the past five minutes others occupied the channel
 4822 | `PROP_PHY_DUTY_LIMIT` | Get, Set | Duty-cycle limit
+4823 | `PROP_PHY_RX_GAINS`   | Get      | Receive-gain settings the device has
 4832 | `PROP_STAT_TX_PACKETS` | Get, Set | Packets transmitted over the air
 4833 | `PROP_STAT_TX_CHANNEL_BUSY` | Get, Set | Transmissions deferred because the channel was busy
 4834 | `PROP_STAT_RX_PACKETS` | Get, Set | Received packets with a UMSH first-octet pattern
@@ -97,7 +99,7 @@ Value is the radio frequency (in kilohertz) of the current channel.
 * Units: dBm
 * Post-Reset Value: Implementation-Specific
 
-Value is the radio transmit power in dBm.
+Value is the transmit power, in dBm, at the antenna port.
 
 A device **MUST** clamp a written value to the range its radio can reach
 rather than rejecting it, and the emitted `CMD_PROP_IS` carries the
@@ -114,7 +116,8 @@ transmit at reads the value it gets back rather than the one it wrote.
 * Unit: dBm (RF Power)
 * Post-Reset Value: Unspecified
 
-Value is the current RSSI (Received Signal Strength Indication) from the radio.
+Value is the signal level the radio currently reports, in dBm, at the antenna
+port.
 This value can be used in energy scans and for determining the ambient noise
 floor for the operating environment.
 
@@ -237,6 +240,36 @@ setting it to `true` fails with `STATUS_INVALID_ARGUMENT`.
 This property is unrelated to `PROP_PHY_DUTY_LIMIT`, which bounds
 transmission, and `PROP_PHY_RX_DUTY`, which measures how busy the channel is.
 
+### PROP 46: `PROP_PHY_RX_GAIN` {#prop-phy-rx-gain}
+
+* Type: Single-Value, Read-Write
+* Asynchronous Updates: No
+* Required: Optional; a device without it returns `STATUS_PROP_NOT_FOUND`
+* Scope: NLI
+* Value Type: INT8
+* Units: dB
+* Post-Reset Value: Implementation-Specific
+
+Value is the receive gain in use, relative to the radio chip alone in its
+normal receive mode. The gain can come from an amplifier ahead of the chip,
+from a boosted mode of the chip's own, or from both.
+
+A device has the settings [`PROP_PHY_RX_GAINS`](#prop-phy-rx-gains) lists. It
+**MUST NOT** refuse a written value for not being one of them: it selects the
+highest setting that does not exceed the value, or the lowest setting if they
+all do. The emitted `CMD_PROP_IS` carries the setting selected.
+
+A write of an empty value returns it to the device's default; a read always
+reports the setting in use.
+
+The figures are nominal. They order the settings and identify them; the
+difference between two is not the difference in the weakest signal the device
+can receive. More gain uses more power, and can make reception worse near
+strong transmitters.
+
+The setting applies whenever the radio receives, including when it senses the
+channel before transmitting.
+
 ### PROP 4820: `PROP_PHY_DUTY_NOW` {#prop-phy-duty-now}
 
 * Type: Single-Value, Read-Only
@@ -300,6 +333,22 @@ Value | Percentage
 6553  | 10%
 655   | 1%
 65    | 0.1%
+
+### PROP 4823: `PROP_PHY_RX_GAINS` {#prop-phy-rx-gains}
+
+* Type: Single-Value, Read-Only
+* Asynchronous Updates: No
+* Required: With [`PROP_PHY_RX_GAIN`](#prop-phy-rx-gain)
+* Value Type: Ordered array of INT8
+* Units: dB
+* Post-Reset Value: Fixed by the device
+
+The gain settings the device has, in strictly ascending order, with no count or
+per-setting prefix. The list is never empty. The value of `PROP_PHY_RX_GAIN` is
+always one of them, and the radio can receive at every one.
+
+A device **SHOULD** keep a setting's figure the same from one firmware version
+to the next, since saved values name settings by it.
 
 ## Statistics
 

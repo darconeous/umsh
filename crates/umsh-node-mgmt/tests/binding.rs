@@ -21,8 +21,8 @@ use umsh_ulcp::ids::prop;
 use umsh_ulcp::status::Status;
 use umsh_ulcp::{frame, pui};
 use umsh_ulcp_device::{
-    AlertConfig, BatteryFields, DutyLedger, Effect, GnssConfig, MULTI_MAX, RadioSettings, Session,
-    SessionConfig, TimeConfig,
+    AlertConfig, BatteryFields, DutyLedger, Effect, GnssConfig, MULTI_MAX, RadioSettings, RxGains,
+    Session, SessionConfig, TimeConfig,
 };
 
 /// What one Node Management payload carries on this simulated link,
@@ -79,6 +79,7 @@ impl<const PAYLOAD: usize> Device<PAYLOAD> {
             sync_word: 0x1424,
             min_tx_power_dbm: -9,
             max_tx_power_dbm: 22,
+            rx_gains: RxGains::NONE,
             freq_khz_min: 150_000,
             freq_khz_max: 960_000,
             defaults: RadioSettings {
@@ -89,6 +90,7 @@ impl<const PAYLOAD: usize> Device<PAYLOAD> {
                 cr_denom: 5,
                 tx_power_dbm: 14,
                 duty_cycled_rx: false,
+                rx_gain_db: None,
             },
             default_duty_limit: 0xFFFF,
             duty: Box::leak(Box::new(DutyLedger::new())),

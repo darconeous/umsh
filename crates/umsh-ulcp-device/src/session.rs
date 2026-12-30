@@ -56,6 +56,7 @@ use umsh_ulcp::meta::{
     self, BufferedRxMeta, RX_FLAG_ACKED, RX_FLAG_BUFFERED, RX_FLAG_SELF_TX, RxMeta, TxCca, TxMeta,
 };
 use umsh_ulcp::pui;
+pub use umsh_ulcp::rx_gain::RxGains;
 use umsh_ulcp::sint;
 use umsh_ulcp::stats::{Counter, StatsLedger};
 use umsh_ulcp::wifi;
@@ -88,6 +89,10 @@ pub const TEMPERATURE_NAMES_MAX: usize = 272;
 const PROP_BUF: usize = MAX_PEER_KEYS * items::PUBLIC_KEY_LEN + 16;
 const _: () = assert!(TEMPERATURE_NAMES_MAX <= PROP_BUF);
 
+/// The longest value an empty write answers with, where that returns a
+/// property to a default: `PROP_LAN_BEARER_GROUP`'s.
+const DEFAULT_REPORTED_MAX: usize = umsh_ulcp::lan::GROUP_LEN;
+
 /// Radio configuration owned by the session and pushed to the radio
 /// via [`Effect::ApplyRadio`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +105,10 @@ pub struct RadioSettings {
     pub tx_power_dbm: i8,
     /// `PROP_PHY_DUTY_CYCLED_RX`.
     pub duty_cycled_rx: bool,
+    /// The chosen `PROP_PHY_RX_GAIN`, or `None` for the board's default,
+    /// [`SessionConfig::rx_gains`]'s. In an [`Effect::ApplyRadio`] it is the
+    /// gain to use, and `None` only where the board has no such property.
+    pub rx_gain_db: Option<i8>,
 }
 
 /// Transmit power selection for one pending transmit.
@@ -322,6 +331,9 @@ pub struct SessionConfig {
     pub min_tx_power_dbm: i8,
     /// Highest transmit power the radio supports, in dBm.
     pub max_tx_power_dbm: i8,
+    /// `PROP_PHY_RX_GAINS`, and which of them is the default.
+    /// [`RxGains::NONE`]: neither receive-gain property exists.
+    pub rx_gains: RxGains,
     /// Tunable frequency range in kHz, inclusive.
     pub freq_khz_min: u32,
     pub freq_khz_max: u32,
@@ -2970,8 +2982,8 @@ impl HostDomain {
 /// [`Session::encode_snapshot`]); sized for every table at capacity
 /// with headroom for future properties.
 ///
-/// With every property at its largest this encodes to at most 1968
-/// octets, or 2924 with Wi-Fi and the bridge client, option framing
+/// With every property at its largest this encodes to at most 1970
+/// octets, or 2926 with Wi-Fi and the bridge client, option framing
 /// included (`snapshot_at_capacity_fits_the_buffer` checks the fit); the
 /// rest is headroom for properties not yet allocated. A snapshot that did
 /// not fit could not be saved at all. A persisted table of public
@@ -3078,6 +3090,7 @@ const SAVED_SCHEMA: &[SavedProperty] = &[
     saved(prop::PHY_LORA_SF, ApplyPhase::Config, false),
     saved(prop::PHY_LORA_CR, ApplyPhase::Config, false),
     saved(prop::PHY_DUTY_CYCLED_RX, ApplyPhase::Config, false),
+    saved(prop::PHY_RX_GAIN, ApplyPhase::Config, false),
     saved(prop::DEV_KEY, ApplyPhase::Keys, false),
     saved(prop::DEV_GROUP_KEYS, ApplyPhase::Keys, true),
     saved(prop::DEV_PEERS, ApplyPhase::Keys, true),
@@ -3530,6 +3543,12 @@ impl SavedState {
             prop::PHY_LORA_SF => encoder.put(number, &[self.settings.sf]),
             prop::PHY_LORA_CR => encoder.put(number, &[self.settings.cr_denom]),
             prop::PHY_DUTY_CYCLED_RX => encoder.put(number, &[self.settings.duty_cycled_rx as u8]),
+            // An unchosen gain is left out, so that it restores as unchosen
+            // and follows whatever default the firmware has.
+            prop::PHY_RX_GAIN => match self.settings.rx_gain_db {
+                Some(db) => encoder.put(number, &[db as u8]),
+                None => Ok(()),
+            },
             // Group-key options carry the key itself, not the derived
             // short group ID the GET form reports: a snapshot has to
             // restore the device to working order, and the digest form
@@ -3804,6 +3823,11 @@ impl SavedState {
             prop::PHY_DUTY_CYCLED_RX => {
                 self.settings.duty_cycled_rx =
                     validate_duty_cycled_rx(config, value).map_err(invalid)?
+            }
+            // Like transmit power, onto the settings of whatever radio this
+            // is; one with none keeps nothing.
+            prop::PHY_RX_GAIN => {
+                self.settings.rx_gain_db = select_rx_gain(config, value).map_err(invalid)?
             }
             prop::DEV_KEY => {
                 self.dev_key = Some(value.try_into().map_err(|_| Unheld)?);
@@ -4980,11 +5004,20 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         )
     }
 
+    /// The receive gain in use, or `None` where there is none to choose.
+    fn rx_gain_db(&self) -> Option<i8> {
+        let default = self.config.rx_gains.default_db()?;
+        Some(self.device.settings.rx_gain_db.unwrap_or(default))
+    }
+
     /// Build the [`Effect::ApplyRadio`] for the current settings,
     /// mirroring the modulation into the shared duty ledger so every
     /// radio client prices airtime against what is actually on the air.
     fn apply_radio(&self) -> Effect {
-        let settings = self.device.settings;
+        let settings = RadioSettings {
+            rx_gain_db: self.rx_gain_db(),
+            ..self.device.settings
+        };
         self.config.duty.set_phy(
             settings.sf,
             settings.bw_hz,
@@ -5033,6 +5066,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     prop::PHY_LORA_CR => self.device.settings.cr_denom = saved.settings.cr_denom,
                     prop::PHY_DUTY_CYCLED_RX => {
                         self.device.settings.duty_cycled_rx = saved.settings.duty_cycled_rx
+                    }
+                    prop::PHY_RX_GAIN => {
+                        self.device.settings.rx_gain_db = saved.settings.rx_gain_db
                     }
                     // Kept by the device's own store instead, and left as
                     // they are.
@@ -6714,7 +6750,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                                 // response, so a sequence that runs out
                                 // of room stops rather than applying a
                                 // write it cannot report.
-                                match frame::entry_len(entry.key, entry.value.len()) {
+                                let reported = match entry.value.len() {
+                                    0 => DEFAULT_REPORTED_MAX,
+                                    len => len,
+                                };
+                                match frame::entry_len(entry.key, reported) {
                                     Some(needed) if needed <= state.room() => {
                                         value[..entry.value.len()].copy_from_slice(entry.value);
                                         Some((entry.key, entry.value.len()))
@@ -9326,6 +9366,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 self.device.settings.duty_cycled_rx = validate_duty_cycled_rx(&self.config, value)?;
                 Ok(true)
             }
+            prop::PHY_RX_GAIN if self.rx_gain_db().is_some() => {
+                self.device.settings.rx_gain_db = select_rx_gain(&self.config, value)?;
+                Ok(true)
+            }
+            prop::PHY_RX_GAINS if self.rx_gain_db().is_some() => Err(Status::INVALID_ARGUMENT),
             prop::PHY_LORA_SW => {
                 // v0: the sync word is fixed at build time; accept only
                 // a write of the same value.
@@ -10795,6 +10840,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if matches!(key, prop::TEMPERATURES | prop::TEMPERATURE_NAMES) {
             return self.config.temperatures;
         }
+        if matches!(key, prop::PHY_RX_GAIN | prop::PHY_RX_GAINS) {
+            return self.rx_gain_db().is_some();
+        }
         if key == prop::ILLUMINANCE {
             return self.config.illuminance;
         }
@@ -11065,6 +11113,17 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             prop::PHY_DUTY_CYCLED_RX => {
                 out[0] = self.device.settings.duty_cycled_rx as u8;
                 1
+            }
+            prop::PHY_RX_GAIN if self.rx_gain_db().is_some() => {
+                out[0] = self.rx_gain_db().unwrap_or_default() as u8;
+                1
+            }
+            prop::PHY_RX_GAINS if self.rx_gain_db().is_some() => {
+                let gains = self.config.rx_gains.settings();
+                for (byte, &db) in out.iter_mut().zip(gains) {
+                    *byte = db as u8;
+                }
+                gains.len()
             }
             prop::PHY_MTU => put(out, &self.config.mtu.to_le_bytes()),
             prop::PHY_T_FRAME => put(
@@ -11876,6 +11935,15 @@ fn clamp_tx_power(config: &SessionConfig, value: &[u8]) -> Result<i8, Status> {
     Ok(parse_i8(value)?.clamp(config.min_tx_power_dbm, config.max_tx_power_dbm))
 }
 
+/// The gain a write chooses: the setting it selects, or `None`, the
+/// board's default, for an empty one. Only the width is an error.
+fn select_rx_gain(config: &SessionConfig, value: &[u8]) -> Result<Option<i8>, Status> {
+    match value {
+        [] => Ok(None),
+        _ => Ok(config.rx_gains.choose(parse_i8(value)?)),
+    }
+}
+
 /// Refuse to duty-cycle RX on a radio that cannot.
 fn validate_duty_cycled_rx(config: &SessionConfig, value: &[u8]) -> Result<bool, Status> {
     match parse_bool(value)? {
@@ -12052,6 +12120,7 @@ mod tests {
             sync_word: 0x1424,
             min_tx_power_dbm: -9,
             max_tx_power_dbm: 22,
+            rx_gains: RxGains::new(&[0, 3, 23, 26], 23),
             freq_khz_min: 150_000,
             freq_khz_max: 960_000,
             defaults: RadioSettings {
@@ -12062,6 +12131,7 @@ mod tests {
                 cr_denom: 5,
                 tx_power_dbm: 14,
                 duty_cycled_rx: true,
+                rx_gain_db: None,
             },
             default_duty_limit: 0xFFFF,
             // Each test session gets its own leaked ledger so parallel
@@ -12832,6 +12902,25 @@ mod tests {
         // values they had.
         assert_eq!(get(&mut session, prop::PHY_TX_POWER), vec![14]);
         assert_eq!(get(&mut session, prop::PHY_LORA_CR), vec![5]);
+    }
+
+    /// An empty write can report a value, the default it returns to.
+    #[test]
+    fn multi_set_leaves_room_for_the_default_an_empty_write_reports() {
+        let mut session = test_session();
+        set(&mut session, prop::PHY_RX_GAIN, &[26]);
+        let mut buf = [0u8; 32];
+        let entries: [(u32, &[u8]); 2] = [(prop::PHY_TX_POWER, &[9]), (prop::PHY_RX_GAIN, &[])];
+        let len = frame::prop_multi_set(&mut buf, 6, &entries).unwrap();
+        let power = frame::entry_len(prop::PHY_TX_POWER, 1).unwrap();
+        // Room for the entry as it was written, and not for its answer.
+        let budget = 2 + power + frame::entry_len(prop::PHY_RX_GAIN, 0).unwrap();
+        let (_, reply, _) = multi_budgeted(&mut session, &buf[..len], 0, budget);
+        assert_eq!(reply.len(), 1);
+        assert_eq!(get(&mut session, prop::PHY_RX_GAIN), [26]);
+
+        let (_, reply, _) = multi(&mut session, &buf[..len], 0);
+        assert_eq!(reply[1], (prop::PHY_RX_GAIN, vec![23]));
     }
 
     /// A read that overruns its budget comes back short rather than
@@ -15920,6 +16009,102 @@ mod tests {
             );
             assert_eq!(get(&mut session, prop::PHY_TX_POWER), [expected as u8]);
         }
+    }
+
+    fn gains(rx_gains: RxGains) -> TestSession {
+        let config = SessionConfig {
+            rx_gains,
+            ..test_config()
+        };
+        let mut session = Session::new(config, Status::RESET_POWER_ON, test_engine());
+        session.attach(true);
+        session
+    }
+
+    fn applied_rx_gain(effect: Option<Effect>) -> Option<i8> {
+        let Some(Effect::ApplyRadio(settings)) = effect else {
+            panic!("expected ApplyRadio, got {effect:?}");
+        };
+        settings.rx_gain_db
+    }
+
+    /// The test radio has 0, 3, 23, and 26 dB, and starts with 23.
+    #[test]
+    fn rx_gain_selects_one_of_the_radios_settings() {
+        let mut session = test_session();
+        assert_eq!(get(&mut session, prop::PHY_RX_GAINS), [0, 3, 23, 26]);
+        assert_eq!(get(&mut session, prop::PHY_RX_GAIN), [23]);
+        for (requested, selected) in [
+            (&[-128i8 as u8][..], 0),
+            (&[2], 0),
+            (&[22], 3),
+            (&[23], 23),
+            (&[127], 26),
+            (&[], 23),
+        ] {
+            let (emitted, effect) = set(&mut session, prop::PHY_RX_GAIN, requested);
+            let (_, key, value) = parse_prop_is(&emitted[0]);
+            assert_eq!((key, value), (prop::PHY_RX_GAIN, vec![selected as u8]));
+            assert_eq!(applied_rx_gain(effect), Some(selected), "{requested:?}");
+            assert_eq!(get(&mut session, prop::PHY_RX_GAIN), [selected as u8]);
+        }
+
+        let (emitted, effect) = set(&mut session, prop::PHY_RX_GAIN, &[0, 0]);
+        assert!(effect.is_none());
+        expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
+        let (emitted, effect) = set(&mut session, prop::PHY_RX_GAINS, &[0]);
+        assert!(effect.is_none());
+        expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
+    }
+
+    /// A chosen gain is saved, even one that is the default already. An
+    /// unchosen one is not, so that it follows the firmware's default.
+    #[test]
+    fn only_a_chosen_rx_gain_is_saved() {
+        const OTHER: RxGains = RxGains::new(&[0, 2, 17], 2);
+        for (written, here, elsewhere) in [
+            (None, 23, 2),
+            (Some(&[23][..]), 23, 17),
+            (Some(&[3]), 3, 2),
+            (Some(&[]), 23, 2),
+        ] {
+            let mut session = test_session();
+            if let Some(value) = written {
+                set(&mut session, prop::PHY_RX_GAIN, &[26]);
+                set(&mut session, prop::PHY_RX_GAIN, value);
+            }
+            let mut bytes = [0u8; SNAPSHOT_MAX];
+            let len = session.encode_snapshot(&mut bytes).unwrap();
+            for (mut booted, gain) in [(test_session(), here), (gains(OTHER), elsewhere)] {
+                let effect = booted.restore_at_boot(&bytes[..len]).unwrap();
+                assert_eq!(applied_rx_gain(Some(effect)), Some(gain), "{written:?}");
+                assert_eq!(booted.saved.as_ref().unwrap().skipped, 0);
+            }
+        }
+    }
+
+    /// A radio with nothing to choose has neither property, and passes over
+    /// a gain saved by one that had.
+    #[test]
+    fn a_fixed_rx_gain_is_no_property() {
+        let mut chosen = test_session();
+        set(&mut chosen, prop::PHY_RX_GAIN, &[3]);
+        let mut bytes = [0u8; SNAPSHOT_MAX];
+        let len = chosen.encode_snapshot(&mut bytes).unwrap();
+
+        let mut session = gains(RxGains::NONE);
+        let effect = session.restore_at_boot(&bytes[..len]).unwrap();
+        assert_eq!(applied_rx_gain(Some(effect)), None);
+        assert_eq!(session.saved.as_ref().unwrap().skipped, 0);
+        for key in [prop::PHY_RX_GAIN, prop::PHY_RX_GAINS] {
+            let (emitted, effect) = set(&mut session, key, &[3]);
+            assert!(effect.is_none());
+            expect_status(&emitted[0], 2, Status::PROP_NOT_FOUND);
+        }
+        let len = session.encode_snapshot(&mut bytes).unwrap();
+        let mut restored = test_session();
+        let effect = restored.restore_at_boot(&bytes[..len]).unwrap();
+        assert_eq!(applied_rx_gain(Some(effect)), Some(23));
     }
 
     /// On after a reset wherever the radio can do it, and saved.
@@ -19910,7 +20095,8 @@ mod tests {
         .encode(&mut v6)
         .unwrap();
         for (key, value) in [
-            (prop::IDENT_ROLE, &[1][..]),
+            (prop::PHY_RX_GAIN, &[3][..]),
+            (prop::IDENT_ROLE, &[1]),
             (prop::MAC_REPEATER_DEFAULT_REGION, &[0x78, 0x53]),
             (prop::MAC_REPEATER_MIN_RSSI, &(-90i16).to_le_bytes()),
             (prop::MAC_REPEATER_MIN_SNR, &[5]),

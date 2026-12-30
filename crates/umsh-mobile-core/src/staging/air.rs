@@ -50,7 +50,7 @@ use umsh_ulcp_device::{Effect, MULTI_MAX, TxOutcome};
 use umsh_ulcp_simdev::driven::{self, HOST_EVENT_DEPTH, Heard, HostEvent, Medium, WireSink};
 use umsh_ulcp_simdev::soft::{DeviceSession, SoftDevice, SoftPlatform};
 use umsh_ulcp_simdev::{
-    BatteryFields, DutyLedger, GnssConfig, RadioRxInfo, RadioSettings, SessionConfig,
+    BatteryFields, DutyLedger, GnssConfig, RadioRxInfo, RadioSettings, RxGains, SessionConfig,
     SimulatedPlatform, TimeConfig, WifiConfig,
 };
 
@@ -682,6 +682,7 @@ fn radio_config() -> SessionConfig {
         sync_word: profiles::DEFAULT.sync_word,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::new(&[0, 3, 23, 26], 23),
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -692,6 +693,7 @@ fn radio_config() -> SessionConfig {
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
             duty_cycled_rx: true,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         // One ledger per air, for as long as the process runs.

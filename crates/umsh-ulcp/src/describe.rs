@@ -36,6 +36,7 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::PHY_LORA_SW => "PROP_PHY_LORA_SW",
         prop::PHY_T_FRAME => "PROP_PHY_T_FRAME",
         prop::PHY_DUTY_CYCLED_RX => "PROP_PHY_DUTY_CYCLED_RX",
+        prop::PHY_RX_GAIN => "PROP_PHY_RX_GAIN",
         prop::MAC_PROMISCUOUS => "PROP_MAC_PROMISCUOUS",
         prop::MAC_BACKHAUL => "PROP_MAC_BACKHAUL",
         prop::NODE_MSG_LISTEN => "PROP_NODE_MSG_LISTEN",
@@ -103,6 +104,7 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::PHY_DUTY_NOW => "PROP_PHY_DUTY_NOW",
         prop::PHY_RX_DUTY => "PROP_PHY_RX_DUTY",
         prop::PHY_DUTY_LIMIT => "PROP_PHY_DUTY_LIMIT",
+        prop::PHY_RX_GAINS => "PROP_PHY_RX_GAINS",
         prop::STAT_TX_PACKETS => "PROP_STAT_TX_PACKETS",
         prop::STAT_TX_CHANNEL_BUSY => "PROP_STAT_TX_CHANNEL_BUSY",
         prop::STAT_RX_PACKETS => "PROP_STAT_RX_PACKETS",
@@ -218,6 +220,7 @@ pub const PROPERTIES: &[u32] = &[
     prop::PHY_LORA_SW,
     prop::PHY_T_FRAME,
     prop::PHY_DUTY_CYCLED_RX,
+    prop::PHY_RX_GAIN,
     prop::MAC_PROMISCUOUS,
     prop::MAC_BACKHAUL,
     prop::NODE_MSG_LISTEN,
@@ -282,6 +285,7 @@ pub const PROPERTIES: &[u32] = &[
     prop::PHY_DUTY_NOW,
     prop::PHY_RX_DUTY,
     prop::PHY_DUTY_LIMIT,
+    prop::PHY_RX_GAINS,
     prop::STAT_TX_PACKETS,
     prop::STAT_TX_CHANNEL_BUSY,
     prop::STAT_RX_PACKETS,
@@ -418,7 +422,7 @@ pub const fn property_type(key: u32) -> Option<PropertyType> {
         // Tables of bus and device items, decoded by `i2c::buses` and
         // `i2c::devices`.
         prop::I2C_BUSES | prop::I2C_DEVICES => Bytes,
-        prop::TEMPERATURES | prop::TEMPERATURE_NAMES => Bytes,
+        prop::TEMPERATURES | prop::TEMPERATURE_NAMES | prop::PHY_RX_GAINS => Bytes,
         // A reset code, then optionally text; the code is what a scalar
         // reading shows.
         prop::LAST_STATUS | prop::RESET_REASON => Status,
@@ -431,7 +435,7 @@ pub const fn property_type(key: u32) -> Option<PropertyType> {
         prop::UPTIME => U32,
         prop::PHY_ENABLED | prop::PHY_DUTY_CYCLED_RX => Bool,
         prop::PHY_FREQ => U32,
-        prop::PHY_TX_POWER | prop::PHY_RSSI => I8,
+        prop::PHY_TX_POWER | prop::PHY_RX_GAIN | prop::PHY_RSSI => I8,
         prop::PHY_LORA_BW | prop::PHY_T_FRAME => U32,
         prop::PHY_LORA_SF | prop::PHY_LORA_CR => U8,
         prop::PHY_MTU | prop::PHY_LORA_SW => U16,

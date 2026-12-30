@@ -32,7 +32,9 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use umsh_ulcp::meta::RxMeta;
 use umsh_ulcp::profiles;
-use umsh_ulcp_simdev::{DutyLedger, RadioRxInfo, RadioSettings, SessionConfig, SimulatedDevice};
+use umsh_ulcp_simdev::{
+    DutyLedger, RadioRxInfo, RadioSettings, RxGains, SessionConfig, SimulatedDevice,
+};
 
 use crate::config::HostEntry;
 use crate::iface::{Ingress, Interface, InterfaceId};
@@ -86,6 +88,7 @@ fn session_config() -> SessionConfig {
         sync_word: profiles::DEFAULT.sync_word,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::NONE,
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -96,6 +99,7 @@ fn session_config() -> SessionConfig {
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
             duty_cycled_rx: false,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         duty: Box::leak(Box::new(DutyLedger::new())),

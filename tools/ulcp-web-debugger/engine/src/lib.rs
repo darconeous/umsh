@@ -28,8 +28,8 @@ pub use umsh_ulcp_simdev::SimulatedDevice;
 pub fn web_sim_config() -> umsh_ulcp_simdev::SessionConfig {
     use umsh_ulcp::profiles;
     use umsh_ulcp_simdev::{
-        AlertConfig, BatteryFields, DutyLedger, GnssConfig, IpConfig, RadioSettings, SessionConfig,
-        TimeConfig, WifiConfig,
+        AlertConfig, BatteryFields, DutyLedger, GnssConfig, IpConfig, RadioSettings, RxGains,
+        SessionConfig, TimeConfig, WifiConfig,
     };
     SessionConfig {
         dev_version: "umsh-web-sim/0.1",
@@ -44,6 +44,7 @@ pub fn web_sim_config() -> umsh_ulcp_simdev::SessionConfig {
         sync_word: profiles::DEFAULT.sync_word,
         min_tx_power_dbm: -9,
         max_tx_power_dbm: 22,
+        rx_gains: RxGains::new(&[0, 3, 23, 26], 23),
         freq_khz_min: 150_000,
         freq_khz_max: 960_000,
         defaults: RadioSettings {
@@ -54,6 +55,7 @@ pub fn web_sim_config() -> umsh_ulcp_simdev::SessionConfig {
             cr_denom: profiles::DEFAULT.cr_denom,
             tx_power_dbm: profiles::DEFAULT_TX_POWER_DBM,
             duty_cycled_rx: false,
+            rx_gain_db: None,
         },
         default_duty_limit: 0xFFFF,
         duty: Box::leak(Box::new(DutyLedger::new())),
@@ -362,6 +364,26 @@ const PROPERTY_SPECS: &[PropertySpec] = &[
         true,
         "integer",
         Some("dBm"),
+        None,
+    ),
+    spec(
+        prop::PHY_RX_GAIN,
+        "Radio",
+        "Receive gain; empty for the device's default",
+        true,
+        true,
+        "integer",
+        Some("dB"),
+        None,
+    ),
+    spec(
+        prop::PHY_RX_GAINS,
+        "Radio",
+        "Receive gain settings",
+        true,
+        false,
+        "none",
+        Some("dB"),
         None,
     ),
     spec(
@@ -1916,6 +1938,11 @@ fn decode_property(key: u32, value: &[u8]) -> Option<DecodedValue> {
         prop::PHY_TX_POWER | prop::PHY_RSSI if value.len() == 1 => {
             ("dbm", format!("{} dBm", value[0] as i8))
         }
+        prop::PHY_RX_GAIN if value.len() == 1 => ("db", format!("{} dB", value[0] as i8)),
+        prop::PHY_RX_GAINS if !value.is_empty() => {
+            let gains = umsh_ulcp::rx_gain::decode(value).map(|db| db.to_string());
+            ("db_list", format!("{} dB", display_list(gains.collect())))
+        }
         prop::PHY_LORA_SF | prop::PHY_LORA_CR if value.len() == 1 => {
             ("uint8", value[0].to_string())
         }
@@ -2054,7 +2081,9 @@ fn editable_property_text(key: u32, value: &[u8]) -> Option<String> {
         }
         prop::TZ_RULE => String::from_utf8(value.to_vec()).ok(),
         prop::GNSS_IDENT_PRECISION if value.len() == 1 => Some(value[0].to_string()),
-        prop::PHY_TX_POWER if value.len() == 1 => Some((value[0] as i8).to_string()),
+        prop::PHY_TX_POWER | prop::PHY_RX_GAIN if value.len() == 1 => {
+            Some((value[0] as i8).to_string())
+        }
         prop::PHY_LORA_SF | prop::PHY_LORA_CR if value.len() == 1 => Some(value[0].to_string()),
         prop::PHY_MTU | prop::HOST_RX_QUEUE_CAPACITY | prop::PHY_DUTY_LIMIT if value.len() == 2 => {
             Some(u16::from_le_bytes(value.try_into().ok()?).to_string())
@@ -2125,6 +2154,14 @@ fn encode_property_text(key: u32, value: &str) -> Result<Vec<u8>, String> {
         prop::PHY_TX_POWER => Ok(vec![
             parse_integer::<i8>(value, "an 8-bit signed integer")? as u8
         ]),
+        // An empty write returns the gain to the device's default.
+        prop::PHY_RX_GAIN if value.is_empty() => Ok(Vec::new()),
+        prop::PHY_RX_GAIN => {
+            Ok(vec![
+                parse_integer::<i8>(value, "a gain in dB, or empty for the device's default")?
+                    as u8,
+            ])
+        }
         prop::PHY_LORA_SF | prop::PHY_LORA_CR => Ok(vec![parse_integer::<u8>(
             value,
             "an 8-bit unsigned integer",
@@ -2630,6 +2667,36 @@ mod tests {
     }
 
     #[test]
+    fn receive_gain_reads_and_writes_as_signed_decibels() {
+        assert_eq!(
+            decode_property(prop::PHY_RX_GAIN, &[0xFE]),
+            Some(DecodedValue {
+                kind: "db",
+                display: "-2 dB".into(),
+                edit: Some("-2".into()),
+            })
+        );
+        assert_eq!(
+            decode_property(prop::PHY_RX_GAINS, &[0xFE, 3, 23, 26]),
+            Some(DecodedValue {
+                kind: "db_list",
+                display: "-2, 3, 23, 26 dB".into(),
+                edit: None,
+            })
+        );
+        assert_eq!(
+            encode_property_text(prop::PHY_RX_GAIN, "-2").unwrap(),
+            [0xFE]
+        );
+        assert!(
+            encode_property_text(prop::PHY_RX_GAIN, "")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(encode_property_text(prop::PHY_RX_GAIN, "128").is_err());
+    }
+
+    #[test]
     fn battery_snapshots_decode_to_distinct_presentations() {
         // The empty value: battery powered, reporting unsupported.
         assert_eq!(
@@ -3063,5 +3130,43 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[cfg(feature = "sim-device")]
+    #[test]
+    fn an_edited_receive_gain_shows_the_setting_selected() {
+        let mut engine = DebuggerEngine::default();
+        let mut device = SimulatedDevice::new(crate::web_sim_config());
+        device.attach();
+        engine.tick(1_000);
+        engine.attach().unwrap();
+        // The last value shown for the gain, once `engine` has been answered.
+        let exchange = |engine: &mut DebuggerEngine, device: &mut SimulatedDevice| {
+            while let Some(wire) = engine.take_outbound() {
+                device.ingest(&wire, 1_000).unwrap();
+                while let Some(response) = device.take_outbound() {
+                    engine.ingest(&response);
+                }
+            }
+            std::iter::from_fn(|| engine.take_event())
+                .filter_map(|event| match event {
+                    Event::Property {
+                        key: prop::PHY_RX_GAIN,
+                        decoded: Some(decoded),
+                        ..
+                    } => Some(decoded.display),
+                    _ => None,
+                })
+                .last()
+        };
+        assert_eq!(exchange(&mut engine, &mut device).as_deref(), Some("23 dB"));
+        for (text, shown) in [("25", "23 dB"), ("3", "3 dB"), ("", "23 dB")] {
+            engine.prop_set_text(prop::PHY_RX_GAIN, text).unwrap();
+            assert_eq!(
+                exchange(&mut engine, &mut device).as_deref(),
+                Some(shown),
+                "{text:?}"
+            );
+        }
     }
 }

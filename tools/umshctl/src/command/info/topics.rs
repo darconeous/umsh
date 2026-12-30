@@ -456,6 +456,8 @@ fn radio_keys(ctx: &Context) -> Vec<u32> {
         prop::PHY_TX_POWER,
         prop::PHY_MTU,
         prop::PHY_T_FRAME,
+        prop::PHY_RX_GAIN,
+        prop::PHY_RX_GAINS,
         prop::PHY_DUTY_CYCLED_RX,
     ];
     if ctx.has(cap::PHY_LORA) {
@@ -502,6 +504,13 @@ fn render_radio(set: &PropSet, _ctx: &Context) -> Vec<Line> {
     if let Some(dbm) = set.i8(prop::PHY_TX_POWER) {
         lines.push(("tx power".into(), format!("{dbm} dBm")));
     }
+    if let Some(db) = set.i8(prop::PHY_RX_GAIN) {
+        let of = match set.non_empty(prop::PHY_RX_GAINS) {
+            Some(gains) => format!(" (of {})", rx_gains(gains, ", ")),
+            None => String::new(),
+        };
+        lines.push(("rx gain".into(), format!("{db} dB{of}")));
+    }
     if let Some(mtu) = set.u16(prop::PHY_MTU) {
         lines.push(("mtu".into(), format!("{mtu} bytes")));
     }
@@ -545,6 +554,12 @@ fn env_radio(set: &PropSet, _ctx: &Context) -> Vec<Line> {
     if let Some(dbm) = set.i8(prop::PHY_TX_POWER) {
         env.push(("TX_DBM".into(), dbm.to_string()));
     }
+    if let Some(db) = set.i8(prop::PHY_RX_GAIN) {
+        env.push(("RX_GAIN_DB".into(), db.to_string()));
+    }
+    if let Some(gains) = set.bytes(prop::PHY_RX_GAINS) {
+        env.push(("RX_GAINS_DB".into(), rx_gains(gains, " ")));
+    }
     if let Some(on) = set.bool(prop::PHY_DUTY_CYCLED_RX) {
         env.push(("DUTY_CYCLED_RX".into(), bit(on)));
     }
@@ -565,6 +580,14 @@ fn env_radio(set: &PropSet, _ctx: &Context) -> Vec<Line> {
         ));
     }
     env
+}
+
+/// The settings in a `PROP_PHY_RX_GAINS` value, as numbers.
+pub(crate) fn rx_gains(value: &[u8], separator: &str) -> String {
+    umsh::ulcp_wire::rx_gain::decode(value)
+        .map(|db| db.to_string())
+        .collect::<Vec<_>>()
+        .join(separator)
 }
 
 fn duty_limit(raw: u16) -> String {
