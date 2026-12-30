@@ -5891,7 +5891,7 @@ mod firmware {
         // Three more control lines that drive real loads. Same argument as
         // the divider gate above: a tri-stated gate is not a gate that is
         // provably off, and driven levels are retained through System OFF.
-        drive_pin_low(Port::P1, 8); // RXEN, active-high → LNA unbiased
+        drive_pin_low(Port::P1, 8); // RXEN, the RF switch's receive side
         drive_pin_low(Port::P1, 1); // user LED, active-high
         drive_pin_low(Port::P1, 0); // piezo
 
@@ -6948,9 +6948,8 @@ mod firmware {
             let radio_rst = Output::new(p.P1_07, Level::High, OutputDrive::Standard);
             let radio_dio1 = Input::new(p.P0_07, Pull::None);
             let radio_busy = Input::new(p.P1_10, Pull::None);
-            // RXEN clamped low at construction (safety contract). Holding
-            // the external LNA biased through a +22 dBm transmit is the
-            // one way firmware can damage this board.
+            // The receive side of the module's RF switch; DIO2 drives the
+            // transmit side. Only the driver raises it, to receive.
             let radio_rxen = Output::new(p.P1_08, Level::Low, OutputDrive::Standard);
 
             let iv = GenericSx126xInterfaceVariant::new(

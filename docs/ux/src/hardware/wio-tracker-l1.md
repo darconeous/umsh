@@ -128,9 +128,9 @@ The four-second hold passes through regardless of display state—a dark board
 still has to be switchable off. The board blanks the OLED, waits for the Back
 button to be released (it is also the wake pin, and arming wake under a held
 button would power straight back on), holds the radio in reset, drives the
-battery divider gate off, tri-states the remaining peripheral signal pins
-(including RXEN, so the external LNA is left unbiased), and enters System OFF
-with the Back button armed as the wake source. A later press of that button
+battery divider gate and RXEN—the receive side of the radio module's antenna
+switch—low, tri-states the remaining peripheral signal pins, and enters System
+OFF with the Back button armed as the wake source. A later press of that button
 powers it back on; the pad does not wake it, which is the same one control the
 board offers when the panel is dark.
 
