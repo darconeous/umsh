@@ -55,6 +55,7 @@ import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.Lengths
 import com.voria.umsh.designsystem.ListJoin
 import com.voria.umsh.designsystem.LocalWindowOverride
+import com.voria.umsh.designsystem.SignalPresentation
 import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.features.map.MapDebug
 import com.voria.umsh.features.remotemanagement.CategoryPage
@@ -281,6 +282,24 @@ class ManageEditorsTest {
         click(Tags.manageProperty(before.propertyId))
         click(Tags.MANAGE_APPLY)
         waitFor { radioDraft(probe)?.dutyCycledRx?.reported == !before.reported && !probe.view.value.busy }
+        assertFalse(present(Tags.CONFIRM_DIALOG))
+        probe.release()
+    }
+
+    /** Neither does a change of receive gain, picked from the settings the device lists. */
+    @Test
+    fun receiveGainAppliesWithoutAsking() {
+        val runtime = runtime()
+        val probe = probe(runtime, ManageTarget.Peer(TALLAC))
+        show(runtime, Destination.Peers, tallac(UlcpManageCategory.RADIO))
+        waitForTag(Tags.MANAGE_CATEGORY)
+        refreshed(probe, UlcpManageCategory.RADIO)
+        val before = radioDraft(probe)!!
+        assertTrue(before.rxGain.known)
+        val wanted = before.rxGains.first { it.toLong() != before.rxGain.reported }.toInt()
+        pick(Tags.manageProperty(before.rxGain.propertyId), SignalPresentation.dbText(context.resources, wanted, locale))
+        click(Tags.MANAGE_APPLY)
+        waitFor { radioDraft(probe)?.rxGain?.reported == wanted.toLong() && !probe.view.value.busy }
         assertFalse(present(Tags.CONFIRM_DIALOG))
         probe.release()
     }

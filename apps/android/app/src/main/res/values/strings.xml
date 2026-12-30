@@ -1796,6 +1796,8 @@
     <string name="signal_dbm"><xliff:g id="value" example="−97">%1$s</xliff:g> dBm</string>
     <!-- A signal-to-noise ratio in decibels; SNR is the usual abbreviation; a number. -->
     <string name="signal_snr">SNR <xliff:g id="value" example="6.5">%1$s</xliff:g> dB</string>
+    <!-- A level in decibels, such as a receive gain; a number. -->
+    <string name="signal_db"><xliff:g id="value" example="23">%1$s</xliff:g> dB</string>
     <!-- A radio reading: signal strength, then signal-to-noise ratio. -->
     <string name="signal_reading"><xliff:g id="strength" example="−97 dBm">%1$s</xliff:g> · <xliff:g id="noise" example="SNR 6.5 dB">%2$s</xliff:g></string>
     <!-- TalkBack: a received signal strength in words, as in "−97 decibel-milliwatts"; the number as formatted. -->
@@ -2981,6 +2983,8 @@
     <string name="manage_radio_cr">4/<xliff:g id="denominator" example="5">%1$d</xliff:g></string>
     <!-- Radio: section header over how the radio listens. The counterpart of Transmit. -->
     <string name="manage_radio_section_receive">Receive</string>
+    <!-- Radio: the picker of how much the radio amplifies what it hears. -->
+    <string name="manage_radio_gain">Receive gain</string>
     <!-- Radio: whether the radio sleeps between short listening windows. -->
     <string name="manage_radio_duty_cycled">Duty-cycled receive</string>
     <!-- Radio: under Duty-cycled receive. "MeshCore" is a mesh protocol's name and stays. -->

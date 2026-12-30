@@ -164,7 +164,7 @@
       }
     },
     "%@ dB" : {
-      "comment" : "A signal-to-noise ratio, in decibels. The placeholder is a number."
+      "comment" : "A level in decibels, such as a signal-to-noise ratio or a receive gain. The placeholder is a number."
     },
     "%@ dBm" : {
       "comment" : "A power level, such as a signal strength or a transmit power, in decibel-milliwatts. The placeholder is a number."
@@ -3940,6 +3940,9 @@
     },
     "Receive filters" : {
       "comment" : "Row label: how many receive filters the radio holds for this phone."
+    },
+    "Receive gain" : {
+
     },
     "Received as an edit for an unknown previous message" : {
       "comment" : "Under a message that arrived as an edit of a message this phone never received, shown as a message of its own."

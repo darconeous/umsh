@@ -134,6 +134,8 @@ impl Fixture {
                 frequency_khz: Some(preset.frequency_khz),
                 transmit_power_dbm: Some(14),
                 duty_cycled_rx: Some(true),
+                rx_gain_db: Some(23),
+                rx_gains_db: Some(vec![0, 3, 23, 26]),
                 bandwidth_hz: Some(preset.bandwidth_hz),
                 spreading_factor: Some(preset.spreading_factor),
                 coding_rate_denom: Some(preset.coding_rate_denom),
@@ -208,7 +210,7 @@ impl Fixture {
                 category,
                 property_ids: property_ids.clone(),
             });
-            let values: BTreeMap<u32, Vec<u8>> = property_ids
+            let mut values: BTreeMap<u32, Vec<u8>> = property_ids
                 .iter()
                 .filter(|property| !self.refused.contains(property))
                 .filter_map(|property| {
@@ -219,6 +221,13 @@ impl Fixture {
                     Some((*property, write.value))
                 })
                 .collect();
+            // Read-only, so no write says how it is encoded.
+            if property_ids.contains(&prop::PHY_RX_GAINS)
+                && let Some(gains) = &self.held.rx_gains_db
+            {
+                let encoded = gains.iter().map(|gain| *gain as u8).collect();
+                values.insert(prop::PHY_RX_GAINS, encoded);
+            }
             let mut reading = Reading::new(category, property_ids, self.revision);
             reading.absorb(&values, 0, true, &BTreeMap::new(), self.revision);
             reading.refused = self
@@ -437,6 +446,7 @@ fn pickers_list_what_the_core_offers_and_carry_an_off_list_value() {
         radio_choices.keys().copied().collect::<Vec<_>>(),
         {
             let mut ids = vec![
+                radio_draft.rx_gain.property_id,
                 radio_draft.bandwidth.property_id,
                 radio_draft.spreading_factor.property_id,
                 radio_draft.coding_rate.property_id,
@@ -445,7 +455,12 @@ fn pickers_list_what_the_core_offers_and_carry_an_off_list_value() {
             ids.sort_unstable();
             ids
         },
-        "Radio's four pickers, each a field of the draft"
+        "Radio's five pickers, each a field of the draft"
+    );
+    assert_eq!(
+        radio_choices[&radio_draft.rx_gain.property_id],
+        (vec![0, 3, 23, 26], None),
+        "the device's own settings"
     );
     let bandwidths = &radio_choices[&radio_draft.bandwidth.property_id];
     assert_eq!(
@@ -1259,6 +1274,46 @@ fn duty_cycled_receive_is_one_unwarned_write() {
     older.held.duty_cycled_rx = None;
     older.refused = vec![prop::PHY_DUTY_CYCLED_RX];
     assert!(!radio(&older.record()).duty_cycled_rx.known);
+}
+
+#[test]
+fn receive_gain_is_one_unwarned_write() {
+    let device = Fixture::new(MESH).record();
+    let mut draft = radio(&device);
+    assert!(draft.rx_gain.known);
+    assert_eq!(draft.rx_gain.value, Some(23));
+    draft.rx_gain.value = Some(3);
+    assert_eq!(judged(&device, wrap_radio(draft.clone())).warning, None);
+    let prepared = draft::prepare(&device, wrap_radio(draft)).unwrap();
+    assert_eq!(prepared.dirty, vec![prop::PHY_RX_GAIN]);
+    let writes = crate::ulcp::ulcp_dirty_writes(prepared.desired, prepared.dirty).unwrap();
+    assert_eq!(
+        writes
+            .into_iter()
+            .map(|write| (write.property_id, write.value))
+            .collect::<Vec<_>>(),
+        vec![(prop::PHY_RX_GAIN, vec![3])]
+    );
+}
+
+/// Older firmware has neither property, and a board with one setting has
+/// nothing to choose. A list out of order is not one a picker can offer.
+#[test]
+fn receive_gain_is_unknown_without_a_choice() {
+    let known = |gain: Option<i8>, gains: Option<Vec<i8>>| {
+        let mut fixture = Fixture::new(MESH);
+        fixture.held.rx_gain_db = gain;
+        fixture.held.rx_gains_db = gains;
+        radio(&fixture.record()).rx_gain.known
+    };
+    assert!(known(Some(0), Some(vec![-3, 0])));
+    assert!(!known(None, None));
+    assert!(!known(Some(17), None));
+    assert!(!known(None, Some(vec![17, 20])));
+    assert!(!known(Some(17), Some(vec![])));
+    assert!(!known(Some(17), Some(vec![17])));
+    assert!(!known(Some(17), Some(vec![17, 17])));
+    assert!(!known(Some(17), Some(vec![20, 17])));
 }
 
 // MARK: Network

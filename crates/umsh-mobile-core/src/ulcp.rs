@@ -5341,6 +5341,8 @@ pub struct UlcpManagedPropertyIds {
     pub frequency: u32,
     pub transmit_power: u32,
     pub duty_cycled_rx: u32,
+    pub rx_gain: u32,
+    pub rx_gains: u32,
     pub lora_bandwidth: u32,
     pub lora_spreading_factor: u32,
     pub lora_coding_rate: u32,
@@ -5459,6 +5461,8 @@ pub fn ulcp_managed_property_ids() -> UlcpManagedPropertyIds {
         frequency: prop::PHY_FREQ,
         transmit_power: prop::PHY_TX_POWER,
         duty_cycled_rx: prop::PHY_DUTY_CYCLED_RX,
+        rx_gain: prop::PHY_RX_GAIN,
+        rx_gains: prop::PHY_RX_GAINS,
         lora_bandwidth: prop::PHY_LORA_BW,
         lora_spreading_factor: prop::PHY_LORA_SF,
         lora_coding_rate: prop::PHY_LORA_CR,
@@ -5609,8 +5613,16 @@ pub fn ulcp_category_properties(
                 has(cap::PHY_DUTY_LIMIT),
                 &[prop::PHY_DUTY_NOW, prop::PHY_DUTY_LIMIT],
             );
-            // No capability names it: older firmware answers with a status.
-            when(true, &[prop::PHY_DUTY_CYCLED_RX]);
+            // No capability names these: a device without one answers with a
+            // status.
+            when(
+                true,
+                &[
+                    prop::PHY_DUTY_CYCLED_RX,
+                    prop::PHY_RX_GAIN,
+                    prop::PHY_RX_GAINS,
+                ],
+            );
         }
         UlcpManageCategory::Statistics => {
             when(
@@ -6193,6 +6205,10 @@ pub struct UlcpDevicePropertiesRecord {
     /// `PROP_PHY_DUTY_CYCLED_RX`: whether the radio sleeps between
     /// listening windows.
     pub duty_cycled_rx: Option<bool>,
+    /// `PROP_PHY_RX_GAIN`: the receive gain setting in use.
+    pub rx_gain_db: Option<i8>,
+    /// `PROP_PHY_RX_GAINS`: every setting the device has, ascending.
+    pub rx_gains_db: Option<Vec<i8>>,
     pub bandwidth_hz: Option<u32>,
     pub spreading_factor: Option<u8>,
     pub coding_rate_denom: Option<u8>,
@@ -6464,6 +6480,8 @@ pub fn inspect_ulcp_properties(
         frequency_khz: optional_value(at, prop::PHY_FREQ, decode_u32),
         transmit_power_dbm: optional_value(at, prop::PHY_TX_POWER, decode_i8),
         duty_cycled_rx: optional_value(at, prop::PHY_DUTY_CYCLED_RX, decode_bool),
+        rx_gain_db: optional_value(at, prop::PHY_RX_GAIN, decode_i8),
+        rx_gains_db: optional_value(at, prop::PHY_RX_GAINS, decode_rx_gains),
         bandwidth_hz: optional_value(at, prop::PHY_LORA_BW, decode_u32),
         spreading_factor: optional_value(at, prop::PHY_LORA_SF, decode_u8),
         coding_rate_denom: optional_value(at, prop::PHY_LORA_CR, decode_u8),
@@ -6684,6 +6702,7 @@ pub fn ulcp_dirty_writes(
                 .to_vec(),
             prop::PHY_TX_POWER => vec![desired.transmit_power_dbm.ok_or_else(missing)? as u8],
             prop::PHY_DUTY_CYCLED_RX => vec![desired.duty_cycled_rx.ok_or_else(missing)? as u8],
+            prop::PHY_RX_GAIN => vec![desired.rx_gain_db.ok_or_else(missing)? as u8],
             prop::PHY_LORA_BW => desired
                 .bandwidth_hz
                 .ok_or_else(missing)?
@@ -7090,6 +7109,17 @@ fn decode_u8(value: &[u8]) -> Result<u8, MobileError> {
 
 fn decode_i8(value: &[u8]) -> Result<i8, MobileError> {
     decode_u8(value).map(|value| value as i8)
+}
+
+/// A `PROP_PHY_RX_GAINS` value, whose settings only ever ascend. A picker
+/// cannot offer one setting twice.
+fn decode_rx_gains(value: &[u8]) -> Result<Vec<i8>, MobileError> {
+    let gains: Vec<i8> = umsh_ulcp::rx_gain::decode(value).collect();
+    if gains.is_sorted_by(|a, b| a < b) {
+        Ok(gains)
+    } else {
+        Err(MobileError::InvalidUlcpFrame)
+    }
 }
 
 /// A location precision, which is only ever 1–7 bytes. A device
@@ -14388,6 +14418,8 @@ mod tests {
                 prop::PHY_DUTY_NOW,
                 prop::PHY_DUTY_LIMIT,
                 prop::PHY_DUTY_CYCLED_RX,
+                prop::PHY_RX_GAIN,
+                prop::PHY_RX_GAINS,
             ]
         );
         assert_eq!(
@@ -14557,6 +14589,8 @@ mod tests {
                 prop::PHY_FREQ,
                 prop::PHY_TX_POWER,
                 prop::PHY_DUTY_CYCLED_RX,
+                prop::PHY_RX_GAIN,
+                prop::PHY_RX_GAINS,
             ],
             "a device without CAP_PHY_LORA is not asked for a modem profile"
         );

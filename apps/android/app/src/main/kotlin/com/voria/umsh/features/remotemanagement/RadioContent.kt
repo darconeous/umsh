@@ -16,6 +16,7 @@ import com.voria.umsh.core.draftChoiceLists
 import com.voria.umsh.core.ulcpRadioPresets
 import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.SignalPresentation
 import com.voria.umsh.features.radio.presetLabel
 import com.voria.umsh.features.remotemanagement.fields.ChoiceRow
 import com.voria.umsh.features.remotemanagement.fields.IntegerRow
@@ -100,8 +101,21 @@ internal fun ColumnScope.RadioContent(page: CategoryPage, onEdit: ((MobileManage
         ) { value -> edit { it.copy(codingRate = it.codingRate.copy(value = value)) } }
     }
 
-    if (draft?.dutyCycledRx?.known == true) {
+    if (draft?.rxGain?.known == true || draft?.dutyCycledRx?.known == true) {
         SectionHeader(stringResource(R.string.manage_radio_section_receive))
+    }
+    if (draft?.rxGain?.known == true) {
+        ChoiceRow(
+            title = stringResource(R.string.manage_radio_gain),
+            field = draft.rxGain,
+            items = choiceItems(
+                choices[draft.rxGain.propertyId],
+                spoken = { SignalPresentation.dbSpoken(resources, it.toDouble(), 0, locale) },
+            ) { SignalPresentation.dbText(resources, it.toInt(), locale) },
+            problem = problems[draft.rxGain.propertyId],
+        ) { value -> edit { it.copy(rxGain = it.rxGain.copy(value = value)) } }
+    }
+    if (draft?.dutyCycledRx?.known == true) {
         ToggleRow(
             title = stringResource(R.string.manage_radio_duty_cycled),
             field = draft.dutyCycledRx,

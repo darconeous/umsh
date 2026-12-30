@@ -401,8 +401,15 @@ fn reported_draft(
             reading_revision: 0,
             enabled: toggle(prop::PHY_ENABLED, true, Some(sync.phy_enabled), true),
             frequency_khz: integer(prop::PHY_FREQ, sync.frequency_khz.into()),
-            // Not part of setup, which leaves it as the device has it.
+            // Not part of setup, which leaves both as the device has them.
             duty_cycled_rx: toggle(prop::PHY_DUTY_CYCLED_RX, false, None, false),
+            rx_gain: MobileChoiceField {
+                property_id: prop::PHY_RX_GAIN,
+                known: false,
+                reported: None,
+                value: None,
+            },
+            rx_gains: Vec::new(),
             transmit_power_dbm: integer(prop::PHY_TX_POWER, sync.transmit_power_dbm.into()),
             bandwidth: choice(
                 prop::PHY_LORA_BW,

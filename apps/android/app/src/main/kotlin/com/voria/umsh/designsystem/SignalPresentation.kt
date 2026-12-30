@@ -31,8 +31,12 @@ object SignalPresentation {
     fun snrText(resources: Resources, snrCentibels: Int, locale: Locale): String =
         resources.getString(R.string.signal_snr, decibels(snrCentibels / 10.0, locale))
 
+    /** A level in whole decibels, such as a receive gain: "23 dB". */
+    fun dbText(resources: Resources, db: Int, locale: Locale): String =
+        resources.getString(R.string.signal_db, integer(db, locale))
+
     /**
-     * The same for a Peer Repeaters listing, whose signal-to-noise comes in
+     * [readingText] for a Peer Repeaters listing, whose signal-to-noise comes in
      * quarter-decibel steps rather than a ping's centibels.
      */
     fun readingTextQuarterDb(resources: Resources, rssiDbm: Int?, snrQuarterDb: Int?, locale: Locale): String? =

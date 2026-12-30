@@ -474,9 +474,9 @@ pub(in crate::app_core::manage) fn optional_choice_list(
 /// another value is picked, the off-list one is no longer the field's and
 /// leaves the list until the edit is discarded.
 ///
-/// Radio's bandwidth, spreading factor, coding rate and duty limit;
-/// Identity's reported precision and advertisement and beacon intervals;
-/// the Limits level. Every other draft has none.
+/// Radio's receive gain, bandwidth, spreading factor, coding rate and duty
+/// limit; Identity's reported precision and advertisement and beacon
+/// intervals; the Limits level. Every other draft has none.
 #[uniffi::export]
 pub fn draft_choice_lists(draft: MobileManagementDraft) -> Vec<MobileDraftChoiceRecord> {
     let wide = |values: Vec<u32>| values.into_iter().map(i64::from).collect::<Vec<_>>();
@@ -489,7 +489,9 @@ pub fn draft_choice_lists(draft: MobileManagementDraft) -> Vec<MobileDraftChoice
         MobileManagementDraft::Radio { draft } => {
             let radio = ulcp_radio_choices();
             let duty: Vec<i64> = radio.duty_cycle_limits.into_iter().map(i64::from).collect();
+            let gains: Vec<i64> = draft.rx_gains.iter().copied().map(i64::from).collect();
             vec![
+                pick(&gains, &draft.rx_gain),
                 pick(&wide(radio.bandwidths_hz), &draft.bandwidth),
                 pick(&narrow(radio.spreading_factors), &draft.spreading_factor),
                 pick(&narrow(radio.coding_rates), &draft.coding_rate),

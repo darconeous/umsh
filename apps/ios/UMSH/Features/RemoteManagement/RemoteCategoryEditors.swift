@@ -186,6 +186,23 @@ struct RemoteRadioEditor: View {
             }
         }
 
+        if fields.rxGain.known {
+            Section {
+                RemoteChoiceField(
+                    "Receive gain",
+                    field: draft.rxGain,
+                    problem: problems[fields.rxGain.propertyId]
+                ) {
+                    ChoiceListRows(list: choices[fields.rxGain.propertyId]) {
+                        SignalPresentation.decibelsText(Int(clamping: $0))
+                    }
+                }
+            } header: {
+                receiveHeader
+            }
+        }
+
+        // A section of its own, since the footer is about this alone.
         if fields.dutyCycledRx.known {
             Section {
                 RemoteToggleField(
@@ -194,7 +211,9 @@ struct RemoteRadioEditor: View {
                     problem: problems[fields.dutyCycledRx.propertyId]
                 )
             } header: {
-                Text("Receive", comment: "Header over how a radio listens. The counterpart of Transmit.")
+                if !fields.rxGain.known {
+                    receiveHeader
+                }
             } footer: {
                 Text("Uses less power, but can miss MeshCore packets.")
             }
@@ -227,6 +246,10 @@ struct RemoteRadioEditor: View {
         } header: {
             Text("Transmit")
         }
+    }
+
+    private var receiveHeader: Text {
+        Text("Receive", comment: "Header over how a radio listens. The counterpart of Transmit.")
     }
 
     /// The profile picker's row for parameters no vetted preset spells out.

@@ -1011,6 +1011,47 @@ async fn mesh_limits_are_set_by_an_administrator() {
     );
 }
 
+/// The staged repeater lists its receive gains, and one is picked from them.
+#[tokio::test]
+async fn a_receive_gain_is_picked_across_the_mesh() {
+    use crate::ulcp::UlcpManageCategory;
+    use crate::{
+        MobileApplyResult, MobileDraftKind, MobileManagementDraft, MobileManagementOutcome,
+    };
+
+    let staged = Staged::new().await;
+    let device = staged
+        .core
+        .core
+        .manage_device(address_of(MANAGED_SEED), false)
+        .await
+        .unwrap();
+    assert_eq!(device.load_card().await, Ok(MobileManagementOutcome::Done));
+    assert_eq!(
+        device.refresh_category(UlcpManageCategory::Radio).await,
+        Ok(MobileManagementOutcome::Done)
+    );
+    let radio = || match device.draft(MobileDraftKind::Radio) {
+        Some(MobileManagementDraft::Radio { draft }) => draft,
+        other => panic!("not a Radio draft: {other:?}"),
+    };
+    let mut draft = radio();
+    assert!(draft.rx_gain.known);
+    let wanted = draft
+        .rx_gains
+        .iter()
+        .copied()
+        .map(i64::from)
+        .find(|gain| draft.rx_gain.reported != Some(*gain));
+    draft.rx_gain.value = wanted;
+    let outcome = device
+        .apply(MobileManagementDraft::Radio { draft })
+        .await
+        .unwrap();
+    assert_eq!(outcome.result, MobileApplyResult::Applied);
+    assert_eq!(radio().rx_gain.reported, wanted);
+}
+
 /// The managed repeater through the managed-device engine: read, applied
 /// and saved, opened again from the cache without asking, scanned by
 /// polling, joined to a network, and unreachable.

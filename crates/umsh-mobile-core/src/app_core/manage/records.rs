@@ -572,6 +572,10 @@ pub struct MobileRadioDraft {
     /// Unknown on a device that does not have the setting. One whose radio
     /// cannot do it reports `false` and refuses `true`.
     pub duty_cycled_rx: MobileToggleField,
+    /// In dB. Unknown on a device with no choice of gain.
+    pub rx_gain: MobileChoiceField,
+    /// The settings `rx_gain` can take, in dB, ascending.
+    pub rx_gains: Vec<i8>,
     pub transmit_power_dbm: MobileIntegerField,
     /// In hertz.
     pub bandwidth: MobileChoiceField,

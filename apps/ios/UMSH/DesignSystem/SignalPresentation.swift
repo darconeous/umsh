@@ -26,7 +26,7 @@ enum SignalPresentation {
         decibelsText(number: decibels.formatted(.number.precision(.fractionLength(1)).locale(locale)), locale: locale)
     }
 
-    /// A signal-to-noise ratio in whole decibels, such as a threshold: "6 dB".
+    /// Whole decibels, such as a signal-to-noise threshold or a gain: "6 dB".
     static func decibelsText(_ decibels: Int, locale: Locale = .current) -> String {
         decibelsText(number: decibels.formatted(.number.locale(locale)), locale: locale)
     }
@@ -35,7 +35,7 @@ enum SignalPresentation {
         String(
             localized: "\(number) dB",
             locale: locale,
-            comment: "A signal-to-noise ratio, in decibels. The placeholder is a number."
+            comment: "A level in decibels, such as a signal-to-noise ratio or a receive gain. The placeholder is a number."
         )
     }
 

@@ -12,11 +12,17 @@ use crate::ulcp::{RadioPresetRecord, ulcp_radio_presets};
 
 pub(super) fn build(source: &Source<'_>) -> MobileRadioDraft {
     let held = source.held();
+    let rx_gains = held.rx_gains_db.clone().unwrap_or_default();
     MobileRadioDraft {
         reading_revision: source.revision(),
         enabled: toggle(prop::PHY_ENABLED, held.phy_enabled),
         frequency_khz: integer(prop::PHY_FREQ, held.frequency_khz),
         duty_cycled_rx: toggle(prop::PHY_DUTY_CYCLED_RX, held.duty_cycled_rx),
+        rx_gain: choice(
+            prop::PHY_RX_GAIN,
+            held.rx_gain_db.filter(|_| rx_gains.len() >= 2),
+        ),
+        rx_gains,
         transmit_power_dbm: integer(prop::PHY_TX_POWER, held.transmit_power_dbm),
         bandwidth: choice(prop::PHY_LORA_BW, held.bandwidth_hz),
         spreading_factor: choice(prop::PHY_LORA_SF, held.spreading_factor),
@@ -31,6 +37,8 @@ pub(super) fn rebase(fresh: MobileRadioDraft, old: &MobileRadioDraft) -> MobileR
         enabled: rebased(fresh.enabled, &old.enabled),
         frequency_khz: rebased(fresh.frequency_khz, &old.frequency_khz),
         duty_cycled_rx: rebased(fresh.duty_cycled_rx, &old.duty_cycled_rx),
+        rx_gain: rebased(fresh.rx_gain, &old.rx_gain),
+        rx_gains: fresh.rx_gains,
         transmit_power_dbm: rebased(fresh.transmit_power_dbm, &old.transmit_power_dbm),
         bandwidth: rebased(fresh.bandwidth, &old.bandwidth),
         spreading_factor: rebased(fresh.spreading_factor, &old.spreading_factor),
@@ -45,6 +53,9 @@ pub(super) fn fold(draft: &MobileRadioDraft, fold: &mut Fold) {
     });
     fold.toggle(&draft.duty_cycled_rx, |desired, value| {
         desired.duty_cycled_rx = Some(value);
+    });
+    fold.choice(&draft.rx_gain, |desired, value: i8| {
+        desired.rx_gain_db = Some(value);
     });
     fold.integer(
         &draft.frequency_khz,
@@ -78,8 +89,9 @@ pub(super) fn assess(
     fold: &Fold,
 ) -> (Option<MobileApplyWarning>, MobileDraftDetails) {
     // Frequency and the modem profile decide who can hear whom, and a radio
-    // switched off hears nothing. Power and the transmit limit only change
-    // how far the device reaches, so they apply unwarned.
+    // switched off hears nothing. Power, receive gain, and the transmit limit
+    // only change how far the device reaches and hears, so they apply
+    // unwarned.
     let strands = [
         prop::PHY_FREQ,
         prop::PHY_LORA_BW,
