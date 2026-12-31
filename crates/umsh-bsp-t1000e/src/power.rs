@@ -21,10 +21,12 @@ use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 use embassy_time::{Duration, Timer};
 use umsh_ux_tracker::battery::{
-    BOOT_SAMPLES, BatteryState, BatteryThresholds, ChargeClass, LevelEstimator, LevelSample,
-    charge_class, classify, load_recent,
+    BOOT_SAMPLES, BatteryState, BatteryThresholds, ChargeClass, LevelSample, charge_class,
+    classify, load_recent,
 };
 use umsh_ux_tracker::power::LowBatteryDetector;
+
+use crate::battery::BatteryEstimator;
 
 /// Single-consumer shutdown trigger. Fired by any firmware-local source that
 /// wants to drive the shutdown sequence (e.g. button long-press, low-battery
@@ -59,13 +61,13 @@ fn publish_battery_state(state: BatteryState) {
 }
 
 /// One serviced battery measurement: the raw millivolt reading, the
-/// five-way UX classification derived from it in the same iteration,
+/// UX classification derived from it in the same iteration,
 /// and the level estimator's current state of charge.
 #[derive(Clone, Copy, Debug)]
 pub struct BatterySample {
     pub battery_mv: u16,
     pub state: BatteryState,
-    /// `Some` from the monitor's first sample onward.
+    /// Absent while charging voltage settles or external power is idle.
     pub level_percent: Option<u8>,
 }
 
@@ -73,16 +75,15 @@ pub struct BatterySample {
 /// remote observer, for `PROP_BATTERY` asynchronous updates.
 ///
 /// Multi-receiver, unlike [`BATTERY_STATE_CHANGED`], and filtered on a
-/// different question: that signal tracks the five-way *presentation*
+/// different question: that signal tracks the *presentation*
 /// classification for the LED, while this one fires when the reported
 /// **charge class** or **level** moves—the two fields a remote observer
 /// can act on. Voltage rides along on whichever sample triggered the
 /// publication but never triggers one itself: it moves by a few
 /// millivolts on every reading, so it would make every sample an event.
 ///
-/// The level needs no threshold of its own: [`LevelEstimator`] already
-/// quantizes to five-point steps, so "the level changed" is exactly "the
-/// level moved by 5 %".
+/// [`BatteryEstimator`] quantizes to five-point steps. Gaining or losing
+/// an estimate also triggers a publication.
 pub static BATTERY_ANNOUNCE: Watch<ThreadModeRawMutex, BatterySample, BATTERY_ANNOUNCE_RECEIVERS> =
     Watch::new();
 
@@ -195,7 +196,7 @@ pub async fn run_battery_monitor<I>(
     let thresholds = BatteryThresholds::default();
     let mut cutoff = LowBatteryDetector::new(thresholds);
     let mut reply_pending = false;
-    let mut estimator = LevelEstimator::with_curve(crate::battery::DISCHARGE_CURVE);
+    let mut estimator = BatteryEstimator::default();
     let announce = BATTERY_ANNOUNCE.sender();
     // Last announced (charge class, level); `None` until the first
     // sample, which always announces.
@@ -218,7 +219,7 @@ pub async fn run_battery_monitor<I>(
             u32::MAX => None,
             timestamp => Some(timestamp),
         };
-        estimator.sample(LevelSample {
+        let level_percent = estimator.sample(LevelSample {
             battery_mv,
             state,
             load_recent: load_recent(now_ms, last_load_ms),
@@ -228,7 +229,7 @@ pub async fn run_battery_monitor<I>(
         let sample = BatterySample {
             battery_mv,
             state,
-            level_percent: estimator.level(),
+            level_percent,
         };
 
         // Service an on-demand measurement request with this iteration's

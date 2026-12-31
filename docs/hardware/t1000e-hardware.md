@@ -117,6 +117,26 @@ The `ADC_MULTIPLIER = 2.0` strongly suggests that the ADC sees roughly half the 
 
 MeshCore’s `getBattMilliVolts()` turns on `PIN_3V3_EN`, sets the ADC reference to 3.0 V, performs the ADC read, applies the multiplier, then turns `PIN_3V3_EN` off. That suggests the battery measurement path, ADC reference context, or related analog front-end may depend on that switched rail being enabled during measurement.
 
+### UMSH charge estimate
+
+The T1000-E reports battery level in 5% steps using separate discharge and
+charging curves. When active charging starts or resumes, the monitor reports
+voltage and charge state immediately. It discards the first two minutes of
+voltage readings from the estimate, then collects five readings at least a
+minute apart. The first charging percentage is available after about six
+minutes. Extra battery queries cannot shorten that interval.
+
+During charging, the level follows the rolling median of those readings
+and can only rise. A median of 4.170 V starts the timed phase at 80%.
+The estimate advances 5 percentage points every 14 minutes 18 seconds up
+to 95%. A confirmed charge completion reports 100% even during settling.
+Unplugging clears the timer and returns the gauge to the discharge curve.
+
+The 80% transition and the timer are estimates from one charge cycle.
+The voltage trace flattened about 112 minutes into the capture, roughly
+57 minutes before completion. The monitor cannot measure charge current
+or tell how far the taper has progressed if it boots during that phase.
+
 ## Power control
 
 There does not appear to be a separate programmable PMIC used as the main power controller.
