@@ -206,7 +206,7 @@ pub fn soc_from_ocv(mv: u16) -> u8 {
     GENERIC_LI_ION.soc(mv)
 }
 
-/// Number of consecutive quiet samples the anchor median runs over.
+/// Number of quiet samples in the voltage median.
 const LEVEL_WINDOW: usize = 5;
 /// Quiet time required before a window median is trusted as OCV.
 const LEVEL_REST_MS: u32 = 180_000;
@@ -261,12 +261,10 @@ pub const fn load_recent(now_ms: u32, last_load_ms: Option<u32>) -> bool {
 /// Feed it every monitor sample via [`Self::sample`]. It moves at two
 /// speeds:
 ///
-/// - **Every quiet sample** sets a ceiling. A terminal voltage that is
-///   not sagging relaxes downward toward true OCV, so the table can only
-///   overstate what is in the pack; the level is capped to that reading
-///   immediately. This is what keeps a stale estimate—most visibly the
-///   one bootstrapped from a charger's elevated rail—from surviving
-///   long after the pack has been unplugged.
+/// - **Every quiet sample** updates the median voltage used as a ceiling.
+///   The first quiet reading after unplugging sets it immediately. Once
+///   anchored, the median spans the last five quiet readings even across
+///   transient loads, so a lone low reading cannot set the ceiling.
 /// - **A rested window of [`LEVEL_WINDOW`] samples** anchors. Only after
 ///   [`LEVEL_REST_MS`] of quiet (no external power, no reported load)
 ///   does the median become the level outright, and only then is the
@@ -357,10 +355,14 @@ impl LevelEstimator {
             | BatteryState::BatteryLow
             | BatteryState::BatteryCritical => {
                 if s.load_recent {
-                    // Sagged sample: not OCV, restart the quiet window. With
-                    // no level yet it is still the best there is; it reads
-                    // low, and the level is provisional until an anchor, so
-                    // the first quiet reading replaces it.
+                    // The initial anchor needs an uninterrupted quiet window.
+                    // Once anchored, skip sagged samples but keep the quiet
+                    // history. Clearing it would let one low reading after
+                    // a load lower the discharge clamp for the whole session.
+                    if !self.unanchored {
+                        return;
+                    }
+                    // A sagged first reading is provisional until a quiet one.
                     if self.level.is_none() {
                         self.level = Some(quantize(self.curve.soc(s.battery_mv)));
                     }
@@ -619,6 +621,24 @@ mod tests {
         assert_eq!(estimator.level(), Some(60));
     }
 
+    #[test]
+    fn intermittent_loads_do_not_hide_a_sustained_drop() {
+        let mut estimator = LevelEstimator::new();
+        for i in 0..5 {
+            estimator.sample(quiet(3_850, i * 60_000));
+        }
+        assert_eq!(estimator.level(), Some(60));
+        // Only quiet readings count toward the median, even when every
+        // other reading is sagged. The third lower reading wins.
+        for (i, expected) in [60, 60, 30].into_iter().enumerate() {
+            let now = 300_000 + i as u32 * 120_000;
+            estimator.sample(sagged(3_400, now));
+            assert_eq!(estimator.level(), Some(60));
+            estimator.sample(quiet(3_700, now + 60_000));
+            assert_eq!(estimator.level(), Some(expected));
+        }
+    }
+
     /// The failure this fixes, from a T-Echo flashed over USB: the level
     /// bootstraps from the charger's elevated rail, reads full, and then
     /// sits there for twenty-odd minutes after unplugging while the pack
@@ -644,13 +664,15 @@ mod tests {
     #[test]
     fn a_partial_charge_lets_the_level_rise_on_the_next_quiet_reading() {
         let mut estimator = LevelEstimator::new();
-        estimator.sample(quiet(3_600, 0));
+        for i in 0..5 {
+            estimator.sample(quiet(3_600, i * 60_000));
+        }
         assert_eq!(estimator.level(), Some(10));
         estimator.sample(LevelSample {
             battery_mv: 4_000,
             state: BatteryState::BatteryCharging,
             load_recent: false,
-            now_ms: 60_000,
+            now_ms: 300_000,
         });
         assert_eq!(estimator.level(), None, "charging voltage must not map");
         // Unplugged with real charge in the pack. The ceiling now sits

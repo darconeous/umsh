@@ -48,6 +48,35 @@ mod tests {
     }
 
     #[test]
+    fn one_low_reading_after_a_load_does_not_lock_in_a_drop() {
+        // Discharge log excerpts with a simulated load at the sixth sample.
+        // The next reading alone would imply 25% and 10%, respectively.
+        for (readings, expected) in [
+            ([3782, 3765, 3774, 3770, 3770, 3768, 3752, 3775], 40),
+            ([3708, 3712, 3708, 3703, 3705, 3707, 3696, 3710], 15),
+        ] {
+            for interval_ms in [63_000, 300_000] {
+                let mut estimator = LevelEstimator::with_curve(DISCHARGE_CURVE);
+                for (i, mv) in readings.into_iter().enumerate() {
+                    estimator.sample(LevelSample {
+                        battery_mv: mv,
+                        state: classify(mv, false, false, BatteryThresholds::default()),
+                        load_recent: i == 5,
+                        now_ms: i as u32 * interval_ms,
+                    });
+                    if i >= 4 {
+                        assert_eq!(
+                            estimator.level(),
+                            Some(expected),
+                            "{mv} mV at {interval_ms} ms"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn discharge_steps_follow_equal_runtime_intervals() {
         assert_eq!(level(4_197), 100);
         assert_eq!(level(4_150), 100);
