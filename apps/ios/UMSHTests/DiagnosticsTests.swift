@@ -126,6 +126,14 @@ struct DiagnosticsTests {
         #expect(last == #"2026-11-21T22:04:31.123Z notice com.voria.umsh.ios/UlcpDevice first\nsecond\r\nthird \\n literal"#)
     }
 
+    @Test func aRepeatedLineIsTheSameLineAndALaterOneIsNot() throws {
+        let date = try utc("2026-11-21T22:04:31.123Z")
+        let line = logLine(0, date, "attached")
+        #expect(line.isSameLine(as: logLine(1, date, "attached")))
+        #expect(!line.isSameLine(as: logLine(1, date.addingTimeInterval(0.001), "attached")))
+        #expect(!line.isSameLine(as: logLine(1, date, "detached")))
+    }
+
     @Test func theCapKeepsTheNewest() throws {
         let start = try utc("2026-11-21T22:00:00.000Z")
         let entries = (0..<10).map { logLine($0, start.addingTimeInterval(Double($0)), "line \($0)") }

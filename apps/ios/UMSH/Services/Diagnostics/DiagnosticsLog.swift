@@ -30,6 +30,12 @@ struct DiagnosticsEntry: Identifiable, Equatable, Sendable {
     let subsystem: String
     let category: String
     let message: String
+
+    /// Whether both are one logged line, wherever each sits in a read.
+    func isSameLine(as other: Self) -> Bool {
+        date == other.date && level == other.level && subsystem == other.subsystem
+            && category == other.category && message == other.message
+    }
 }
 
 /// What an export says about the app and its radio above the log lines.
@@ -149,16 +155,17 @@ enum DiagnosticsLog {
             )
             var entries: [DiagnosticsEntry] = []
             for case let line as OSLogEntryLog in lines {
-                entries.append(
-                    DiagnosticsEntry(
-                        id: entries.count,
-                        date: line.date,
-                        level: .init(line.level),
-                        subsystem: line.subsystem,
-                        category: line.category,
-                        message: line.composedMessage
-                    )
+                let entry = DiagnosticsEntry(
+                    id: entries.count,
+                    date: line.date,
+                    level: .init(line.level),
+                    subsystem: line.subsystem,
+                    category: line.category,
+                    message: line.composedMessage
                 )
+                // The store sometimes hands over a line twice in a row.
+                if let last = entries.last, last.isSameLine(as: entry) { continue }
+                entries.append(entry)
             }
             return newest(entries, limit: limit)
         }.value
