@@ -23,6 +23,7 @@ umsh-ulcp = { path = "../umsh-ulcp", default-features = false, optional = true }
 umsh-ulcp-device = { path = "../umsh-ulcp-device", default-features = false, optional = true }
 umsh-bsp-nrf52840 = { path = "../umsh-bsp-nrf52840", default-features = false }
 umsh-hal          = { path = "../umsh-hal", default-features = false }
+umsh-ux-tracker   = { path = "../umsh-ux-tracker", default-features = false }
 
 # Used by the `Platform` type bundle. Software-crypto pulls in the concrete
 # Identity / Aes / Sha types used by every nRF52840 firmware in this tree.
@@ -33,7 +34,6 @@ umsh-crypto = { path = "../umsh-crypto", default-features = false, features = ["
 # on host; the embedded firmware brings them in via the embedded target.
 [target.'cfg(target_os = "none")'.dependencies]
 umsh-radio-loraphy = { path = "../umsh-radio-loraphy", default-features = false }
-umsh-ux-tracker   = { path = "../umsh-ux-tracker", default-features = false }
 # Power sequencing for the on-board AG3335, as a `umsh-gnss` Power
 # implementation. The parser and the pump live in `umsh-gnss`; only the
 # pins are the board's business.

@@ -195,7 +195,7 @@ pub async fn run_battery_monitor<I>(
     let thresholds = BatteryThresholds::default();
     let mut cutoff = LowBatteryDetector::new(thresholds);
     let mut reply_pending = false;
-    let mut estimator = LevelEstimator::new();
+    let mut estimator = LevelEstimator::with_curve(crate::battery::DISCHARGE_CURVE);
     let announce = BATTERY_ANNOUNCE.sender();
     // Last announced (charge class, level); `None` until the first
     // sample, which always announces.

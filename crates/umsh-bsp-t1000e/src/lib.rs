@@ -21,6 +21,7 @@ pub mod gnss;
 #[cfg(target_os = "none")]
 pub mod indicator;
 
+pub mod battery;
 pub mod light;
 pub mod temperature;
 
@@ -58,7 +59,6 @@ pub use radio::RF_SWITCH;
 //   pub mod accel;          // QMA6100P over I2C.
 //   pub mod inputs;          // Button (P0.06, active-high, DETECT-aware).
 //   pub mod indicators;      // LED (P0.24), buzzer (P0.25 + EN P1.05).
-//   pub mod battery;          // Battery ADC + charger-state pins.
 
 #[cfg(all(target_os = "none", feature = "ulcp-i2c"))]
 pub mod i2c;
