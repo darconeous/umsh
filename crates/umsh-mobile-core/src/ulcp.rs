@@ -5384,6 +5384,7 @@ pub struct UlcpManagedPropertyIds {
     pub ble_bond_count: u32,
     pub ble_link: u32,
     pub ble_pairing: u32,
+    pub ble_address: u32,
     pub wifi_enabled: u32,
     pub bridge_enabled: u32,
     pub bridge_host: u32,
@@ -5504,6 +5505,7 @@ pub fn ulcp_managed_property_ids() -> UlcpManagedPropertyIds {
         ble_bond_count: prop::BLE_BOND_COUNT,
         ble_link: prop::BLE_LINK,
         ble_pairing: prop::BLE_PAIRING,
+        ble_address: prop::BLE_ADDRESS,
         wifi_enabled: prop::WIFI_ENABLED,
         bridge_enabled: prop::BRIDGE_ENABLED,
         bridge_host: prop::BRIDGE_HOST,
@@ -5731,6 +5733,7 @@ pub fn ulcp_category_properties(
                     prop::BLE_BOND_COUNT,
                     prop::BLE_LINK,
                     prop::BLE_PAIRING,
+                    prop::BLE_ADDRESS,
                 ],
             );
         }
@@ -6286,6 +6289,10 @@ pub struct UlcpDevicePropertiesRecord {
     /// Whether a pairing window is open. Read-write, and absent on a
     /// device that does not manage its own bonds.
     pub ble_pairing: Option<bool>,
+    /// The device's Bluetooth identity address, six octets, most
+    /// significant first. Never the rotating address it advertises.
+    /// Read-only, and absent on a device that will not report one.
+    pub ble_address: Option<Vec<u8>>,
     /// Whether the Wi-Fi station is up.
     pub wifi_enabled: Option<bool>,
     /// The networks the device knows, without their credentials.
@@ -6549,6 +6556,11 @@ pub fn inspect_ulcp_properties(
         ble_bond_count: optional_value(at, prop::BLE_BOND_COUNT, decode_u8),
         ble_link: optional_value(at, prop::BLE_LINK, decode_u8),
         ble_pairing: optional_value(at, prop::BLE_PAIRING, decode_bool),
+        ble_address: optional_value(at, prop::BLE_ADDRESS, |value| {
+            umsh_ulcp::ble::BleAddress::decode(value)
+                .map(|address| address.octets.to_vec())
+                .ok_or(MobileError::InvalidUlcpFrame)
+        }),
         wifi_enabled: optional_value(at, prop::WIFI_ENABLED, decode_bool),
         wifi_networks: optional_value(at, prop::WIFI_NETWORKS, decode_wifi_networks),
         // Kept as octets rather than a string: an SSID is arbitrary
@@ -14135,6 +14147,7 @@ mod tests {
             prop::WIFI_LINK,
             prop::WIFI_RSSI,
             prop::WIFI_MAC,
+            prop::BLE_ADDRESS,
             prop::IPV4_STATE,
             prop::IPV6_STATE,
             prop::IPV4_ADDRESS,
@@ -14319,6 +14332,7 @@ mod tests {
             prop::BLE_BOND_COUNT,
             prop::BLE_LINK,
             prop::BLE_PAIRING,
+            prop::BLE_ADDRESS,
         ];
         assert_eq!(
             ulcp_category_properties(UlcpManageCategory::Bluetooth, managed_capabilities())
@@ -14352,7 +14366,12 @@ mod tests {
             response(prop::BLE_BOND_COUNT, &[3]),
             response(prop::BLE_LINK, &[2]),
             response(prop::BLE_PAIRING, &[1]),
+            response(prop::BLE_ADDRESS, &[1, 0xC2, 0x55, 0x4D, 0x53, 0x48, 0x01]),
         ]);
+        assert_eq!(
+            record.ble_address,
+            Some(vec![0xC2, 0x55, 0x4D, 0x53, 0x48, 0x01])
+        );
         assert_eq!(record.ble_enabled, Some(true));
         assert_eq!(record.ble_bond_count, Some(3));
         assert_eq!(record.ble_link, Some(2));
@@ -14364,6 +14383,7 @@ mod tests {
         let partial = inspect_ulcp_properties(vec![response(prop::BLE_ENABLED, &[1])]);
         assert_eq!(partial.ble_bond_count, None);
         assert_eq!(partial.ble_link, None);
+        assert_eq!(partial.ble_address, None);
 
         assert_eq!(
             dirty(

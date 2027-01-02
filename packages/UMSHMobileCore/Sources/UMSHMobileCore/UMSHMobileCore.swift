@@ -30419,6 +30419,12 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
      */
     public var blePairing: Bool?
     /**
+     * The device's Bluetooth identity address, six octets, most
+     * significant first. Never the rotating address it advertises.
+     * Read-only, and absent on a device that will not report one.
+     */
+    public var bleAddress: Data?
+    /**
      * Whether the Wi-Fi station is up.
      */
     public var wifiEnabled: Bool?
@@ -30611,6 +30617,11 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
          * device that does not manage its own bonds.
          */blePairing: Bool?,
         /**
+         * The device's Bluetooth identity address, six octets, most
+         * significant first. Never the rotating address it advertises.
+         * Read-only, and absent on a device that will not report one.
+         */bleAddress: Data?,
+        /**
          * Whether the Wi-Fi station is up.
          */wifiEnabled: Bool?,
         /**
@@ -30747,6 +30758,7 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
         self.bleBondCount = bleBondCount
         self.bleLink = bleLink
         self.blePairing = blePairing
+        self.bleAddress = bleAddress
         self.wifiEnabled = wifiEnabled
         self.wifiNetworks = wifiNetworks
         self.wifiNetwork = wifiNetwork
@@ -30862,6 +30874,7 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
                 bleBondCount: FfiConverterOptionUInt8.read(from: &buf),
                 bleLink: FfiConverterOptionUInt8.read(from: &buf),
                 blePairing: FfiConverterOptionBool.read(from: &buf),
+                bleAddress: FfiConverterOptionData.read(from: &buf),
                 wifiEnabled: FfiConverterOptionBool.read(from: &buf),
                 wifiNetworks: FfiConverterOptionSequenceTypeUlcpWifiNetworkRecord.read(from: &buf),
                 wifiNetwork: FfiConverterOptionData.read(from: &buf),
@@ -30963,6 +30976,7 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
         FfiConverterOptionUInt8.write(value.bleBondCount, into: &buf)
         FfiConverterOptionUInt8.write(value.bleLink, into: &buf)
         FfiConverterOptionBool.write(value.blePairing, into: &buf)
+        FfiConverterOptionData.write(value.bleAddress, into: &buf)
         FfiConverterOptionBool.write(value.wifiEnabled, into: &buf)
         FfiConverterOptionSequenceTypeUlcpWifiNetworkRecord.write(value.wifiNetworks, into: &buf)
         FfiConverterOptionData.write(value.wifiNetwork, into: &buf)
@@ -31851,6 +31865,7 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
     public var bleBondCount: UInt32
     public var bleLink: UInt32
     public var blePairing: UInt32
+    public var bleAddress: UInt32
     public var wifiEnabled: UInt32
     public var bridgeEnabled: UInt32
     public var bridgeHost: UInt32
@@ -31905,7 +31920,7 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         /**
          * `PROP_HOST_KEY`, which a host empties across the mesh to revoke
          * a radio it left holding its identity.
-         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, dutyCycledRx: UInt32, rxGain: UInt32, rxGains: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, resetReason: UInt32, panicMessage: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32, limits: UInt32,
+         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, dutyCycledRx: UInt32, rxGain: UInt32, rxGains: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, resetReason: UInt32, panicMessage: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, bleAddress: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32, limits: UInt32,
         /**
          * Write-only: never read, cached or echoed.
          */limitsPin: UInt32) {
@@ -31978,6 +31993,7 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         self.bleBondCount = bleBondCount
         self.bleLink = bleLink
         self.blePairing = blePairing
+        self.bleAddress = bleAddress
         self.wifiEnabled = wifiEnabled
         self.bridgeEnabled = bridgeEnabled
         self.bridgeHost = bridgeHost
@@ -32109,6 +32125,7 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
                 bleBondCount: FfiConverterUInt32.read(from: &buf),
                 bleLink: FfiConverterUInt32.read(from: &buf),
                 blePairing: FfiConverterUInt32.read(from: &buf),
+                bleAddress: FfiConverterUInt32.read(from: &buf),
                 wifiEnabled: FfiConverterUInt32.read(from: &buf),
                 bridgeEnabled: FfiConverterUInt32.read(from: &buf),
                 bridgeHost: FfiConverterUInt32.read(from: &buf),
@@ -32226,6 +32243,7 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.bleBondCount, into: &buf)
         FfiConverterUInt32.write(value.bleLink, into: &buf)
         FfiConverterUInt32.write(value.blePairing, into: &buf)
+        FfiConverterUInt32.write(value.bleAddress, into: &buf)
         FfiConverterUInt32.write(value.wifiEnabled, into: &buf)
         FfiConverterUInt32.write(value.bridgeEnabled, into: &buf)
         FfiConverterUInt32.write(value.bridgeHost, into: &buf)

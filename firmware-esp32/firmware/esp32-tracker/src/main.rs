@@ -559,6 +559,12 @@ fn session_config(boot: BootRecord) -> SessionConfig {
         // nRF boards'; both commands reach the machinery the front-panel
         // menu already drives.
         ble_pairing: cfg!(feature = "ble"),
+        #[cfg(feature = "ble")]
+        ble_address: Some(umsh_ulcp::ble::BleAddress::random_static_from_le(
+            ble::identity_octets(),
+        )),
+        #[cfg(not(feature = "ble"))]
+        ble_address: None,
         ble_pin: cfg!(feature = "ble"),
         uart_links: UartLinks {
             wired_host: cfg!(not(feature = "wired-usb-serial-jtag")),

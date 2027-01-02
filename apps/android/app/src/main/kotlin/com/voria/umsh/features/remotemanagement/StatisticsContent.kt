@@ -1,5 +1,6 @@
 package com.voria.umsh.features.remotemanagement
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
@@ -136,10 +137,18 @@ internal fun ColumnScope.StatisticsContent(page: CategoryPage, onReset: () -> Un
 /**
  * A row whose text is for reading off and passing on: [machine] is
  * device-written text under the label, in monospace, and a tap copies
- * [copy].
+ * [copy], which TalkBack calls [action] and [notice] confirms.
  */
 @Composable
-private fun CopyableRow(label: String, copy: String, tag: String, machine: String?, value: String? = null) {
+internal fun CopyableRow(
+    label: String,
+    copy: String,
+    tag: String,
+    machine: String?,
+    value: String? = null,
+    @StringRes action: Int = R.string.action_copy_details,
+    @StringRes notice: Int = R.string.details_copied,
+) {
     val copier = rememberCopier()
     ReflowingRow(
         headlineContent = { Text(label) },
@@ -157,7 +166,7 @@ private fun CopyableRow(label: String, copy: String, tag: String, machine: Strin
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier
-            .clickable(onClickLabel = stringResource(R.string.action_copy_details)) { copier.copy(copy, R.string.details_copied) }
+            .clickable(onClickLabel = stringResource(action)) { copier.copy(copy, notice) }
             .testTag(tag),
     )
 }

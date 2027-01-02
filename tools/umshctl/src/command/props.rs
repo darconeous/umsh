@@ -186,6 +186,12 @@ pub fn format_value(key: u32, value: &[u8]) -> String {
             Err(_) => malformed(value),
         };
     }
+    // One with a type this tool does not know falls through to hex.
+    if key == prop::BLE_ADDRESS
+        && let Some(address) = umsh::ulcp_wire::ble::BleAddress::decode(value)
+    {
+        return format_ble_address(address);
+    }
     if key == prop::PHY_RX_GAINS && !value.is_empty() {
         return super::info::topics::rx_gains(value, ", ");
     }
@@ -301,6 +307,18 @@ fn scalar(key: u32, value: u32) -> String {
 pub fn format_temperature(decikelvin: u16) -> String {
     let kelvin = f64::from(decikelvin) / 10.0;
     format!("{:.1} °C ({kelvin:.1} K)", kelvin - 273.15)
+}
+
+/// A `PROP_BLE_ADDRESS` value: the address as a scanner prints one, and
+/// its type.
+fn format_ble_address(address: umsh::ulcp_wire::ble::BleAddress) -> String {
+    use umsh::ulcp_wire::ble::BleAddressType;
+    let octets = address.octets.map(|octet| format!("{octet:02x}")).join(":");
+    let kind = match address.address_type {
+        BleAddressType::Public => "public",
+        BleAddressType::RandomStatic => "random static",
+    };
+    format!("{octets} ({kind})")
 }
 
 fn malformed(value: &[u8]) -> String {
@@ -550,6 +568,10 @@ mod tests {
             "-2, 3, 23, 26"
         );
         assert_eq!(format_value(prop::DEV_NAME, b"T-Echo\0"), "\"T-Echo\"");
+        assert_eq!(
+            format_value(prop::BLE_ADDRESS, &[1, 0xC2, 0x55, 0x4D, 0x53, 0x48, 0x01]),
+            "c2:55:4d:53:48:01 (random static)"
+        );
         assert_eq!(
             format_value(prop::DEV_KEY, &[0xC4; 32]),
             PublicKey([0xC4; 32]).to_string()

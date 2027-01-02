@@ -86,6 +86,7 @@ pub fn config(name: &'static str) -> SessionConfig {
         temperatures: false,
         ble: false,
         ble_pairing: false,
+        ble_address: None,
         ble_pin: false,
         uart_links: Default::default(),
         // The process restarts in place.

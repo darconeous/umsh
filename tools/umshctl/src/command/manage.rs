@@ -119,6 +119,8 @@ pub enum ManageOp {
 /// Bond management over the mesh.
 #[derive(Debug, clap::Subcommand)]
 pub enum BleOp {
+    /// Report the device's Bluetooth identity address.
+    Address,
     /// Open or close the pairing window.
     Pair {
         /// The window state to set.
@@ -404,6 +406,12 @@ async fn run_op(ctl: &mut Ctl<'_>, op: Operation, no_save: bool) -> Result<()> {
         // reply quotes back: the window is a state, and forgetting every
         // host is the bond count written to zero.
         ManageOp::Ble { op } => match op {
+            BleOp::Address => {
+                let reply = ctl
+                    .reply(&encode(|buf| frame::prop_get(buf, 0, prop::BLE_ADDRESS))?)
+                    .await?;
+                report_value(prop::BLE_ADDRESS, &reply)
+            }
             BleOp::Pair { state } => {
                 let open = state == PairState::On;
                 let reply = ctl

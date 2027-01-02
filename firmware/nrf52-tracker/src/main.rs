@@ -287,7 +287,7 @@ mod firmware {
     type GnssUart = BufferedUarte<'static>;
     use umsh_crypto::CryptoEngine;
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
-    use umsh_ulcp::ble::BleLinkState;
+    use umsh_ulcp::ble::{BleAddress, BleLinkState};
     #[cfg(feature = "has-display")]
     use umsh_ulcp::stats::Counter;
     use umsh_ulcp::stats::StatsLedger;
@@ -619,6 +619,7 @@ mod firmware {
             // every board here; both commands reach the machinery the
             // front-panel menu already drives.
             ble_pairing: true,
+            ble_address: Some(BleAddress::random_static_from_le(ble_identity_octets())),
             ble_pin: true,
             uart_links: umsh_ulcp_device::UartLinks {
                 wired_host: false,
@@ -1074,12 +1075,19 @@ mod firmware {
         ))
     }
 
-    fn ble_identity_address() -> Address {
+    /// The die-unique random static identity address, least significant
+    /// octet first. Bonded peers know the device by it, and
+    /// `PROP_BLE_ADDRESS` reports it.
+    fn ble_identity_octets() -> [u8; 6] {
         let low = embassy_nrf::pac::FICR.deviceaddr(0).read().to_le_bytes();
         let high = embassy_nrf::pac::FICR.deviceaddr(1).read().to_le_bytes();
         let mut address = [low[0], low[1], low[2], low[3], high[0], high[1]];
         address[5] |= 0xc0;
-        Address::random(address)
+        address
+    }
+
+    fn ble_identity_address() -> Address {
+        Address::random(ble_identity_octets())
     }
 
     // ─── Static shared state ─────────────────────────────────────────────────

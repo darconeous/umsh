@@ -90,6 +90,7 @@ pub fn session_config(dev_version: &'static str) -> SessionConfig {
         temperatures: false,
         ble: false,
         ble_pairing: false,
+        ble_address: None,
         ble_pin: false,
         uart_links: Default::default(),
         // The device is a task in its owner's process; there is nothing

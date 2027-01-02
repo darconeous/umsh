@@ -23,7 +23,7 @@ use umsh_ulcp::battery::{self, BatteryStatus};
 use umsh_ulcp::battery_diagnostics::{
     self as diagnostics, Fields as DiagnosticFields, Sample as BatterySample,
 };
-use umsh_ulcp::ble::BleLinkState;
+use umsh_ulcp::ble::{BleAddress, BleLinkState};
 use umsh_ulcp::frame::{
     self, Cmd, Frame, Header, MultiEntries, PropPayload, SessionEndReason, StreamPayload,
     TID_UNSOLICITED,
@@ -405,6 +405,11 @@ pub struct SessionConfig {
     /// the refusal—a question it has to be able to answer anyway, since
     /// any property may be refused by firmware older than the host.
     pub ble_pairing: bool,
+    /// The device's Bluetooth identity address, which
+    /// `PROP_BLE_ADDRESS` reports; `None` leaves the property unknown.
+    /// Never a resolvable private address. Meaningful only alongside
+    /// [`ble`](Self::ble).
+    pub ble_address: Option<BleAddress>,
     /// Whether the device has a Bluetooth transport that pairs with a
     /// configured passkey. When set, `PROP_BLE_PAIRING_PIN` exists;
     /// otherwise it is unknown.
@@ -7260,6 +7265,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         }
     }
 
+    /// `PROP_BLE_ADDRESS`: the identity address, on a device with a
+    /// Bluetooth transport that knows its own.
+    fn ble_address(&self) -> Option<BleAddress> {
+        self.config.ble_address.filter(|_| self.config.ble)
+    }
+
     /// `PROP_BLE_PAIRING`: whether a pairing window is open.
     pub fn ble_pairing(&self) -> bool {
         self.config.ble_pairing && self.ble_pairing_open
@@ -9872,6 +9883,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             // host's to arrange. A host that wants nobody connected has
             // `PROP_BLE_ENABLED`.
             prop::BLE_LINK if self.config.ble => Err(Status::INVALID_ARGUMENT),
+            prop::BLE_ADDRESS if self.ble_address().is_some() => Err(Status::INVALID_ARGUMENT),
             // What the station is doing, what it hears, and what the
             // network handed the stack: all of it is reported, none of
             // it is arranged. A host that wants a different link writes
@@ -10858,6 +10870,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if key == prop::BLE_PAIRING {
             return self.config.ble_pairing;
         }
+        if key == prop::BLE_ADDRESS {
+            return self.ble_address().is_some();
+        }
         if key == prop::BLE_PAIRING_PIN {
             return self.config.ble_pin;
         }
@@ -11332,6 +11347,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 out[0] = self.ble_pairing_open as u8;
                 1
             }
+            prop::BLE_ADDRESS if self.ble_address().is_some() => self
+                .ble_address()
+                .map_or(0, |address| put(out, &address.encode())),
             prop::WIFI_SCANNING if self.has_wifi() => {
                 out[0] = self.wifi_scanning as u8;
                 1
@@ -12156,6 +12174,9 @@ mod tests {
             temperatures: false,
             ble: true,
             ble_pairing: true,
+            ble_address: Some(BleAddress::random_static_from_le([
+                0x01, 0x48, 0x53, 0x4D, 0x55, 0xC2,
+            ])),
             ble_pin: true,
             uart_links: UartLinks::NONE,
             reboot: true,
@@ -13760,6 +13781,55 @@ mod tests {
             get(&mut session, prop::BLE_LINK),
             [BleLinkState::Attached.code()]
         );
+    }
+
+    /// The address is a constant: the same with Bluetooth turned off and
+    /// after a reset, and nobody can write it.
+    #[test]
+    fn the_bluetooth_address_is_constant_and_read_only() {
+        let expected = [1, 0xC2, 0x55, 0x4D, 0x53, 0x48, 0x01];
+        let mut session = test_session();
+        assert_eq!(get(&mut session, prop::BLE_ADDRESS), expected);
+
+        let mut buf = [0u8; 16];
+        let len = frame::prop_set(&mut buf, 5, prop::BLE_ADDRESS, &expected).unwrap();
+        let (emitted, _) = dispatch(&mut session, &buf[..len], 0);
+        expect_status(&emitted[0], 5, Status::INVALID_ARGUMENT);
+
+        let len = frame::prop_set(&mut buf, 6, prop::BLE_ENABLED, &[0]).unwrap();
+        dispatch(&mut session, &buf[..len], 0);
+        assert_eq!(get(&mut session, prop::BLE_ENABLED), [0]);
+        assert_eq!(get(&mut session, prop::BLE_ADDRESS), expected);
+
+        session.reset(Status::RESET_OTHER, &mut |_| {});
+        assert_eq!(get(&mut session, prop::BLE_ADDRESS), expected);
+    }
+
+    /// A transport whose address the platform cannot say, and a device
+    /// with no such transport, both leave the property unknown.
+    #[test]
+    fn an_unknown_bluetooth_address_is_not_a_property() {
+        for config in [
+            SessionConfig {
+                ble_address: None,
+                ..test_config()
+            },
+            SessionConfig {
+                ble: false,
+                ..test_config()
+            },
+        ] {
+            let mut session: TestSession =
+                Session::new(config, Status::RESET_POWER_ON, test_engine());
+            session.attach(true);
+            let mut buf = [0u8; 16];
+            let len = frame::prop_get(&mut buf, 2, prop::BLE_ADDRESS).unwrap();
+            let (emitted, _) = dispatch(&mut session, &buf[..len], 0);
+            expect_status(&emitted[0], 2, Status::PROP_NOT_FOUND);
+            let len = frame::prop_set(&mut buf, 3, prop::BLE_ADDRESS, &[0; 7]).unwrap();
+            let (emitted, _) = dispatch(&mut session, &buf[..len], 0);
+            expect_status(&emitted[0], 3, Status::PROP_NOT_FOUND);
+        }
     }
 
     /// A board with no Bluetooth has neither property, and the session

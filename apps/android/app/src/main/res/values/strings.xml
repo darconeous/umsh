@@ -3176,6 +3176,8 @@
     <string name="manage_bluetooth_paired">Paired phones</string>
     <!-- Bluetooth: whether a phone is on the device's Bluetooth now; the value is Yes or No. -->
     <string name="manage_bluetooth_connected">Connected now</string>
+    <!-- Bluetooth: the device's own Bluetooth hardware address. -->
+    <string name="manage_bluetooth_address">Bluetooth address</string>
     <!-- Bluetooth: section header over pairing mode and Clear pairings. -->
     <string name="manage_bluetooth_section_pairing">Pairing</string>
     <!-- Bluetooth: whether another phone may pair without pressing anything on the device. -->

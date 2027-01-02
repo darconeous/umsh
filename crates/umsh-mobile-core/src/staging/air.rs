@@ -713,6 +713,7 @@ fn radio_config() -> SessionConfig {
         temperatures: false,
         ble: false,
         ble_pairing: false,
+        ble_address: None,
         ble_pin: false,
         uart_links: Default::default(),
         // The device is a task of the air's; there is nothing for

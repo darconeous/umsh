@@ -455,6 +455,7 @@ pub(super) fn decoder_row(property: u32) -> Option<Option<Decoded>> {
         prop::BLE_BOND_COUNT => field!(ble_bond_count),
         prop::BLE_LINK => field!(ble_link),
         prop::BLE_PAIRING => field!(ble_pairing),
+        prop::BLE_ADDRESS => field!(ble_address),
         prop::WIFI_ENABLED => field!(wifi_enabled),
         prop::BRIDGE_ENABLED => field!(bridge_enabled),
         prop::BRIDGE_HOST => field!(bridge_host),

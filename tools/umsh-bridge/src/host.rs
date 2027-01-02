@@ -115,6 +115,7 @@ fn session_config() -> SessionConfig {
         temperatures: false,
         ble: false,
         ble_pairing: false,
+        ble_address: None,
         ble_pin: false,
         uart_links: Default::default(),
         // A host interface is a task inside this process; there is no

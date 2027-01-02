@@ -183,6 +183,7 @@ Id   | Mnemonic                                                                 
 4906 | [`PROP_REFUSE_STRANGERS`](ulcp-device.md#prop-refuse-strangers)                       | Get, Set, Is               | —
 4907 | [`PROP_LIMITS`](ulcp-device.md#prop-limits)                                           | Get, Set, Is               | `CAP_LIMITS`
 4908 | [`PROP_LIMITS_PIN`](ulcp-device.md#prop-limits-pin)                                   | Set                        | `CAP_LIMITS`
+4909 | [`PROP_BLE_ADDRESS`](ulcp-ble.md#prop-ble-address)                                     | Get                        | `CAP_BLE`
 4912 | [`PROP_WIFI_AP_ENABLED`](ulcp-wifi.md#prop-wifi-ap-enabled)                           | Get, Set, Is               | `CAP_WIFI_AP`
 4913 | [`PROP_WIFI_AP_CONFIG`](ulcp-wifi.md#prop-wifi-ap-config)                             | Get, Set                   | `CAP_WIFI_AP`
 4914 | [`PROP_WIFI_AP_STATE`](ulcp-wifi.md#prop-wifi-ap-state)                               | Get, Is                    | `CAP_WIFI_AP`

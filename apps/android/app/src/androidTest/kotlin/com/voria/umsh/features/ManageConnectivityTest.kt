@@ -16,8 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -230,6 +232,10 @@ class ManageConnectivityTest {
         assertTrue("the staged device holds pairings", paired > 0)
         waitForTag(Tags.MANAGE_BLUETOOTH_PAIRED)
         assertTrue(present(Tags.MANAGE_BLUETOOTH_CONNECTED))
+        // The simulated device's fixed address, on a row that copies it.
+        compose.onNodeWithTag(Tags.MANAGE_BLUETOOTH_ADDRESS).performScrollTo()
+            .assertTextContains("c2:55:4d:53:48:01", substring = true)
+            .assertHasClickAction()
 
         // Opening pairing asks first, in iOS's words.
         click(Tags.manageProperty(ids.blePairing))

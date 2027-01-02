@@ -85,6 +85,8 @@ pub fn web_sim_config() -> umsh_ulcp_simdev::SessionConfig {
         // of what the capability claims.
         ble: true,
         ble_pairing: true,
+        // A browser simulator has no Bluetooth address of its own.
+        ble_address: None,
         ble_pin: true,
         uart_links: Default::default(),
         // The simulator restarts by rebuilding its session, which is

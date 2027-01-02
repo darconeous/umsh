@@ -53,6 +53,12 @@ struct RemoteBluetoothScreen: View {
                     }
                 }
                 RemoteValueRow("Currently Connected", value: connectionSummary)
+                if let address = reading?.properties.bleAddress {
+                    RemoteValueRow(
+                        String(localized: "Bluetooth address", comment: "Row label: a managed device's own Bluetooth hardware address."),
+                        value: macAddressText(address)
+                    )
+                }
             } header: {
                 Text("Status")
             } footer: {

@@ -98,6 +98,8 @@ pub enum IdentityOp {
 
 #[derive(Debug, clap::Subcommand)]
 pub enum BleOp {
+    /// Report the device's Bluetooth identity address.
+    Address,
     /// Report how many hosts are paired with this device.
     Bonds,
     /// Open or close the pairing window.
@@ -223,6 +225,14 @@ const CLEAR_BONDS_WARNING: &str = "ble clear forgets every paired host, the pair
 /// reattach and keeps one rule instead of two.
 pub async fn ble(app: &mut App, op: BleOp) -> Result<()> {
     match op {
+        BleOp::Address => {
+            let value = app.device()?.get_prop(prop::BLE_ADDRESS).await?;
+            field(
+                "address",
+                super::props::format_value(prop::BLE_ADDRESS, &value),
+            );
+            Ok(())
+        }
         BleOp::Bonds => {
             let value = app.device()?.get_prop(prop::BLE_BOND_COUNT).await?;
             let [count] = value[..] else {

@@ -55,6 +55,7 @@ pub fn config() -> SessionConfig {
         temperatures: false,
         ble: true,
         ble_pairing: false,
+        ble_address: None,
         ble_pin: false,
         uart_links: Default::default(),
         reboot: true,

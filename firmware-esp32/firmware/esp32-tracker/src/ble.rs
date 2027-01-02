@@ -267,11 +267,16 @@ const BLE_VALUE_MAX: usize = 252;
 /// Stable random-static BLE identity address derived from the factory
 /// eFuse MAC (top two bits forced to `11` per the random-static rule),
 /// so a bonded peer reconnects to the same address across reboots.
-fn ble_identity_address() -> Address {
+/// Least significant octet first. `PROP_BLE_ADDRESS` reports it.
+pub(crate) fn identity_octets() -> [u8; 6] {
     let mac = base_mac_bytes();
     let mut address = [mac[5], mac[4], mac[3], mac[2], mac[1], mac[0]];
     address[5] |= 0xc0;
-    Address::random(address)
+    address
+}
+
+fn ble_identity_address() -> Address {
+    Address::random(identity_octets())
 }
 
 #[gatt_server]

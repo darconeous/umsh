@@ -572,6 +572,14 @@ pub mod prop {
     /// Write-only: the device keeps a salted digest. Requires
     /// `CAP_LIMITS`.
     pub const LIMITS_PIN: u32 = 4908;
+    /// The device's Bluetooth identity address (`PROP_BLE_ADDRESS`)—an
+    /// address type and six octets, a [`crate::ble::BleAddress`]. Constant
+    /// and read-only. Requires `CAP_BLE`; a device that cannot determine
+    /// its address answers `STATUS_PROP_NOT_FOUND`.
+    ///
+    /// Never the resolvable private address the device advertises, so a
+    /// host does not find this value in a scan.
+    pub const BLE_ADDRESS: u32 = 4909;
     /// The directions the device's directional control acts in
     /// (`PROP_DIRECTIONS_ENABLED`)—UINT8 bitmap of
     /// [`directions`](super::directions) flags; the reserved bits are

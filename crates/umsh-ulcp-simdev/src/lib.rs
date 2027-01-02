@@ -102,6 +102,7 @@ pub fn full_config(
         temperatures: true,
         ble: true,
         ble_pairing: true,
+        ble_address: Some(SIMULATED_BLE_ADDRESS),
         ble_pin: true,
         uart_links: Default::default(),
         // A simulated power cycle is a rebuilt session, which is
@@ -289,6 +290,12 @@ const SIMULATED_PASSPHRASES: &[(&[u8], &[u8])] = &[
     (b"Field Office", b"fieldwork"),
     (SIMULATED_HIDDEN_SSID, b"backroom"),
 ];
+
+/// The Bluetooth identity address, which never changes either.
+const SIMULATED_BLE_ADDRESS: umsh_ulcp::ble::BleAddress = umsh_ulcp::ble::BleAddress {
+    address_type: umsh_ulcp::ble::BleAddressType::RandomStatic,
+    octets: [0xC2, 0x55, 0x4D, 0x53, 0x48, 0x01],
+};
 
 /// The station's own address, which never changes.
 const SIMULATED_WIFI_MAC: [u8; 6] = [0x02, 0x55, 0x4D, 0x53, 0x48, 0x01];

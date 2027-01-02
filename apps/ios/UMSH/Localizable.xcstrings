@@ -1167,6 +1167,9 @@
     "blue" : {
       "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, blue”."
     },
+    "Bluetooth address" : {
+      "comment" : "Row label: a managed device's own Bluetooth hardware address."
+    },
     "Bluetooth enabled" : {
 
     },

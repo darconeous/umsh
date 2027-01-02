@@ -762,6 +762,7 @@ object Tags {
     const val MANAGE_ZONE_SEARCH = "manage_zone_search"
     const val MANAGE_BLUETOOTH_PAIRED = "manage_bluetooth_paired"
     const val MANAGE_BLUETOOTH_CONNECTED = "manage_bluetooth_connected"
+    const val MANAGE_BLUETOOTH_ADDRESS = "manage_bluetooth_address"
     const val MANAGE_BLUETOOTH_CLEAR = "manage_bluetooth_clear"
     const val MANAGE_LIMITS_SET_PIN = "manage_limits_set_pin"
     const val MANAGE_LIMITS_REMOVE_PIN = "manage_limits_remove_pin"

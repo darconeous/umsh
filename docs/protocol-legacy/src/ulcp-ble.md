@@ -327,7 +327,9 @@ existed; it does not mean the device has no BLE.
 else about a transport is discovered by asking for it. A device that
 manages its own bonds answers `PROP_BLE_BOND_COUNT` and
 `PROP_BLE_PAIRING`; one whose bonds are reachable only by a gesture at
-the device itself answers `STATUS_PROP_NOT_FOUND` to both.
+the device itself answers `STATUS_PROP_NOT_FOUND` to both. A device
+that cannot determine its own address answers `PROP_BLE_ADDRESS` the same
+way.
 
 This is deliberate. A capability is worth a code when a host would
 otherwise have to guess, and here it would not: the refusal is a
@@ -416,6 +418,38 @@ to.
 It says what the transport is doing, never with whom. Identifying the
 connected host would leak the same association the
 [bond count](#prop-ble-bond-count) withholds.
+
+### PROP 4909: `PROP_BLE_ADDRESS` {#prop-ble-address}
+
+* Type: Single-Value, Constant
+* Asynchronous Updates: No
+* Required: `CAP_BLE`
+* Value Type: 7 octets
+
+The device's Bluetooth identity address: the address that a bonded host's
+operating system knows the device by.
+
+Octets | Field        | Value
+-------|--------------|--------------------------------------------------
+0      | Address Type | 0 for a public address, 1 for a random static address
+1–6    | Address      | Most significant octet first, the order it is written in
+
+The address type is carried because the address alone does not determine
+it, and a host's Bluetooth interface can require both.
+
+The value **MUST** be the identity address, never a resolvable private
+address. A device using RPAs advertises an address that differs from this
+one, so a host **MUST NOT** expect to find the value in scan results. An
+RPA can be matched to the device only by a host holding its IRK.
+
+The value does not depend on whether the transport is reachable or bonded:
+a device **MUST** answer the same with `PROP_BLE_ENABLED` cleared. It is
+**NOT** part of the saved snapshot, and neither `CMD_RST` nor
+[forgetting every host](#clearing-bonds) changes it. A device that cannot
+determine its identity address answers `STATUS_PROP_NOT_FOUND`.
+
+The address is a permanent identifier. A host **SHOULD NOT** disclose it
+beyond the operator administering the device.
 
 ## Bond Management {#bond-management-properties}
 

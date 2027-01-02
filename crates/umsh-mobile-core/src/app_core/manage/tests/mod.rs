@@ -189,6 +189,10 @@ fn station_values() -> BTreeMap<u32, Vec<u8>> {
         (prop::BLE_BOND_COUNT, vec![2]),
         (prop::BLE_LINK, vec![0]),
         (prop::BLE_PAIRING, vec![0]),
+        (
+            prop::BLE_ADDRESS,
+            vec![1, 0xC2, 0x55, 0x4D, 0x53, 0x48, 0x01],
+        ),
         (prop::WIFI_SCANNING, vec![0]),
         (prop::WIFI_SCAN_RESULTS, Vec::new()),
         (prop::WIFI_ENABLED, vec![0]),

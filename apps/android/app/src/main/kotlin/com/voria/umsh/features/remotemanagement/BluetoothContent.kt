@@ -17,6 +17,7 @@ import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.designsystem.ActionRow
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.features.remotemanagement.fields.NotReadRow
 import com.voria.umsh.features.remotemanagement.fields.RowProblems
 import com.voria.umsh.features.remotemanagement.fields.ToggleRow
@@ -79,6 +80,17 @@ internal fun ColumnScope.BluetoothContent(
         ),
         tag = Tags.MANAGE_BLUETOOTH_CONNECTED,
     )
+    properties?.bleAddress?.let {
+        val address = ValueFormats.macText(it)
+        CopyableRow(
+            stringResource(R.string.manage_bluetooth_address),
+            copy = address,
+            tag = Tags.MANAGE_BLUETOOTH_ADDRESS,
+            machine = isolated(address),
+            action = R.string.action_copy_address,
+            notice = R.string.copied_address,
+        )
+    }
     Freshness(page)
 
     if (pairings) {

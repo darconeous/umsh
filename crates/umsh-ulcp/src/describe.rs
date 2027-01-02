@@ -138,6 +138,7 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::BLE_BOND_COUNT => "PROP_BLE_BOND_COUNT",
         prop::BLE_LINK => "PROP_BLE_LINK",
         prop::BLE_PAIRING => "PROP_BLE_PAIRING",
+        prop::BLE_ADDRESS => "PROP_BLE_ADDRESS",
         prop::DISPLAY_MOTION_WAKE_ENABLED => "PROP_DISPLAY_MOTION_WAKE_ENABLED",
         prop::DISPLAY_BRIGHTNESS => "PROP_DISPLAY_BRIGHTNESS",
         prop::KEYBOARD_LIGHT => "PROP_KEYBOARD_LIGHT",
@@ -319,6 +320,7 @@ pub const PROPERTIES: &[u32] = &[
     prop::BLE_BOND_COUNT,
     prop::BLE_LINK,
     prop::BLE_PAIRING,
+    prop::BLE_ADDRESS,
     prop::DISPLAY_MOTION_WAKE_ENABLED,
     prop::DISPLAY_BRIGHTNESS,
     prop::KEYBOARD_LIGHT,
@@ -528,6 +530,8 @@ pub const fn property_type(key: u32) -> Option<PropertyType> {
         prop::GNSS_IDENT_PRECISION => U8,
         prop::GNSS_TIME_TRUST | prop::BLE_ENABLED | prop::BLE_PAIRING => Bool,
         prop::BLE_BOND_COUNT | prop::BLE_LINK => U8,
+        // An address type and an address.
+        prop::BLE_ADDRESS => Bytes,
         prop::WIFI_ENABLED | prop::WIFI_SCANNING | prop::WIFI_AP_ENABLED => Bool,
         prop::BRIDGE_ENABLED => Bool,
         prop::BRIDGE_HOST => Text,
@@ -976,7 +980,7 @@ mod tests {
         assert_eq!(property_type(prop::BLE_ENABLED), Some(PropertyType::Bool));
     }
 
-    /// Bluetooth has one capability and three properties. Everything past
+    /// Bluetooth has one capability and several properties. Everything past
     /// reachability is discovered by asking, so nothing here may grow a
     /// capability of its own without the tables saying so out loud.
     #[test]
@@ -989,6 +993,8 @@ mod tests {
         assert_eq!(property_name(prop::BLE_LINK), Some("PROP_BLE_LINK"));
         assert_eq!(property_type(prop::BLE_LINK), Some(PropertyType::U8));
         assert_eq!(property_name(prop::BLE_PAIRING), Some("PROP_BLE_PAIRING"));
+        assert_eq!(property_name(4909), Some("PROP_BLE_ADDRESS"));
+        assert_eq!(property_type(prop::BLE_ADDRESS), Some(PropertyType::Bytes));
         assert_eq!(
             property_type(prop::BLE_PAIRING),
             Some(PropertyType::Bool),

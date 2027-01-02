@@ -56,6 +56,7 @@ fn config() -> SessionConfig {
         temperatures: false,
         ble: true,
         ble_pairing: true,
+        ble_address: None,
         ble_pin: true,
         uart_links: Default::default(),
         reboot: true,
